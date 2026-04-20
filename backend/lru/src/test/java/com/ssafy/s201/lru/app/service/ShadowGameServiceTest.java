@@ -1,0 +1,35 @@
+package com.ssafy.s201.lru.app.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.ssafy.s201.lru.app.dto.ShadowGameConfig;
+import com.ssafy.s201.lru.app.dto.ShadowGameData;
+import com.ssafy.s201.lru.app.dto.ShadowGameProblem;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class ShadowGameServiceTest {
+
+    private final ShadowGameService shadowGameService = new ShadowGameService();
+
+    @Test
+    void generateCreatesProblemsWithDifficultyBasedChoiceCount() {
+        ShadowGameConfig config = new ShadowGameConfig(
+                List.of(1, 2, 3, 4, 5, 6),
+                3,
+                30
+        );
+
+        ShadowGameData result = shadowGameService.generate(config);
+
+        assertEquals(30, result.problemCount());
+        assertEquals(5, result.choiceCount());
+        assertEquals(30, result.problems().size());
+
+        for (ShadowGameProblem problem : result.problems()) {
+            assertEquals(5, problem.choiceAssetIds().size());
+            assertTrue(problem.choiceAssetIds().contains(problem.answerAssetId()));
+        }
+    }
+}

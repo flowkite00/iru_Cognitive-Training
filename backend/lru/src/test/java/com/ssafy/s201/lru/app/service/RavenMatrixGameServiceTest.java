@@ -1,0 +1,35 @@
+package com.ssafy.s201.lru.app.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.ssafy.s201.lru.app.dto.RavenMatrixGameConfig;
+import com.ssafy.s201.lru.app.dto.RavenMatrixGameData;
+import com.ssafy.s201.lru.app.dto.RavenMatrixGameProblem;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class RavenMatrixGameServiceTest {
+
+    private final RavenMatrixGameService ravenMatrixGameService = new RavenMatrixGameService();
+
+    @Test
+    void generateCreatesTenProblemsWithFourChoices() {
+        RavenMatrixGameConfig config = new RavenMatrixGameConfig(
+                List.of(1, 2, 3, 4, 5, 6),
+                1,
+                10
+        );
+
+        RavenMatrixGameData result = ravenMatrixGameService.generate(config);
+
+        assertEquals(10, result.problemCount());
+        assertEquals(4, result.choiceCount());
+        assertEquals(10, result.problems().size());
+
+        for (RavenMatrixGameProblem problem : result.problems()) {
+            assertEquals(4, problem.choiceAssetIds().size());
+            assertTrue(problem.choiceAssetIds().contains(problem.answerAssetId()));
+        }
+    }
+}
