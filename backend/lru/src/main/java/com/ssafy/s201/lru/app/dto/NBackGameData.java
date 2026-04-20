@@ -1,0 +1,12 @@
+package com.ssafy.s201.lru.app.dto;
+
+import java.util.List;
+
+public record NBackGameData(
+        int difficultyLevel,
+        int problemCount,
+        int clickRate,
+        int targetCount,
+        List<NBackProblem> problems
+) {
+}
