@@ -1,0 +1,11 @@
+package com.ssafy.s201.lru.app.dto;
+
+import java.util.List;
+
+public record ShadowGameData(
+        int difficultyLevel,
+        int problemCount,
+        int choiceCount,
+        List<ShadowGameProblem> problems
+) {
+}
