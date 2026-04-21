@@ -21,6 +21,7 @@ import com.ssafy.s201.lru.app.dto.ShadowGameData;
 import com.ssafy.s201.lru.app.dto.ShadowGameProblem;
 import com.ssafy.s201.lru.app.dto.TapOnSoundGameConfig;
 import com.ssafy.s201.lru.app.dto.TapOnSoundGameData;
+import com.ssafy.s201.lru.app.dto.TapOnSoundProblem;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -36,11 +37,12 @@ class AllGameGenerationTest {
     @Test
     void generatesNBackGame() {
         NBackGameData result = nBackGameService.generate(
-                new NBackGameConfig(List.of(1, 2, 3, 4), 3, 20)
+                new NBackGameConfig(List.of(1, 2, 3, 4), 3, 20, 950)
         );
 
         assertEquals(3, result.difficultyLevel());
         assertEquals(20, result.problemCount());
+        assertEquals(950, result.answerTimeMs());
         assertEquals(20, result.problems().size());
         assertTrue(result.clickRate() >= 45 && result.clickRate() <= 65);
         assertTrue(result.targetCount() >= 0 && result.targetCount() <= result.problemCount());
@@ -54,12 +56,13 @@ class AllGameGenerationTest {
     @Test
     void generatesShadowGame() {
         ShadowGameData result = shadowGameService.generate(
-                new ShadowGameConfig(List.of(1, 2, 3, 4, 5, 6), 4, 30)
+                new ShadowGameConfig(List.of(1, 2, 3, 4, 5, 6), 4, 30, 6, 900)
         );
 
         assertEquals(4, result.difficultyLevel());
         assertEquals(30, result.problemCount());
         assertEquals(6, result.choiceCount());
+        assertEquals(900, result.answerTimeMs());
         assertEquals(30, result.problems().size());
 
         for (ShadowGameProblem problem : result.problems()) {
@@ -71,11 +74,12 @@ class AllGameGenerationTest {
     @Test
     void generatesRavenMatrixGame() {
         RavenMatrixGameData result = ravenMatrixGameService.generate(
-                new RavenMatrixGameConfig(List.of(10, 11, 12, 13, 14, 15), 1, 10)
+                new RavenMatrixGameConfig(List.of(10, 11, 12, 13, 14, 15), 1, 10, 15000)
         );
 
         assertEquals(10, result.problemCount());
         assertEquals(4, result.choiceCount());
+        assertEquals(15000, result.answerTimeMs());
         assertEquals(10, result.problems().size());
 
         for (RavenMatrixGameProblem problem : result.problems()) {
@@ -87,11 +91,12 @@ class AllGameGenerationTest {
     @Test
     void generatesRavenPuzzleGame() {
         RavenPuzzleGameData result = ravenPuzzleGameService.generate(
-                new RavenPuzzleGameConfig(List.of(20, 21, 22, 23, 24, 25), 2, 10)
+                new RavenPuzzleGameConfig(List.of(20, 21, 22, 23, 24, 25), 2, 10, 30000)
         );
 
         assertEquals(10, result.problemCount());
         assertEquals(4, result.choiceCount());
+        assertEquals(30000, result.answerTimeMs());
         assertEquals(10, result.problems().size());
 
         for (RavenPuzzleGameProblem problem : result.problems()) {
@@ -102,14 +107,18 @@ class AllGameGenerationTest {
 
     @Test
     void generatesTapOnSoundGame() {
-        TapOnSoundGameData result = tapOnSoundGameService.generate(new TapOnSoundGameConfig(5));
+        TapOnSoundGameData result = tapOnSoundGameService.generate(
+                new TapOnSoundGameConfig(5, 60, 75, 1000, 4500, 600)
+        );
 
         assertEquals(5, result.difficultyLevel());
-        assertEquals(60, result.sessionLength());
+        assertEquals(60, result.problemCount());
+        assertEquals(75, result.goRate());
+        assertEquals(600, result.responseTimeMs());
         assertEquals(1000, result.minJitterMs());
         assertEquals(4500, result.maxJitterMs());
-        assertEquals(60, result.jittersMs().size());
-        assertTrue(result.jittersMs().stream().allMatch(jitter -> jitter >= 1000 && jitter <= 4500));
+        assertEquals(60, result.problems().size());
+        assertTrue(result.problems().stream().allMatch(problem -> problem.jitterMs() >= 1000 && problem.jitterMs() <= 4500));
     }
 
     @Test
@@ -117,6 +126,8 @@ class AllGameGenerationTest {
         ReasoningSpeechGameData result = reasoningSpeechGameService.generate(
                 new ReasoningSpeechGameConfig(
                         3,
+                        6,
+                        240000,
                         List.of(
                                 new ReasoningSpeechSource("question-1", "answer-1"),
                                 new ReasoningSpeechSource("question-2", "answer-2"),
@@ -132,6 +143,7 @@ class AllGameGenerationTest {
         assertEquals(3, result.difficultyLevel());
         assertEquals(6, result.problemCount());
         assertEquals(4, result.choiceCount());
+        assertEquals(240000, result.answerTimeMs());
         assertEquals(6, result.problems().size());
 
         for (ReasoningSpeechProblem problem : result.problems()) {

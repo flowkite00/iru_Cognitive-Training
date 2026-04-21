@@ -6,6 +6,7 @@ public record ShadowGameData(
         int difficultyLevel,
         int problemCount,
         int choiceCount,
+        int answerTimeMs,
         List<ShadowGameProblem> problems
 ) {
 }

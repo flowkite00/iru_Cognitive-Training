@@ -5,6 +5,7 @@ import java.util.List;
 public record NBackGameConfig(
         List<Integer> assetIds,
         int difficultyLevel,
-        int problemCount
+        int problemCount,
+        int answerTimeMs
 ) {
 }
