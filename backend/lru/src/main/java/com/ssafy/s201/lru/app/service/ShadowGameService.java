@@ -22,7 +22,6 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
     public ShadowGameData generate(ShadowGameConfig config) {
         validate(config);
 
-        int choiceCount = resolveChoiceCount(config.difficultyLevel());
         List<Integer> assetIds = config.assetIds().stream()
                 .distinct()
                 .toList();
@@ -30,7 +29,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
 
         for (int order = 0; order < config.problemCount(); order++) {
             int answerAssetId = pickRandomAsset(assetIds);
-            List<Integer> choiceAssetIds = createChoices(assetIds, answerAssetId, choiceCount);
+            List<Integer> choiceAssetIds = createChoices(assetIds, answerAssetId, config.choiceCount());
 
             problems.add(new ShadowGameProblem(
                     order,
@@ -43,7 +42,8 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
         return new ShadowGameData(
                 config.difficultyLevel(),
                 config.problemCount(),
-                choiceCount,
+                config.choiceCount(),
+                config.answerTimeMs(),
                 problems
         );
     }
@@ -58,30 +58,24 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
         if (config.problemCount() <= 0) {
             throw new IllegalArgumentException("problemCount must be positive");
         }
-        if (config.difficultyLevel() < 1 || config.difficultyLevel() > 4) {
-            throw new IllegalArgumentException("difficultyLevel must be between 1 and 4");
+        if (config.difficultyLevel() < 1 || config.difficultyLevel() > 5) {
+            throw new IllegalArgumentException("difficultyLevel must be between 1 and 5");
         }
-
-        int choiceCount = resolveChoiceCount(config.difficultyLevel());
         long distinctAssetCount = config.assetIds().stream()
                 .distinct()
                 .count();
-        if (distinctAssetCount < choiceCount) {
+        if (config.choiceCount() <= 1) {
+            throw new IllegalArgumentException("choiceCount must be greater than 1");
+        }
+        if (config.answerTimeMs() <= 0) {
+            throw new IllegalArgumentException("answerTimeMs must be positive");
+        }
+        if (distinctAssetCount < config.choiceCount()) {
             throw new IllegalArgumentException(
-                    "assetIds must contain at least " + choiceCount + " distinct assets for difficulty "
+                    "assetIds must contain at least " + config.choiceCount() + " distinct assets for difficulty "
                             + config.difficultyLevel()
             );
         }
-    }
-
-    private int resolveChoiceCount(int difficultyLevel) {
-        return switch (difficultyLevel) {
-            case 1 -> 3;
-            case 2 -> 4;
-            case 3 -> 5;
-            case 4 -> 6;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + difficultyLevel);
-        };
     }
 
     private List<Integer> createChoices(

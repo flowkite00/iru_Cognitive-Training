@@ -22,6 +22,8 @@ import com.ssafy.s201.lru.app.dto.VocabularyGameConfig;
 import com.ssafy.s201.lru.app.dto.VocabularySource;
 import com.ssafy.s201.lru.app.service.TrainingGameAssembler;
 import java.util.List;
+import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,22 +34,38 @@ import org.springframework.web.bind.annotation.RestController;
 public class AppController {
 
     private final TrainingGameAssembler trainingGameAssembler;
+    private final GameDefinitionService gameDefinitionService;
+    private final GameDefinitionConfigMapper gameDefinitionConfigMapper;
 
-    public AppController(TrainingGameAssembler trainingGameAssembler) {
+    public AppController(
+            TrainingGameAssembler trainingGameAssembler,
+            GameDefinitionService gameDefinitionService,
+            GameDefinitionConfigMapper gameDefinitionConfigMapper
+    ) {
         this.trainingGameAssembler = trainingGameAssembler;
+        this.gameDefinitionService = gameDefinitionService;
+        this.gameDefinitionConfigMapper = gameDefinitionConfigMapper;
+    }
+
+    @GetMapping("/games")
+    public List<GameDefinition> getActiveGames() {
+        return gameDefinitionService.getActiveSupportedGames();
     }
 
     @PostMapping("/training-sessions/start")
     public StartTrainingSessionResponse startTrainingSession(
             @RequestBody StartTrainingSessionRequest request
     ) {
-        // TODO: Replace this temporary hardcoded selection with the actual games
-        // loaded from DB for the child identified by the incoming serial code.
-        List<TrainingGameAssembler.GameConfigSpec<?>> selectedGames = List.of(
-                new TrainingGameAssembler.GameConfigSpec<>(
-                        1L,
-                        GameType.N_BACK,
-                        new NBackGameConfig(List.of(1, 2, 3, 4), 3, 20)
+        List<GameDefinition> activeGames = gameDefinitionService.getActiveSupportedGames();
+        List<TrainingGameAssembler.GameConfigSpec<?>> selectedGames = gameDefinitionConfigMapper.toSpecs(
+                activeGames,
+                Map.of(
+                        GameType.N_BACK, 3,
+                        GameType.SHADOW, 3,
+                        GameType.RAVEN_MATRIX, 1,
+                        GameType.RAVEN_PUZZLE, 2,
+                        GameType.TAP_ON_SOUND, 4,
+                        GameType.REASONING_SPEECH, 2
                 ),
                 new TrainingGameAssembler.GameConfigSpec<>(
                         2L,
