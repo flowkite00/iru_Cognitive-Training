@@ -13,8 +13,6 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class ReasoningSpeechGameService implements GamePayloadGenerator<ReasoningSpeechGameConfig> {
-
-    private static final int PROBLEM_COUNT = 6;
     private static final int CHOICE_COUNT = 4;
 
     @Override
@@ -26,8 +24,8 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
     public ReasoningSpeechGameData generate(ReasoningSpeechGameConfig config) {
         validate(config);
 
-        List<ReasoningSpeechSource> selectedSources = selectSources(config.sources(), PROBLEM_COUNT);
-        List<ReasoningSpeechProblem> problems = new ArrayList<>(PROBLEM_COUNT);
+        List<ReasoningSpeechSource> selectedSources = selectSources(config.sources(), config.problemCount());
+        List<ReasoningSpeechProblem> problems = new ArrayList<>(config.problemCount());
 
         for (int order = 0; order < selectedSources.size(); order++) {
             ReasoningSpeechSource source = selectedSources.get(order);
@@ -43,8 +41,9 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
 
         return new ReasoningSpeechGameData(
                 config.difficultyLevel(),
-                PROBLEM_COUNT,
+                config.problemCount(),
                 CHOICE_COUNT,
+                config.answerTimeMs(),
                 problems
         );
     }
@@ -56,8 +55,14 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
         if (config.difficultyLevel() < 1 || config.difficultyLevel() > 3) {
             throw new IllegalArgumentException("difficultyLevel must be between 1 and 3");
         }
-        if (config.sources() == null || config.sources().size() < PROBLEM_COUNT) {
-            throw new IllegalArgumentException("sources must contain at least 6 problems");
+        if (config.problemCount() <= 0) {
+            throw new IllegalArgumentException("problemCount must be positive");
+        }
+        if (config.answerTimeMs() <= 0) {
+            throw new IllegalArgumentException("answerTimeMs must be positive");
+        }
+        if (config.sources() == null || config.sources().size() < config.problemCount()) {
+            throw new IllegalArgumentException("sources must contain at least problemCount problems");
         }
 
         long distinctAnswers = config.sources().stream()

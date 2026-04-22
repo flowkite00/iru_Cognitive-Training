@@ -18,13 +18,15 @@ class RavenMatrixGameServiceTest {
         RavenMatrixGameConfig config = new RavenMatrixGameConfig(
                 List.of(1, 2, 3, 4, 5, 6),
                 1,
-                10
+                10,
+                15000
         );
 
         RavenMatrixGameData result = ravenMatrixGameService.generate(config);
 
         assertEquals(10, result.problemCount());
         assertEquals(4, result.choiceCount());
+        assertEquals(15000, result.answerTimeMs());
         assertEquals(10, result.problems().size());
 
         for (RavenMatrixGameProblem problem : result.problems()) {
