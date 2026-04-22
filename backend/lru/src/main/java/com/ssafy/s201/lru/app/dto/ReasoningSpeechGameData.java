@@ -6,6 +6,7 @@ public record ReasoningSpeechGameData(
         int difficultyLevel,
         int problemCount,
         int choiceCount,
+        int answerTimeMs,
         List<ReasoningSpeechProblem> problems
 ) {
 }

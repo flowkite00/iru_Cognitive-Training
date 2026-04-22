@@ -4,9 +4,11 @@ import java.util.List;
 
 public record TapOnSoundGameData(
         int difficultyLevel,
-        int sessionLength,
+        int problemCount,
+        int goRate,
+        int responseTimeMs,
         int minJitterMs,
         int maxJitterMs,
-        List<Integer> jittersMs
+        List<TapOnSoundProblem> problems
 ) {
 }
