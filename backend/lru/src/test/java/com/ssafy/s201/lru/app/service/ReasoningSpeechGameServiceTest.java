@@ -1,12 +1,13 @@
-package com.ssafy.s201.lru.app.service;
+package com.ssafy.s201.lru.app.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.ssafy.s201.lru.app.dto.ReasoningSpeechGameConfig;
-import com.ssafy.s201.lru.app.dto.ReasoningSpeechGameData;
-import com.ssafy.s201.lru.app.dto.ReasoningSpeechProblem;
-import com.ssafy.s201.lru.app.dto.ReasoningSpeechSource;
+import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechGameConfig;
+import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechGameData;
+import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechGameService;
+import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechProblem;
+import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechSource;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
