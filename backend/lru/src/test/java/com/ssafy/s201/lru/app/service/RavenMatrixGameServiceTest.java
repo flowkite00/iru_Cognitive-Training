@@ -1,11 +1,12 @@
-package com.ssafy.s201.lru.app.service;
+package com.ssafy.s201.lru.app.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.ssafy.s201.lru.app.dto.RavenMatrixGameConfig;
-import com.ssafy.s201.lru.app.dto.RavenMatrixGameData;
-import com.ssafy.s201.lru.app.dto.RavenMatrixGameProblem;
+import com.ssafy.s201.lru.app.domain.game.ravenmatrix.RavenMatrixGameConfig;
+import com.ssafy.s201.lru.app.domain.game.ravenmatrix.RavenMatrixGameData;
+import com.ssafy.s201.lru.app.domain.game.ravenmatrix.RavenMatrixGameProblem;
+import com.ssafy.s201.lru.app.domain.game.ravenmatrix.RavenMatrixGameService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

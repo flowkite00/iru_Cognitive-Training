@@ -1,11 +1,12 @@
-package com.ssafy.s201.lru.app.service;
+package com.ssafy.s201.lru.app.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.ssafy.s201.lru.app.dto.ShadowGameConfig;
-import com.ssafy.s201.lru.app.dto.ShadowGameData;
-import com.ssafy.s201.lru.app.dto.ShadowGameProblem;
+import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameConfig;
+import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameData;
+import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameProblem;
+import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

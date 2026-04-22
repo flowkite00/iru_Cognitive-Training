@@ -1,11 +1,12 @@
-package com.ssafy.s201.lru.app.service;
+package com.ssafy.s201.lru.app.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.ssafy.s201.lru.app.dto.TapOnSoundGameConfig;
-import com.ssafy.s201.lru.app.dto.TapOnSoundGameData;
-import com.ssafy.s201.lru.app.dto.TapOnSoundProblem;
+import com.ssafy.s201.lru.app.domain.game.taponsound.TapOnSoundGameConfig;
+import com.ssafy.s201.lru.app.domain.game.taponsound.TapOnSoundGameData;
+import com.ssafy.s201.lru.app.domain.game.taponsound.TapOnSoundProblem;
+import com.ssafy.s201.lru.app.domain.game.taponsound.TapOnSoundGameService;
 import org.junit.jupiter.api.Test;
 
 class TapOnSoundGameServiceTest {
