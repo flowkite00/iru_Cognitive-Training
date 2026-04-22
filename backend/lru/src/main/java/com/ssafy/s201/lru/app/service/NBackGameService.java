@@ -51,7 +51,6 @@ public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
         return new NBackGameData(
                 config.difficultyLevel(),
                 problemCount,
-                config.answerTimeMs(),
                 clickRate,
                 targetCount,
                 problems

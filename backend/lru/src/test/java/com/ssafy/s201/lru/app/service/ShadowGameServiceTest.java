@@ -18,16 +18,13 @@ class ShadowGameServiceTest {
         ShadowGameConfig config = new ShadowGameConfig(
                 List.of(1, 2, 3, 4, 5, 6),
                 3,
-                30,
-                5,
-                1000
+                30
         );
 
         ShadowGameData result = shadowGameService.generate(config);
 
         assertEquals(30, result.problemCount());
         assertEquals(5, result.choiceCount());
-        assertEquals(1000, result.answerTimeMs());
         assertEquals(30, result.problems().size());
 
         for (ShadowGameProblem problem : result.problems()) {

@@ -18,8 +18,6 @@ class ReasoningSpeechGameServiceTest {
     void generateCreatesSixProblemsWithFourChoices() {
         ReasoningSpeechGameConfig config = new ReasoningSpeechGameConfig(
                 2,
-                6,
-                240000,
                 List.of(
                         new ReasoningSpeechSource("문제1", "정답1"),
                         new ReasoningSpeechSource("문제2", "정답2"),
@@ -36,7 +34,6 @@ class ReasoningSpeechGameServiceTest {
         assertEquals(2, result.difficultyLevel());
         assertEquals(6, result.problemCount());
         assertEquals(4, result.choiceCount());
-        assertEquals(240000, result.answerTimeMs());
         assertEquals(6, result.problems().size());
 
         for (ReasoningSpeechProblem problem : result.problems()) {
