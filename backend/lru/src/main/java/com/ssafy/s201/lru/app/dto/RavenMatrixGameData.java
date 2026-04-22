@@ -6,7 +6,6 @@ public record RavenMatrixGameData(
         int difficultyLevel,
         int problemCount,
         int choiceCount,
-        int answerTimeMs,
         List<RavenMatrixGameProblem> problems
 ) {
 }

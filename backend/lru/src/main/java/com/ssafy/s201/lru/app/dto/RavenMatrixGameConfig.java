@@ -5,7 +5,6 @@ import java.util.List;
 public record RavenMatrixGameConfig(
         List<Integer> assetIds,
         int difficultyLevel,
-        int problemCount,
-        int answerTimeMs
+        int problemCount
 ) {
 }

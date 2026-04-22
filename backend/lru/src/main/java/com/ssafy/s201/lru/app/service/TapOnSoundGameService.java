@@ -3,9 +3,7 @@ package com.ssafy.s201.lru.app.service;
 import com.ssafy.s201.lru.app.dto.GameType;
 import com.ssafy.s201.lru.app.dto.TapOnSoundGameConfig;
 import com.ssafy.s201.lru.app.dto.TapOnSoundGameData;
-import com.ssafy.s201.lru.app.dto.TapOnSoundProblem;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
@@ -22,16 +20,18 @@ public class TapOnSoundGameService implements GamePayloadGenerator<TapOnSoundGam
     public TapOnSoundGameData generate(TapOnSoundGameConfig config) {
         validate(config);
 
-        List<TapOnSoundProblem> problems = createProblems(config);
+        Range sessionLengthRange = resolveSessionLengthRange(config.difficultyLevel());
+        Range jitterRange = resolveJitterRange(config.difficultyLevel());
+
+        int sessionLength = pickRandomValue(sessionLengthRange);
+        List<Integer> jittersMs = createJitters(sessionLength, jitterRange);
 
         return new TapOnSoundGameData(
                 config.difficultyLevel(),
-                config.problemCount(),
-                config.goRate(),
-                config.responseTimeMs(),
-                config.jitterMinMs(),
-                config.jitterMaxMs(),
-                problems
+                sessionLength,
+                jitterRange.min(),
+                jitterRange.max(),
+                jittersMs
         );
     }
 
@@ -42,40 +42,44 @@ public class TapOnSoundGameService implements GamePayloadGenerator<TapOnSoundGam
         if (config.difficultyLevel() < 1 || config.difficultyLevel() > 5) {
             throw new IllegalArgumentException("difficultyLevel must be between 1 and 5");
         }
-        if (config.problemCount() <= 0) {
-            throw new IllegalArgumentException("problemCount must be positive");
-        }
-        if (config.goRate() < 0 || config.goRate() > 100) {
-            throw new IllegalArgumentException("goRate must be between 0 and 100");
-        }
-        if (config.jitterMinMs() <= 0 || config.jitterMaxMs() < config.jitterMinMs()) {
-            throw new IllegalArgumentException("jitter range is invalid");
-        }
-        if (config.responseTimeMs() <= 0) {
-            throw new IllegalArgumentException("responseTimeMs must be positive");
-        }
     }
 
-    private List<TapOnSoundProblem> createProblems(TapOnSoundGameConfig config) {
-        int goCount = Math.round(config.problemCount() * (config.goRate() / 100.0f));
-        List<Boolean> goSignals = new ArrayList<>(config.problemCount());
+    private Range resolveSessionLengthRange(int difficultyLevel) {
+        return switch (difficultyLevel) {
+            case 1 -> new Range(30, 30);
+            case 2 -> new Range(35, 40);
+            case 3 -> new Range(40, 50);
+            case 4 -> new Range(50, 60);
+            case 5 -> new Range(60, 60);
+            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + difficultyLevel);
+        };
+    }
 
-        for (int i = 0; i < goCount; i++) {
-            goSignals.add(true);
-        }
-        for (int i = goCount; i < config.problemCount(); i++) {
-            goSignals.add(false);
-        }
-        Collections.shuffle(goSignals);
+    private Range resolveJitterRange(int difficultyLevel) {
+        return switch (difficultyLevel) {
+            case 1 -> new Range(1500, 4000);
+            case 2 -> new Range(1200, 4000);
+            case 3 -> new Range(1000, 4000);
+            case 4, 5 -> new Range(1000, 4500);
+            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + difficultyLevel);
+        };
+    }
 
-        List<TapOnSoundProblem> problems = new ArrayList<>(config.problemCount());
-        for (int i = 0; i < config.problemCount(); i++) {
-            problems.add(new TapOnSoundProblem(
-                    i,
-                    goSignals.get(i),
-                    ThreadLocalRandom.current().nextInt(config.jitterMinMs(), config.jitterMaxMs() + 1)
-            ));
+    private int pickRandomValue(Range range) {
+        return ThreadLocalRandom.current().nextInt(range.min(), range.max() + 1);
+    }
+
+    private List<Integer> createJitters(int sessionLength, Range jitterRange) {
+        List<Integer> jitters = new ArrayList<>(sessionLength);
+        for (int i = 0; i < sessionLength; i++) {
+            jitters.add(pickRandomValue(jitterRange));
         }
-        return problems;
+        return jitters;
+    }
+
+    private record Range(
+            int min,
+            int max
+    ) {
     }
 }

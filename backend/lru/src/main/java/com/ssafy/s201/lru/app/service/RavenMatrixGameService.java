@@ -45,7 +45,6 @@ public class RavenMatrixGameService implements GamePayloadGenerator<RavenMatrixG
                 config.difficultyLevel(),
                 config.problemCount(),
                 CHOICE_COUNT,
-                config.answerTimeMs(),
                 problems
         );
     }

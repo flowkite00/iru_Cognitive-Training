@@ -18,15 +18,13 @@ class RavenPuzzleGameServiceTest {
         RavenPuzzleGameConfig config = new RavenPuzzleGameConfig(
                 List.of(11, 12, 13, 14, 15, 16),
                 2,
-                10,
-                30000
+                10
         );
 
         RavenPuzzleGameData result = ravenPuzzleGameService.generate(config);
 
         assertEquals(10, result.problemCount());
         assertEquals(4, result.choiceCount());
-        assertEquals(30000, result.answerTimeMs());
         assertEquals(10, result.problems().size());
 
         for (RavenPuzzleGameProblem problem : result.problems()) {

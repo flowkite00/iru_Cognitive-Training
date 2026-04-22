@@ -45,7 +45,6 @@ public class RavenPuzzleGameService implements GamePayloadGenerator<RavenPuzzleG
                 config.difficultyLevel(),
                 config.problemCount(),
                 CHOICE_COUNT,
-                config.answerTimeMs(),
                 problems
         );
     }
