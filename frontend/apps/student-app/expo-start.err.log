@@ -1,0 +1,42 @@
+λ  WARN  props.pointerEvents is deprecated. Use style.pointerEvents 
+  console.warn (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\expo\node_modules\@expo\cli\src\start\server\serverLogLikeMetro.ts:161:21)
+  warnOnce (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\modules\warnOnce\index.js:24:13)
+  createDOMProps (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\modules\createDOMProps\index.js:805:13)
+  createElement (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\exports\createElement\index.js:23:32)
+  Component (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\exports\View\index.js:111:23)
+  Object.callComponentInDEV [as react-stack-bottom-frame] (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:8970:18)
+  renderWithHooks (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:4699:19)
+  run (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:5539:39)
+  retryNode (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:5899:31)
+  renderNodeDestructive (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:5849:11)
+λ  WARN  props.pointerEvents is deprecated. Use style.pointerEvents 
+  console.warn (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\expo\node_modules\@expo\cli\src\start\server\serverLogLikeMetro.ts:161:21)
+  warnOnce (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\modules\warnOnce\index.js:24:13)
+  createDOMProps (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\modules\createDOMProps\index.js:805:13)
+  createElement (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\exports\createElement\index.js:23:32)
+  Component (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\exports\View\index.js:111:23)
+  Object.callComponentInDEV [as react-stack-bottom-frame] (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:8970:18)
+  renderWithHooks (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:4699:19)
+  run (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:5539:39)
+  retryNode (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:5899:31)
+  renderNodeDestructive (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:5849:11)
+Error: Cannot pipe to a closed or destroyed stream
+    at pipelineImpl (node:internal/streams/pipeline:264:15)
+    at node:stream/promises:31:5
+    at new Promise (<anonymous>)
+    at pipeline (node:stream/promises:20:10)
+    at respond (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\expo-server\src\vendor\http.ts:138:19)
+    at C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\expo-server\src\vendor\http.ts:68:13
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+λ  WARN  props.pointerEvents is deprecated. Use style.pointerEvents 
+  console.warn (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\expo\node_modules\@expo\cli\src\start\server\serverLogLikeMetro.ts:161:21)
+  warnOnce (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\modules\warnOnce\index.js:24:13)
+  createDOMProps (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\modules\createDOMProps\index.js:805:13)
+  createElement (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\exports\createElement\index.js:23:32)
+  Component (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-native-web\dist\exports\View\index.js:111:23)
+  Object.callComponentInDEV [as react-stack-bottom-frame] (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:8970:18)
+  renderWithHooks (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:4699:19)
+  run (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:5539:39)
+  retryNode (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:5899:31)
+  renderNodeDestructive (C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app\node_modules\react-dom\cjs\react-dom-server-legacy.node.development.js:5849:11)
+^C
