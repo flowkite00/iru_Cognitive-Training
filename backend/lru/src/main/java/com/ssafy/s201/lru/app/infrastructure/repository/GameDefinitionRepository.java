@@ -15,13 +15,19 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class GameDefinitionRepository {
 
-    private static final Map<Long, GameType> GAME_TYPE_BY_GAME_ID = Map.of(
-            4L, GameType.N_BACK,
-            3L, GameType.SHADOW,
-            11L, GameType.RAVEN_MATRIX,
-            12L, GameType.RAVEN_PUZZLE,
-            2L, GameType.TAP_ON_SOUND,
-            9L, GameType.REASONING_SPEECH
+    private static final Map<Long, GameType> GAME_TYPE_BY_GAME_ID = Map.ofEntries(
+            Map.entry(1L, GameType.GO_NOGO),
+            Map.entry(2L, GameType.TAP_ON_SOUND),
+            Map.entry(3L, GameType.SHADOW),
+            Map.entry(4L, GameType.N_BACK),
+            Map.entry(5L, GameType.STAR_POSITION_MEMORY),
+            Map.entry(6L, GameType.DIGIT_SPAN),
+            Map.entry(7L, GameType.SOCIAL_SKILL),
+            Map.entry(8L, GameType.VOCABULARY_COMPREHENSION),
+            Map.entry(9L, GameType.REASONING_SPEECH),
+            Map.entry(10L, GameType.HANOI),
+            Map.entry(11L, GameType.RAVEN_MATRIX),
+            Map.entry(12L, GameType.RAVEN_PUZZLE)
     );
 
     private final NamedParameterJdbcTemplate jdbcTemplate;

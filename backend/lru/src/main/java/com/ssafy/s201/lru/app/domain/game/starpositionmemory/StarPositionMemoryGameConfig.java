@@ -5,6 +5,10 @@ import java.util.List;
 public record StarPositionMemoryGameConfig(
         int difficultyLevel,
         int problemCount,
+        int itemCount,
+        boolean hasDistractor,
+        int displayTimeMs,
+        int responseTimeMs,
         List<Integer> starAssetIds,
         List<Integer> distractorAssetIds
 ) {

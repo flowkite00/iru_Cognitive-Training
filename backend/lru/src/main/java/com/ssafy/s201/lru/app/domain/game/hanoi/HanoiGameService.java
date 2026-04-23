@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 public class HanoiGameService implements GamePayloadGenerator<HanoiGameConfig> {
 
     private static final int PEG_COUNT = 3;
-    private static final int TIME_LIMIT_SECONDS = 300;
     private static final List<String> DISK_COLORS = List.of(
             "#FF5733",
             "#33FF57",
@@ -35,8 +34,8 @@ public class HanoiGameService implements GamePayloadGenerator<HanoiGameConfig> {
         validate(config);
 
         int level = config.difficultyLevel();
-        int diskCount = resolveDiskCount(level);
-        int minMoves = (int) Math.pow(2, diskCount) - 1;
+        int diskCount = config.diskCount();
+        int minMoves = config.minMoves();
         int startPeg = ThreadLocalRandom.current().nextInt(PEG_COUNT);
         int targetPeg = pickTargetPeg(startPeg);
         List<DiskInfo> disks = createDiskInfos(config.assetIds(), diskCount);
@@ -49,7 +48,7 @@ public class HanoiGameService implements GamePayloadGenerator<HanoiGameConfig> {
                 startPeg,
                 targetPeg,
                 disks,
-                TIME_LIMIT_SECONDS
+                config.timeLimitMs() / 1000
         );
     }
 
@@ -63,22 +62,22 @@ public class HanoiGameService implements GamePayloadGenerator<HanoiGameConfig> {
         if (config.assetIds() == null || config.assetIds().isEmpty()) {
             throw new IllegalArgumentException("assetIds must not be empty");
         }
+        if (config.diskCount() <= 0) {
+            throw new IllegalArgumentException("diskCount must be positive");
+        }
+        if (config.minMoves() <= 0) {
+            throw new IllegalArgumentException("minMoves must be positive");
+        }
+        if (config.timeLimitMs() <= 0) {
+            throw new IllegalArgumentException("timeLimitMs must be positive");
+        }
 
         long distinctAssetCount = config.assetIds().stream()
                 .distinct()
                 .count();
-        if (distinctAssetCount < resolveDiskCount(config.difficultyLevel())) {
+        if (distinctAssetCount < config.diskCount()) {
             throw new IllegalArgumentException("assetIds must contain at least diskCount distinct assets");
         }
-    }
-
-    private int resolveDiskCount(int level) {
-        return switch (level) {
-            case 1 -> 2;
-            case 2 -> 3;
-            case 3 -> 4;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
     }
 
     private int pickTargetPeg(int startPeg) {

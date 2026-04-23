@@ -27,9 +27,9 @@ public class DigitSpanGameService implements GamePayloadGenerator<DigitSpanGameC
 
         int level = config.difficultyLevel();
         boolean reverseMode = config.reverseMode();
-        int sequenceLength = resolveSequenceLength(level, reverseMode);
-        int problemCount = resolveProblemCount(level, reverseMode);
-        int timeLimit = resolveTimeLimitSeconds(level, reverseMode);
+        int sequenceLength = config.sequenceLength();
+        int problemCount = config.problemCount();
+        int timeLimit = config.responseTimeMs() / 1000;
 
         List<DigitSpanProblem> problems = new ArrayList<>(problemCount);
 
@@ -64,71 +64,20 @@ public class DigitSpanGameService implements GamePayloadGenerator<DigitSpanGameC
         if (config.difficultyLevel() < 1 || config.difficultyLevel() > 5) {
             throw new IllegalArgumentException("difficultyLevel must be between 1 and 5");
         }
+        if (config.problemCount() <= 0) {
+            throw new IllegalArgumentException("problemCount must be positive");
+        }
+        if (config.sequenceLength() <= 0 || config.sequenceLength() > NUMBER_PAD.size()) {
+            throw new IllegalArgumentException("sequenceLength must be between 1 and 9");
+        }
+        if (config.responseTimeMs() <= 0) {
+            throw new IllegalArgumentException("responseTimeMs must be positive");
+        }
     }
 
     private List<Integer> generateRandomDigits(int length) {
         List<Integer> numberPad = new ArrayList<>(NUMBER_PAD);
         Collections.shuffle(numberPad);
         return new ArrayList<>(numberPad.subList(0, length));
-    }
-
-    private int resolveSequenceLength(int level, boolean reverseMode) {
-        if (!reverseMode) {
-            return switch (level) {
-                case 1, 2 -> 3;
-                case 3, 4 -> 4;
-                case 5 -> 5;
-                default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-            };
-        }
-
-        return switch (level) {
-            case 1 -> 2;
-            case 2, 3 -> 3;
-            case 4, 5 -> 4;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
-    }
-
-    private int resolveProblemCount(int level, boolean reverseMode) {
-        if (!reverseMode) {
-            return switch (level) {
-                case 1 -> 6;
-                case 2 -> 5;
-                case 3, 4 -> 4;
-                case 5 -> 3;
-                default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-            };
-        }
-
-        return switch (level) {
-            case 1 -> 5;
-            case 2 -> 4;
-            case 3, 4 -> 3;
-            case 5 -> 2;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
-    }
-
-    private int resolveTimeLimitSeconds(int level, boolean reverseMode) {
-        if (!reverseMode) {
-            return switch (level) {
-                case 1 -> 15;
-                case 2 -> 18;
-                case 3 -> 22;
-                case 4 -> 25;
-                case 5 -> 30;
-                default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-            };
-        }
-
-        return switch (level) {
-            case 1 -> 18;
-            case 2 -> 25;
-            case 3 -> 30;
-            case 4 -> 35;
-            case 5 -> 45;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
     }
 }

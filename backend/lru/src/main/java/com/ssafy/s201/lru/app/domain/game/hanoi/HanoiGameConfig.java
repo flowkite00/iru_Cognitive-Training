@@ -5,6 +5,9 @@ import java.util.List;
 public record HanoiGameConfig(
         List<Integer> assetIds,
         int difficultyLevel,
-        boolean reverseMode
+        boolean reverseMode,
+        int diskCount,
+        int minMoves,
+        int timeLimitMs
 ) {
 }

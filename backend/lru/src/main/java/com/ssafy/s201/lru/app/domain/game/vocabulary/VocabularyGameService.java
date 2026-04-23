@@ -17,8 +17,6 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
 
     private static final int CHOICE_COUNT = 4;
     private static final int TOTAL_SESSION_TIME = 180;
-    private static final int SOLVING_TIME_LIMIT = 20;
-    private static final int STT_TIME_LIMIT = 10;
 
     @Override
     public GameType supports() {
@@ -43,8 +41,8 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
                     source.targetWord(),
                     source.answerChoice(),
                     choices,
-                    SOLVING_TIME_LIMIT,
-                    STT_TIME_LIMIT
+                    config.solvingTimeLimitSeconds(),
+                    config.sttTimeLimitSeconds()
             ));
         }
 
@@ -66,6 +64,12 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
         }
         if (config.problemCount() <= 0) {
             throw new IllegalArgumentException("problemCount must be positive");
+        }
+        if (config.solvingTimeLimitSeconds() <= 0) {
+            throw new IllegalArgumentException("solvingTimeLimitSeconds must be positive");
+        }
+        if (config.sttTimeLimitSeconds() <= 0) {
+            throw new IllegalArgumentException("sttTimeLimitSeconds must be positive");
         }
         if (config.sources() == null || config.sources().size() < config.problemCount()) {
             throw new IllegalArgumentException("sources must contain at least problemCount problems");

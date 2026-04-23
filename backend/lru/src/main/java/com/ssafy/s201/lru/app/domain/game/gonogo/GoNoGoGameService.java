@@ -26,10 +26,10 @@ public class GoNoGoGameService implements GamePayloadGenerator<GoNoGoGameConfig>
         validate(config);
 
         int level = config.difficultyLevel();
-        int totalTrials = resolveTotalTrials(level);
+        int totalTrials = config.totalTrials();
         int goRatio = resolveGoRatio(level);
-        int sdMs = resolveSdMs(level);
-        int isiMs = resolveIsiMs(level);
+        int sdMs = config.sdMs();
+        int isiMs = config.isiMs();
         int goAssetId = config.goAssetIds().get(0);
         int noGoAssetId = config.noGoAssetIds().get(0);
 
@@ -68,6 +68,15 @@ public class GoNoGoGameService implements GamePayloadGenerator<GoNoGoGameConfig>
         if (config.difficultyLevel() < 1 || config.difficultyLevel() > 5) {
             throw new IllegalArgumentException("difficultyLevel must be between 1 and 5");
         }
+        if (config.totalTrials() <= 0) {
+            throw new IllegalArgumentException("totalTrials must be positive");
+        }
+        if (config.sdMs() <= 0) {
+            throw new IllegalArgumentException("sdMs must be positive");
+        }
+        if (config.isiMs() <= 0) {
+            throw new IllegalArgumentException("isiMs must be positive");
+        }
         if (config.goAssetIds() == null || config.goAssetIds().isEmpty()) {
             throw new IllegalArgumentException("goAssetIds must not be empty");
         }
@@ -92,17 +101,6 @@ public class GoNoGoGameService implements GamePayloadGenerator<GoNoGoGameConfig>
         return stimulusTypes;
     }
 
-    private int resolveTotalTrials(int level) {
-        return switch (level) {
-            case 1 -> 30;
-            case 2 -> 40;
-            case 3 -> 50;
-            case 4 -> 60;
-            case 5 -> 80;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
-    }
-
     private int resolveGoRatio(int level) {
         return switch (level) {
             case 1 -> 85;
@@ -114,25 +112,4 @@ public class GoNoGoGameService implements GamePayloadGenerator<GoNoGoGameConfig>
         };
     }
 
-    private int resolveSdMs(int level) {
-        return switch (level) {
-            case 1 -> 1000;
-            case 2 -> 800;
-            case 3 -> 700;
-            case 4 -> 600;
-            case 5 -> 500;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
-    }
-
-    private int resolveIsiMs(int level) {
-        return switch (level) {
-            case 1 -> 1500;
-            case 2 -> 1200;
-            case 3 -> 1000;
-            case 4 -> 800;
-            case 5 -> 600;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
-    }
 }
