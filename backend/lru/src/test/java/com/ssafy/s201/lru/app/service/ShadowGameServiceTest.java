@@ -1,11 +1,10 @@
-package com.ssafy.s201.lru.app.application;
+package com.ssafy.s201.lru.app.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameConfig;
 import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameData;
-import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameProblem;
 import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -17,6 +16,8 @@ class ShadowGameServiceTest {
     @Test
     void generateCreatesProblemsWithDifficultyBasedChoiceCount() {
         ShadowGameConfig config = new ShadowGameConfig(
+                null,
+                null,
                 List.of(1, 2, 3, 4, 5, 6),
                 3,
                 30,
@@ -29,11 +30,10 @@ class ShadowGameServiceTest {
         assertEquals(30, result.problemCount());
         assertEquals(5, result.choiceCount());
         assertEquals(1000, result.answerTimeMs());
-        assertEquals(30, result.problems().size());
+        assertEquals(30, result.questions().size());
 
-        for (ShadowGameProblem problem : result.problems()) {
-            assertEquals(5, problem.choiceAssetIds().size());
-            assertTrue(problem.choiceAssetIds().contains(problem.answerAssetId()));
-        }
+        assertTrue(result.questions().stream().allMatch(question -> question.options().size() == 5));
+        assertTrue(result.questions().stream()
+                .allMatch(question -> question.options().stream().anyMatch(option -> option.isAnswer())));
     }
 }

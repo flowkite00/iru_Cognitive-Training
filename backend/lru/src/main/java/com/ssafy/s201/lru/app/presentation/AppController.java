@@ -14,6 +14,7 @@ import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionRequest;
 import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionResponse;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,6 +24,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/app")
 public class AppController {
+
+    private static final Set<GameType> TEST_GAME_TYPES = Set.of(
+            GameType.TAP_ON_SOUND,
+            GameType.SHADOW,
+            GameType.REASONING_SPEECH,
+            GameType.RAVEN_MATRIX,
+            GameType.RAVEN_PUZZLE,
+            GameType.N_BACK
+    );
 
     private final TrainingGameAssembler trainingGameAssembler;
     private final GameDefinitionService gameDefinitionService;
@@ -48,7 +58,7 @@ public class AppController {
             @RequestBody StartTrainingSessionRequest request
     ) {
         List<GameDefinition> activeGames = gameDefinitionService.getActiveSupportedGames();
-        List<TrainingGameAssembler.GameConfigSpec<?>> selectedGames = gameDefinitionConfigMapper.toSpecs(
+        List<TrainingGameAssembler.GameConfigSpec<?>> selectedGames = buildSpecs(
                 activeGames,
                 Map.ofEntries(
                         Map.entry(GameType.GO_NOGO, 2),
@@ -63,15 +73,49 @@ public class AppController {
                         Map.entry(GameType.HANOI, 3),
                         Map.entry(GameType.RAVEN_MATRIX, 1),
                         Map.entry(GameType.RAVEN_PUZZLE, 2)
-                ),
-                reasoningSpeechSources(),
-                vocabularySources(),
-                socialSkillSources()
+                )
         );
 
         return new StartTrainingSessionResponse(
                 "started",
                 trainingGameAssembler.assemble(selectedGames)
+        );
+    }
+
+    @GetMapping("/training-sessions/test")
+    public StartTrainingSessionResponse getTestTrainingSession() {
+        List<GameDefinition> activeGames = gameDefinitionService.getActiveSupportedGames().stream()
+                .filter(game -> TEST_GAME_TYPES.contains(game.gameType()))
+                .toList();
+
+        List<TrainingGameAssembler.GameConfigSpec<?>> selectedGames = buildSpecs(
+                activeGames,
+                Map.ofEntries(
+                        Map.entry(GameType.TAP_ON_SOUND, 3),
+                        Map.entry(GameType.SHADOW, 3),
+                        Map.entry(GameType.REASONING_SPEECH, 3),
+                        Map.entry(GameType.RAVEN_MATRIX, 3),
+                        Map.entry(GameType.RAVEN_PUZZLE, 3),
+                        Map.entry(GameType.N_BACK, 3)
+                )
+        );
+
+        return new StartTrainingSessionResponse(
+                "test_started",
+                trainingGameAssembler.assemble(selectedGames)
+        );
+    }
+
+    private List<TrainingGameAssembler.GameConfigSpec<?>> buildSpecs(
+            List<GameDefinition> activeGames,
+            Map<GameType, Integer> difficultyLevels
+    ) {
+        return gameDefinitionConfigMapper.toSpecs(
+                activeGames,
+                difficultyLevels,
+                reasoningSpeechSources(),
+                vocabularySources(),
+                socialSkillSources()
         );
     }
 

@@ -16,8 +16,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
 
-    private static final int MIN_CLICK_RATE = 45;
-    private static final int MAX_CLICK_RATE = 65;
+    private static final String TEMP_ASSET_URL = "https://picsum.photos/id/237/200/300";
 
     @Override
     public GameType supports() {
@@ -28,9 +27,9 @@ public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
     public NBackGameData generate(NBackGameConfig config) {
         validate(config);
 
-        int clickRate = ThreadLocalRandom.current().nextInt(MIN_CLICK_RATE, MAX_CLICK_RATE + 1);
+        int clickRate = ThreadLocalRandom.current().nextInt(config.clickRateMin(), config.clickRateMax() + 1);
         int problemCount = config.problemCount();
-        int[] backLevels = createBackLevels(config.difficultyLevel(), problemCount);
+        int[] backLevels = createBackLevels(config.backLevelMin(), config.backLevelMax(), problemCount);
 
         List<Integer> targetCandidates = collectTargetCandidates(backLevels);
         int requestedTargetCount = Math.round(problemCount * (clickRate / 100.0f));
@@ -42,19 +41,20 @@ public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
 
         for (int index = 0; index < problemCount; index++) {
             problems.add(new NBackProblem(
-                    index,
-                    assets.get(index),
                     backLevels[index],
+                    assets.get(index),
+                    config.assetIds().indexOf(assets.get(index)),
                     targetIndexes.contains(index)
             ));
         }
 
         return new NBackGameData(
+                config.sessionId(),
                 config.difficultyLevel(),
                 problemCount,
-                config.answerTimeMs(),
                 clickRate,
-                targetCount,
+                config.answerTimeMs(),
+                createAssetList(config.assetIds().size()),
                 problems
         );
     }
@@ -72,19 +72,22 @@ public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
         if (config.difficultyLevel() < 1 || config.difficultyLevel() > 3) {
             throw new IllegalArgumentException("difficultyLevel must be between 1 and 3");
         }
+        if (config.answerTimeMs() <= 0) {
+            throw new IllegalArgumentException("answerTimeMs must be positive");
+        }
+        if (config.clickRateMin() < 0 || config.clickRateMax() > 100 || config.clickRateMin() > config.clickRateMax()) {
+            throw new IllegalArgumentException("clickRate range is invalid");
+        }
+        if (config.backLevelMin() <= 0 || config.backLevelMin() > config.backLevelMax()) {
+            throw new IllegalArgumentException("backLevel range is invalid");
+        }
     }
 
-    private int[] createBackLevels(int difficultyLevel, int problemCount) {
+    private int[] createBackLevels(int backLevelMin, int backLevelMax, int problemCount) {
         int[] backLevels = new int[problemCount];
 
         for (int index = 0; index < problemCount; index++) {
-            if (difficultyLevel == 1) {
-                backLevels[index] = 1;
-            } else if (difficultyLevel == 2) {
-                backLevels[index] = 2;
-            } else {
-                backLevels[index] = ThreadLocalRandom.current().nextBoolean() ? 1 : 2;
-            }
+            backLevels[index] = ThreadLocalRandom.current().nextInt(backLevelMin, backLevelMax + 1);
         }
 
         return backLevels;
@@ -136,5 +139,13 @@ public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
         List<Integer> source = candidates.isEmpty() ? assetIds : candidates;
         int randomIndex = ThreadLocalRandom.current().nextInt(source.size());
         return source.get(randomIndex);
+    }
+
+    private List<String> createAssetList(int assetCount) {
+        List<String> assetList = new ArrayList<>(assetCount);
+        for (int index = 0; index < assetCount; index++) {
+            assetList.add(TEMP_ASSET_URL);
+        }
+        return assetList;
     }
 }

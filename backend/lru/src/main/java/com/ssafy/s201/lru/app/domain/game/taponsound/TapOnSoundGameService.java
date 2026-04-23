@@ -26,6 +26,7 @@ public class TapOnSoundGameService implements GamePayloadGenerator<TapOnSoundGam
         List<TapOnSoundProblem> problems = createProblems(config);
 
         return new TapOnSoundGameData(
+                null,
                 config.difficultyLevel(),
                 config.problemCount(),
                 config.goRate(),
