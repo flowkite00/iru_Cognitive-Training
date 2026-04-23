@@ -21,7 +21,6 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
 
     private static final int CHOICE_COUNT = 3;
     private static final int TOTAL_SESSION_TIME = 180;
-    private static final int TIME_LIMIT_SECONDS = 15;
     private static final Set<SocialChoiceType> REQUIRED_CHOICE_TYPES = EnumSet.allOf(SocialChoiceType.class);
 
     @Override
@@ -47,7 +46,7 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
                     source.audioUrl(),
                     source.characterASpeech(),
                     choices,
-                    TIME_LIMIT_SECONDS
+                    config.timeLimitSeconds()
             ));
         }
 
@@ -69,6 +68,9 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
         }
         if (config.problemCount() <= 0) {
             throw new IllegalArgumentException("problemCount must be positive");
+        }
+        if (config.timeLimitSeconds() <= 0) {
+            throw new IllegalArgumentException("timeLimitSeconds must be positive");
         }
         if (config.sources() == null || config.sources().size() < config.problemCount()) {
             throw new IllegalArgumentException("sources must contain at least problemCount problems");

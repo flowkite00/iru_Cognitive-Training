@@ -5,6 +5,8 @@ import java.util.List;
 public record VocabularyGameConfig(
         int difficultyLevel,
         int problemCount,
+        int solvingTimeLimitSeconds,
+        int sttTimeLimitSeconds,
         List<VocabularySource> sources
 ) {
 }

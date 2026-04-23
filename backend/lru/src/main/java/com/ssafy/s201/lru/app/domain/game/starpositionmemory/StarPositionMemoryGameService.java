@@ -28,9 +28,9 @@ public class StarPositionMemoryGameService implements GamePayloadGenerator<StarP
         validate(config);
 
         int level = config.difficultyLevel();
-        int targetCount = resolveTargetCount(level);
-        int timeLimit = resolveTimeLimitSeconds(level);
-        double displayTime = resolveDisplayTimeSeconds(level);
+        int targetCount = config.itemCount();
+        int timeLimit = config.responseTimeMs() / 1000;
+        double displayTime = config.displayTimeMs() / 1000.0;
 
         List<StarPositionMemoryProblem> problems = new ArrayList<>(config.problemCount());
 
@@ -62,10 +62,19 @@ public class StarPositionMemoryGameService implements GamePayloadGenerator<StarP
         if (config.problemCount() <= 0) {
             throw new IllegalArgumentException("problemCount must be positive");
         }
+        if (config.itemCount() < 1 || config.itemCount() > MAX_SLOT_COUNT) {
+            throw new IllegalArgumentException("itemCount must be between 1 and 5");
+        }
+        if (config.displayTimeMs() <= 0) {
+            throw new IllegalArgumentException("displayTimeMs must be positive");
+        }
+        if (config.responseTimeMs() <= 0) {
+            throw new IllegalArgumentException("responseTimeMs must be positive");
+        }
         if (config.starAssetIds() == null || config.starAssetIds().isEmpty()) {
             throw new IllegalArgumentException("starAssetIds must not be empty");
         }
-        if (usesDistractor(config.difficultyLevel(), resolveTargetCount(config.difficultyLevel()))
+        if (config.hasDistractor()
                 && (config.distractorAssetIds() == null || config.distractorAssetIds().isEmpty())) {
             throw new IllegalArgumentException("distractorAssetIds must not be empty for this difficulty");
         }
@@ -78,7 +87,7 @@ public class StarPositionMemoryGameService implements GamePayloadGenerator<StarP
             int timeLimit,
             double displayTime
     ) {
-        boolean useDistractor = usesDistractor(config.difficultyLevel(), targetCount);
+        boolean useDistractor = config.hasDistractor();
         int activeStarCount = useDistractor ? targetCount + 1 : targetCount;
 
         List<Integer> availableIndices = centralIndices(activeStarCount);
@@ -116,40 +125,6 @@ public class StarPositionMemoryGameService implements GamePayloadGenerator<StarP
                 timeLimit,
                 activeStarCount
         );
-    }
-
-    private boolean usesDistractor(int level, int targetCount) {
-        return level >= 2 && targetCount < MAX_SLOT_COUNT;
-    }
-
-    private int resolveTargetCount(int level) {
-        return switch (level) {
-            case 1, 2 -> 3;
-            case 3, 4 -> 4;
-            case 5 -> 5;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
-    }
-
-    private int resolveTimeLimitSeconds(int level) {
-        return switch (level) {
-            case 1 -> 15;
-            case 2 -> 18;
-            case 3 -> 22;
-            case 4 -> 25;
-            case 5 -> 30;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
-    }
-
-    private double resolveDisplayTimeSeconds(int level) {
-        return switch (level) {
-            case 1, 2 -> 2.0;
-            case 3 -> 1.7;
-            case 4 -> 1.5;
-            case 5 -> 1.2;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
     }
 
     private List<Integer> centralIndices(int count) {

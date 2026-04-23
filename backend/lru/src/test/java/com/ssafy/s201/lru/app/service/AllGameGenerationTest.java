@@ -204,6 +204,8 @@ class AllGameGenerationTest {
                 new VocabularyGameConfig(
                         2,
                         6,
+                        20,
+                        10,
                         List.of(
                                 new VocabularySource(1L, "민준이는 배가 고파서 주방으로 갔어요.", "주방", "음식을 준비하는 곳",
                                         List.of("잠을 자는 곳", "공부하는 곳", "운동하는 곳")),
@@ -243,6 +245,7 @@ class AllGameGenerationTest {
                 new SocialSkillGameConfig(
                         2,
                         12,
+                        15,
                         socialSkillSources()
                 )
         );
@@ -275,6 +278,10 @@ class AllGameGenerationTest {
                 new StarPositionMemoryGameConfig(
                         3,
                         8,
+                        4,
+                        true,
+                        1700,
+                        22000,
                         List.of(101, 102, 103),
                         List.of(201, 202, 203)
                 )
@@ -304,7 +311,7 @@ class AllGameGenerationTest {
 
     @Test
     void generatesForwardDigitSpanGame() {
-        DigitSpanGameData result = digitSpanGameService.generate(new DigitSpanGameConfig(3, false));
+        DigitSpanGameData result = digitSpanGameService.generate(new DigitSpanGameConfig(3, false, 4, 4, 22000));
 
         assertEquals(3, result.difficultyLevel());
         assertEquals(false, result.reverseMode());
@@ -323,7 +330,7 @@ class AllGameGenerationTest {
 
     @Test
     void generatesReverseDigitSpanGame() {
-        DigitSpanGameData result = digitSpanGameService.generate(new DigitSpanGameConfig(3, true));
+        DigitSpanGameData result = digitSpanGameService.generate(new DigitSpanGameConfig(3, true, 3, 3, 30000));
 
         assertEquals(3, result.difficultyLevel());
         assertEquals(true, result.reverseMode());
@@ -347,7 +354,7 @@ class AllGameGenerationTest {
     @Test
     void generatesHanoiGame() {
         HanoiGameData result = hanoiGameService.generate(
-                new HanoiGameConfig(List.of(301, 302, 303, 304, 305), 3, false)
+                new HanoiGameConfig(List.of(301, 302, 303, 304, 305), 3, false, 4, 15, 300000)
         );
 
         assertEquals(3, result.difficultyLevel());
@@ -370,7 +377,7 @@ class AllGameGenerationTest {
     @Test
     void generatesGoNoGoGame() {
         GoNoGoGameData result = goNoGoGameService.generate(
-                new GoNoGoGameConfig(2, List.of(401), List.of(501))
+                new GoNoGoGameConfig(2, 40, 800, 1200, List.of(401), List.of(501))
         );
 
         assertEquals(2, result.difficultyLevel());
