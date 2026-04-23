@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 public class GameDefinitionConfigMapper {
 
     private static final Map<GameType, List<Integer>> TEMP_ASSET_IDS_BY_GAME_TYPE = Map.of(
-            GameType.N_BACK, List.of(1, 2, 3, 4),
+            GameType.N_BACK, List.of(1, 2, 3),
             GameType.SHADOW, List.of(11, 12, 13, 14, 15, 16),
             GameType.RAVEN_MATRIX, List.of(21, 22, 23, 24, 25, 26),
             GameType.RAVEN_PUZZLE, List.of(31, 32, 33, 34, 35, 36),
@@ -101,12 +101,19 @@ public class GameDefinitionConfigMapper {
                     getTempDistractorAssetIds(definition.gameType())
             );
             case N_BACK -> new NBackGameConfig(
+                    null,
                     getTempAssetIds(definition.gameType()),
                     difficultyLevel,
                     problemCount,
-                    getRequiredInt(levelConfig, "answer_time_ms")
+                    getRequiredInt(levelConfig, "answer_time_ms"),
+                    getRequiredInt(levelConfig.path("checkPer"), "min"),
+                    getRequiredInt(levelConfig.path("checkPer"), "max"),
+                    getBackLevelMin(levelConfig),
+                    getBackLevelMax(levelConfig)
             );
             case SHADOW -> new ShadowGameConfig(
+                    null,
+                    definition.gameId(),
                     getTempAssetIds(definition.gameType()),
                     difficultyLevel,
                     problemCount,
@@ -114,12 +121,14 @@ public class GameDefinitionConfigMapper {
                     getRequiredInt(levelConfig, "answer_time_ms")
             );
             case RAVEN_MATRIX -> new RavenMatrixGameConfig(
+                    null,
                     getTempAssetIds(definition.gameType()),
                     difficultyLevel,
                     problemCount,
                     getRequiredInt(levelConfig, "answer_time_ms")
             );
             case RAVEN_PUZZLE -> new RavenPuzzleGameConfig(
+                    null,
                     getTempAssetIds(definition.gameType()),
                     difficultyLevel,
                     problemCount,
@@ -129,8 +138,8 @@ public class GameDefinitionConfigMapper {
                     difficultyLevel,
                     problemCount,
                     getRequiredInt(levelConfig, "go_rate"),
-                    getRequiredInt(levelConfig, "jiter_min_ms", "jitter_min_ms"),
-                    getRequiredInt(levelConfig, "jiter_max_ms", "jitter_max_ms"),
+                    getRequiredInt(levelConfig, "jitter_min_ms"),
+                    getRequiredInt(levelConfig, "jitter_max_ms"),
                     getRequiredInt(levelConfig, "response_time_ms")
             );
             case STAR_POSITION_MEMORY -> new StarPositionMemoryGameConfig(
@@ -151,8 +160,11 @@ public class GameDefinitionConfigMapper {
                     vocabularySources
             );
             case REASONING_SPEECH -> new ReasoningSpeechGameConfig(
+                    null,
+                    definition.gameId(),
                     difficultyLevel,
                     problemCount,
+                    getRequiredInt(levelConfig, "choiceCount"),
                     getRequiredInt(levelConfig, "answer_time_ms"),
                     reasoningSpeechSources
             );
@@ -306,6 +318,44 @@ public class GameDefinitionConfigMapper {
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "INVALID_GAME_CONFIG",
                 "Missing boolean field in game_config: " + fieldName,
+                List.of()
+        );
+    }
+
+    private int getBackLevelMin(JsonNode levelConfig) {
+        JsonNode backCount = levelConfig.path("backCount");
+        if (backCount.isInt()) {
+            return backCount.asInt();
+        }
+
+        JsonNode minNode = backCount.path("min");
+        if (minNode.isInt()) {
+            return minNode.asInt();
+        }
+
+        throw new BusinessException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "INVALID_GAME_CONFIG",
+                "Missing integer field in game_config: backCount.min",
+                List.of()
+        );
+    }
+
+    private int getBackLevelMax(JsonNode levelConfig) {
+        JsonNode backCount = levelConfig.path("backCount");
+        if (backCount.isInt()) {
+            return backCount.asInt();
+        }
+
+        JsonNode maxNode = backCount.path("max");
+        if (maxNode.isInt()) {
+            return maxNode.asInt();
+        }
+
+        throw new BusinessException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "INVALID_GAME_CONFIG",
+                "Missing integer field in game_config: backCount.max",
                 List.of()
         );
     }

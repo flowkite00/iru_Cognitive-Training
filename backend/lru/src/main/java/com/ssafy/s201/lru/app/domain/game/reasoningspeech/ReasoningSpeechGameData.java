@@ -3,10 +3,10 @@ package com.ssafy.s201.lru.app.domain.game.reasoningspeech;
 import java.util.List;
 
 public record ReasoningSpeechGameData(
-        int difficultyLevel,
-        int problemCount,
-        int choiceCount,
+        Long sessionId,
+        int level,
+        int totalQuestions,
         int answerTimeMs,
-        List<ReasoningSpeechProblem> problems
+        List<ReasoningSpeechQuestion> questions
 ) {
 }

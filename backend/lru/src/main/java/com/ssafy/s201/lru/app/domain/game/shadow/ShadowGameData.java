@@ -3,10 +3,11 @@ package com.ssafy.s201.lru.app.domain.game.shadow;
 import java.util.List;
 
 public record ShadowGameData(
+        Long sessionId,
         int difficultyLevel,
-        int problemCount,
         int choiceCount,
+        int problemCount,
         int answerTimeMs,
-        List<ShadowGameProblem> problems
+        List<ShadowQuestion> questions
 ) {
 }

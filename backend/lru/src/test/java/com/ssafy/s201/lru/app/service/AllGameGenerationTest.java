@@ -1,4 +1,4 @@
-package com.ssafy.s201.lru.app.application;
+package com.ssafy.s201.lru.app.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -23,21 +23,23 @@ import com.ssafy.s201.lru.app.domain.game.nback.NBackGameService;
 import com.ssafy.s201.lru.app.domain.game.nback.NBackProblem;
 import com.ssafy.s201.lru.app.domain.game.ravenmatrix.RavenMatrixGameConfig;
 import com.ssafy.s201.lru.app.domain.game.ravenmatrix.RavenMatrixGameData;
-import com.ssafy.s201.lru.app.domain.game.ravenmatrix.RavenMatrixGameProblem;
 import com.ssafy.s201.lru.app.domain.game.ravenmatrix.RavenMatrixGameService;
+import com.ssafy.s201.lru.app.domain.game.ravenmatrix.RavenMatrixOption;
+import com.ssafy.s201.lru.app.domain.game.ravenmatrix.RavenMatrixQuestion;
 import com.ssafy.s201.lru.app.domain.game.ravenpuzzle.RavenPuzzleGameConfig;
 import com.ssafy.s201.lru.app.domain.game.ravenpuzzle.RavenPuzzleGameData;
-import com.ssafy.s201.lru.app.domain.game.ravenpuzzle.RavenPuzzleGameProblem;
 import com.ssafy.s201.lru.app.domain.game.ravenpuzzle.RavenPuzzleGameService;
+import com.ssafy.s201.lru.app.domain.game.ravenpuzzle.RavenPuzzleOption;
+import com.ssafy.s201.lru.app.domain.game.ravenpuzzle.RavenPuzzleQuestion;
 import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechGameConfig;
 import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechGameData;
 import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechGameService;
-import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechProblem;
+import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechOption;
+import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechQuestion;
 import com.ssafy.s201.lru.app.domain.game.reasoningspeech.ReasoningSpeechSource;
 import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameConfig;
 import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameData;
 import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameService;
-import com.ssafy.s201.lru.app.domain.game.shadow.ShadowGameProblem;
 import com.ssafy.s201.lru.app.domain.game.socialskill.SocialChoice;
 import com.ssafy.s201.lru.app.domain.game.socialskill.SocialChoiceType;
 import com.ssafy.s201.lru.app.domain.game.socialskill.SocialSkillGameConfig;
@@ -82,18 +84,20 @@ class AllGameGenerationTest {
     @Test
     void generatesNBackGame() {
         NBackGameData result = nBackGameService.generate(
-                new NBackGameConfig(List.of(1, 2, 3, 4), 3, 20, 950)
+                new NBackGameConfig(null, List.of(1, 2, 3), 3, 20, 950, 45, 65, 1, 2)
         );
 
+        assertEquals(null, result.sessionId());
         assertEquals(3, result.difficultyLevel());
         assertEquals(20, result.problemCount());
+        assertTrue(result.checkPer() >= 45 && result.checkPer() <= 65);
         assertEquals(950, result.answerTimeMs());
+        assertEquals(3, result.assetList().size());
         assertEquals(20, result.problems().size());
-        assertTrue(result.clickRate() >= 45 && result.clickRate() <= 65);
-        assertTrue(result.targetCount() >= 0 && result.targetCount() <= result.problemCount());
 
         for (NBackProblem problem : result.problems()) {
-            assertTrue(problem.assetId() >= 1 && problem.assetId() <= 4);
+            assertTrue(problem.assetId() >= 1 && problem.assetId() <= 3);
+            assertTrue(problem.assetIndex() >= 0 && problem.assetIndex() <= 2);
             assertTrue(problem.backLevel() == 1 || problem.backLevel() == 2);
         }
     }
@@ -101,52 +105,56 @@ class AllGameGenerationTest {
     @Test
     void generatesShadowGame() {
         ShadowGameData result = shadowGameService.generate(
-                new ShadowGameConfig(List.of(1, 2, 3, 4, 5, 6), 4, 30, 6, 900)
+                new ShadowGameConfig(null, null, List.of(1, 2, 3, 4, 5, 6), 4, 30, 6, 900)
         );
 
         assertEquals(4, result.difficultyLevel());
         assertEquals(30, result.problemCount());
         assertEquals(6, result.choiceCount());
         assertEquals(900, result.answerTimeMs());
-        assertEquals(30, result.problems().size());
+        assertEquals(30, result.questions().size());
 
-        for (ShadowGameProblem problem : result.problems()) {
-            assertEquals(6, problem.choiceAssetIds().size());
-            assertTrue(problem.choiceAssetIds().contains(problem.answerAssetId()));
-        }
+        assertTrue(result.questions().stream().allMatch(question -> question.options().size() == 6));
+        assertTrue(result.questions().stream()
+                .allMatch(question -> question.options().stream().anyMatch(option -> option.isAnswer())));
     }
 
     @Test
     void generatesRavenMatrixGame() {
         RavenMatrixGameData result = ravenMatrixGameService.generate(
-                new RavenMatrixGameConfig(List.of(10, 11, 12, 13, 14, 15), 1, 10, 15000)
+                new RavenMatrixGameConfig(null, List.of(10, 11, 12, 13, 14, 15), 1, 10, 15000)
         );
 
+        assertEquals(null, result.sessionId());
         assertEquals(10, result.problemCount());
         assertEquals(4, result.choiceCount());
         assertEquals(15000, result.answerTimeMs());
         assertEquals(10, result.problems().size());
 
-        for (RavenMatrixGameProblem problem : result.problems()) {
-            assertEquals(4, problem.choiceAssetIds().size());
-            assertTrue(problem.choiceAssetIds().contains(problem.answerAssetId()));
+        for (RavenMatrixQuestion problem : result.problems()) {
+            assertEquals(4, problem.options().size());
+            assertEquals(1, problem.options().stream().filter(RavenMatrixOption::isAnswer).count());
+            assertTrue(problem.options().stream().allMatch(option -> option.choiceId() > 0));
         }
     }
 
     @Test
     void generatesRavenPuzzleGame() {
         RavenPuzzleGameData result = ravenPuzzleGameService.generate(
-                new RavenPuzzleGameConfig(List.of(20, 21, 22, 23, 24, 25), 2, 10, 30000)
+                new RavenPuzzleGameConfig(null, List.of(20, 21, 22, 23, 24, 25), 2, 10, 30000)
         );
 
-        assertEquals(10, result.problemCount());
+        assertEquals(null, result.sessionId());
+        assertEquals(2, result.difficultyLevel());
+        assertEquals(10, result.totalQuestions());
         assertEquals(4, result.choiceCount());
         assertEquals(30000, result.answerTimeMs());
-        assertEquals(10, result.problems().size());
+        assertEquals(10, result.questions().size());
 
-        for (RavenPuzzleGameProblem problem : result.problems()) {
-            assertEquals(4, problem.choiceAssetIds().size());
-            assertTrue(problem.choiceAssetIds().contains(problem.answerAssetId()));
+        for (RavenPuzzleQuestion problem : result.questions()) {
+            assertEquals(4, problem.options().size());
+            assertEquals(1, problem.options().stream().filter(RavenPuzzleOption::isAnswer).count());
+            assertTrue(problem.options().stream().allMatch(option -> option.choiceId() > 0));
         }
     }
 
@@ -170,8 +178,11 @@ class AllGameGenerationTest {
     void generatesReasoningSpeechGame() {
         ReasoningSpeechGameData result = reasoningSpeechGameService.generate(
                 new ReasoningSpeechGameConfig(
+                        null,
+                        null,
                         3,
                         6,
+                        4,
                         240000,
                         List.of(
                                 new ReasoningSpeechSource("question-1", "answer-1"),
@@ -185,16 +196,21 @@ class AllGameGenerationTest {
                 )
         );
 
-        assertEquals(3, result.difficultyLevel());
-        assertEquals(6, result.problemCount());
-        assertEquals(4, result.choiceCount());
+        assertEquals(null, result.sessionId());
+        assertEquals(3, result.level());
+        assertEquals(6, result.totalQuestions());
         assertEquals(240000, result.answerTimeMs());
-        assertEquals(6, result.problems().size());
+        assertEquals(6, result.questions().size());
 
-        for (ReasoningSpeechProblem problem : result.problems()) {
-            assertEquals(4, problem.choiceSentences().size());
-            assertTrue(problem.choiceSentences().contains(problem.answerSentence()));
-            assertTrue(problem.questionSentence().startsWith("question-"));
+        for (ReasoningSpeechQuestion question : result.questions()) {
+            assertEquals(4, question.options().size());
+            assertEquals(1, question.options().stream().filter(ReasoningSpeechOption::isAnswer).count());
+            assertTrue(question.question().startsWith("question-"));
+            for (int optionOrder = 0; optionOrder < question.options().size(); optionOrder++) {
+                ReasoningSpeechOption option = question.options().get(optionOrder);
+                assertEquals(optionOrder, option.optionOrder());
+                assertTrue(option.optionText() != null && !option.optionText().isBlank());
+            }
         }
     }
 
