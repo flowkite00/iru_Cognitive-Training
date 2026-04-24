@@ -1,5 +1,5 @@
 import { GameLayout } from '@/src/widgets/game-layout';
 
-export default function AttentionGamesScreen() {
+export default function AttentionAreaScreen() {
   return <GameLayout areaId="attention" />;
 }

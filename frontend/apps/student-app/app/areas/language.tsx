@@ -1,5 +1,5 @@
 import { GameLayout } from '@/src/widgets/game-layout';
 
-export default function LanguageGamesScreen() {
+export default function LanguageAreaScreen() {
   return <GameLayout areaId="language" />;
 }
