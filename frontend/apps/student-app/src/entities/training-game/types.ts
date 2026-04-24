@@ -1,10 +1,10 @@
 export type TrainingAreaId = 'attention' | 'memory' | 'language' | 'problem-solving';
 
 export type TrainingAreaRoute =
-  | '/games/attention'
-  | '/games/memory'
-  | '/games/language'
-  | '/games/problem-solving';
+  | '/games/attention/index'
+  | '/games/memory/index'
+  | '/games/language/index'
+  | '/games/problem-solving/index';
 
 export type TrainingLayoutSkin = TrainingAreaId;
 

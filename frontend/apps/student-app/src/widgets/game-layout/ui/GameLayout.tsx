@@ -1,5 +1,6 @@
-import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   getTrainingArea,
@@ -51,6 +52,24 @@ export function GameLayout({ areaId, activeGameId, skin }: GameLayoutProps) {
   const layoutSkin = skin ?? area.skin;
   const remainingQuestionCount = TOTAL_QUESTION_COUNT - SOLVED_QUESTION_COUNT;
   const timeProgress = REMAINING_TIME_SECONDS / TOTAL_TIME_SECONDS;
+
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+
+      return () => subscription.remove();
+    }, []),
+  );
+
+  useEffect(() => {
+    if (activeGameId && !activeGame) {
+      router.replace('/');
+    }
+  }, [activeGame, activeGameId]);
+
+  if (activeGameId && !activeGame) {
+    return null;
+  }
 
   return (
     <View style={styles.screen}>

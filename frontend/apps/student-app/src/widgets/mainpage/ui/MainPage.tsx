@@ -26,7 +26,7 @@ type MainArea = {
 
 export function MainPage() {
   const handleAreaPress = (route: TrainingAreaRoute) => {
-    router.push(route);
+    router.push({ pathname: route });
   };
 
   return (
@@ -145,7 +145,7 @@ const MAIN_AREAS: MainArea[] = [
     id: 'attention',
     accessibilityLabel: 'attention training area',
     label: '주의력',
-    route: '/games/attention',
+    route: '/games/attention/index',
     style: styles.topLeftArea,
     buildingStyle: styles.topLeftBuilding,
   },
@@ -153,7 +153,7 @@ const MAIN_AREAS: MainArea[] = [
     id: 'memory',
     accessibilityLabel: 'memory training area',
     label: '기억력',
-    route: '/games/memory',
+    route: '/games/memory/index',
     style: styles.topRightArea,
     buildingStyle: styles.topRightBuilding,
   },
@@ -161,7 +161,7 @@ const MAIN_AREAS: MainArea[] = [
     id: 'language',
     accessibilityLabel: 'language training area',
     label: '언어',
-    route: '/games/language',
+    route: '/games/language/index',
     style: styles.bottomLeftArea,
     buildingStyle: styles.bottomLeftBuilding,
   },
@@ -169,7 +169,7 @@ const MAIN_AREAS: MainArea[] = [
     id: 'problem-solving',
     accessibilityLabel: 'problem solving training area',
     label: '문제해결',
-    route: '/games/problem-solving',
+    route: '/games/problem-solving/index',
     style: styles.bottomRightArea,
     buildingStyle: styles.bottomRightBuilding,
   },
