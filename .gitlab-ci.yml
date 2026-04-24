@@ -1,0 +1,35 @@
+stages:
+  - test
+  - deploy
+
+variables:
+  BACKEND_DIR: backend/lru
+  DEPLOY_DIR: /home/ubuntu/lru
+
+default:
+  tags:
+    - ec2-shell
+
+backend:test:
+  stage: test
+  script:
+    - cd "$BACKEND_DIR"
+    - chmod +x mvnw
+    - ./mvnw -q test
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+
+backend:deploy:
+  stage: deploy
+  script:
+    - cd "$BACKEND_DIR"
+    - chmod +x mvnw
+    - ./mvnw -q -DskipTests package
+    - JAR_PATH="$(find target -maxdepth 1 -name '*.jar' | head -n 1)"
+    - test -n "$JAR_PATH"
+    - sudo cp "$JAR_PATH" "$DEPLOY_DIR/app.jar"
+    - sudo chown ubuntu:ubuntu "$DEPLOY_DIR/app.jar"
+    - sudo systemctl restart lru-backend
+    - sudo systemctl status lru-backend --no-pager
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop"'
