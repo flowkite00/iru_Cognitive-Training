@@ -1,6 +1,14 @@
 import { Image } from 'expo-image';
 import { useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 
 import hanoiBoardImage from '@/assets/images/hanoi/hanoi.png';
 
@@ -126,8 +134,10 @@ export function TowerOfHanoiGame() {
     resetPuzzle(level, nextMode);
   };
 
-  const handleBoardLayout = () => {
-    boardRef.current?.measureInWindow((x, y, width, height) => {
+  const handleBoardLayout = (event: LayoutChangeEvent) => {
+    const { height, width } = event.nativeEvent.layout;
+
+    boardRef.current?.measureInWindow((x, y) => {
       setBoardBounds({ height, width, x, y });
     });
   };
