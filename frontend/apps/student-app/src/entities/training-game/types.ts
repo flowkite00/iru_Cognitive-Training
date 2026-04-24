@@ -6,6 +6,8 @@ export type TrainingAreaRoute =
   | '/games/language'
   | '/games/problem-solving';
 
+export type TrainingLayoutSkin = TrainingAreaId;
+
 export type TrainingGameId =
   | 'go-no-go'
   | 'sound-tap'
@@ -44,5 +46,6 @@ export type TrainingGame = {
 export type TrainingArea = {
   id: TrainingAreaId;
   label: string;
+  skin: TrainingLayoutSkin;
   games: TrainingGame[];
 };

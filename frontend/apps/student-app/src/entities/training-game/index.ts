@@ -6,4 +6,5 @@ export type {
   TrainingGame,
   TrainingGameId,
   TrainingGameRoute,
+  TrainingLayoutSkin,
 } from './types';

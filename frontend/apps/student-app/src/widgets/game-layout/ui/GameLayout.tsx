@@ -6,12 +6,14 @@ import {
   getTrainingGame,
   TrainingAreaId,
   TrainingGameId,
+  TrainingLayoutSkin,
 } from '@/src/entities/training-game';
 
 /*
 type GameLayoutProps = {
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
+  skin?: TrainingLayoutSkin;
   totalTimeSeconds: number;
   remainingTimeSeconds: number;
   totalQuestionCount: number;
@@ -21,6 +23,7 @@ type GameLayoutProps = {
 export function GameLayout({
   areaId,
   activeGameId,
+  skin,
   totalTimeSeconds,
   remainingTimeSeconds,
   totalQuestionCount,
@@ -34,6 +37,7 @@ export function GameLayout({
 type GameLayoutProps = {
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
+  skin?: TrainingLayoutSkin;
 };
 
 const TOTAL_TIME_SECONDS = 30;
@@ -41,15 +45,16 @@ const REMAINING_TIME_SECONDS = 12;
 const TOTAL_QUESTION_COUNT = 10;
 const SOLVED_QUESTION_COUNT = 4;
 
-export function GameLayout({ areaId, activeGameId }: GameLayoutProps) {
+export function GameLayout({ areaId, activeGameId, skin }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
+  const layoutSkin = skin ?? area.skin;
   const remainingQuestionCount = TOTAL_QUESTION_COUNT - SOLVED_QUESTION_COUNT;
   const timeProgress = REMAINING_TIME_SECONDS / TOTAL_TIME_SECONDS;
 
   return (
     <View style={styles.screen}>
-      <View style={styles.stage}>
+      <View style={[styles.stage, skinStyles[layoutSkin].stage]}>
         <View style={styles.navRow}>
           <Pressable
             accessibilityLabel="go back to main page"
@@ -102,7 +107,9 @@ export function GameLayout({ areaId, activeGameId }: GameLayoutProps) {
               {activeGame ? activeGame.title : '게임 번호를 선택해주세요'}
             </Text>
             <Text style={styles.placeholderGuide}>
-              {activeGame ? '이 위치에 실제 게임 구현이 들어갑니다.' : '위의 1, 2, 3 버튼으로 게임 페이지를 확인할 수 있습니다.'}
+              {activeGame
+                ? '이 위치에 실제 게임 구현이 들어갑니다.'
+                : '위의 1, 2, 3 버튼으로 게임 페이지를 확인할 수 있습니다.'}
             </Text>
           </View>
 
@@ -279,3 +286,18 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
 });
+
+const skinStyles: Record<TrainingLayoutSkin, { stage: { backgroundColor: string } }> = {
+  attention: {
+    stage: { backgroundColor: '#fffdf6' },
+  },
+  memory: {
+    stage: { backgroundColor: '#f7fbff' },
+  },
+  language: {
+    stage: { backgroundColor: '#fffaf8' },
+  },
+  'problem-solving': {
+    stage: { backgroundColor: '#fbfaf5' },
+  },
+};

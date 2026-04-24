@@ -4,6 +4,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
   {
     id: 'attention',
     label: '주의력',
+    skin: 'attention',
     games: [
       { id: 'go-no-go', order: 1, title: 'GO&NO/GO', route: '/games/attention/go-no-go' },
       { id: 'sound-tap', order: 2, title: '소리 나면 탭하기', route: '/games/attention/sound-tap' },
@@ -13,6 +14,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
   {
     id: 'memory',
     label: '기억력',
+    skin: 'memory',
     games: [
       { id: 'n-back', order: 1, title: 'N-Back', route: '/games/memory/n-back' },
       { id: 'star-position', order: 2, title: '별 위치 기억하기', route: '/games/memory/star-position' },
@@ -22,6 +24,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
   {
     id: 'language',
     label: '언어',
+    skin: 'language',
     games: [
       { id: 'vocabulary-context', order: 1, title: '어휘 맥락 이해 게임', route: '/games/language/vocabulary-context' },
       { id: 'inference-speaking', order: 2, title: '추론 말하기', route: '/games/language/inference-speaking' },
@@ -31,6 +34,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
   {
     id: 'problem-solving',
     label: '문제해결',
+    skin: 'problem-solving',
     games: [
       { id: 'tower-of-hanoi', order: 1, title: '하노이탑', route: '/games/problem-solving/tower-of-hanoi' },
       { id: 'raven-matrices', order: 2, title: '레이븐의 점진적 매트릭스', route: '/games/problem-solving/raven-matrices' },
