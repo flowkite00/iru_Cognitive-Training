@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect } from 'react';
+import { PropsWithChildren, useCallback, useEffect } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -29,24 +29,24 @@ export function GameLayout({
   remainingTimeSeconds,
   totalQuestionCount,
   solvedQuestionCount,
-}: GameLayoutProps) {
+}: PropsWithChildren<GameLayoutProps>) {
   const remainingQuestionCount = totalQuestionCount - solvedQuestionCount;
   const timeProgress = remainingTimeSeconds / totalTimeSeconds;
 }
 */
 
-type GameLayoutProps = {
+type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
   skin?: TrainingLayoutSkin;
-};
+}>;
 
 const TOTAL_TIME_SECONDS = 30;
 const REMAINING_TIME_SECONDS = 12;
 const TOTAL_QUESTION_COUNT = 10;
 const SOLVED_QUESTION_COUNT = 4;
 
-export function GameLayout({ areaId, activeGameId, skin }: GameLayoutProps) {
+export function GameLayout({ areaId, activeGameId, children, skin }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
   const layoutSkin = skin ?? area.skin;
@@ -120,17 +120,19 @@ export function GameLayout({ areaId, activeGameId, skin }: GameLayoutProps) {
         </View>
 
         <View style={styles.playArea}>
-          <View style={styles.placeholderGame}>
-            <Text style={styles.placeholderArea}>{area.label}</Text>
-            <Text style={styles.placeholderTitle}>
-              {activeGame ? activeGame.title : '게임 번호를 선택해주세요'}
-            </Text>
-            <Text style={styles.placeholderGuide}>
-              {activeGame
-                ? '이 위치에 실제 게임 구현이 들어갑니다.'
-                : '위의 1, 2, 3 버튼으로 게임 페이지를 확인할 수 있습니다.'}
-            </Text>
-          </View>
+          {children ?? (
+            <View style={styles.placeholderGame}>
+              <Text style={styles.placeholderArea}>{area.label}</Text>
+              <Text style={styles.placeholderTitle}>
+                {activeGame ? activeGame.title : '게임 번호를 선택해주세요'}
+              </Text>
+              <Text style={styles.placeholderGuide}>
+                {activeGame
+                  ? '이 위치에 실제 게임 구현이 들어갑니다.'
+                  : '위의 1, 2, 3 버튼으로 게임 페이지를 확인할 수 있습니다.'}
+              </Text>
+            </View>
+          )}
 
           <View style={styles.remainingBox}>
             <Text style={styles.remainingLabel}>남은 문제</Text>
