@@ -41,14 +41,15 @@ public class HanoiGameService implements GamePayloadGenerator<HanoiGameConfig> {
         List<DiskInfo> disks = createDiskInfos(config.assetIds(), diskCount);
 
         return new HanoiGameData(
+                config.sessionId(),
                 level,
                 diskCount,
                 config.reverseMode(),
                 minMoves,
+                config.timeLimitMs(),
                 startPeg,
                 targetPeg,
-                disks,
-                config.timeLimitMs() / 1000
+                disks
         );
     }
 

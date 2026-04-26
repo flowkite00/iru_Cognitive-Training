@@ -10,6 +10,6 @@ public record TapOnSoundGameData(
         int responseTimeMs,
         int minJitterMs,
         int maxJitterMs,
-        List<TapOnSoundProblem> problems
+        List<TapOnSoundProblem> questions
 ) {
 }

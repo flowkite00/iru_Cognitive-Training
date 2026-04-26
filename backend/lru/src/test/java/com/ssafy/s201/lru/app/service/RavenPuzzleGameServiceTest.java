@@ -28,7 +28,7 @@ class RavenPuzzleGameServiceTest {
         RavenPuzzleGameData result = ravenPuzzleGameService.generate(config);
 
         assertEquals(null, result.sessionId());
-        assertEquals(10, result.totalQuestions());
+        assertEquals(10, result.problemCount());
         assertEquals(4, result.choiceCount());
         assertEquals(30000, result.answerTimeMs());
         assertEquals(10, result.questions().size());
@@ -36,7 +36,7 @@ class RavenPuzzleGameServiceTest {
         for (RavenPuzzleQuestion problem : result.questions()) {
             assertEquals(4, problem.options().size());
             assertEquals(1, problem.options().stream().filter(RavenPuzzleOption::isAnswer).count());
-            assertTrue(problem.options().stream().allMatch(option -> option.choiceId() > 0));
+            assertTrue(problem.options().stream().allMatch(option -> option.optionId() > 0));
         }
     }
 }
