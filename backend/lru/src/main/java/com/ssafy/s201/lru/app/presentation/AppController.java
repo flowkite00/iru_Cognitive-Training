@@ -10,11 +10,25 @@ import com.ssafy.s201.lru.app.domain.game.socialskill.SocialChoice;
 import com.ssafy.s201.lru.app.domain.game.socialskill.SocialChoiceType;
 import com.ssafy.s201.lru.app.domain.game.socialskill.SocialSkillSource;
 import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularySource;
+import com.ssafy.s201.lru.app.presentation.dto.NBackResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.NBackResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.RavenMatrixResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.RavenMatrixResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.RavenPuzzleResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.RavenPuzzleResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.ReasoningSpeechResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.ReasoningSpeechResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.ShadowResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.ShadowResultResponse;
 import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionRequest;
 import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionResponse;
+import com.ssafy.s201.lru.app.presentation.dto.TapOnSoundResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.TapOnSoundResultResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,6 +38,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/app")
 public class AppController {
+
+    private static final Logger log = LoggerFactory.getLogger(AppController.class);
 
     private static final Set<GameType> TEST_GAME_TYPES = Set.of(
             GameType.TAP_ON_SOUND,
@@ -103,6 +119,191 @@ public class AppController {
         return new StartTrainingSessionResponse(
                 "test_started",
                 trainingGameAssembler.assemble(selectedGames)
+        );
+    }
+
+    @PostMapping("/games/tap-on-sound/results")
+    public TapOnSoundResultResponse receiveTapOnSoundResults(
+            @RequestBody TapOnSoundResultRequest request
+    ) {
+        List<TapOnSoundResultRequest.TapOnSoundTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received tap-on-sound result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (TapOnSoundResultRequest.TapOnSoundTrialResult result : results) {
+            log.info(
+                    "TapOnSoundTrialResult(sessionId={}, trialIndex={}, simulusType={}, response={}, trialIndeRx={}, reactionTimeMs={}, isAnticipatory={}, outcome={})",
+                    request.sessionId(),
+                    result.trialIndex(),
+                    result.simulusType(),
+                    result.response(),
+                    result.trialIndeRx(),
+                    result.reactionTimeMs(),
+                    result.isAnticipatory(),
+                    result.outcome()
+            );
+        }
+
+        return new TapOnSoundResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
+        );
+    }
+
+    @PostMapping("/games/shadow/results")
+    public ShadowResultResponse receiveShadowResults(
+            @RequestBody ShadowResultRequest request
+    ) {
+        List<ShadowResultRequest.ShadowTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received shadow result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (ShadowResultRequest.ShadowTrialResult result : results) {
+            log.info(
+                    "ShadowTrialResult(sessionId={}, questionId={}, selectedOptionId={}, isCorrect={}, reactionTimeMs={}, isTimeout={})",
+                    request.sessionId(),
+                    result.questionId(),
+                    result.selectedOptionId(),
+                    result.isCorrect(),
+                    result.reactionTimeMs(),
+                    result.isTimeout()
+            );
+        }
+
+        return new ShadowResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
+        );
+    }
+
+    @PostMapping("/games/n-back/results")
+    public NBackResultResponse receiveNBackResults(
+            @RequestBody NBackResultRequest request
+    ) {
+        List<NBackResultRequest.NBackTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received n-back result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (NBackResultRequest.NBackTrialResult result : results) {
+            log.info(
+                    "NBackTrialResult(sessionId={}, trialIndex={}, response={}, isCorrect={}, reactionTimeMs={}, outcome={})",
+                    request.sessionId(),
+                    result.trialIndex(),
+                    result.response(),
+                    result.isCorrect(),
+                    result.reactionTimeMs(),
+                    result.outcome()
+            );
+        }
+
+        return new NBackResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
+        );
+    }
+
+    @PostMapping("/games/reasoning-speech/results")
+    public ReasoningSpeechResultResponse receiveReasoningSpeechResults(
+            @RequestBody ReasoningSpeechResultRequest request
+    ) {
+        List<ReasoningSpeechResultRequest.ReasoningSpeechTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received reasoning-speech result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (ReasoningSpeechResultRequest.ReasoningSpeechTrialResult result : results) {
+            log.info(
+                    "ReasoningSpeechTrialResult(sessionId={}, questionId={}, selectedIndex={}, isCorrect={}, responseTimeMs={})",
+                    request.sessionId(),
+                    result.questionId(),
+                    result.selectedIndex(),
+                    result.isCorrect(),
+                    result.responseTimeMs()
+            );
+        }
+
+        return new ReasoningSpeechResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
+        );
+    }
+
+    @PostMapping("/games/raven-matrix/results")
+    public RavenMatrixResultResponse receiveRavenMatrixResults(
+            @RequestBody RavenMatrixResultRequest request
+    ) {
+        List<RavenMatrixResultRequest.RavenMatrixTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received raven-matrix result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (RavenMatrixResultRequest.RavenMatrixTrialResult result : results) {
+            log.info(
+                    "RavenMatrixTrialResult(sessionId={}, questionId={}, selectedOptionId={}, isCorrect={}, responseTimeMs={})",
+                    request.sessionId(),
+                    result.questionId(),
+                    result.selectedOptionId(),
+                    result.isCorrect(),
+                    result.responseTimeMs()
+            );
+        }
+
+        return new RavenMatrixResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
+        );
+    }
+
+    @PostMapping("/games/raven-puzzle/results")
+    public RavenPuzzleResultResponse receiveRavenPuzzleResults(
+            @RequestBody RavenPuzzleResultRequest request
+    ) {
+        List<RavenPuzzleResultRequest.PuzzleMatchTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received raven-puzzle result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (RavenPuzzleResultRequest.PuzzleMatchTrialResult result : results) {
+            log.info(
+                    "PuzzleMatchTrialResult(sessionId={}, questionId={}, selectedOptionId={}, isCorrect={}, responseTimeMs={})",
+                    request.sessionId(),
+                    result.questionId(),
+                    result.selectedOptionId(),
+                    result.isCorrect(),
+                    result.responseTimeMs()
+            );
+        }
+
+        return new RavenPuzzleResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
         );
     }
 
