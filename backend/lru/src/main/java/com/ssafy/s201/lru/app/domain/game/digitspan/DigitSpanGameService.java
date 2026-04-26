@@ -26,34 +26,29 @@ public class DigitSpanGameService implements GamePayloadGenerator<DigitSpanGameC
         validate(config);
 
         int level = config.difficultyLevel();
-        boolean reverseMode = config.reverseMode();
-        int sequenceLength = config.sequenceLength();
-        int problemCount = config.problemCount();
-        int timeLimit = config.responseTimeMs() / 1000;
+        List<DigitSpanProblem> questions = new ArrayList<>(
+                config.forwardProblemCount() + config.backwardProblemCount()
+        );
 
-        List<DigitSpanProblem> problems = new ArrayList<>(problemCount);
-
-        for (int order = 0; order < problemCount; order++) {
-            List<Integer> digitSequence = generateRandomDigits(sequenceLength);
-            List<Integer> answerSequence = new ArrayList<>(digitSequence);
-            if (reverseMode) {
-                Collections.reverse(answerSequence);
-            }
-
-            problems.add(new DigitSpanProblem(
-                    order,
-                    digitSequence,
-                    answerSequence,
-                    timeLimit
-            ));
+        int order = 0;
+        for (int index = 0; index < config.forwardProblemCount(); index++) {
+            questions.add(createProblem(order++, config.forwardSpan(), false));
+        }
+        for (int index = 0; index < config.backwardProblemCount(); index++) {
+            questions.add(createProblem(order++, config.backwardSpan(), true));
         }
 
         return new DigitSpanGameData(
+                config.sessionId(),
                 level,
-                reverseMode,
-                problemCount,
                 TOTAL_SESSION_TIME,
-                problems
+                config.forwardProblemCount(),
+                config.backwardProblemCount(),
+                config.forwardSpan(),
+                config.backwardSpan(),
+                config.forwardResponseTimeMs(),
+                config.backwardResponseTimeMs(),
+                questions
         );
     }
 
@@ -64,15 +59,39 @@ public class DigitSpanGameService implements GamePayloadGenerator<DigitSpanGameC
         if (config.difficultyLevel() < 1 || config.difficultyLevel() > 5) {
             throw new IllegalArgumentException("difficultyLevel must be between 1 and 5");
         }
-        if (config.problemCount() <= 0) {
-            throw new IllegalArgumentException("problemCount must be positive");
+        if (config.forwardProblemCount() <= 0) {
+            throw new IllegalArgumentException("forwardProblemCount must be positive");
         }
-        if (config.sequenceLength() <= 0 || config.sequenceLength() > NUMBER_PAD.size()) {
-            throw new IllegalArgumentException("sequenceLength must be between 1 and 9");
+        if (config.backwardProblemCount() <= 0) {
+            throw new IllegalArgumentException("backwardProblemCount must be positive");
         }
-        if (config.responseTimeMs() <= 0) {
-            throw new IllegalArgumentException("responseTimeMs must be positive");
+        if (config.forwardSpan() <= 0 || config.forwardSpan() > NUMBER_PAD.size()) {
+            throw new IllegalArgumentException("forwardSpan must be between 1 and 9");
         }
+        if (config.backwardSpan() <= 0 || config.backwardSpan() > NUMBER_PAD.size()) {
+            throw new IllegalArgumentException("backwardSpan must be between 1 and 9");
+        }
+        if (config.forwardResponseTimeMs() <= 0) {
+            throw new IllegalArgumentException("forwardResponseTimeMs must be positive");
+        }
+        if (config.backwardResponseTimeMs() <= 0) {
+            throw new IllegalArgumentException("backwardResponseTimeMs must be positive");
+        }
+    }
+
+    private DigitSpanProblem createProblem(int order, int sequenceLength, boolean reverseMode) {
+        List<Integer> digitSequence = generateRandomDigits(sequenceLength);
+        List<Integer> answerSequence = new ArrayList<>(digitSequence);
+        if (reverseMode) {
+            Collections.reverse(answerSequence);
+        }
+
+        return new DigitSpanProblem(
+                order,
+                reverseMode ? "backward" : "forward",
+                digitSequence,
+                answerSequence
+        );
     }
 
     private List<Integer> generateRandomDigits(int length) {

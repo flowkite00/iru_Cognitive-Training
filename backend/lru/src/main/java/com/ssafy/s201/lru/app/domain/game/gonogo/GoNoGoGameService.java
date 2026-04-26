@@ -26,38 +26,32 @@ public class GoNoGoGameService implements GamePayloadGenerator<GoNoGoGameConfig>
         validate(config);
 
         int level = config.difficultyLevel();
-        int totalTrials = config.totalTrials();
-        int goRatio = resolveGoRatio(level);
+        int problemCount = config.problemCount();
+        int goRate = config.goRate();
         int sdMs = config.sdMs();
         int isiMs = config.isiMs();
-        int goAssetId = config.goAssetIds().get(0);
-        int noGoAssetId = config.noGoAssetIds().get(0);
 
-        List<GoNoGoStimulusType> stimulusTypes = createStimulusTypes(totalTrials, goRatio);
-        List<GoNoGoProblem> problems = new ArrayList<>(totalTrials);
+        List<GoNoGoStimulusType> stimulusTypes = createStimulusTypes(problemCount, goRate);
+        List<GoNoGoProblem> questions = new ArrayList<>(problemCount);
 
         for (int order = 0; order < stimulusTypes.size(); order++) {
             GoNoGoStimulusType stimulusType = stimulusTypes.get(order);
-            int assetId = stimulusType == GoNoGoStimulusType.GO ? goAssetId : noGoAssetId;
 
-            problems.add(new GoNoGoProblem(
+            questions.add(new GoNoGoProblem(
                     order,
-                    stimulusType,
-                    assetId,
-                    sdMs,
-                    isiMs,
-                    FIXATION_MS
+                    stimulusType == GoNoGoStimulusType.GO
             ));
         }
 
         return new GoNoGoGameData(
+                config.sessionId(),
                 level,
-                totalTrials,
-                goRatio,
+                problemCount,
+                goRate,
                 sdMs,
                 isiMs,
                 FIXATION_MS,
-                problems
+                questions
         );
     }
 
@@ -68,8 +62,11 @@ public class GoNoGoGameService implements GamePayloadGenerator<GoNoGoGameConfig>
         if (config.difficultyLevel() < 1 || config.difficultyLevel() > 5) {
             throw new IllegalArgumentException("difficultyLevel must be between 1 and 5");
         }
-        if (config.totalTrials() <= 0) {
-            throw new IllegalArgumentException("totalTrials must be positive");
+        if (config.problemCount() <= 0) {
+            throw new IllegalArgumentException("problemCount must be positive");
+        }
+        if (config.goRate() < 0 || config.goRate() > 100) {
+            throw new IllegalArgumentException("goRate must be between 0 and 100");
         }
         if (config.sdMs() <= 0) {
             throw new IllegalArgumentException("sdMs must be positive");
@@ -85,11 +82,11 @@ public class GoNoGoGameService implements GamePayloadGenerator<GoNoGoGameConfig>
         }
     }
 
-    private List<GoNoGoStimulusType> createStimulusTypes(int totalTrials, int goRatio) {
-        int goCount = Math.round(totalTrials * (goRatio / 100.0f));
-        int noGoCount = totalTrials - goCount;
+    private List<GoNoGoStimulusType> createStimulusTypes(int problemCount, int goRate) {
+        int goCount = Math.round(problemCount * (goRate / 100.0f));
+        int noGoCount = problemCount - goCount;
 
-        List<GoNoGoStimulusType> stimulusTypes = new ArrayList<>(totalTrials);
+        List<GoNoGoStimulusType> stimulusTypes = new ArrayList<>(problemCount);
         for (int index = 0; index < goCount; index++) {
             stimulusTypes.add(GoNoGoStimulusType.GO);
         }
@@ -99,17 +96,6 @@ public class GoNoGoGameService implements GamePayloadGenerator<GoNoGoGameConfig>
 
         Collections.shuffle(stimulusTypes);
         return stimulusTypes;
-    }
-
-    private int resolveGoRatio(int level) {
-        return switch (level) {
-            case 1 -> 85;
-            case 2 -> 80;
-            case 3 -> 75;
-            case 4 -> 72;
-            case 5 -> 70;
-            default -> throw new IllegalArgumentException("Unsupported difficultyLevel: " + level);
-        };
     }
 
 }

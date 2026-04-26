@@ -31,12 +31,12 @@ class RavenMatrixGameServiceTest {
         assertEquals(10, result.problemCount());
         assertEquals(4, result.choiceCount());
         assertEquals(15000, result.answerTimeMs());
-        assertEquals(10, result.problems().size());
+        assertEquals(10, result.questions().size());
 
-        for (RavenMatrixQuestion problem : result.problems()) {
+        for (RavenMatrixQuestion problem : result.questions()) {
             assertEquals(4, problem.options().size());
             assertEquals(1, problem.options().stream().filter(RavenMatrixOption::isAnswer).count());
-            assertTrue(problem.options().stream().allMatch(option -> option.choiceId() > 0));
+            assertTrue(problem.options().stream().allMatch(option -> option.optionId() > 0));
         }
     }
 }

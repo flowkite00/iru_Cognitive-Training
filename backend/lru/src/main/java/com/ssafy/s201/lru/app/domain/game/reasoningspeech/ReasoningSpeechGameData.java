@@ -4,8 +4,8 @@ import java.util.List;
 
 public record ReasoningSpeechGameData(
         Long sessionId,
-        int level,
-        int totalQuestions,
+        int difficultyLevel,
+        int problemCount,
         int answerTimeMs,
         List<ReasoningSpeechQuestion> questions
 ) {
