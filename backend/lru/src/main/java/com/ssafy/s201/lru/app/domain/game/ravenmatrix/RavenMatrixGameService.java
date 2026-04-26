@@ -23,7 +23,7 @@ public class RavenMatrixGameService implements GamePayloadGenerator<RavenMatrixG
         validate(config);
 
         List<Integer> assetIds = AssetChoiceGameSupport.distinctAssetIds(config.assetIds());
-        List<RavenMatrixQuestion> problems = new ArrayList<>(config.problemCount());
+        List<RavenMatrixQuestion> questions = new ArrayList<>(config.problemCount());
 
         for (int order = 0; order < config.problemCount(); order++) {
             int answerAssetId = AssetChoiceGameSupport.pickRandomAsset(assetIds);
@@ -33,7 +33,7 @@ public class RavenMatrixGameService implements GamePayloadGenerator<RavenMatrixG
                     CHOICE_COUNT
             );
 
-            problems.add(new RavenMatrixQuestion(
+            questions.add(new RavenMatrixQuestion(
                     order,
                     TEMP_IMAGE_URL,
                     toOptions(choiceAssetIds, answerAssetId)
@@ -46,7 +46,7 @@ public class RavenMatrixGameService implements GamePayloadGenerator<RavenMatrixG
                 config.problemCount(),
                 CHOICE_COUNT,
                 config.answerTimeMs(),
-                problems
+                questions
         );
     }
 

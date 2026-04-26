@@ -3,6 +3,7 @@ package com.ssafy.s201.lru.app.domain.game.starpositionmemory;
 import java.util.List;
 
 public record StarPositionMemoryGameConfig(
+        Long sessionId,
         int difficultyLevel,
         int problemCount,
         int itemCount,

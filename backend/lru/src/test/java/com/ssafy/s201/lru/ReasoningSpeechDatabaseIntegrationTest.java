@@ -52,8 +52,8 @@ class ReasoningSpeechDatabaseIntegrationTest {
         ReasoningSpeechGameData result = reasoningSpeechGameService.generate(config);
 
         assertEquals(config.sessionId(), result.sessionId());
-        assertEquals(config.difficultyLevel(), result.level());
-        assertEquals(config.problemCount(), result.totalQuestions());
+        assertEquals(config.difficultyLevel(), result.difficultyLevel());
+        assertEquals(config.problemCount(), result.problemCount());
         assertEquals(config.answerTimeMs(), result.answerTimeMs());
         assertEquals(config.problemCount(), result.questions().size());
 

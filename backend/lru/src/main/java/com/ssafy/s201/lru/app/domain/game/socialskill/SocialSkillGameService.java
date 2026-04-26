@@ -2,18 +2,17 @@ package com.ssafy.s201.lru.app.domain.game.socialskill;
 
 import com.ssafy.s201.lru.app.application.port.GamePayloadGenerator;
 import com.ssafy.s201.lru.app.domain.GameType;
-import com.ssafy.s201.lru.app.domain.game.socialskill.SocialChoice;
-import com.ssafy.s201.lru.app.domain.game.socialskill.SocialChoiceType;
-import com.ssafy.s201.lru.app.domain.game.socialskill.SocialSkillGameConfig;
-import com.ssafy.s201.lru.app.domain.game.socialskill.SocialSkillGameData;
-import com.ssafy.s201.lru.app.domain.game.socialskill.SocialSkillProblem;
-import com.ssafy.s201.lru.app.domain.game.socialskill.SocialSkillSource;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.ssafy.s201.lru.app.infrastructure.repository.SocialSkillProblemRepository;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -22,6 +21,16 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     private static final int CHOICE_COUNT = 3;
     private static final int TOTAL_SESSION_TIME = 180;
     private static final Set<SocialChoiceType> REQUIRED_CHOICE_TYPES = EnumSet.allOf(SocialChoiceType.class);
+    private final SocialSkillProblemRepository socialSkillProblemRepository;
+
+    public SocialSkillGameService() {
+        this.socialSkillProblemRepository = null;
+    }
+
+    @Autowired
+    public SocialSkillGameService(SocialSkillProblemRepository socialSkillProblemRepository) {
+        this.socialSkillProblemRepository = socialSkillProblemRepository;
+    }
 
     @Override
     public GameType supports() {
@@ -32,30 +41,74 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     public SocialSkillGameData generate(SocialSkillGameConfig config) {
         validate(config);
 
+        if (config.gameId() != null && socialSkillProblemRepository != null) {
+            return generateFromDatabase(config);
+        }
+
+        return generateFromSources(config);
+    }
+
+    private SocialSkillGameData generateFromDatabase(SocialSkillGameConfig config) {
+        List<SocialSkillProblemRepository.SocialSkillProblemRecord> selectedProblems =
+                socialSkillProblemRepository.findRandomActiveProblems(
+                        config.gameId(),
+                        config.difficultyLevel(),
+                        config.problemCount()
+                );
+        if (selectedProblems.size() < config.problemCount()) {
+            throw new IllegalArgumentException("Not enough active social skill problems for the requested level");
+        }
+
+        Map<Long, List<SocialSkillProblemRepository.SocialSkillChoiceRecord>> choicesByProblemId =
+                socialSkillProblemRepository.findChoicesByProblemIds(
+                                selectedProblems.stream()
+                                        .map(SocialSkillProblemRepository.SocialSkillProblemRecord::problemId)
+                                        .toList()
+                        ).stream()
+                        .collect(Collectors.groupingBy(SocialSkillProblemRepository.SocialSkillChoiceRecord::problemId));
+
+        List<SocialSkillProblem> questions = new ArrayList<>(config.problemCount());
+        for (int order = 0; order < selectedProblems.size(); order++) {
+            SocialSkillProblemRepository.SocialSkillProblemRecord problem = selectedProblems.get(order);
+            questions.add(toProblem(problem, choicesByProblemId.get(problem.problemId()), order, config.timeLimitSeconds()));
+        }
+
+        return new SocialSkillGameData(
+                config.sessionId(),
+                config.difficultyLevel(),
+                config.problemCount(),
+                CHOICE_COUNT,
+                TOTAL_SESSION_TIME,
+                config.timeLimitSeconds() * 1000,
+                questions
+        );
+    }
+
+    private SocialSkillGameData generateFromSources(SocialSkillGameConfig config) {
         List<SocialSkillSource> selectedSources = selectSources(config.sources(), config.problemCount());
-        List<SocialSkillProblem> problems = new ArrayList<>(config.problemCount());
+        List<SocialSkillProblem> questions = new ArrayList<>(config.problemCount());
 
         for (int order = 0; order < selectedSources.size(); order++) {
             SocialSkillSource source = selectedSources.get(order);
             List<SocialChoice> choices = createChoices(source);
 
-            problems.add(new SocialSkillProblem(
-                    order,
-                    source.scenarioId(),
+            questions.add(new SocialSkillProblem(
+                    String.valueOf(source.scenarioId()),
                     source.contextImageUrl(),
                     source.audioUrl(),
                     source.characterASpeech(),
-                    choices,
-                    config.timeLimitSeconds()
+                    choices
             ));
         }
 
         return new SocialSkillGameData(
+                config.sessionId(),
                 config.difficultyLevel(),
                 config.problemCount(),
                 CHOICE_COUNT,
                 TOTAL_SESSION_TIME,
-                problems
+                config.timeLimitSeconds() * 1000,
+                questions
         );
     }
 
@@ -72,15 +125,17 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
         if (config.timeLimitSeconds() <= 0) {
             throw new IllegalArgumentException("timeLimitSeconds must be positive");
         }
-        if (config.sources() == null || config.sources().size() < config.problemCount()) {
+        if (config.gameId() == null && (config.sources() == null || config.sources().size() < config.problemCount())) {
             throw new IllegalArgumentException("sources must contain at least problemCount problems");
         }
 
-        boolean hasInvalidSource = config.sources().stream().anyMatch(this::isInvalidSource);
-        if (hasInvalidSource) {
-            throw new IllegalArgumentException(
-                    "each source must contain scenario data and exactly 3 choices with one answer"
-            );
+        if (config.gameId() == null) {
+            boolean hasInvalidSource = config.sources().stream().anyMatch(this::isInvalidSource);
+            if (hasInvalidSource) {
+                throw new IllegalArgumentException(
+                        "each source must contain scenario data and exactly 3 choices with one answer"
+                );
+            }
         }
     }
 
@@ -96,7 +151,7 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
         }
 
         long answerCount = source.choices().stream()
-                .filter(SocialChoice::answer)
+                .filter(SocialChoice::isAnswer)
                 .count();
         if (answerCount != 1) {
             return true;
@@ -104,7 +159,7 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
 
         boolean hasInvalidChoice = source.choices().stream().anyMatch(choice ->
                 choice == null
-                        || !hasText(choice.content())
+                        || !hasText(choice.optionText())
                         || choice.type() == null
         );
         if (hasInvalidChoice) {
@@ -118,7 +173,7 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
 
         return !choiceTypes.equals(REQUIRED_CHOICE_TYPES)
                 || source.choices().stream()
-                        .filter(SocialChoice::answer)
+                        .filter(SocialChoice::isAnswer)
                         .anyMatch(choice -> choice.type() != SocialChoiceType.CORRECT);
     }
 
@@ -134,7 +189,119 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     private List<SocialChoice> createChoices(SocialSkillSource source) {
         List<SocialChoice> choices = new ArrayList<>(source.choices());
         Collections.shuffle(choices, ThreadLocalRandom.current());
-        return choices;
+        List<SocialChoice> orderedChoices = new ArrayList<>(choices.size());
+        for (int index = 0; index < choices.size(); index++) {
+            SocialChoice choice = choices.get(index);
+            orderedChoices.add(new SocialChoice(
+                    choice.optionId(),
+                    choice.optionText(),
+                    index,
+                    choice.type(),
+                    choice.isAnswer()
+            ));
+        }
+        return orderedChoices;
+    }
+
+    private SocialSkillProblem toProblem(
+            SocialSkillProblemRepository.SocialSkillProblemRecord problem,
+            List<SocialSkillProblemRepository.SocialSkillChoiceRecord> choiceRecords,
+            int order,
+            int timeLimitSeconds
+    ) {
+        if (choiceRecords == null || choiceRecords.size() != CHOICE_COUNT) {
+            throw new IllegalArgumentException("Social skill problem choices do not match the expected choice count");
+        }
+
+        List<SocialSkillProblemRepository.SocialSkillChoiceRecord> orderedChoices = new ArrayList<>(choiceRecords);
+        if (problem.shuffleEnabled()) {
+            Collections.shuffle(orderedChoices, ThreadLocalRandom.current());
+        }
+
+        List<SocialChoice> choices = new ArrayList<>(orderedChoices.size());
+        int incorrectIndex = 0;
+        for (int index = 0; index < orderedChoices.size(); index++) {
+            SocialSkillProblemRepository.SocialSkillChoiceRecord choiceRecord = orderedChoices.get(index);
+            SocialChoiceType type = readChoiceType(choiceRecord.choiceConfig(), choiceRecord.isCorrect(), incorrectIndex);
+            if (!choiceRecord.isCorrect()) {
+                incorrectIndex++;
+            }
+            choices.add(new SocialChoice(
+                    choiceRecord.choiceId(),
+                    choiceRecord.choiceText(),
+                    index,
+                    type,
+                    choiceRecord.isCorrect()
+            ));
+        }
+
+        return new SocialSkillProblem(
+                String.valueOf(problem.problemId()),
+                readText(problem.contentConfig(), "context_image_url", "contextImageUrl", "character_a_image_url", "characterAImageUrl"),
+                readText(problem.contentConfig(), "audio_url", "audioUrl"),
+                readQuestion(problem),
+                choices
+        );
+    }
+
+    private SocialChoiceType readChoiceType(JsonNode choiceConfig, boolean isCorrect, int incorrectIndex) {
+        String rawType = readText(choiceConfig, "type", "choice_type", "choiceType");
+        if (hasText(rawType)) {
+            String normalized = rawType.trim().toUpperCase();
+            if ("IRRELEVANT".equals(normalized)) {
+                return SocialChoiceType.WEIRD;
+            }
+            if ("MOCKING".equals(normalized)) {
+                return SocialChoiceType.HOSTILE;
+            }
+            try {
+                return SocialChoiceType.valueOf(normalized);
+            } catch (IllegalArgumentException ignored) {
+                // fall through to tolerant defaults
+            }
+        }
+
+        if (isCorrect) {
+            return SocialChoiceType.CORRECT;
+        }
+        return incorrectIndex == 0 ? SocialChoiceType.WEIRD : SocialChoiceType.HOSTILE;
+    }
+
+    private String readQuestion(SocialSkillProblemRepository.SocialSkillProblemRecord problem) {
+        if (hasText(problem.questionText())) {
+            return problem.questionText();
+        }
+
+        String configuredQuestion = readText(
+                problem.contentConfig(),
+                "question",
+                "question_text",
+                "questionText",
+                "character_a_script",
+                "characterAScript",
+                "character_a_speech",
+                "characterASpeech"
+        );
+        if (hasText(configuredQuestion)) {
+            return configuredQuestion;
+        }
+        if (hasText(problem.stemText())) {
+            return problem.stemText();
+        }
+        return "";
+    }
+
+    private String readText(JsonNode node, String... fieldNames) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return "";
+        }
+        for (String fieldName : fieldNames) {
+            JsonNode value = node.path(fieldName);
+            if (value.isTextual() && hasText(value.asText())) {
+                return value.asText();
+            }
+        }
+        return "";
     }
 
     private boolean hasText(String value) {
