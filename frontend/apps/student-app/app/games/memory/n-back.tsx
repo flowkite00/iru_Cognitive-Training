@@ -1,136 +1,171 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  Image,
+  Animated,
   ImageBackground,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type ImageSourcePropType,
 } from 'react-native';
 
+import { buildTrialResult, mockNBackSession, type NBackTrialResult } from '@/src/features/n-back';
 import { GameLayout } from '@/src/widgets/game-layout';
 
-const TOTAL_QUESTIONS = 30;
-const SHOW_DURATION_MS = 2000;
 const BLANK_DURATION_MS = 1000;
-const SHOW_DEBUG_BORDERS = true;
-
-const SNACK_KEYS = ['candy-fluff', 'churros', 'popcorn'] as const;
-
-type SnackKey = (typeof SNACK_KEYS)[number];
-type Phase = 'show' | 'blank' | 'finished';
+const SHOW_DEBUG_BORDERS = false;
 
 const STORE_IMAGE = require('../../../assets/images/n-back/store.png');
-const BUTTON_IMAGE = require('../../../assets/images/n-back/button.png');
 
-const SNACK_IMAGES: Record<SnackKey, ImageSourcePropType> = {
-  'candy-fluff': require('../../../assets/images/n-back/candy-fluff.png'),
-  churros: require('../../../assets/images/n-back/churros.png'),
-  popcorn: require('../../../assets/images/n-back/popcorn.png'),
-};
-
-function createMockSequence(): SnackKey[] {
-  return Array.from(
-    { length: TOTAL_QUESTIONS },
-    () => SNACK_KEYS[Math.floor(Math.random() * SNACK_KEYS.length)],
-  );
-}
+const SNACK_IMAGES: ImageSourcePropType[] = [
+  require('../../../assets/images/n-back/candy-fluff.png'),
+  require('../../../assets/images/n-back/churros.png'),
+  require('../../../assets/images/n-back/popcorn.png'),
+];
 
 export default function NBackScreen() {
-  const [sequence] = useState<SnackKey[]>(() => createMockSequence());
+  const session = mockNBackSession;
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [phase, setPhase] = useState<Phase>('show');
-  const [didPressSame, setDidPressSame] = useState(false);
+  const [phase, setPhase] = useState<'show' | 'blank' | 'finished'>('show');
+  const [currentResult, setCurrentResult] = useState<NBackTrialResult | null>(null);
+  const resultHistoryRef = useRef<NBackTrialResult[]>([]);
+  const shownAtRef = useRef<number | null>(null);
+  const snackScale = useRef(new Animated.Value(2)).current;
 
-  const currentSnack = sequence[currentIndex] ?? null;
-  const isFinished = phase === 'finished';
+  const currentTrial = session.problems[currentIndex] ?? null;
+  const currentSnack = currentTrial ? SNACK_IMAGES[currentTrial.assetIndex] : null;
+  const hasSubmittedResponse = currentResult !== null;
 
   useEffect(() => {
-    if (phase === 'finished' || !currentSnack) {
+    if (phase === 'finished' || !currentTrial) {
       return;
     }
 
     if (phase === 'show') {
+      shownAtRef.current = Date.now();
+
       const showTimer = setTimeout(() => {
         setPhase('blank');
-      }, SHOW_DURATION_MS);
+      }, session.answerTimeMs);
 
       return () => clearTimeout(showTimer);
     }
 
+    if (!currentResult) {
+      const trialResult = buildTrialResult({
+        reactionTimeMs: null,
+        response: false,
+        sessionId: session.session_id,
+        trial: currentTrial,
+        trialIndex: currentIndex,
+      });
+
+      setCurrentResult(trialResult);
+      resultHistoryRef.current.push(trialResult);
+    }
+
     const blankTimer = setTimeout(() => {
-      if (currentIndex >= TOTAL_QUESTIONS - 1) {
+      if (currentIndex >= session.problemCount - 1) {
         setPhase('finished');
         return;
       }
 
       setCurrentIndex((prev) => prev + 1);
-      setDidPressSame(false);
+      setCurrentResult(null);
       setPhase('show');
     }, BLANK_DURATION_MS);
 
     return () => clearTimeout(blankTimer);
-  }, [currentIndex, currentSnack, phase]);
+  }, [
+    currentIndex,
+    currentResult,
+    currentTrial,
+    phase,
+    session.answerTimeMs,
+    session.problemCount,
+    session.session_id,
+  ]);
 
-  const handlePressSame = () => {
-    if (phase !== 'show' || didPressSame || isFinished) {
+  useEffect(() => {
+    Animated.spring(snackScale, {
+      damping: hasSubmittedResponse ? 10 : 14,
+      mass: 0.9,
+      stiffness: hasSubmittedResponse ? 180 : 220,
+      toValue: hasSubmittedResponse ? 2.12 : 2,
+      useNativeDriver: true,
+      velocity: hasSubmittedResponse ? 1.2 : 0,
+    }).start();
+  }, [hasSubmittedResponse, snackScale]);
+
+  useEffect(() => {
+    if (phase !== 'finished') {
       return;
     }
 
-    setDidPressSame(true);
+    console.log('N-Back mock submission payload', resultHistoryRef.current);
+  }, [phase]);
+
+  const recordResponse = () => {
+    if (phase !== 'show' || currentResult || !currentTrial) {
+      return;
+    }
+
+    const startedAt = shownAtRef.current ?? Date.now();
+    const reactionTimeMs = Date.now() - startedAt;
+    const trialResult = buildTrialResult({
+      reactionTimeMs,
+      response: true,
+      sessionId: session.session_id,
+      trial: currentTrial,
+      trialIndex: currentIndex,
+    });
+
+    setCurrentResult(trialResult);
+    resultHistoryRef.current.push(trialResult);
   };
 
   return (
-    <GameLayout
-      activeGameId="n-back"
-      areaId="memory"
-      playAreaContent={
-        <ImageBackground
-          imageStyle={styles.storeImage}
-          resizeMode="contain"
-          source={STORE_IMAGE}
-          style={[styles.playAreaContent, SHOW_DEBUG_BORDERS && styles.debugPlayArea]}
-        >
-          <View style={[styles.overlay, SHOW_DEBUG_BORDERS && styles.debugOverlay]}>
-            <View style={[styles.snackStage, SHOW_DEBUG_BORDERS && styles.debugSnackStage]}>
-              {phase === 'show' && currentSnack ? (
-                <Image
-                  source={SNACK_IMAGES[currentSnack]}
-                  style={[styles.snackImage, SHOW_DEBUG_BORDERS && styles.debugSnackImage]}
-                />
-              ) : (
-                <View style={[styles.blankStage, SHOW_DEBUG_BORDERS && styles.debugBlankStage]} />
-              )}
-            </View>
+    <GameLayout activeGameId="n-back" areaId="memory">
+      <ImageBackground
+        imageStyle={styles.storeImage}
+        resizeMode="contain"
+        source={STORE_IMAGE}
+        style={[styles.playAreaContent, SHOW_DEBUG_BORDERS && styles.debugPlayArea]}
+      >
+        <View style={[styles.overlay, SHOW_DEBUG_BORDERS && styles.debugOverlay]}>
+          <View style={styles.instructionWrap}>
+            <Animated.Text style={styles.instructionText}>이전 간식과 같으면 눌러요</Animated.Text>
+          </View>
 
-            <View style={[styles.bottomPanel, SHOW_DEBUG_BORDERS && styles.debugBottomPanel]}>
+          <View style={[styles.snackStage, SHOW_DEBUG_BORDERS && styles.debugSnackStage]}>
+            {phase === 'show' && currentSnack ? (
               <Pressable
-                accessibilityLabel="same as previous snack"
+                accessibilityHint="같은 간식이면 눌러주세요"
+                accessibilityLabel="current snack"
                 accessibilityRole="button"
-                onPress={handlePressSame}
+                onPress={recordResponse}
                 style={({ pressed }) => [
-                  styles.sameButtonPressable,
-                  SHOW_DEBUG_BORDERS && styles.debugButtonPressable,
-                  pressed && styles.sameButtonPressed,
+                  styles.snackPressable,
+                  SHOW_DEBUG_BORDERS && styles.debugSnackPressable,
+                  pressed && styles.snackTouchPressed,
+                  hasSubmittedResponse && styles.snackPressed,
                 ]}
               >
-                <ImageBackground
-                  imageStyle={styles.sameButtonImage}
-                  resizeMode="stretch"
-                  source={BUTTON_IMAGE}
-                  style={[styles.sameButton, SHOW_DEBUG_BORDERS && styles.debugButton]}
-                >
-                  <Text style={[styles.sameButtonText, didPressSame && styles.sameButtonTextActive]}>
-                    {didPressSame ? '입력 완료' : '같아요'}
-                  </Text>
-                </ImageBackground>
+                <Animated.Image
+                  source={currentSnack}
+                  style={[
+                    styles.snackImage,
+                    { transform: [{ scale: snackScale }] },
+                    SHOW_DEBUG_BORDERS && styles.debugSnackImage,
+                  ]}
+                />
               </Pressable>
-            </View>
+            ) : (
+              <View style={[styles.blankStage, SHOW_DEBUG_BORDERS && styles.debugBlankStage]} />
+            )}
           </View>
-        </ImageBackground>
-      }
-    />
+        </View>
+      </ImageBackground>
+    </GameLayout>
   );
 }
 
@@ -144,61 +179,51 @@ const styles = StyleSheet.create({
     paddingTop: '0%',
   },
   storeImage: {
-    transform: [{ scaleX: 1.12 }, { scaleY: 1.04 }],
+    transform: [{ scaleX: 1.16 }, { scaleY: 1.09 }, { translateY: 20 }],
   },
   overlay: {
     alignItems: 'center',
     flex: 1,
     width: '100%',
   },
+  instructionWrap: {
+    alignSelf: 'center',
+    position: 'absolute',
+    top: '4%',
+    zIndex: 2,
+  },
+  instructionText: {
+    color: '#7a4a1d',
+    fontSize: 24,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
   snackStage: {
     alignItems: 'center',
     flex: 1,
-    justifyContent: 'flex-start',
-    paddingTop: '10%',
+    justifyContent: 'center',
+    paddingBottom: '6%',
     width: '100%',
+  },
+  snackPressable: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ translateX: 6 }],
   },
   snackImage: {
     height: 220,
-    width: 220,
     resizeMode: 'contain',
-    transform: [{ scale: 2 }],
+    width: 220,
+  },
+  snackTouchPressed: {
+    opacity: 0.82,
+  },
+  snackPressed: {
+    opacity: 0.92,
   },
   blankStage: {
     height: 220,
     width: 220,
-  },
-  bottomPanel: {
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    minHeight: '36%',
-    paddingBottom: '-16%',
-    width: '100%',
-  },
-  sameButtonPressable: {
-    maxWidth: 620,
-    width: '58%',
-  },
-  sameButton: {
-    alignItems: 'center',
-    height: 160,
-    justifyContent: 'center',
-    width: '100%',
-  },
-  sameButtonImage: {
-    resizeMode: 'stretch',
-  },
-  sameButtonPressed: {
-    opacity: 0.78,
-  },
-  sameButtonText: {
-    color: '#6a4118',
-    fontSize: 38,
-    fontWeight: '800',
-    paddingBottom: 10,
-  },
-  sameButtonTextActive: {
-    color: '#8a4b00',
   },
   debugPlayArea: {
     borderColor: '#ff4d4f',
@@ -216,20 +241,12 @@ const styles = StyleSheet.create({
     borderColor: '#fa8c16',
     borderWidth: 2,
   },
+  debugSnackPressable: {
+    borderColor: '#36cfc9',
+    borderWidth: 2,
+  },
   debugBlankStage: {
     borderColor: '#faad14',
-    borderWidth: 2,
-  },
-  debugBottomPanel: {
-    borderColor: '#722ed1',
-    borderWidth: 2,
-  },
-  debugButtonPressable: {
-    borderColor: '#eb2f96',
-    borderWidth: 2,
-  },
-  debugButton: {
-    borderColor: '#13c2c2',
     borderWidth: 2,
   },
 });

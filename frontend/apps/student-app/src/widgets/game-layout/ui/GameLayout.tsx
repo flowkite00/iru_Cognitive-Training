@@ -1,5 +1,4 @@
 import { router, useFocusEffect } from 'expo-router';
-import { ReactNode, useCallback, useEffect } from 'react';
 import { PropsWithChildren, useCallback, useEffect } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -39,7 +38,6 @@ export function GameLayout({
 type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
-  playAreaContent?: ReactNode;
   skin?: TrainingLayoutSkin;
 }>;
 
@@ -48,7 +46,6 @@ const REMAINING_TIME_SECONDS = 12;
 const TOTAL_QUESTION_COUNT = 10;
 const SOLVED_QUESTION_COUNT = 4;
 
-export function GameLayout({ areaId, activeGameId, playAreaContent, skin }: GameLayoutProps) {
 export function GameLayout({ areaId, activeGameId, children, skin }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
@@ -123,21 +120,6 @@ export function GameLayout({ areaId, activeGameId, children, skin }: GameLayoutP
         </View>
 
         <View style={styles.playArea}>
-          {playAreaContent ? (
-            playAreaContent
-          ) : (
-            <View style={styles.placeholderGame}>
-              <Text style={styles.placeholderArea}>{area.label}</Text>
-              <Text style={styles.placeholderTitle}>
-                {activeGame ? activeGame.title : '게임 번호를 선택해 주세요'}
-              </Text>
-              <Text style={styles.placeholderGuide}>
-                {activeGame
-                  ? '이 위치에 실제 게임 구현이 들어갑니다.'
-                  : '위의 1, 2, 3 버튼으로 게임 페이지를 확인할 수 있습니다.'}
-              </Text>
-            </View>
-          )}
           {children ?? (
             <View style={styles.placeholderGame}>
               <Text style={styles.placeholderArea}>{area.label}</Text>
