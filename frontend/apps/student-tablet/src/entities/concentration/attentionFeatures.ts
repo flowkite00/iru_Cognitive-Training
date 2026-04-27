@@ -7,6 +7,7 @@ import type {
   MediaPipeFaceResult,
   NormalizedLandmark,
 } from './types';
+import { ATTENTION_RUNTIME_CONFIG } from './model/attentionRuntimeModel';
 
 const LEFT_EYE = [33, 160, 158, 133, 153, 144] as const;
 const RIGHT_EYE = [362, 385, 387, 263, 373, 380] as const;
@@ -237,16 +238,23 @@ const inputQualityScoreFromResult = ({
   faceCenteredScore: number;
 }): number => {
   const quality = result.frameQuality;
+  const config = ATTENTION_RUNTIME_CONFIG;
   const blurComponent =
-    quality?.blurScore == null ? 0.8 : clamp01(quality.blurScore / 120);
+    quality?.blurScore == null
+      ? config.featureBlurDefaultScore
+      : clamp01(quality.blurScore / config.featureBlurGoodScore);
   const occlusionComponent =
     quality?.occlusionScore == null ? 1 : 1 - clamp01(quality.occlusionScore);
   const jitterPenalty =
     quality?.landmarkJitterScore == null ? 0 : clamp01(quality.landmarkJitterScore);
   const flowPenalty =
-    quality?.opticalFlowMean == null ? 0 : clamp01(quality.opticalFlowMean / 0.08);
+    quality?.opticalFlowMean == null
+      ? 0
+      : clamp01(quality.opticalFlowMean / config.featureOpticalFlowHigh);
   const brightnessStdPenalty =
-    quality?.brightnessStd == null ? 0 : clamp01(quality.brightnessStd / 0.18);
+    quality?.brightnessStd == null
+      ? 0
+      : clamp01(quality.brightnessStd / config.featureBrightnessStdHigh);
 
   return score100(
     clamp01(
@@ -397,10 +405,19 @@ export const createAttentionFrameSample = ({
       ? 0
       : Math.abs(faceCenteredScore - previousSample.faceCenteredScore) / 100;
   const opticalFlowPenalty =
-    opticalFlowMean == null ? 0 : clamp01(opticalFlowMean / 0.08);
+    opticalFlowMean == null
+      ? 0
+      : clamp01(opticalFlowMean / ATTENTION_RUNTIME_CONFIG.featureOpticalFlowHigh);
   const jitterPenalty =
     landmarkJitterScore == null ? 0 : clamp01(landmarkJitterScore);
-  const motionStableScore = score100(1 - Math.max(motionDelta / 0.2, opticalFlowPenalty, jitterPenalty));
+  const motionStableScore = score100(
+    1 -
+      Math.max(
+        motionDelta / ATTENTION_RUNTIME_CONFIG.featureMotionDeltaHigh,
+        opticalFlowPenalty,
+        jitterPenalty,
+      ),
+  );
   const engagementScore = Math.round(
     eyeOpenScore * 0.35 +
       gazeCenterScore * 0.35 +
