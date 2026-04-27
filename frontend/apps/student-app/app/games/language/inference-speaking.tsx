@@ -1,5 +1,5 @@
-import { GameLayout } from '@/src/widgets/game-layout';
+import { InferenceSpeakingGameScreen } from '@/src/features/inference-speaking-play';
 
 export default function InferenceSpeakingScreen() {
-  return <GameLayout activeGameId="inference-speaking" areaId="language" />;
+  return <InferenceSpeakingGameScreen />;
 }

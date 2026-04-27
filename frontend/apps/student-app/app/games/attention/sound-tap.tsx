@@ -1,5 +1,5 @@
-import { GameLayout } from '@/src/widgets/game-layout';
+import { SoundTapGameScreen } from '@/src/features/sound-tap-play';
 
 export default function SoundTapScreen() {
-  return <GameLayout activeGameId="sound-tap" areaId="attention" />;
+  return <SoundTapGameScreen />;
 }
