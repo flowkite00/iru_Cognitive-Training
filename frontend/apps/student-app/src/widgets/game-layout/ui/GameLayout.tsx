@@ -10,13 +10,12 @@ import {
   TrainingLayoutSkin,
 } from '@/src/entities/training-game';
 
-type GameLayoutProps = {
+type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
   skin?: TrainingLayoutSkin;
-  children?: ReactNode;
   remainingQuestionCount?: number;
-};
+}>;
 
 const TOTAL_TIME_SECONDS = 30;
 const REMAINING_TIME_SECONDS = 12;
@@ -35,29 +34,10 @@ const KOREAN_TEXT = {
 export function GameLayout({
   areaId,
   activeGameId,
+  children,
   skin,
-  totalTimeSeconds,
-  remainingTimeSeconds,
-  totalQuestionCount,
-  solvedQuestionCount,
-}: PropsWithChildren<GameLayoutProps>) {
-  const remainingQuestionCount = totalQuestionCount - solvedQuestionCount;
-  const timeProgress = remainingTimeSeconds / totalTimeSeconds;
-}
-*/
-
-type GameLayoutProps = PropsWithChildren<{
-  areaId: TrainingAreaId;
-  activeGameId?: TrainingGameId;
-  skin?: TrainingLayoutSkin;
-}>;
-
-const TOTAL_TIME_SECONDS = 30;
-const REMAINING_TIME_SECONDS = 12;
-const TOTAL_QUESTION_COUNT = 10;
-const SOLVED_QUESTION_COUNT = 4;
-
-export function GameLayout({ areaId, activeGameId, children, skin }: GameLayoutProps) {
+  remainingQuestionCount = DEFAULT_REMAINING_QUESTION_COUNT,
+}: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
   const layoutSkin = skin ?? area.skin;
