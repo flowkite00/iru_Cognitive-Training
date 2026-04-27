@@ -1,0 +1,13 @@
+Starting project at C:\Users\SSAFY\Documents\GitHub\S14P31S201\frontend\apps\student-app
+React Compiler enabled
+Metro is running in CI mode, reloads are disabled. Remove CI=true to enable watch mode.
+Starting Metro Bundler
+Waiting on http://localhost:8083
+Logs for your project will appear below.
+Web node_modules\expo-router\entry.js ▓▓▓▓▓▓▓▓▓▓░░░░░░ 65.1% (553/716)
+λ node_modules\expo-router\node\render.js ▓▓▓▓▓▓▓▓▓▓▓░░░░░ 71.8% (644/764)
+λ Bundled 5703ms node_modules\expo-router\node\render.js (1173 modules)
+Web node_modules\expo-router\entry.js ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░ 99.9% (1145/1145)
+Web Bundled 7401ms node_modules\expo-router\entry.js (1145 modules)
+Web Bundled 1948ms node_modules\expo-router\entry.js (1145 modules)
+ LOG  [web] Logs will appear in the browser console

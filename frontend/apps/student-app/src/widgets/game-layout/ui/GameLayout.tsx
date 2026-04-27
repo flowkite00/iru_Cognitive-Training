@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect } from 'react';
+import { ReactNode, useCallback, useEffect } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -10,47 +10,38 @@ import {
   TrainingLayoutSkin,
 } from '@/src/entities/training-game';
 
-/*
 type GameLayoutProps = {
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
   skin?: TrainingLayoutSkin;
-  totalTimeSeconds: number;
-  remainingTimeSeconds: number;
-  totalQuestionCount: number;
-  solvedQuestionCount: number;
+  children?: ReactNode;
+  remainingQuestionCount?: number;
 };
+
+const TOTAL_TIME_SECONDS = 30;
+const REMAINING_TIME_SECONDS = 12;
+const DEFAULT_REMAINING_QUESTION_COUNT = 6;
+const KOREAN_TEXT = {
+  backToMain: '\uBA54\uC778\uC73C\uB85C',
+  gameButtonLabel: '\uAC8C\uC784',
+  selectGuideTitle: '\uAC8C\uC784 \uBC88\uD638\uB97C \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.',
+  selectGuideBody:
+    '\uC704\uC758 1, 2, 3 \uBC84\uD2BC\uC744 \uB20C\uB7EC \uAC8C\uC784\uC744 \uBCFC \uC218 \uC788\uC5B4\uC694.',
+  placeholderBody:
+    '\uC774 \uC704\uCE58\uC5D0 \uC2E4\uC81C \uAC8C\uC784 \uD654\uBA74\uC774 \uB4E4\uC5B4\uAC11\uB2C8\uB2E4.',
+  remainingLabel: '\uB0A8\uC740 \uBB38\uC81C',
+} as const;
 
 export function GameLayout({
   areaId,
   activeGameId,
   skin,
-  totalTimeSeconds,
-  remainingTimeSeconds,
-  totalQuestionCount,
-  solvedQuestionCount,
+  children,
+  remainingQuestionCount = DEFAULT_REMAINING_QUESTION_COUNT,
 }: GameLayoutProps) {
-  const remainingQuestionCount = totalQuestionCount - solvedQuestionCount;
-  const timeProgress = remainingTimeSeconds / totalTimeSeconds;
-}
-*/
-
-type GameLayoutProps = {
-  areaId: TrainingAreaId;
-  activeGameId?: TrainingGameId;
-  skin?: TrainingLayoutSkin;
-};
-
-const TOTAL_TIME_SECONDS = 30;
-const REMAINING_TIME_SECONDS = 12;
-const TOTAL_QUESTION_COUNT = 10;
-const SOLVED_QUESTION_COUNT = 4;
-
-export function GameLayout({ areaId, activeGameId, skin }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
   const layoutSkin = skin ?? area.skin;
-  const remainingQuestionCount = TOTAL_QUESTION_COUNT - SOLVED_QUESTION_COUNT;
   const timeProgress = REMAINING_TIME_SECONDS / TOTAL_TIME_SECONDS;
 
   useFocusEffect(
@@ -81,13 +72,13 @@ export function GameLayout({ areaId, activeGameId, skin }: GameLayoutProps) {
             onPress={() => router.replace('/')}
             style={({ pressed }) => [styles.backButton, pressed && styles.buttonPressed]}
           >
-            <Text style={styles.backButtonText}>메인으로</Text>
+            <Text style={styles.backButtonText}>{KOREAN_TEXT.backToMain}</Text>
           </Pressable>
 
           <View style={styles.gameButtons}>
             {area.games.map((game) => (
               <Pressable
-                accessibilityLabel={`${area.label} ${game.order}번 게임`}
+                accessibilityLabel={`${area.label} ${game.order}${KOREAN_TEXT.gameButtonLabel}`}
                 accessibilityRole="button"
                 key={game.id}
                 onPress={() => router.replace(game.route)}
@@ -120,20 +111,22 @@ export function GameLayout({ areaId, activeGameId, skin }: GameLayoutProps) {
         </View>
 
         <View style={styles.playArea}>
-          <View style={styles.placeholderGame}>
-            <Text style={styles.placeholderArea}>{area.label}</Text>
-            <Text style={styles.placeholderTitle}>
-              {activeGame ? activeGame.title : '게임 번호를 선택해주세요'}
-            </Text>
-            <Text style={styles.placeholderGuide}>
-              {activeGame
-                ? '이 위치에 실제 게임 구현이 들어갑니다.'
-                : '위의 1, 2, 3 버튼으로 게임 페이지를 확인할 수 있습니다.'}
-            </Text>
-          </View>
+          {children ? (
+            <View style={styles.gameContent}>{children}</View>
+          ) : (
+            <View style={styles.placeholderGame}>
+              <Text style={styles.placeholderArea}>{area.label}</Text>
+              <Text style={styles.placeholderTitle}>
+                {activeGame ? activeGame.title : KOREAN_TEXT.selectGuideTitle}
+              </Text>
+              <Text style={styles.placeholderGuide}>
+                {activeGame ? KOREAN_TEXT.placeholderBody : KOREAN_TEXT.selectGuideBody}
+              </Text>
+            </View>
+          )}
 
           <View style={styles.remainingBox}>
-            <Text style={styles.remainingLabel}>남은 문제</Text>
+            <Text style={styles.remainingLabel}>{KOREAN_TEXT.remainingLabel}</Text>
             <Text style={styles.remainingCount}>{remainingQuestionCount}</Text>
           </View>
         </View>
@@ -254,6 +247,9 @@ const styles = StyleSheet.create({
     marginTop: '3%',
     position: 'relative',
   },
+  gameContent: {
+    flex: 1,
+  },
   placeholderGame: {
     alignItems: 'center',
     flex: 1,
@@ -297,6 +293,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     lineHeight: 16,
+    textAlign: 'center',
   },
   remainingCount: {
     color: '#242424',

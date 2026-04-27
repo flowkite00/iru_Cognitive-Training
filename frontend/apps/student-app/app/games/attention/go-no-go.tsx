@@ -1,5 +1,5 @@
-import { GameLayout } from '@/src/widgets/game-layout';
+import { GoNoGoGameScreen } from '@/src/features/go-no-go-play';
 
 export default function GoNoGoScreen() {
-  return <GameLayout activeGameId="go-no-go" areaId="attention" />;
+  return <GoNoGoGameScreen />;
 }
