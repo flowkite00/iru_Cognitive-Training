@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { INFERENCE_QUESTIONS } from './mockQuestions';
 import type { InferenceQuestion, InferenceResponse, InferenceSpeakingPhase } from './types';
@@ -28,14 +28,14 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const totalCount = INFERENCE_QUESTIONS.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
 
-  const clearTimer = () => {
+  const clearTimer = useCallback(() => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
-  };
+  }, []);
 
-  const moveToNextQuestion = (optionId: string | null) => {
+  const moveToNextQuestion = useCallback((optionId: string | null) => {
     if (currentQuestion) {
       setResponses((prevResponses) => [
         ...prevResponses,
@@ -47,20 +47,17 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       ]);
     }
 
-    setCurrentIndex((prevIndex) => {
-      const nextIndex = prevIndex + 1;
+    const nextIndex = currentIndex + 1;
 
-      if (nextIndex >= totalCount) {
-        setPhase('done');
-        return prevIndex;
-      }
-
+    if (nextIndex >= totalCount) {
+      setPhase('done');
+    } else {
       setSelectedOptionId(null);
       setSecondsLeft(QUESTION_SECONDS);
+      setCurrentIndex(nextIndex);
       setPhase('question');
-      return nextIndex;
-    });
-  };
+    }
+  }, [currentIndex, currentQuestion, secondsLeft, totalCount]);
 
   const startGame = () => {
     clearTimer();
@@ -86,19 +83,19 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
 
     if (phase === 'question') {
       intervalRef.current = setInterval(() => {
-        setSecondsLeft((prevSeconds) => {
-          if (prevSeconds <= 1) {
-            moveToNextQuestion(null);
-            return 0;
-          }
-
-          return prevSeconds - 1;
-        });
+        setSecondsLeft((prevSeconds) => Math.max(prevSeconds - 1, 0));
       }, 1000);
     }
 
     return clearTimer;
-  }, [phase, currentIndex, secondsLeft]);
+  }, [clearTimer, currentIndex, phase]);
+
+  useEffect(() => {
+    if (phase === 'question' && secondsLeft === 0) {
+      clearTimer();
+      moveToNextQuestion(null);
+    }
+  }, [clearTimer, moveToNextQuestion, phase, secondsLeft]);
 
   return {
     currentQuestion,

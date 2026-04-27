@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { VOCABULARY_QUESTIONS } from './mockQuestions';
 import type { VocabularyContextPhase, VocabularyQuestion, VocabularyResponse } from './types';
 
 const ANSWER_SECONDS = 20;
 const STT_SECONDS = 10;
+const MOCK_STT_RESPONSE = '\uC74C\uC131 STT \uC751\uB2F5';
+const STT_LISTENING_TEXT = '\uC74C\uC131\uC744 \uB4E3\uB294 \uC911\uC774\uC5D0\uC694...';
+const STT_DONE_TEXT = '\uC0DD\uAC01\uC744 \uC800\uC7A5\uD588\uC5B4\uC694.';
 
 export type UseVocabularyContextPlayResult = {
   answerSecondsLeft: number;
@@ -33,51 +36,55 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const totalCount = VOCABULARY_QUESTIONS.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
 
-  const clearTimer = () => {
+  const clearTimer = useCallback(() => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
-  };
+  }, []);
 
-  const goToStt = (optionId: string | null) => {
-    clearTimer();
-    setSelectedOptionId(optionId);
-    setSttSecondsLeft(STT_SECONDS);
-    setPhase('stt');
-  };
+  const goToStt = useCallback(
+    (optionId: string | null) => {
+      clearTimer();
+      setSelectedOptionId(optionId);
+      setSttSecondsLeft(STT_SECONDS);
+      setPhase('stt');
+    },
+    [clearTimer],
+  );
 
-  const appendResponse = (sttText: string) => {
-    if (!currentQuestion) {
+  const appendResponse = useCallback(
+    (sttText: string) => {
+      if (!currentQuestion) {
+        return;
+      }
+
+      setResponses((prevResponses) => [
+        ...prevResponses,
+        {
+          questionId: currentQuestion.id,
+          selectedOptionId,
+          answerTimeRemaining: answerSecondsLeft,
+          sttText,
+        },
+      ]);
+    },
+    [answerSecondsLeft, currentQuestion, selectedOptionId],
+  );
+
+  const moveToNextQuestion = useCallback(() => {
+    const nextIndex = currentIndex + 1;
+
+    if (nextIndex >= totalCount) {
+      setPhase('done');
       return;
     }
 
-    setResponses((prevResponses) => [
-      ...prevResponses,
-      {
-        questionId: currentQuestion.id,
-        selectedOptionId,
-        answerTimeRemaining: answerSecondsLeft,
-        sttText,
-      },
-    ]);
-  };
-
-  const moveToNextQuestion = () => {
-    setCurrentIndex((prevIndex) => {
-      const nextIndex = prevIndex + 1;
-
-      if (nextIndex >= totalCount) {
-        setPhase('done');
-        return prevIndex;
-      }
-
-      setSelectedOptionId(null);
-      setAnswerSecondsLeft(ANSWER_SECONDS);
-      setPhase('question');
-      return nextIndex;
-    });
-  };
+    setSelectedOptionId(null);
+    setAnswerSecondsLeft(ANSWER_SECONDS);
+    setCurrentIndex(nextIndex);
+    setPhase('question');
+  }, [currentIndex, totalCount]);
 
   const startGame = () => {
     clearTimer();
@@ -102,7 +109,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       return;
     }
 
-    appendResponse('더미 STT 응답');
+    appendResponse(MOCK_STT_RESPONSE);
     moveToNextQuestion();
   };
 
@@ -111,40 +118,39 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
 
     if (phase === 'question') {
       intervalRef.current = setInterval(() => {
-        setAnswerSecondsLeft((prevSeconds) => {
-          if (prevSeconds <= 1) {
-            goToStt(null);
-            return 0;
-          }
-
-          return prevSeconds - 1;
-        });
+        setAnswerSecondsLeft((prevSeconds) => Math.max(prevSeconds - 1, 0));
       }, 1000);
     }
 
     if (phase === 'stt') {
       intervalRef.current = setInterval(() => {
-        setSttSecondsLeft((prevSeconds) => {
-          if (prevSeconds <= 1) {
-            appendResponse('더미 STT 응답');
-            moveToNextQuestion();
-            return 0;
-          }
-
-          return prevSeconds - 1;
-        });
+        setSttSecondsLeft((prevSeconds) => Math.max(prevSeconds - 1, 0));
       }, 1000);
     }
 
     return clearTimer;
-  }, [phase, currentIndex, selectedOptionId, answerSecondsLeft]);
+  }, [clearTimer, currentIndex, phase]);
+
+  useEffect(() => {
+    if (phase === 'question' && answerSecondsLeft === 0) {
+      goToStt(null);
+    }
+  }, [answerSecondsLeft, goToStt, phase]);
+
+  useEffect(() => {
+    if (phase === 'stt' && sttSecondsLeft === 0) {
+      clearTimer();
+      appendResponse(MOCK_STT_RESPONSE);
+      moveToNextQuestion();
+    }
+  }, [appendResponse, clearTimer, moveToNextQuestion, phase, sttSecondsLeft]);
 
   const sttText = useMemo(() => {
     if (phase !== 'stt') {
       return '';
     }
 
-    return sttSecondsLeft > 0 ? '음성을 듣는 중이에요...' : '생각을 저장했어요.';
+    return sttSecondsLeft > 0 ? STT_LISTENING_TEXT : STT_DONE_TEXT;
   }, [phase, sttSecondsLeft]);
 
   return {
@@ -161,4 +167,3 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     finishSttStep,
   };
 }
-
