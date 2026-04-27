@@ -8,6 +8,9 @@ import com.ssafy.s201.lru.app.domain.GameType;
 import com.ssafy.s201.lru.app.presentation.dto.SelectedGame;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository;
+import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository.V1SessionGameRecord;
+import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1CompleteTrainingSessionRequest;
+import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1CompleteTrainingSessionResponse;
 import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1StartTrainingSessionRequest;
 import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1TrainingSessionResponse;
 import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1TrainingSessionResponse.V1GameLevelPayload;
@@ -70,7 +73,7 @@ public class V1TrainingSessionService {
         Map<GameType, GameDefinition> definitionsByType = gameDefinitionService.getActiveSupportedGames().stream()
                 .collect(Collectors.toMap(GameDefinition::gameType, Function.identity()));
 
-        List<V1SelectedGame> games = new ArrayList<>();
+        List<V1SelectedGame> preparedGames = new ArrayList<>();
         for (GameType gameType : sessionGameTypes) {
             GameDefinition definition = definitionsByType.get(gameType);
             if (definition == null) {
@@ -81,11 +84,81 @@ public class V1TrainingSessionService {
                         List.of(gameType.name())
                 );
             }
-            games.add(createSelectedGame(definition));
+            preparedGames.add(createSelectedGame(definition));
         }
 
         long trainingSessionId = v1TrainingSessionRepository.insertStartedSession(childId);
+        List<V1SelectedGame> games = new ArrayList<>();
+        for (int index = 0; index < preparedGames.size(); index++) {
+            V1SelectedGame preparedGame = preparedGames.get(index);
+            int gameOrder = index + 1;
+            V1SessionGameRecord sessionGame = v1TrainingSessionRepository.insertSessionGame(
+                    trainingSessionId,
+                    preparedGame.gameId(),
+                    gameOrder
+            );
+            games.add(new V1SelectedGame(
+                    sessionGame.sessionGameId(),
+                    preparedGame.gameId(),
+                    preparedGame.gameType(),
+                    sessionGame.gameOrder(),
+                    preparedGame.levels()
+            ));
+        }
         return new V1TrainingSessionResponse("started", trainingSessionId, childId, sessionNo, games);
+    }
+
+    public V1CompleteTrainingSessionResponse completeSession(
+            Long trainingSessionId,
+            V1CompleteTrainingSessionRequest request
+    ) {
+        long validTrainingSessionId = validateTrainingSessionId(trainingSessionId);
+        Integer totalDurationSeconds = validateTotalDurationSeconds(request);
+        int updatedCount = v1TrainingSessionRepository.completeTrainingSession(
+                validTrainingSessionId,
+                totalDurationSeconds
+        );
+        if (updatedCount == 0) {
+            throw new BusinessException(
+                    HttpStatus.NOT_FOUND,
+                    "V1_TRAINING_SESSION_NOT_FOUND",
+                    "trainingSessionId does not exist",
+                    List.of(validTrainingSessionId)
+            );
+        }
+
+        return new V1CompleteTrainingSessionResponse(
+                "completed",
+                validTrainingSessionId,
+                totalDurationSeconds
+        );
+    }
+
+    private long validateTrainingSessionId(Long trainingSessionId) {
+        if (trainingSessionId == null || trainingSessionId <= 0) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "V1_INVALID_TRAINING_SESSION_ID",
+                    "trainingSessionId must be positive",
+                    List.of(trainingSessionId)
+            );
+        }
+        return trainingSessionId;
+    }
+
+    private Integer validateTotalDurationSeconds(V1CompleteTrainingSessionRequest request) {
+        if (request == null || request.totalDurationSeconds() == null) {
+            return null;
+        }
+        if (request.totalDurationSeconds() < 0) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "V1_INVALID_TOTAL_DURATION_SECONDS",
+                    "totalDurationSeconds must be greater than or equal to 0",
+                    List.of(request.totalDurationSeconds())
+            );
+        }
+        return request.totalDurationSeconds();
     }
 
     private long validateAndGetChildId(V1StartTrainingSessionRequest request) {
@@ -138,7 +211,7 @@ public class V1TrainingSessionService {
             ));
         }
 
-        return new V1SelectedGame(definition.gameId(), definition.gameType(), levels);
+        return new V1SelectedGame(null, definition.gameId(), definition.gameType(), null, levels);
     }
 
     private TrainingGameAssembler.GameConfigSpec<?> createSpec(

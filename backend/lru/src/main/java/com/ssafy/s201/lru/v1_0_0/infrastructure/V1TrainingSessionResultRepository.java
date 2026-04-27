@@ -1,0 +1,112 @@
+package com.ssafy.s201.lru.v1_0_0.infrastructure;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class V1TrainingSessionResultRepository {
+
+    private final NamedParameterJdbcTemplate jdbcTemplate;
+
+    public V1TrainingSessionResultRepository(NamedParameterJdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public void insertProblemResults(List<V1ProblemResultRow> rows) {
+        String sql = """
+                INSERT INTO public.training_session_problem_results (
+                    training_session_id,
+                    session_game_id,
+                    game_id,
+                    problem_id,
+                    result_type,
+                    order_no,
+                    presented_payload,
+                    selected_answer,
+                    is_correct,
+                    started_at,
+                    submitted_at,
+                    duration_ms,
+                    answer_change_count,
+                    result_payload,
+                    created_at
+                )
+                VALUES (
+                    :trainingSessionId,
+                    :sessionGameId,
+                    :gameId,
+                    :problemId,
+                    :resultType,
+                    :orderNo,
+                    :presentedPayload,
+                    :selectedAnswer,
+                    :isCorrect,
+                    :startedAt,
+                    :submittedAt,
+                    :durationMs,
+                    :answerChangeCount,
+                    CAST(:resultPayload AS jsonb),
+                    now()
+                )
+                """;
+
+        MapSqlParameterSource[] params = rows.stream()
+                .map(row -> new MapSqlParameterSource()
+                        .addValue("trainingSessionId", row.trainingSessionId())
+                        .addValue("sessionGameId", row.sessionGameId())
+                        .addValue("gameId", row.gameId())
+                        .addValue("problemId", row.problemId())
+                        .addValue("resultType", row.resultType())
+                        .addValue("orderNo", row.orderNo())
+                        .addValue("presentedPayload", row.presentedPayload())
+                        .addValue("selectedAnswer", row.selectedAnswer())
+                        .addValue("isCorrect", row.isCorrect())
+                        .addValue("startedAt", row.startedAt())
+                        .addValue("submittedAt", row.submittedAt())
+                        .addValue("durationMs", row.durationMs())
+                        .addValue("answerChangeCount", row.answerChangeCount())
+                        .addValue("resultPayload", row.resultPayload()))
+                .toArray(MapSqlParameterSource[]::new);
+
+        jdbcTemplate.batchUpdate(sql, params);
+    }
+
+    public void markSessionGameCompleted(long trainingSessionId, long sessionGameId) {
+        String sql = """
+                UPDATE public.training_session_games
+                SET status = :status,
+                    ended_at = now()
+                WHERE training_session_id = :trainingSessionId
+                  AND session_game_id = :sessionGameId
+                """;
+
+        jdbcTemplate.update(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("status", "COMPLETED")
+                        .addValue("trainingSessionId", trainingSessionId)
+                        .addValue("sessionGameId", sessionGameId)
+        );
+    }
+
+    public record V1ProblemResultRow(
+            Long trainingSessionId,
+            Long sessionGameId,
+            Long gameId,
+            Long problemId,
+            String resultType,
+            Integer orderNo,
+            String presentedPayload,
+            String selectedAnswer,
+            Integer isCorrect,
+            LocalDateTime startedAt,
+            LocalDateTime submittedAt,
+            Integer durationMs,
+            Integer answerChangeCount,
+            String resultPayload
+    ) {
+    }
+}
