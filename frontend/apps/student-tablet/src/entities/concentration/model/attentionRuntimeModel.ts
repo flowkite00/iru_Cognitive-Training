@@ -46,6 +46,11 @@ export type AttentionRuntimeConfig = {
   unfocusedDecisionThreshold: number;
   focusedRiseAlpha: number;
   focusedFallAlpha: number;
+  featureBlurDefaultScore: number;
+  featureBlurGoodScore: number;
+  featureOpticalFlowHigh: number;
+  featureBrightnessStdHigh: number;
+  featureMotionDeltaHigh: number;
 };
 
 type RunningStat = {
@@ -145,6 +150,11 @@ export const ATTENTION_RUNTIME_RELAXED_CONFIG: AttentionRuntimeConfig = {
   unfocusedDecisionThreshold: 2.15,
   focusedRiseAlpha: 0.86,
   focusedFallAlpha: 0.1,
+  featureBlurDefaultScore: 0.8,
+  featureBlurGoodScore: 120,
+  featureOpticalFlowHigh: 0.08,
+  featureBrightnessStdHigh: 0.18,
+  featureMotionDeltaHigh: 0.2,
 };
 
 export const ATTENTION_RUNTIME_CONFIG = ATTENTION_RUNTIME_RELAXED_CONFIG;
