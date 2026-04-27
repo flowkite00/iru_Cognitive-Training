@@ -46,6 +46,16 @@ export function CameraOverlay({
   const lastProcessedAt = stats.lastProcessedAt
     ? new Date(stats.lastProcessedAt).toLocaleTimeString()
     : 'waiting';
+  const mediaPipeHint =
+    mediaPipeResult.pluginStatus === 'model-unavailable'
+      ? 'Add face_landmarker.task to android/app/src/main/assets.'
+      : mediaPipeResult.pluginStatus === 'native-unavailable'
+        ? 'VisionCamera frame processor bridge is not available in this build.'
+        : mediaPipeResult.pluginStatus === 'ok'
+          ? 'Native MediaPipe plugin is active on this device.'
+          : mediaPipeResult.pluginStatus === 'initializing'
+            ? 'Native plugin is initializing.'
+            : null;
 
   return (
     <View style={[styles.wrapper, { paddingTop: topInset + 12 }]}>
@@ -82,6 +92,9 @@ export function CameraOverlay({
           confidence: {Math.round(mediaPipeResult.confidence * 100)}%
         </Text>
         <Text style={styles.row}>landmarksCount: {mediaPipeResult.landmarksCount}</Text>
+        {mediaPipeHint ? (
+          <Text style={[styles.row, styles.hintText]}>{mediaPipeHint}</Text>
+        ) : null}
         <Text style={styles.section}>Frame attention</Text>
         <Text style={styles.row}>avgEAR: {formatMetric(attentionSample?.avgEAR)}</Text>
         <Text style={styles.row}>
@@ -104,6 +117,18 @@ export function CameraOverlay({
         </Text>
         <Text style={styles.row}>
           facePresentScore: {attentionSample?.faceDetectedScore ?? 0}
+        </Text>
+        <Text style={styles.row}>
+          inputQualityScore: {attentionSample?.inputQualityScore ?? 0}
+        </Text>
+        <Text style={styles.row}>
+          blurScore: {formatMetric(attentionSample?.blurScore)}
+        </Text>
+        <Text style={styles.row}>
+          opticalFlowMean: {formatMetric(attentionSample?.opticalFlowMean)}
+        </Text>
+        <Text style={styles.row}>
+          landmarkJitter: {formatMetric(attentionSample?.landmarkJitterScore)}
         </Text>
         <Text style={styles.row}>
           engagementScore: {attentionSample?.engagementScore ?? 0}
@@ -130,6 +155,15 @@ export function CameraOverlay({
         </Text>
         <Text style={styles.row}>
           headPoseAwayDurationMs: {latestWindow?.head_pose_away_duration_ms ?? 0}
+        </Text>
+        <Text style={styles.row}>
+          avgInputQuality: {formatMetric(latestWindow?.avg_input_quality_score)}
+        </Text>
+        <Text style={styles.row}>
+          avgBlurScore: {formatMetric(latestWindow?.avg_blur_score)}
+        </Text>
+        <Text style={styles.row}>
+          avgOpticalFlow: {formatMetric(latestWindow?.avg_optical_flow_mean)}
         </Text>
         <Text style={styles.row}>
           windowEngagement: {latestWindow?.engagement_score ?? 0}
@@ -173,6 +207,10 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     marginBottom: 10,
+  },
+  hintText: {
+    color: '#93c5fd',
+    marginTop: 2,
   },
   row: {
     color: '#dbe4ff',
