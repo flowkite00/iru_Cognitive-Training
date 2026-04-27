@@ -1,0 +1,54 @@
+diff --git a/node_modules/react-native-vision-camera/android/CMakeLists.txt b/node_modules/react-native-vision-camera/android/CMakeLists.txt
+index 17097c1..e765d5c 100644
+--- a/node_modules/react-native-vision-camera/android/CMakeLists.txt
++++ b/node_modules/react-native-vision-camera/android/CMakeLists.txt
+@@ -1,6 +1,7 @@
+ project(VisionCamera)
+ cmake_minimum_required(VERSION 3.9.0)
+ 
++set(CMAKE_SUPPRESS_REGENERATION TRUE)
+ set(PACKAGE_NAME "VisionCamera")
+ set(BUILD_DIR ${CMAKE_SOURCE_DIR}/build)
+ set(CMAKE_VERBOSE_MAKEFILE ON)
+@@ -81,8 +82,19 @@ message("VisionCamera: Frame Processors: ${ENABLE_FRAME_PROCESSORS}!")
+ if (ENABLE_FRAME_PROCESSORS)
+     message("VisionCamera: Linking react-native-worklets...")
+     find_package(react-native-worklets-core REQUIRED CONFIG)
++    string(TOLOWER "${CMAKE_BUILD_TYPE}" RNWORKLETS_BUILD_TYPE)
++    set(RNWORKLETS_PREFAB_LIB "${CMAKE_CURRENT_LIST_DIR}/../../react-native-worklets-core/android/build/intermediates/prefab_package/${RNWORKLETS_BUILD_TYPE}/prefab/modules/rnworklets/libs/android.${ANDROID_ABI}/librnworklets.so")
++    set(RNWORKLETS_LOCAL_LIB "${CMAKE_CURRENT_BINARY_DIR}/librnworklets.so")
+     target_link_libraries(
+             ${PACKAGE_NAME}
+             react-native-worklets-core::rnworklets
+     )
++    if(EXISTS "${RNWORKLETS_PREFAB_LIB}")
++        message("VisionCamera: Copying rnworklets binary from ${RNWORKLETS_PREFAB_LIB}")
++        file(COPY "${RNWORKLETS_PREFAB_LIB}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
++        target_link_libraries(
++                ${PACKAGE_NAME}
++                "${RNWORKLETS_LOCAL_LIB}"
++        )
++    endif()
+ endif()
+diff --git a/node_modules/react-native-vision-camera/android/build.gradle b/node_modules/react-native-vision-camera/android/build.gradle
+index b1d9973..ff47e63 100644
+--- a/node_modules/react-native-vision-camera/android/build.gradle
++++ b/node_modules/react-native-vision-camera/android/build.gradle
+@@ -237,11 +237,17 @@ tasks.configureEach { task ->
+     rootProject.getTasksByName("packageReactNdkDebugLibs", true).forEach {
+       task.dependsOn(it)
+     }
++    if (enableFrameProcessors && project.findProject(":react-native-worklets-core") != null) {
++      task.dependsOn(":react-native-worklets-core:prefabDebugPackage")
++    }
+   }
+   if (task.name.contains("configureCMakeRel")) {
+     rootProject.getTasksByName("packageReactNdkReleaseLibs", true).forEach {
+       task.dependsOn(it)
+     }
++    if (enableFrameProcessors && project.findProject(":react-native-worklets-core") != null) {
++      task.dependsOn(":react-native-worklets-core:prefabReleasePackage")
++    }
+   }
+   // C++ clean
+   if (task.name.contains("clean")) {

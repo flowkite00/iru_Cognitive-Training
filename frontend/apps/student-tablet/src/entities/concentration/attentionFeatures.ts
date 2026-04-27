@@ -431,16 +431,14 @@ export const createAttentionFrameSample = ({
     headAway,
     lowEAR,
   });
+  const boundingBox = result.boundingBox ?? boundingBoxFromLandmarks(landmarks);
 
   return {
     timestampMs: result.timestampMs,
     facePresent: result.facePresent,
     faceCount: result.faceCount,
     confidence: result.confidence,
-    selectedFaceArea:
-      result.boundingBox == null
-        ? 0
-        : round(result.boundingBox.width * result.boundingBox.height, 4),
+    selectedFaceArea: boundingBox == null ? 0 : round(boundingBox.width * boundingBox.height, 4),
     frameWidth: result.frameWidth ?? 0,
     frameHeight: result.frameHeight ?? 0,
     landmarksCount: result.landmarksCount,

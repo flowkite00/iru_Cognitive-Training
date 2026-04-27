@@ -1,5 +1,9 @@
 import { Worklets } from 'react-native-worklets-core';
-import { useAsyncRunner, useFrameOutput } from 'react-native-vision-camera';
+import {
+  runAsync,
+  type Frame,
+  useFrameProcessor,
+} from 'react-native-vision-camera';
 
 import type { CameraDebugSnapshot } from '../types/camera';
 
@@ -14,43 +18,32 @@ export function useCameraDebugFrameOutput({
   onDrop,
   onStats,
 }: CameraDebugFrameOutputParams) {
-  const asyncRunner = useAsyncRunner();
-
-  return useFrameOutput({
-    dropFramesWhileBusy: true,
-    pixelFormat: 'yuv',
-    onFrame(frame) {
+  return useFrameProcessor(
+    (frame: Frame) => {
       'worklet';
 
       if (!enabled) {
-        frame.dispose();
         return;
       }
 
       const now = Date.now();
 
-      const wasHandled = asyncRunner.runAsync(() => {
+      try {
+        runAsync(frame, () => {
         'worklet';
 
-        try {
-          Worklets.runOnJS(() => onStats({
+          Worklets.runOnJS(() =>
+            onStats({
             lastProcessedAt: now,
             pixelFormat: frame.pixelFormat,
             resolution: `${frame.width}x${frame.height}`,
-          }));
-        } finally {
-          frame.dispose();
-        }
+            }),
+          );
       });
-
-      if (!wasHandled) {
+      } catch (_error) {
         Worklets.runOnJS(onDrop);
-        frame.dispose();
       }
     },
-    onFrameDropped() {
-      'worklet';
-      Worklets.runOnJS(onDrop);
-    },
-  });
+    [enabled, onDrop, onStats],
+  );
 }

@@ -1,4 +1,4 @@
-import type { PixelFormat, PermissionStatus } from 'react-native-vision-camera';
+import type { PixelFormat } from 'react-native-vision-camera';
 
 export type CameraRuntimeStatus =
   | 'permission-denied'
@@ -22,5 +22,5 @@ export type CameraDebugSnapshot = {
 export type CameraPermissionSnapshot = {
   canRequestPermission: boolean;
   hasPermission: boolean;
-  status: PermissionStatus;
+  status: 'granted' | 'denied' | 'not-determined';
 };
