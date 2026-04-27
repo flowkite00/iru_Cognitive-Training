@@ -166,3 +166,12 @@ export const useStudentListQuery = () => {
 4. **"Are query keys hardcoded?"**
    - Use `packages/shared-config` instead.
 5. Create slice directory -> `types.ts`, `api.ts`, `model/`, `ui/` -> `index.ts` barrel export.
+
+---
+
+## UI Style Organization
+
+- For React Native screens or large components, move static `StyleSheet.create(...)` definitions into a sibling `{ComponentName}.styles.ts` file.
+- Component files should focus on rendering, routing, state, and event handlers. Import styles with `import { styles } from './{ComponentName}.styles';`.
+- Keep dynamic style decisions in the component, but keep reusable/static style objects in the styles file.
+- Very small components may keep local styles only when the style block remains short and easy to scan.

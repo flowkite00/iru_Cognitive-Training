@@ -1,4 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
+import type { Href } from 'expo-router';
 import { PropsWithChildren, useCallback, useEffect } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -19,6 +20,7 @@ type GameLayoutProps = PropsWithChildren<{
 
 const TOTAL_TIME_SECONDS = 30;
 const REMAINING_TIME_SECONDS = 12;
+const MAIN_ROUTE = '/main' as Href;
 const DEFAULT_REMAINING_QUESTION_COUNT = 6;
 const KOREAN_TEXT = {
   backToMain: '\uBA54\uC778\uC73C\uB85C',
@@ -53,7 +55,7 @@ export function GameLayout({
 
   useEffect(() => {
     if (activeGameId && !activeGame) {
-      router.replace('/');
+      router.replace(MAIN_ROUTE);
     }
   }, [activeGame, activeGameId]);
 
@@ -68,7 +70,7 @@ export function GameLayout({
           <Pressable
             accessibilityLabel="go back to main page"
             accessibilityRole="button"
-            onPress={() => router.replace('/')}
+            onPress={() => router.replace(MAIN_ROUTE)}
             style={({ pressed }) => [styles.backButton, pressed && styles.buttonPressed]}
           >
             <Text style={styles.backButtonText}>{KOREAN_TEXT.backToMain}</Text>
@@ -114,12 +116,10 @@ export function GameLayout({
             <View style={styles.placeholderGame}>
               <Text style={styles.placeholderArea}>{area.label}</Text>
               <Text style={styles.placeholderTitle}>
-                {activeGame ? activeGame.title : '게임 번호를 선택해주세요'}
+                {activeGame ? activeGame.title : KOREAN_TEXT.selectGuideTitle}
               </Text>
               <Text style={styles.placeholderGuide}>
-                {activeGame
-                  ? '이 위치에 실제 게임 구현이 들어갑니다.'
-                  : '위의 1, 2, 3 버튼으로 게임 페이지를 확인할 수 있습니다.'}
+                {activeGame ? KOREAN_TEXT.placeholderBody : KOREAN_TEXT.selectGuideBody}
               </Text>
             </View>
           )}
@@ -245,9 +245,6 @@ const styles = StyleSheet.create({
     flex: 1,
     marginTop: '3%',
     position: 'relative',
-  },
-  gameContent: {
-    flex: 1,
   },
   placeholderGame: {
     alignItems: 'center',

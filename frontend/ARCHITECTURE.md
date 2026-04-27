@@ -190,3 +190,13 @@ import { useStudentListQuery } from '@/features/student-mgmt/model/query';
 ---
 
 *본 아키텍처를 기반으로 일관성 있고 안정적인 코딩 문화를 함께 만들어갑니다! 🚀*
+
+---
+
+## 7. UI Style Organization
+
+- React Native screen/component files should not grow around long `StyleSheet.create(...)` blocks.
+- Put static styles in a sibling `{ComponentName}.styles.ts` file and export `styles`.
+- Keep the component file focused on rendering, routing, state, and event handlers.
+- Keep dynamic style branching in the component, but keep reusable/static style objects in the styles file.
+- Small one-off components can keep local styles only while the style block stays short.

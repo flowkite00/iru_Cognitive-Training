@@ -1,49 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  LayoutChangeEvent,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 
-type Level = 1 | 2 | 3 | 4 | 5;
-type GameMode = 'forward' | 'backward';
-type Stage = 'playing' | 'transition' | 'finished';
-type RoundOutcome = 'failed' | 'success' | null;
-
-type ModeConfig = {
-  digitCount: number;
-  dwellRangeSeconds: readonly [number, number];
-  roundCount: number;
-};
-
-type Problem = {
-  dwellMs: number;
-  id: string;
-  mode: GameMode;
-  sequence: number[];
-};
+import type { GameMode } from '../model/types';
+import type { UseDigitSpanMemoryPlayResult } from '../model/useDigitSpanMemoryPlay';
 
 type GameSize = {
   height: number;
   width: number;
-};
-
-type SessionProblems = Record<GameMode, Problem[]>;
-
-type SpeechRuntime = {
-  SpeechSynthesisUtterance?: new (text?: string) => {
-    lang: string;
-    pitch: number;
-    rate: number;
-  };
-  speechSynthesis?: {
-    cancel: () => void;
-    speak: (utterance: unknown) => void;
-  };
 };
 
 const DIGIT_ROWS = [
@@ -59,45 +22,13 @@ const RESPONSIVE_BASE_WIDTH = 560;
 const RESPONSIVE_BASE_HEIGHT = 520;
 const MIN_UI_SCALE = 0.72;
 const MAX_UI_SCALE = 1.22;
-const MODE_DURATION_MS = 90_000;
-const TRANSITION_SECONDS = 3;
-const DIGIT_SPEECH_GAP_MS = 720;
-const HIGHLIGHT_HOLD_MS = 180;
 
-const LEVEL_CONFIGS: Record<
-  Level,
-  {
-    age: number;
-    backward: ModeConfig;
-    forward: ModeConfig;
-  }
-> = {
-  1: {
-    age: 6,
-    forward: { digitCount: 3, dwellRangeSeconds: [10, 15], roundCount: 6 },
-    backward: { digitCount: 2, dwellRangeSeconds: [12, 18], roundCount: 5 },
-  },
-  2: {
-    age: 7,
-    forward: { digitCount: 3, dwellRangeSeconds: [12, 18], roundCount: 5 },
-    backward: { digitCount: 3, dwellRangeSeconds: [15, 25], roundCount: 4 },
-  },
-  3: {
-    age: 8,
-    forward: { digitCount: 4, dwellRangeSeconds: [15, 22], roundCount: 4 },
-    backward: { digitCount: 3, dwellRangeSeconds: [20, 30], roundCount: 3 },
-  },
-  4: {
-    age: 9,
-    forward: { digitCount: 4, dwellRangeSeconds: [18, 25], roundCount: 4 },
-    backward: { digitCount: 4, dwellRangeSeconds: [25, 35], roundCount: 3 },
-  },
-  5: {
-    age: 10,
-    forward: { digitCount: 5, dwellRangeSeconds: [20, 30], roundCount: 3 },
-    backward: { digitCount: 4, dwellRangeSeconds: [30, 45], roundCount: 2 },
-  },
-};
+const INTRO_TEXT = {
+  area: '기억력',
+  title: '숫자 따라 말하기',
+  description: '들려주는 숫자를 순서대로 기억해서 누르고, 다음에는 거꾸로 눌러요.',
+  start: '시작하기',
+} as const;
 
 const MODE_TEXT: Record<
   GameMode,
@@ -116,182 +47,23 @@ const MODE_TEXT: Record<
   },
 };
 
-export function DigitSpanMemoryGame() {
-  const [level, setLevel] = useState<Level>(1);
-  const [sessionSeed, setSessionSeed] = useState(() => createSeed());
-  const [stage, setStage] = useState<Stage>('playing');
-  const [mode, setMode] = useState<GameMode>('forward');
-  const [problemIndex, setProblemIndex] = useState(0);
-  const [enteredDigits, setEnteredDigits] = useState<number[]>([]);
-  const [transitionRemainingSeconds, setTransitionRemainingSeconds] = useState(TRANSITION_SECONDS);
-  const [outcome, setOutcome] = useState<RoundOutcome>(null);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const [pressedDigit, setPressedDigit] = useState<number | null>(null);
+export function DigitSpanMemoryPlay({
+  currentProblem,
+  enteredDigits,
+  expectedDigits,
+  handleDigitPress,
+  inputLocked,
+  isSpeaking,
+  mode,
+  outcome,
+  pressedDigit,
+  resetSession,
+  startGame,
+  stage,
+  transitionRemainingSeconds,
+}: UseDigitSpanMemoryPlayResult) {
   const [gameSize, setGameSize] = useState<GameSize>({ height: 0, width: 0 });
-
-  const roundTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const speechTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const pressedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const roundSettledRef = useRef(false);
-
-  const sessionProblems = useMemo(
-    () => createSessionProblems(level, sessionSeed),
-    [level, sessionSeed],
-  );
-  const currentProblem =
-    sessionProblems[mode][Math.min(problemIndex, sessionProblems[mode].length - 1)];
   const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
-  const expectedDigits = useMemo(
-    () =>
-      currentProblem.mode === 'forward'
-        ? currentProblem.sequence
-        : [...currentProblem.sequence].reverse(),
-    [currentProblem.mode, currentProblem.sequence],
-  );
-  const inputLocked = stage !== 'playing' || isSpeaking || !!outcome;
-
-  const clearRoundTimer = useCallback(() => {
-    if (roundTimerRef.current) {
-      clearTimeout(roundTimerRef.current);
-      roundTimerRef.current = null;
-    }
-  }, []);
-
-  const stopSpeechPlayback = useCallback(() => {
-    speechTimersRef.current.forEach((timer) => clearTimeout(timer));
-    speechTimersRef.current = [];
-
-    const runtime = globalThis as SpeechRuntime;
-    runtime.speechSynthesis?.cancel();
-  }, []);
-
-  const clearSpeech = useCallback(() => {
-    stopSpeechPlayback();
-    setIsSpeaking(false);
-  }, [stopSpeechPlayback]);
-
-  const clearPressedTimer = useCallback(() => {
-    if (pressedTimerRef.current) {
-      clearTimeout(pressedTimerRef.current);
-      pressedTimerRef.current = null;
-    }
-  }, []);
-
-  const resetSession = useCallback(
-    (nextLevel: Level) => {
-      clearRoundTimer();
-      clearSpeech();
-      clearPressedTimer();
-      roundSettledRef.current = false;
-      setLevel(nextLevel);
-      setSessionSeed(createSeed());
-      setStage('playing');
-      setMode('forward');
-      setProblemIndex(0);
-      setEnteredDigits([]);
-      setTransitionRemainingSeconds(TRANSITION_SECONDS);
-      setOutcome(null);
-      setPressedDigit(null);
-    },
-    [clearPressedTimer, clearRoundTimer, clearSpeech],
-  );
-
-  const playSequence = useCallback(
-    (sequence: number[]) => {
-      stopSpeechPlayback();
-      setIsSpeaking(true);
-
-      const runtime = globalThis as SpeechRuntime;
-      const Utterance = runtime.SpeechSynthesisUtterance;
-
-      if (Platform.OS === 'web' && runtime.speechSynthesis && Utterance) {
-        sequence.forEach((digit, index) => {
-          const timer = setTimeout(() => {
-            const utterance = new Utterance(String(digit));
-            utterance.lang = 'ko-KR';
-            utterance.pitch = 1.06;
-            utterance.rate = 0.82;
-            runtime.speechSynthesis?.speak(utterance);
-          }, index * DIGIT_SPEECH_GAP_MS);
-
-          speechTimersRef.current.push(timer);
-        });
-      } else {
-        AccessibilityInfo.announceForAccessibility(sequence.join(' '));
-      }
-
-      const doneTimer = setTimeout(
-        () => {
-          setIsSpeaking(false);
-        },
-        sequence.length * DIGIT_SPEECH_GAP_MS + 260,
-      );
-      speechTimersRef.current.push(doneTimer);
-    },
-    [stopSpeechPlayback],
-  );
-
-  const advanceAfterProblem = useCallback(
-    (completedMode: GameMode, completedProblemIndex: number) => {
-      stopSpeechPlayback();
-      clearPressedTimer();
-      setIsSpeaking(false);
-      setEnteredDigits([]);
-      setOutcome(null);
-      setPressedDigit(null);
-
-      if (completedMode === 'forward') {
-        if (completedProblemIndex >= sessionProblems.forward.length - 1) {
-          setTransitionRemainingSeconds(TRANSITION_SECONDS);
-          setStage('transition');
-          setProblemIndex(0);
-          return;
-        }
-
-        setProblemIndex(completedProblemIndex + 1);
-        return;
-      }
-
-      if (completedProblemIndex >= sessionProblems.backward.length - 1) {
-        setStage('finished');
-        return;
-      }
-
-      setProblemIndex(completedProblemIndex + 1);
-    },
-    [clearPressedTimer, sessionProblems, stopSpeechPlayback],
-  );
-
-  const settleRound = useCallback(
-    (candidateDigits: number[]) => {
-      if (roundSettledRef.current) {
-        return;
-      }
-
-      roundSettledRef.current = true;
-      setOutcome(areSameDigits(candidateDigits, expectedDigits) ? 'success' : 'failed');
-    },
-    [expectedDigits],
-  );
-
-  const handleDigitPress = (digit: number) => {
-    if (inputLocked || enteredDigits.length >= expectedDigits.length) {
-      return;
-    }
-
-    clearPressedTimer();
-    setPressedDigit(digit);
-    pressedTimerRef.current = setTimeout(() => {
-      setPressedDigit(null);
-    }, HIGHLIGHT_HOLD_MS);
-
-    const nextDigits = [...enteredDigits, digit];
-    setEnteredDigits(nextDigits);
-
-    if (nextDigits.length === expectedDigits.length) {
-      settleRound(nextDigits);
-    }
-  };
 
   const handleGameLayout = useCallback((event: LayoutChangeEvent) => {
     const { height, width } = event.nativeEvent.layout;
@@ -305,74 +77,32 @@ export function DigitSpanMemoryGame() {
     );
   }, []);
 
-  useEffect(() => {
-    return () => {
-      clearRoundTimer();
-      clearPressedTimer();
-      stopSpeechPlayback();
-    };
-  }, [clearPressedTimer, clearRoundTimer, stopSpeechPlayback]);
+  if (stage === 'intro') {
+    return (
+      <View
+        onLayout={handleGameLayout}
+        style={[styles.gameShell, responsiveStyles.gameShell]}
+      >
+        <View style={styles.centerContent}>
+          <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
+          <Text style={styles.title}>{INTRO_TEXT.title}</Text>
+          <Text style={styles.description}>{INTRO_TEXT.description}</Text>
 
-  useEffect(() => {
-    if (stage !== 'transition') {
-      return;
-    }
-
-    clearRoundTimer();
-    stopSpeechPlayback();
-
-    const tickInterval = setInterval(() => {
-      setTransitionRemainingSeconds((current) => Math.max(current - 1, 0));
-    }, 1000);
-    const transitionTimer = setTimeout(() => {
-      setMode('backward');
-      setProblemIndex(0);
-      setEnteredDigits([]);
-      setOutcome(null);
-      setStage('playing');
-    }, TRANSITION_SECONDS * 1000);
-
-    return () => {
-      clearInterval(tickInterval);
-      clearTimeout(transitionTimer);
-    };
-  }, [clearRoundTimer, stage, stopSpeechPlayback]);
-
-  useEffect(() => {
-    if (stage !== 'playing') {
-      return;
-    }
-
-    clearRoundTimer();
-    roundSettledRef.current = false;
-    const speechStartTimer = setTimeout(() => {
-      playSequence(currentProblem.sequence);
-    }, 0);
-
-    roundTimerRef.current = setTimeout(() => {
-      if (!roundSettledRef.current) {
-        roundSettledRef.current = true;
-        setOutcome('failed');
-      }
-
-      advanceAfterProblem(currentProblem.mode, problemIndex);
-    }, currentProblem.dwellMs);
-
-    return () => {
-      clearTimeout(speechStartTimer);
-      clearRoundTimer();
-    };
-  }, [
-    advanceAfterProblem,
-    clearRoundTimer,
-    currentProblem.dwellMs,
-    currentProblem.id,
-    currentProblem.mode,
-    currentProblem.sequence,
-    playSequence,
-    problemIndex,
-    stage,
-  ]);
+          <Pressable
+            accessibilityLabel="start digit span session"
+            accessibilityRole="button"
+            onPress={startGame}
+            style={({ pressed }) => [
+              styles.startButton,
+              pressed && styles.buttonPressed,
+            ]}
+          >
+            <Text style={styles.startButtonText}>{INTRO_TEXT.start}</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View
@@ -471,7 +201,7 @@ export function DigitSpanMemoryGame() {
             <Pressable
               accessibilityLabel="restart digit span session"
               accessibilityRole="button"
-              onPress={() => resetSession(level)}
+              onPress={resetSession}
               style={({ pressed }) => [
                 styles.restartButton,
                 responsiveStyles.restartButton,
@@ -487,59 +217,7 @@ export function DigitSpanMemoryGame() {
       </View>
     </View>
   );
-}
 
-function createSessionProblems(level: Level, seed: number): SessionProblems {
-  return {
-    forward: createProblemsForMode(level, 'forward', seed + 11),
-    backward: createProblemsForMode(level, 'backward', seed + 97),
-  };
-}
-
-function createProblemsForMode(level: Level, mode: GameMode, seed: number): Problem[] {
-  const config = LEVEL_CONFIGS[level][mode];
-  const dwellMs = getDwellMs(config);
-
-  return Array.from({ length: config.roundCount }, (_, index) => ({
-    dwellMs,
-    id: `${mode}-${level}-${seed}-${index}`,
-    mode,
-    sequence: createDigitSequence(config.digitCount, seed + index * 53),
-  }));
-}
-
-function getDwellMs(config: ModeConfig) {
-  const [minSeconds, maxSeconds] = config.dwellRangeSeconds;
-  const targetMs = MODE_DURATION_MS / config.roundCount;
-  const minMs = minSeconds * 1000;
-  const maxMs = maxSeconds * 1000;
-
-  return Math.max(minMs, Math.min(targetMs, maxMs));
-}
-
-function createDigitSequence(length: number, seed: number) {
-  const sequence: number[] = [];
-  let currentSeed = seed;
-
-  while (sequence.length < length) {
-    currentSeed = (currentSeed * 9301 + 49297) % 233280;
-    const digit = 1 + Math.floor((currentSeed / 233280) * 9);
-    const previousDigit = sequence[sequence.length - 1];
-
-    if (digit !== previousDigit) {
-      sequence.push(digit);
-    }
-  }
-
-  return sequence;
-}
-
-function areSameDigits(left: readonly number[], right: readonly number[]) {
-  return left.length === right.length && left.every((digit, index) => digit === right[index]);
-}
-
-function createSeed() {
-  return Date.now() + Math.floor(Math.random() * 1000);
 }
 
 function createResponsiveStyles(size: GameSize) {
@@ -594,6 +272,23 @@ function createResponsiveStyles(size: GameSize) {
     gameShell: {
       padding: scaleValue(10, scale),
     },
+    introArea: {
+      fontSize: scaleValue(18, scale),
+    },
+    introContent: {
+      borderRadius: scaleValue(20, scale),
+      paddingHorizontal: scaleValue(28, scale),
+      paddingVertical: scaleValue(24, scale),
+    },
+    introDescription: {
+      fontSize: scaleValue(18, scale),
+      lineHeight: scaleValue(27, scale),
+      marginBottom: scaleValue(24, scale),
+    },
+    introTitle: {
+      fontSize: scaleValue(32, scale),
+      marginBottom: scaleValue(12, scale),
+    },
     inputLabel: {
       fontSize: scaleValue(30, scale),
     },
@@ -631,6 +326,15 @@ function createResponsiveStyles(size: GameSize) {
     },
     restartButtonText: {
       fontSize: scaleValue(15, scale),
+    },
+    startButton: {
+      borderRadius: scaleValue(12, scale),
+      minWidth: scaleValue(150, scale),
+      paddingHorizontal: scaleValue(22, scale),
+      paddingVertical: scaleValue(13, scale),
+    },
+    startButtonText: {
+      fontSize: scaleValue(17, scale),
     },
   };
 }
@@ -715,6 +419,46 @@ const styles = StyleSheet.create({
     opacity: 0.78,
     transform: [{ scale: 0.98 }],
   },
+  areaText: {
+    color: '#6b9d3e',
+    fontSize: 17,
+    fontWeight: '800',
+    marginBottom: 8,
+  },
+  centerContent: {
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  demoCircle: {
+    alignItems: 'center',
+    borderColor: '#242424',
+    borderRadius: 999,
+    borderWidth: 2,
+    height: 84,
+    justifyContent: 'center',
+    width: 84,
+  },
+  demoCircleText: {
+    color: '#242424',
+    fontSize: 24,
+    fontWeight: '900',
+  },
+  demoRow: {
+    flexDirection: 'row',
+    gap: 24,
+    marginBottom: 28,
+  },
+  description: {
+    color: '#4d4d4d',
+    fontSize: 17,
+    fontWeight: '600',
+    lineHeight: 26,
+    marginBottom: 24,
+    maxWidth: 620,
+    textAlign: 'center',
+  },
   digitButton: {
     alignItems: 'center',
     backgroundColor: '#fff0d8',
@@ -751,6 +495,41 @@ const styles = StyleSheet.create({
     flex: 1,
     overflow: 'hidden',
     padding: 10,
+  },
+  introArea: {
+    color: '#6d91ad',
+    fontSize: 18,
+    fontWeight: '900',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  introContent: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    borderColor: 'rgba(139, 178, 207, 0.34)',
+    borderRadius: 20,
+    borderWidth: 1,
+    justifyContent: 'center',
+    marginTop: '8%',
+    maxWidth: 640,
+    paddingHorizontal: 28,
+    paddingVertical: 24,
+  },
+  introDescription: {
+    color: '#4b5560',
+    fontSize: 18,
+    fontWeight: '700',
+    lineHeight: 27,
+    marginBottom: 24,
+    textAlign: 'center',
+  },
+  introTitle: {
+    color: '#253b4c',
+    fontSize: 32,
+    fontWeight: '900',
+    marginBottom: 12,
+    textAlign: 'center',
   },
   inputLabel: {
     color: '#253b4c',
@@ -817,5 +596,26 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 15,
     fontWeight: '900',
+  },
+  startButton: {
+    alignItems: 'center',
+    backgroundColor: '#242424',
+    borderRadius: 14,
+    justifyContent: 'center',
+    minWidth: 180,
+    paddingHorizontal: 28,
+    paddingVertical: 15,
+  },
+  startButtonText: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  title: {
+    color: '#242424',
+    fontSize: 32,
+    fontWeight: '900',
+    marginBottom: 12,
+    textAlign: 'center',
   },
 });
