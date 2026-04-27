@@ -1,5 +1,5 @@
-import { GameLayout } from '@/src/widgets/game-layout';
+import { VocabularyContextGameScreen } from '@/src/features/vocabulary-context-play';
 
 export default function VocabularyContextScreen() {
-  return <GameLayout activeGameId="vocabulary-context" areaId="language" />;
+  return <VocabularyContextGameScreen />;
 }

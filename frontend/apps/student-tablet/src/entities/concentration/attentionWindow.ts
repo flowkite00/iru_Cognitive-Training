@@ -164,8 +164,21 @@ export const createAttentionWindowPayload = (
   const eyeOpenScore = scoreAverage(sortedSamples.map(sample => sample.eyeOpenScore));
   const gazeCenterScore = scoreAverage(sortedSamples.map(sample => sample.gazeCenterScore));
   const facePresentScore = scoreAverage(sortedSamples.map(sample => sample.faceDetectedScore));
+  const inputQualityScore = scoreAverage(sortedSamples.map(sample => sample.inputQualityScore));
   const engagementScore = Math.round(
-    eyeOpenScore * 0.4 + gazeCenterScore * 0.4 + facePresentScore * 0.2,
+    eyeOpenScore * 0.35 +
+      gazeCenterScore * 0.35 +
+      facePresentScore * 0.15 +
+      inputQualityScore * 0.15,
+  );
+  const avgBlurScore = average(
+    sortedSamples.map(sample => sample.blurScore).filter((value): value is number => value != null),
+  );
+  const avgOpticalFlowMean = average(
+    sortedSamples.map(sample => sample.opticalFlowMean).filter((value): value is number => value != null),
+  );
+  const avgLandmarkJitterScore = average(
+    sortedSamples.map(sample => sample.landmarkJitterScore).filter((value): value is number => value != null),
   );
   const reasonCodes = Array.from(
     new Set(sortedSamples.flatMap(sample => sample.reasonCodes)),
@@ -190,6 +203,12 @@ export const createAttentionWindowPayload = (
     face_detected_ratio: faceDetectedRatio,
     low_ear_duration_ms: lowEarDurationMs,
     head_pose_away_duration_ms: headPoseAwayDurationMs,
+    avg_input_quality_score: inputQualityScore,
+    avg_blur_score: avgBlurScore == null ? null : round(avgBlurScore, 4),
+    avg_optical_flow_mean:
+      avgOpticalFlowMean == null ? null : round(avgOpticalFlowMean, 4),
+    avg_landmark_jitter_score:
+      avgLandmarkJitterScore == null ? null : round(avgLandmarkJitterScore, 4),
     eye_open_score: eyeOpenScore,
     gaze_center_score: gazeCenterScore,
     face_present_score: facePresentScore,
