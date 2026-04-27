@@ -8,7 +8,6 @@ import {
   ImageStyle,
   Pressable,
   StyleProp,
-  StyleSheet,
   Text,
   View,
   ViewStyle,
@@ -21,6 +20,8 @@ import memorySectionImage from '@/assets/images/mainpage/memory-section.png';
 import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving-section.png';
 import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-game';
 
+import { styles } from './MainPage.styles';
+
 type MainArea = {
   id: TrainingAreaId;
   accessibilityLabel: string;
@@ -30,6 +31,8 @@ type MainArea = {
   style: StyleProp<ViewStyle>;
   buildingStyle: StyleProp<ImageStyle>;
 };
+
+const LOGIN_ROUTE = '/' as const;
 
 export function MainPage() {
   useEffect(() => {
@@ -42,6 +45,10 @@ export function MainPage() {
 
   const handleAreaPress = (route: TrainingAreaRoute) => {
     router.push({ pathname: route });
+  };
+
+  const handleLoginDebugPress = () => {
+    router.replace(LOGIN_ROUTE);
   };
 
   return (
@@ -67,96 +74,23 @@ export function MainPage() {
               <Text style={styles.areaLabel}>{area.label}</Text>
             </Pressable>
           ))}
+
+          <Pressable
+            accessibilityLabel="login debug"
+            accessibilityRole="button"
+            onPress={handleLoginDebugPress}
+            style={({ pressed }) => [
+              styles.loginDebugButton,
+              pressed && styles.loginDebugButtonPressed,
+            ]}
+          >
+            <Text style={styles.loginDebugButtonText}>로그인</Text>
+          </Pressable>
         </ImageBackground>
       </View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    alignItems: 'center',
-    backgroundColor: '#efe6d1',
-    flex: 1,
-    justifyContent: 'center',
-  },
-  stage: {
-    aspectRatio: 16 / 10,
-    maxHeight: '100%',
-    maxWidth: '100%',
-    overflow: 'hidden',
-    width: '100%',
-  },
-  map: {
-    flex: 1,
-    position: 'relative',
-  },
-  area: {
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    position: 'absolute',
-  },
-  areaPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.98 }],
-  },
-  building: {
-    height: '94%',
-    width: '108%',
-  },
-  areaLabel: {
-    backgroundColor: 'rgba(255, 255, 255, 0.82)',
-    borderColor: '#5e8f35',
-    borderRadius: 12,
-    borderWidth: 1,
-    color: '#244315',
-    fontSize: 16,
-    fontWeight: '800',
-    lineHeight: 22,
-    marginTop: -6,
-    minWidth: 72,
-    overflow: 'hidden',
-    paddingHorizontal: 12,
-    paddingVertical: 3,
-    textAlign: 'center',
-  },
-  topLeftArea: {
-    height: '29%',
-    left: '30%',
-    top: '26%',
-    width: '30%',
-  },
-  topLeftBuilding: {
-    transform: [{ rotate: '-2deg' }],
-  },
-  topRightArea: {
-    height: '28%',
-    right: '12%',
-    top: '35%',
-    width: '29%',
-  },
-  topRightBuilding: {
-    transform: [{ rotate: '2deg' }],
-  },
-  bottomLeftArea: {
-    height: '29%',
-    left: '10%',
-    top: '60%',
-    width: '30%',
-  },
-  bottomLeftBuilding: {
-    transform: [{ rotate: '-3deg' }],
-  },
-  bottomRightArea: {
-    height: '30%',
-    right: '9%',
-    top: '62%',
-    width: '31%',
-  },
-  bottomRightBuilding: {
-    transform: [{ rotate: '3deg' }],
-  },
-});
 
 const MAIN_AREAS: MainArea[] = [
   {

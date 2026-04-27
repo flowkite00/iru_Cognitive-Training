@@ -1,10 +1,5 @@
-import { DigitSpanMemoryGame } from '@/src/widgets/digit-span-memory';
-import { GameLayout } from '@/src/widgets/game-layout';
+import { DigitSpanMemoryGameScreen } from '@/src/features/digit-span-play';
 
 export default function DigitSpanScreen() {
-  return (
-    <GameLayout activeGameId="digit-span" areaId="memory">
-      <DigitSpanMemoryGame />
-    </GameLayout>
-  );
+  return <DigitSpanMemoryGameScreen />;
 }

@@ -1,10 +1,5 @@
-import { GameLayout } from '@/src/widgets/game-layout';
-import { StarPositionMemoryGame } from '@/src/widgets/star-position-memory';
+import { StarPositionMemoryGameScreen } from '@/src/features/star-position-play';
 
 export default function StarPositionScreen() {
-  return (
-    <GameLayout activeGameId="star-position" areaId="memory">
-      <StarPositionMemoryGame />
-    </GameLayout>
-  );
+  return <StarPositionMemoryGameScreen />;
 }

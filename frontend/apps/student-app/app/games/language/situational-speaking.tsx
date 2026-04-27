@@ -1,10 +1,5 @@
-import { GameLayout } from '@/src/widgets/game-layout';
-import { SituationalSpeakingGame } from '@/src/widgets/situational-speaking';
+import { SituationalSpeakingGameScreen } from '@/src/features/situational-speaking-play';
 
 export default function SituationalSpeakingScreen() {
-  return (
-    <GameLayout activeGameId="situational-speaking" areaId="language">
-      <SituationalSpeakingGame />
-    </GameLayout>
-  );
+  return <SituationalSpeakingGameScreen />;
 }

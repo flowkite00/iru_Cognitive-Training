@@ -3,4 +3,5 @@ deploy/backend/application-prod.env
 ml
 awesome-codex-subagents
 *.log
+.codex/
 데이터구조.sql

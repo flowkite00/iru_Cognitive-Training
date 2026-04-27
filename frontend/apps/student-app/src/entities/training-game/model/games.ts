@@ -26,9 +26,19 @@ export const TRAINING_AREAS: TrainingArea[] = [
     label: '언어',
     skin: 'language',
     games: [
-      { id: 'vocabulary-context', order: 1, title: '어휘 맥락 이해 게임', route: '/games/language/vocabulary-context' },
+      {
+        id: 'vocabulary-context',
+        order: 1,
+        title: '어휘 맥락 이해 게임',
+        route: '/games/language/vocabulary-context',
+      },
       { id: 'inference-speaking', order: 2, title: '추론 말하기', route: '/games/language/inference-speaking' },
-      { id: 'situational-speaking', order: 3, title: '상황에 맞는 말하기', route: '/games/language/situational-speaking' },
+      {
+        id: 'situational-speaking',
+        order: 3,
+        title: '상황에 맞는 말하기',
+        route: '/games/language/situational-speaking',
+      },
     ],
   },
   {
@@ -37,8 +47,13 @@ export const TRAINING_AREAS: TrainingArea[] = [
     skin: 'problem-solving',
     games: [
       { id: 'tower-of-hanoi', order: 1, title: '하노이탑', route: '/games/problem-solving/tower-of-hanoi' },
-      { id: 'raven-matrices', order: 2, title: '레이븐의 점진적 매트릭스', route: '/games/problem-solving/raven-matrices' },
-      { id: 'puzzle-match', order: 3, title: '퍼즐 맞추기', route: '/games/problem-solving/puzzle-match' },
+      {
+        id: 'raven-matrices',
+        order: 2,
+        title: '레이븐의 점진적 매트릭스',
+        route: '/games/problem-solving/raven-matrices',
+      },
+      { id: 'puzzle-match', order: 3, title: '패턴 찾기', route: '/games/problem-solving/puzzle-match' },
     ],
   },
 ];

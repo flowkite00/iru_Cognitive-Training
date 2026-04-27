@@ -2,7 +2,6 @@ package com.studenttabletapp.vision
 
 import android.content.Context
 import android.os.SystemClock
-import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.framework.image.MediaImageBuilder
 import com.google.mediapipe.tasks.components.containers.Category
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -11,7 +10,6 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import com.mrousavy.camera.frameprocessors.Frame
 import com.mrousavy.camera.frameprocessors.FrameProcessorPlugin
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 
@@ -27,8 +25,6 @@ class FaceLandmarksFrameProcessorPlugin(
   private val outputFacialTransformationMatrixes =
     options.booleanValue("outputFacialTransformationMatrixes") ?: true
 
-  private val inFlight = AtomicBoolean(false)
-  private val latestResult = AtomicReference<Map<String, Any>>(emptyResult("initializing"))
   private val latestError = AtomicReference<String?>(null)
   private var landmarker: FaceLandmarker? = null
   private var lastTimestampMs = 0L
@@ -46,23 +42,22 @@ class FaceLandmarksFrameProcessorPlugin(
         frameMetadata(frame, false, nextTimestampMs(frame))
 
     val timestampMs = nextTimestampMs(frame)
-    val accepted = inFlight.compareAndSet(false, true)
 
-    if (accepted) {
-      try {
-        val mpImage =
-          MediaImageBuilder(mediaImage)
-            .build()
-        activeLandmarker.detectAsync(mpImage, timestampMs)
-      } catch (error: RuntimeException) {
-        inFlight.set(false)
-        latestError.set(error.message ?: error.javaClass.simpleName)
-      }
+    return try {
+      val mpImage =
+        MediaImageBuilder(mediaImage)
+          .build()
+      val result = activeLandmarker.detectForVideo(mpImage, timestampMs)
+      latestError.set(null)
+      result.toBridgeMap() +
+        frameMetadata(frame, true, timestampMs) +
+        mapOf("modelAssetPath" to modelAssetPath)
+    } catch (error: RuntimeException) {
+      latestError.set(error.message ?: error.javaClass.simpleName)
+      emptyResult("error", latestError.get()) +
+        frameMetadata(frame, false, timestampMs) +
+        mapOf("modelAssetPath" to modelAssetPath)
     }
-
-    return latestResult.get() +
-      frameMetadata(frame, accepted, timestampMs) +
-      mapOf("modelAssetPath" to modelAssetPath)
   }
 
   private fun ensureLandmarker(): FaceLandmarker? {
@@ -85,22 +80,13 @@ class FaceLandmarksFrameProcessorPlugin(
       val options =
         FaceLandmarker.FaceLandmarkerOptions.builder()
           .setBaseOptions(BaseOptions.builder().setModelAssetPath(modelAssetPath).build())
-          .setRunningMode(RunningMode.LIVE_STREAM)
+          .setRunningMode(RunningMode.VIDEO)
           .setNumFaces(maxFaces)
           .setMinFaceDetectionConfidence(minFaceDetectionConfidence)
           .setMinFacePresenceConfidence(minFacePresenceConfidence)
           .setMinTrackingConfidence(minTrackingConfidence)
           .setOutputFaceBlendshapes(outputBlendshapes)
           .setOutputFacialTransformationMatrixes(outputFacialTransformationMatrixes)
-          .setResultListener { result: FaceLandmarkerResult, _: MPImage ->
-            latestResult.set(result.toBridgeMap())
-            latestError.set(null)
-            inFlight.set(false)
-          }
-          .setErrorListener { error: RuntimeException ->
-            latestError.set(error.message ?: error.javaClass.simpleName)
-            inFlight.set(false)
-          }
           .build()
 
       FaceLandmarker.createFromOptions(context, options).also {

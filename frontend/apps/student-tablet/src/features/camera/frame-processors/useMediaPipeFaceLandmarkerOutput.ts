@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NativeModules } from 'react-native';
 import { Worklets } from 'react-native-worklets-core';
 import {
+  runAsync,
+  type Frame,
+  type FrameProcessorPlugin,
   VisionCameraProxy,
-  useAsyncRunner,
-  useFrameOutput,
+  useFrameProcessor,
 } from 'react-native-vision-camera';
 
 import type { MediaPipeFaceResult, MediaPipePluginStatus } from '../../../entities/concentration';
@@ -47,15 +49,11 @@ type FaceLandmarksStatusModule = {
   getStatus?: () => Promise<'model-available' | 'model-unavailable'>;
 };
 
-type NativeMediaPipeFramePlugin = {
-  call: (frame: unknown) => unknown;
-};
-
 type FrameProcessorPluginInitializer = {
   initFrameProcessorPlugin?: (
     name: string,
     options?: Record<string, unknown>,
-  ) => NativeMediaPipeFramePlugin | undefined;
+  ) => FrameProcessorPlugin | undefined;
 };
 
 const statusModule = NativeModules.FaceLandmarksStatus as
@@ -153,7 +151,6 @@ export function useMediaPipeFaceLandmarkerOutput({
   onResult,
   onStats,
 }: MediaPipeFrameOutputParams) {
-  const asyncRunner = useAsyncRunner();
   const [modelStatus, setModelStatus] = useState<MediaPipePluginStatus>('initializing');
 
   useEffect(() => {
@@ -176,7 +173,7 @@ export function useMediaPipeFaceLandmarkerOutput({
     };
   }, []);
 
-  const nativePlugin = useMemo<NativeMediaPipeFramePlugin | undefined>(
+  const nativePlugin = useMemo<FrameProcessorPlugin | undefined>(
     () =>
       (VisionCameraProxy as FrameProcessorPluginInitializer)?.initFrameProcessorPlugin?.(
         'FaceLandmarksFrameProcessorPlugin',
@@ -212,23 +209,36 @@ export function useMediaPipeFaceLandmarkerOutput({
         ? modelStatus === 'model-unavailable'
           ? 'Missing face_landmarker.task'
           : undefined
-        : 'VisionCamera v5 Nitro MediaPipe bridge is not registered.',
+        : 'VisionCamera v4 MediaPipe frame processor plugin is not registered.',
     });
   }, [modelStatus, nativePlugin, onResult]);
 
-  return useFrameOutput({
-    dropFramesWhileBusy: true,
-    pixelFormat: 'yuv',
-    onFrame(frame) {
+  const sendPluginErrorResult = useCallback((error: unknown) => {
+    onResult({
+      timestampMs: Date.now(),
+      faceCount: 0,
+      facePresent: false,
+      confidence: 0,
+      faces: [],
+      landmarks: [],
+      landmarksCount: 0,
+      blendshapes: {},
+      pluginStatus: 'error',
+      error: error instanceof Error ? error.message : 'MediaPipe frame processor failed.',
+    });
+  }, [onResult]);
+
+  return useFrameProcessor((frame: Frame) => {
       'worklet';
 
       if (!enabled) {
-        frame.dispose();
         return;
       }
 
       const now = Date.now();
-      const wasHandled = asyncRunner.runAsync(() => {
+
+      try {
+        runAsync(frame, () => {
         'worklet';
 
         try {
@@ -246,23 +256,29 @@ export function useMediaPipeFaceLandmarkerOutput({
           const nativeResult = nativePlugin.call(frame) as NativeFaceLandmarksResult | null;
           const result = toMediaPipeFaceResult({
             ...nativeResult,
+            inputTimestampMs: nativeResult?.inputTimestampMs ?? nativeResult?.timestampMs,
+            timestampMs: now,
             frameWidth: nativeResult?.frameWidth ?? toNumber(frame.width),
             frameHeight: nativeResult?.frameHeight ?? toNumber(frame.height),
           });
           Worklets.runOnJS(() => onResult(result));
-        } finally {
-          frame.dispose();
+        } catch (error) {
+          Worklets.runOnJS(() => sendPluginErrorResult(error));
+          Worklets.runOnJS(onDrop);
         }
       });
-
-      if (!wasHandled) {
+      } catch (_error) {
         Worklets.runOnJS(onDrop);
-        frame.dispose();
       }
     },
-    onFrameDropped() {
-      'worklet';
-      Worklets.runOnJS(onDrop);
-    },
-  });
+    [
+      enabled,
+      nativePlugin,
+      onDrop,
+      onResult,
+      onStats,
+      sendPluginErrorResult,
+      sendUnavailableResult,
+    ],
+  );
 }
