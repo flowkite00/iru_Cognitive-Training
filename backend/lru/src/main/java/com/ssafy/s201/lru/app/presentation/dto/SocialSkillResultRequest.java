@@ -9,7 +9,7 @@ public record SocialSkillResultRequest(
 
     public record SocialSkillTrialResult(
             String questionId,
-            Integer selectedIndex,
+            Integer selectedOptionOrder,
             String selectedType,
             Boolean isCorrect,
             Integer responseTimeMs

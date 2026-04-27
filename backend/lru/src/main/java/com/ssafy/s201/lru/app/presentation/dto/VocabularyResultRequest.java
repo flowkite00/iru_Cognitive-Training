@@ -9,7 +9,7 @@ public record VocabularyResultRequest(
 
     public record VocabularyTrialResult(
             String questionId,
-            Integer selectedIndex,
+            Integer selectedOptionOrder,
             Boolean isCorrect,
             Integer responseTimeMs,
             String sttText,

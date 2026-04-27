@@ -427,10 +427,10 @@ public class AppController {
         );
         for (SocialSkillResultRequest.SocialSkillTrialResult result : results) {
             log.info(
-                    "SocialSkillTrialResult(sessionId={}, questionId={}, selectedIndex={}, selectedType={}, isCorrect={}, responseTimeMs={})",
+                    "SocialSkillTrialResult(sessionId={}, questionId={}, selectedOptionOrder={}, selectedType={}, isCorrect={}, responseTimeMs={})",
                     request.sessionId(),
                     result.questionId(),
-                    result.selectedIndex(),
+                    result.selectedOptionOrder(),
                     result.selectedType(),
                     result.isCorrect(),
                     result.responseTimeMs()
@@ -458,10 +458,10 @@ public class AppController {
         );
         for (VocabularyResultRequest.VocabularyTrialResult result : results) {
             log.info(
-                    "VocabularyTrialResult(sessionId={}, questionId={}, selectedIndex={}, isCorrect={}, responseTimeMs={}, sttText={}, sttDurationMs={})",
+                    "VocabularyTrialResult(sessionId={}, questionId={}, selectedOptionOrder={}, isCorrect={}, responseTimeMs={}, sttText={}, sttDurationMs={})",
                     request.sessionId(),
                     result.questionId(),
-                    result.selectedIndex(),
+                    result.selectedOptionOrder(),
                     result.isCorrect(),
                     result.responseTimeMs(),
                     result.sttText(),
