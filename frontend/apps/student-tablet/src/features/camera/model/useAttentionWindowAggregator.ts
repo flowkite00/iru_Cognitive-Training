@@ -5,8 +5,10 @@ import {
   createAttentionSummaryPayload,
   createAttentionWindowPayload,
   createInitialAttentionCalibration,
+  isAttentionCalibrationReady,
   updateAttentionCalibration,
   type AttentionFrameSample,
+  type AttentionCalibrationState,
   type AttentionSummaryPayload,
   type AttentionWindowContext,
   type AttentionWindowPayload,
@@ -14,6 +16,7 @@ import {
 } from '../../../entities/concentration';
 import {
   createMockAttentionUploadClient,
+  type AttentionUploadClient,
   type AttentionUploadResult,
 } from '../services/attentionUploadClient';
 
@@ -29,37 +32,48 @@ export type AttentionWindowAggregatorState = {
   latestSample: AttentionFrameSample | null;
   latestWindow: AttentionWindowPayload | null;
   sessionSummary: AttentionSummaryPayload | null;
+  calibrationState: AttentionCalibrationState;
+  isCalibrationReady: boolean;
   bufferStatus: AttentionBufferStatus;
   flushAttentionWindows: () => Promise<AttentionUploadResult>;
   handleMediaPipeResult: (result: MediaPipeFaceResult) => AttentionFrameSample;
 };
 
 const WINDOW_MS = 1000;
+const AUTO_FLUSH_WINDOW_COUNT = 5;
 
 export const DEV_ATTENTION_CONTEXT: AttentionWindowContext = {
-  trainingSessionId: 'dev-training-session',
-  sessionGameId: 'dev-session-game',
+  trainingSessionId: '1',
+  sessionGameId: '1',
   problemResultId: null,
-  childId: 'dev-child',
-  domainId: 'dev-domain',
-  gameId: 'dev-game',
+  childId: '1',
+  domainId: '1',
+  gameId: '1',
 };
 
 export const useAttentionWindowAggregator = (
   context: AttentionWindowContext = DEV_ATTENTION_CONTEXT,
+  uploadClientOverride?: AttentionUploadClient,
+  options: { windowsEnabled?: boolean } = {},
 ): AttentionWindowAggregatorState => {
-  const uploadClient = useMemo(() => createMockAttentionUploadClient(), []);
+  const windowsEnabled = options.windowsEnabled ?? true;
+  const defaultUploadClient = useMemo(() => createMockAttentionUploadClient(), []);
+  const uploadClient = uploadClientOverride ?? defaultUploadClient;
   const [latestSample, setLatestSample] = useState<AttentionFrameSample | null>(null);
   const [latestWindow, setLatestWindow] = useState<AttentionWindowPayload | null>(null);
   const [sessionSummary, setSessionSummary] =
     useState<AttentionSummaryPayload | null>(null);
+  const [calibrationState, setCalibrationState] =
+    useState<AttentionCalibrationState>(() => createInitialAttentionCalibration());
+  const [isCalibrationReadyState, setIsCalibrationReadyState] = useState(false);
   const [bufferStatus, setBufferStatus] = useState<AttentionBufferStatus>(
     uploadClient.snapshot(),
   );
-  const calibrationRef = useRef(createInitialAttentionCalibration());
+  const calibrationRef = useRef(calibrationState);
   const previousSampleRef = useRef<AttentionFrameSample | undefined>(undefined);
   const currentWindowSamplesRef = useRef<AttentionFrameSample[]>([]);
   const emittedWindowsRef = useRef<AttentionWindowPayload[]>([]);
+  const isFlushingRef = useRef(false);
   const windowStartedAtRef = useRef<number | null>(null);
 
   const syncBufferStatus = useCallback(() => {
@@ -67,9 +81,24 @@ export const useAttentionWindowAggregator = (
   }, [uploadClient]);
 
   const flushAttentionWindows = useCallback(async () => {
-    const result = await uploadClient.flushAttentionWindows();
-    syncBufferStatus();
-    return result;
+    if (isFlushingRef.current) {
+      return {
+        ok: true,
+        uploadedWindows: 0,
+        uploadedSummaries: 0,
+        uploadedAtMs: Date.now(),
+        message: 'attention-flush-already-running',
+      };
+    }
+
+    isFlushingRef.current = true;
+    try {
+      const result = await uploadClient.flushAttentionWindows();
+      syncBufferStatus();
+      return result;
+    } finally {
+      isFlushingRef.current = false;
+    }
   }, [syncBufferStatus, uploadClient]);
 
   const emitWindowIfReady = useCallback(
@@ -109,8 +138,18 @@ export const useAttentionWindowAggregator = (
       currentWindowSamplesRef.current = [];
       windowStartedAtRef.current = sample.timestampMs;
       syncBufferStatus();
+
+      if (
+        uploadClient.snapshot().pendingWindows >= AUTO_FLUSH_WINDOW_COUNT &&
+        !isFlushingRef.current
+      ) {
+        flushAttentionWindows().catch(() => {
+          isFlushingRef.current = false;
+          syncBufferStatus();
+        });
+      }
     },
-    [context, syncBufferStatus, uploadClient],
+    [context, flushAttentionWindows, syncBufferStatus, uploadClient],
   );
 
   const handleMediaPipeResult = useCallback(
@@ -137,19 +176,31 @@ export const useAttentionWindowAggregator = (
           : sample;
 
       previousSampleRef.current = calibratedSample;
-      currentWindowSamplesRef.current.push(calibratedSample);
       setLatestSample(calibratedSample);
-      emitWindowIfReady(calibratedSample);
+      setCalibrationState(calibrationRef.current);
+      setIsCalibrationReadyState(
+        isAttentionCalibrationReady(calibrationRef.current, calibratedSample.timestampMs),
+      );
+
+      if (windowsEnabled) {
+        currentWindowSamplesRef.current.push(calibratedSample);
+        emitWindowIfReady(calibratedSample);
+      } else {
+        currentWindowSamplesRef.current = [];
+        windowStartedAtRef.current = null;
+      }
 
       return calibratedSample;
     },
-    [emitWindowIfReady],
+    [emitWindowIfReady, windowsEnabled],
   );
 
   return {
     latestSample,
     latestWindow,
     sessionSummary,
+    calibrationState,
+    isCalibrationReady: isCalibrationReadyState,
     bufferStatus,
     flushAttentionWindows,
     handleMediaPipeResult,

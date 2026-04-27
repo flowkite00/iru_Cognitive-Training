@@ -3,12 +3,12 @@ import { StyleSheet, View } from 'react-native';
 import {
   Camera,
   type CameraDevice,
-  type CameraFrameOutput,
+  type ReadonlyFrameProcessor,
 } from 'react-native-vision-camera';
 
 type CameraPreviewProps = {
   device: CameraDevice;
-  frameOutput: CameraFrameOutput;
+  frameProcessor: ReadonlyFrameProcessor;
   isActive: boolean;
   onError: (error: Error) => void;
   onPreviewStarted: () => void;
@@ -16,7 +16,7 @@ type CameraPreviewProps = {
 
 export function CameraPreview({
   device,
-  frameOutput,
+  frameProcessor,
   isActive,
   onError,
   onPreviewStarted,
@@ -26,9 +26,10 @@ export function CameraPreview({
       <Camera
         device={device}
         isActive={isActive}
+        frameProcessor={frameProcessor}
         onError={onError}
         onPreviewStarted={onPreviewStarted}
-        outputs={[frameOutput]}
+        pixelFormat="yuv"
         resizeMode="cover"
         style={StyleSheet.absoluteFill}
       />
