@@ -1,4 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
+import type { Href } from 'expo-router';
 import { PropsWithChildren, useCallback, useEffect } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -45,6 +46,7 @@ const TOTAL_TIME_SECONDS = 30;
 const REMAINING_TIME_SECONDS = 12;
 const TOTAL_QUESTION_COUNT = 10;
 const SOLVED_QUESTION_COUNT = 4;
+const MAIN_ROUTE = '/main' as Href;
 
 export function GameLayout({ areaId, activeGameId, children, skin }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
@@ -63,7 +65,7 @@ export function GameLayout({ areaId, activeGameId, children, skin }: GameLayoutP
 
   useEffect(() => {
     if (activeGameId && !activeGame) {
-      router.replace('/');
+      router.replace(MAIN_ROUTE);
     }
   }, [activeGame, activeGameId]);
 
@@ -78,7 +80,7 @@ export function GameLayout({ areaId, activeGameId, children, skin }: GameLayoutP
           <Pressable
             accessibilityLabel="go back to main page"
             accessibilityRole="button"
-            onPress={() => router.replace('/')}
+            onPress={() => router.replace(MAIN_ROUTE)}
             style={({ pressed }) => [styles.backButton, pressed && styles.buttonPressed]}
           >
             <Text style={styles.backButtonText}>메인으로</Text>
