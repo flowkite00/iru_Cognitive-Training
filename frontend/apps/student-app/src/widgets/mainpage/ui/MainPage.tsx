@@ -1,7 +1,10 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import {
+  Image as NativeImage,
   ImageBackground,
+  ImageSourcePropType,
   ImageStyle,
   Pressable,
   StyleProp,
@@ -12,12 +15,16 @@ import {
 } from 'react-native';
 
 import backgroundImage from '@/assets/images/background.png';
-import learningCenterImage from '@/assets/images/learning-center.png';
+import focusSectionImage from '@/assets/images/mainpage/focus-section.png';
+import languageSectionImage from '@/assets/images/mainpage/language-section.png';
+import memorySectionImage from '@/assets/images/mainpage/memory-section.png';
+import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving-section.png';
 import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-game';
 
 type MainArea = {
   id: TrainingAreaId;
   accessibilityLabel: string;
+  image: ImageSourcePropType;
   label: string;
   route: TrainingAreaRoute;
   style: StyleProp<ViewStyle>;
@@ -25,6 +32,14 @@ type MainArea = {
 };
 
 export function MainPage() {
+  useEffect(() => {
+    const imageUris = MAIN_AREAS.map((area) => NativeImage.resolveAssetSource(area.image)?.uri).filter(
+      (uri): uri is string => Boolean(uri),
+    );
+
+    Image.prefetch(imageUris, 'memory-disk');
+  }, []);
+
   const handleAreaPress = (route: TrainingAreaRoute) => {
     router.push({ pathname: route });
   };
@@ -42,9 +57,12 @@ export function MainPage() {
               style={({ pressed }) => [styles.area, area.style, pressed && styles.areaPressed]}
             >
               <Image
+                cachePolicy="memory-disk"
                 contentFit="contain"
-                source={learningCenterImage}
+                priority="high"
+                source={area.image}
                 style={[styles.building, area.buildingStyle]}
+                transition={0}
               />
               <Text style={styles.areaLabel}>{area.label}</Text>
             </Pressable>
@@ -83,8 +101,8 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.98 }],
   },
   building: {
-    height: '74%',
-    width: '66%',
+    height: '94%',
+    width: '108%',
   },
   areaLabel: {
     backgroundColor: 'rgba(255, 255, 255, 0.82)',
@@ -103,37 +121,37 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   topLeftArea: {
-    height: '18%',
-    left: '35%',
-    top: '35%',
-    width: '20%',
+    height: '29%',
+    left: '30%',
+    top: '26%',
+    width: '30%',
   },
   topLeftBuilding: {
     transform: [{ rotate: '-2deg' }],
   },
   topRightArea: {
-    height: '17%',
-    right: '18%',
-    top: '44%',
-    width: '19%',
+    height: '28%',
+    right: '12%',
+    top: '35%',
+    width: '29%',
   },
   topRightBuilding: {
     transform: [{ rotate: '2deg' }],
   },
   bottomLeftArea: {
-    height: '18%',
-    left: '17%',
-    top: '70%',
-    width: '20%',
+    height: '29%',
+    left: '10%',
+    top: '60%',
+    width: '30%',
   },
   bottomLeftBuilding: {
     transform: [{ rotate: '-3deg' }],
   },
   bottomRightArea: {
-    height: '19%',
-    right: '16%',
-    top: '72%',
-    width: '20%',
+    height: '30%',
+    right: '9%',
+    top: '62%',
+    width: '31%',
   },
   bottomRightBuilding: {
     transform: [{ rotate: '3deg' }],
@@ -144,6 +162,7 @@ const MAIN_AREAS: MainArea[] = [
   {
     id: 'attention',
     accessibilityLabel: 'attention training area',
+    image: focusSectionImage,
     label: '주의력',
     route: '/areas/attention',
     style: styles.topLeftArea,
@@ -152,6 +171,7 @@ const MAIN_AREAS: MainArea[] = [
   {
     id: 'memory',
     accessibilityLabel: 'memory training area',
+    image: memorySectionImage,
     label: '기억력',
     route: '/areas/memory',
     style: styles.topRightArea,
@@ -160,6 +180,7 @@ const MAIN_AREAS: MainArea[] = [
   {
     id: 'language',
     accessibilityLabel: 'language training area',
+    image: languageSectionImage,
     label: '언어',
     route: '/areas/language',
     style: styles.bottomLeftArea,
@@ -168,6 +189,7 @@ const MAIN_AREAS: MainArea[] = [
   {
     id: 'problem-solving',
     accessibilityLabel: 'problem solving training area',
+    image: problemSolvingSectionImage,
     label: '문제해결',
     route: '/areas/problem-solving',
     style: styles.bottomRightArea,

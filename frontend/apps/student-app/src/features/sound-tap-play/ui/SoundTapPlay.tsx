@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { UseSoundTapPlayResult } from '../model/useSoundTapPlay';
 
@@ -23,6 +23,9 @@ const KOREAN_TEXT = {
   falseAlarm: '참기 실패',
 } as const;
 
+const TARGET_IMAGE = require('../../../../assets/images/games/attention/sound-tap/candy.png');
+const NON_TARGET_IMAGE = require('../../../../assets/images/games/attention/sound-tap/icecream.png');
+
 export function SoundTapPlay({
   currentTrial,
   handleTap,
@@ -35,7 +38,7 @@ export function SoundTapPlay({
 }: UseSoundTapPlayResult) {
   const showTarget = phase === 'signal';
   const showWaitingDot = phase === 'waiting' || phase === 'transition';
-  const signalLabel = isGoSignal ? KOREAN_TEXT.target : KOREAN_TEXT.nonTarget;
+  const signalImage = isGoSignal ? TARGET_IMAGE : NON_TARGET_IMAGE;
 
   return (
     <Pressable onPress={handleTap} style={({ pressed }) => [styles.container, pressed && styles.fieldPressed]}>
@@ -46,12 +49,8 @@ export function SoundTapPlay({
           <Text style={styles.description}>{KOREAN_TEXT.description}</Text>
 
           <View style={styles.demoRow}>
-            <View style={[styles.demoCircle, styles.targetCircle]}>
-              <Text style={styles.demoCircleText}>{KOREAN_TEXT.target}</Text>
-            </View>
-            <View style={[styles.demoCircle, styles.nonTargetCircle]}>
-              <Text style={styles.demoCircleText}>{KOREAN_TEXT.nonTarget}</Text>
-            </View>
+            <Image source={TARGET_IMAGE} style={styles.demoImage} resizeMode="contain" />
+            <Image source={NON_TARGET_IMAGE} style={styles.demoImage} resizeMode="contain" />
           </View>
 
           <Pressable onPress={startGame} style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}>
@@ -71,15 +70,14 @@ export function SoundTapPlay({
           {showWaitingDot ? <View style={styles.readyDot} /> : null}
 
           {showTarget && currentTrial ? (
-            <View
+            <Image
+              source={signalImage}
               style={[
-                styles.signalCircle,
-                isGoSignal ? styles.targetCircle : styles.nonTargetCircle,
+                styles.signalImage,
                 { left: targetPosition.left, top: targetPosition.top },
               ]}
-            >
-              <Text style={styles.signalText}>{signalLabel}</Text>
-            </View>
+              resizeMode="contain"
+            />
           ) : null}
 
           <Text style={styles.responseGuide}>응답 시간 {responseTimeMs}ms</Text>
@@ -155,19 +153,9 @@ const styles = StyleSheet.create({
     gap: 24,
     marginBottom: 28,
   },
-  demoCircle: {
-    alignItems: 'center',
-    borderColor: '#242424',
-    borderRadius: 999,
-    borderWidth: 2,
-    height: 84,
-    justifyContent: 'center',
-    width: 84,
-  },
-  demoCircleText: {
-    color: '#242424',
-    fontSize: 15,
-    fontWeight: '800',
+  demoImage: {
+    height: 112,
+    width: 112,
   },
   startButton: {
     alignItems: 'center',
@@ -209,28 +197,10 @@ const styles = StyleSheet.create({
     marginTop: 88,
     width: 18,
   },
-  signalCircle: {
-    alignItems: 'center',
-    borderColor: '#242424',
-    borderRadius: 999,
-    borderWidth: 2,
-    height: '20%',
-    justifyContent: 'center',
-    minHeight: 72,
-    minWidth: 72,
+  signalImage: {
+    height: '22%',
     position: 'absolute',
-    width: '20%',
-  },
-  targetCircle: {
-    backgroundColor: '#f8df80',
-  },
-  nonTargetCircle: {
-    backgroundColor: '#d8e1eb',
-  },
-  signalText: {
-    color: '#242424',
-    fontSize: 17,
-    fontWeight: '900',
+    width: '22%',
   },
   responseGuide: {
     bottom: 16,
