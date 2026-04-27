@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NativeModules } from 'react-native';
-import { scheduleOnRN } from 'react-native-worklets';
-import { useAsyncRunner, useFrameOutput } from 'react-native-vision-camera';
+import { Worklets } from 'react-native-worklets-core';
+import {
+  VisionCameraProxy,
+  useAsyncRunner,
+  useFrameOutput,
+} from 'react-native-vision-camera';
 
 import type { MediaPipeFaceResult, MediaPipePluginStatus } from '../../../entities/concentration';
 import type { CameraDebugSnapshot } from '../types/camera';
@@ -28,6 +32,15 @@ type NativeFaceLandmarksResult = {
   frameWidth?: number;
   frameHeight?: number;
   error?: string;
+  frameQuality?: {
+    blurScore?: number;
+    brightnessMean?: number;
+    brightnessStd?: number;
+    opticalFlowMean?: number;
+    opticalFlowStd?: number;
+    landmarkJitterScore?: number;
+    occlusionScore?: number;
+  };
 };
 
 type FaceLandmarksStatusModule = {
@@ -36,6 +49,13 @@ type FaceLandmarksStatusModule = {
 
 type NativeMediaPipeFramePlugin = {
   call: (frame: unknown) => unknown;
+};
+
+type FrameProcessorPluginInitializer = {
+  initFrameProcessorPlugin?: (
+    name: string,
+    options?: Record<string, unknown>,
+  ) => NativeMediaPipeFramePlugin | undefined;
 };
 
 const statusModule = NativeModules.FaceLandmarksStatus as
@@ -121,6 +141,7 @@ const toMediaPipeFaceResult = (
     facialTransformationMatrix,
     frameWidth: nativeResult?.frameWidth,
     frameHeight: nativeResult?.frameHeight,
+    frameQuality: nativeResult?.frameQuality,
     pluginStatus: pluginStatusFromNative(nativeResult?.status),
     error: nativeResult?.error,
   };
@@ -156,7 +177,19 @@ export function useMediaPipeFaceLandmarkerOutput({
   }, []);
 
   const nativePlugin = useMemo<NativeMediaPipeFramePlugin | undefined>(
-    () => undefined,
+    () =>
+      (VisionCameraProxy as FrameProcessorPluginInitializer)?.initFrameProcessorPlugin?.(
+        'FaceLandmarksFrameProcessorPlugin',
+        {
+          modelAssetPath: 'face_landmarker.task',
+          maxFaces: 1,
+          minFaceDetectionConfidence: 0.5,
+          minFacePresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+          outputBlendshapes: true,
+          outputFacialTransformationMatrixes: true,
+        },
+      ),
     [],
   );
 
@@ -199,14 +232,14 @@ export function useMediaPipeFaceLandmarkerOutput({
         'worklet';
 
         try {
-          scheduleOnRN(onStats, {
+          Worklets.runOnJS(() => onStats({
             lastProcessedAt: now,
             pixelFormat: frame.pixelFormat,
             resolution: `${frame.width}x${frame.height}`,
-          });
+          }));
 
           if (nativePlugin == null) {
-            scheduleOnRN(sendUnavailableResult);
+            Worklets.runOnJS(sendUnavailableResult);
             return;
           }
 
@@ -216,20 +249,20 @@ export function useMediaPipeFaceLandmarkerOutput({
             frameWidth: nativeResult?.frameWidth ?? toNumber(frame.width),
             frameHeight: nativeResult?.frameHeight ?? toNumber(frame.height),
           });
-          scheduleOnRN(onResult, result);
+          Worklets.runOnJS(() => onResult(result));
         } finally {
           frame.dispose();
         }
       });
 
       if (!wasHandled) {
-        scheduleOnRN(onDrop);
+        Worklets.runOnJS(onDrop);
         frame.dispose();
       }
     },
     onFrameDropped() {
       'worklet';
-      scheduleOnRN(onDrop);
+      Worklets.runOnJS(onDrop);
     },
   });
 }

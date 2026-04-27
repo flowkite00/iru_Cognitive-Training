@@ -2,7 +2,6 @@ package com.studenttabletapp.vision
 
 import android.content.Context
 import android.os.SystemClock
-import androidx.camera.core.ImageProxy
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.framework.image.MediaImageBuilder
 import com.google.mediapipe.tasks.components.containers.Category
@@ -10,14 +9,15 @@ import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
-import com.margelo.nitro.camera.public.NativeFrame
+import com.mrousavy.camera.frameprocessors.Frame
+import com.mrousavy.camera.frameprocessors.FrameProcessorPlugin
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 
 class FaceLandmarksFrameProcessorPlugin(
   options: Map<String, Any>? = null,
-) {
+) : FrameProcessorPlugin() {
   private val modelAssetPath = options.stringValue("modelAssetPath") ?: DEFAULT_MODEL_ASSET
   private val maxFaces = options.intValue("maxFaces") ?: 1
   private val minFaceDetectionConfidence = options.floatValue("minFaceDetectionConfidence") ?: 0.5f
@@ -33,26 +33,25 @@ class FaceLandmarksFrameProcessorPlugin(
   private var landmarker: FaceLandmarker? = null
   private var lastTimestampMs = 0L
 
-  fun callback(frame: NativeFrame, arguments: Map<String, Any>? = null): Map<String, Any> {
-    val imageProxy = frame.image
-    val mediaImage = imageProxy.image
-
-    if (mediaImage == null) {
-      return emptyResult("no-image", "Frame did not expose a MediaImage.")
-    }
+  override fun callback(frame: Frame, params: Map<String, Any>?): Map<String, Any> {
+    val mediaImage =
+      try {
+        frame.image
+      } catch (error: RuntimeException) {
+        return emptyResult("no-image", error.message ?: "Frame did not expose a MediaImage.")
+      }
 
     val activeLandmarker = ensureLandmarker()
       ?: return emptyResult("model-unavailable", latestError.get()) +
-        frameMetadata(imageProxy, false, nextTimestampMs(imageProxy))
+        frameMetadata(frame, false, nextTimestampMs(frame))
 
-    val timestampMs = nextTimestampMs(imageProxy)
+    val timestampMs = nextTimestampMs(frame)
     val accepted = inFlight.compareAndSet(false, true)
 
     if (accepted) {
       try {
         val mpImage =
           MediaImageBuilder(mediaImage)
-            .setRotationDegrees(imageProxy.imageInfo.rotationDegrees)
             .build()
         activeLandmarker.detectAsync(mpImage, timestampMs)
       } catch (error: RuntimeException) {
@@ -62,7 +61,7 @@ class FaceLandmarksFrameProcessorPlugin(
     }
 
     return latestResult.get() +
-      frameMetadata(imageProxy, accepted, timestampMs) +
+      frameMetadata(frame, accepted, timestampMs) +
       mapOf("modelAssetPath" to modelAssetPath)
   }
 
@@ -114,19 +113,19 @@ class FaceLandmarksFrameProcessorPlugin(
   }
 
   private fun frameMetadata(
-    imageProxy: ImageProxy,
+    frame: Frame,
     accepted: Boolean,
     timestampMs: Long,
   ): Map<String, Any> =
     mapOf(
       "accepted" to accepted,
       "inputTimestampMs" to timestampMs,
-      "frameWidth" to imageProxy.width,
-      "frameHeight" to imageProxy.height,
+      "frameWidth" to frame.width,
+      "frameHeight" to frame.height,
     )
 
-  private fun nextTimestampMs(imageProxy: ImageProxy): Long {
-    val imageTimestampMs = imageProxy.imageInfo.timestamp / NANOS_PER_MILLISECOND
+  private fun nextTimestampMs(frame: Frame): Long {
+    val imageTimestampMs = frame.timestamp / NANOS_PER_MILLISECOND
     val fallbackTimestampMs = SystemClock.elapsedRealtimeNanos() / NANOS_PER_MILLISECOND
     val candidate = max(imageTimestampMs, fallbackTimestampMs)
     val next = max(candidate, lastTimestampMs + 1)

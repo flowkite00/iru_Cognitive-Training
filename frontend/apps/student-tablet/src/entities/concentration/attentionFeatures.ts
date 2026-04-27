@@ -29,6 +29,14 @@ const round = (value: number, digits = 3): number => {
 
 const score100 = (value: number): number => Math.round(clamp01(value) * 100);
 
+const nullSafeAverage = (...values: Array<number | null | undefined>): number | null => {
+  const valid = values.filter((value): value is number => value != null && Number.isFinite(value));
+  if (valid.length === 0) {
+    return null;
+  }
+  return valid.reduce((sum, value) => sum + value, 0) / valid.length;
+};
+
 const distance = (a?: NormalizedLandmark, b?: NormalizedLandmark): number => {
   if (!a || !b) {
     return 0;
@@ -219,6 +227,39 @@ const isHeadAway = (pose: HeadPose): boolean =>
   Math.abs(pose.pitch ?? 0) >= 20 ||
   Math.abs(pose.roll ?? 0) >= 25;
 
+const inputQualityScoreFromResult = ({
+  result,
+  faceDetectedScore,
+  faceCenteredScore,
+}: {
+  result: MediaPipeFaceResult;
+  faceDetectedScore: number;
+  faceCenteredScore: number;
+}): number => {
+  const quality = result.frameQuality;
+  const blurComponent =
+    quality?.blurScore == null ? 0.8 : clamp01(quality.blurScore / 120);
+  const occlusionComponent =
+    quality?.occlusionScore == null ? 1 : 1 - clamp01(quality.occlusionScore);
+  const jitterPenalty =
+    quality?.landmarkJitterScore == null ? 0 : clamp01(quality.landmarkJitterScore);
+  const flowPenalty =
+    quality?.opticalFlowMean == null ? 0 : clamp01(quality.opticalFlowMean / 0.08);
+  const brightnessStdPenalty =
+    quality?.brightnessStd == null ? 0 : clamp01(quality.brightnessStd / 0.18);
+
+  return score100(
+    clamp01(
+      faceDetectedScore / 100 * 0.3 +
+        faceCenteredScore / 100 * 0.2 +
+        blurComponent * 0.2 +
+        occlusionComponent * 0.15 +
+        (1 - jitterPenalty) * 0.1 +
+        (1 - Math.max(flowPenalty, brightnessStdPenalty)) * 0.05,
+    ),
+  );
+};
+
 const dominantState = ({
   facePresent,
   engagementScore,
@@ -323,6 +364,18 @@ export const createAttentionFrameSample = ({
     result.facePresent && gazeDeviation != null && gazeDeviation <= GAZE_CENTER_THRESHOLD;
   const faceCenteredScore = score100(faceCenteredFromResult(result));
   const faceDetectedScore = result.facePresent ? 100 : 0;
+  const blurScore = result.frameQuality?.blurScore ?? null;
+  const brightnessMean = result.frameQuality?.brightnessMean ?? null;
+  const brightnessStd = result.frameQuality?.brightnessStd ?? null;
+  const opticalFlowMean = result.frameQuality?.opticalFlowMean ?? null;
+  const opticalFlowStd = result.frameQuality?.opticalFlowStd ?? null;
+  const landmarkJitterScore = result.frameQuality?.landmarkJitterScore ?? null;
+  const occlusionScore = result.frameQuality?.occlusionScore ?? null;
+  const inputQualityScore = inputQualityScoreFromResult({
+    result,
+    faceDetectedScore,
+    faceCenteredScore,
+  });
   const eyeOpenScore = score100(
     avgEAR != null
       ? effectiveBaseline != null
@@ -343,9 +396,16 @@ export const createAttentionFrameSample = ({
     previousSample?.faceCenteredScore == null
       ? 0
       : Math.abs(faceCenteredScore - previousSample.faceCenteredScore) / 100;
-  const motionStableScore = score100(1 - motionDelta / 0.2);
+  const opticalFlowPenalty =
+    opticalFlowMean == null ? 0 : clamp01(opticalFlowMean / 0.08);
+  const jitterPenalty =
+    landmarkJitterScore == null ? 0 : clamp01(landmarkJitterScore);
+  const motionStableScore = score100(1 - Math.max(motionDelta / 0.2, opticalFlowPenalty, jitterPenalty));
   const engagementScore = Math.round(
-    eyeOpenScore * 0.4 + gazeCenterScore * 0.4 + faceDetectedScore * 0.2,
+    eyeOpenScore * 0.35 +
+      gazeCenterScore * 0.35 +
+      faceDetectedScore * 0.15 +
+      inputQualityScore * 0.15,
   );
   const attentionState = dominantState({
     facePresent: result.facePresent,
@@ -360,6 +420,10 @@ export const createAttentionFrameSample = ({
     facePresent: result.facePresent,
     faceCount: result.faceCount,
     confidence: result.confidence,
+    selectedFaceArea:
+      result.boundingBox == null
+        ? 0
+        : round(result.boundingBox.width * result.boundingBox.height, 4),
     frameWidth: result.frameWidth ?? 0,
     frameHeight: result.frameHeight ?? 0,
     landmarksCount: result.landmarksCount,
@@ -373,6 +437,7 @@ export const createAttentionFrameSample = ({
     gazeDeviation,
     gazeCentered,
     gazeCenterScore,
+    inputQualityScore,
     faceCenteredScore,
     faceDetectedScore,
     eyeOpenScore,
@@ -380,6 +445,13 @@ export const createAttentionFrameSample = ({
     headAway,
     headStableScore,
     motionStableScore,
+    blurScore,
+    brightnessMean,
+    brightnessStd,
+    opticalFlowMean,
+    opticalFlowStd,
+    landmarkJitterScore,
+    occlusionScore,
     engagementScore,
     attentionState,
     reasonCodes: buildReasonCodes({
@@ -425,6 +497,6 @@ export const extractAttentionFeatures = (
     eyeOpen: sample.eyeOpenScore / 100,
     gazeForward: sample.gazeCenterScore / 100,
     headStable: sample.headStableScore / 100,
-    motionStable: sample.motionStableScore / 100,
+    motionStable: nullSafeAverage(sample.motionStableScore / 100, sample.inputQualityScore / 100) ?? sample.motionStableScore / 100,
   };
 };
