@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   LayoutChangeEvent,
@@ -13,11 +13,8 @@ import {
 
 import animalCastReference from '@/assets/images/situational-speaking/references/animal-cast-reference.png';
 
-import {
-  getSituationalSpeakingProblemsByLevel,
-  SituationalSpeakingChoice,
-  SituationalSpeakingLevel,
-} from '../model/problems';
+import type { SituationalSpeakingChoice } from '../model/problems';
+import type { UseSituationalSpeakingPlayResult } from '../model/useSituationalSpeakingPlay';
 
 type DropTargetRect = {
   height: number;
@@ -43,102 +40,41 @@ type DraggableChoiceProps = {
   responsiveStyles: ResponsiveStyles;
 };
 
-const SESSION_TOTAL_MS = 180_000;
-const ROUND_COUNT = 12;
-const ROUND_MS = SESSION_TOTAL_MS / ROUND_COUNT;
-const SELECTED_HOLD_MS = 900;
 const DROP_TARGET_HIT_SLOP = 28;
 const RESPONSIVE_BASE_WIDTH = 960;
 const RESPONSIVE_BASE_HEIGHT = 460;
 const MIN_UI_SCALE = 0.68;
 const MAX_UI_SCALE = 1.16;
 
-export function SituationalSpeakingGame() {
-  const level: SituationalSpeakingLevel = 1;
-  const [problemSeed, setProblemSeed] = useState(() => createSeed());
-  const [choiceSeed, setChoiceSeed] = useState(() => createSeed());
-  const [roundIndex, setRoundIndex] = useState(0);
-  const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
-  const [sessionEnded, setSessionEnded] = useState(false);
+const INTRO_TEXT = {
+  area: '언어',
+  title: '상황 말하기',
+  description: '대화를 보고 알맞은 말을 골라 말풍선으로 옮겨보아요.',
+  start: '시작하기',
+} as const;
+
+export function SituationalSpeakingPlay({
+  choices,
+  completeRound,
+  currentProblem,
+  phase,
+  resetSession,
+  selectedChoice,
+  selectedChoiceId,
+  sessionEnded,
+  startGame,
+}: UseSituationalSpeakingPlayResult) {
   const [isDropTargetActive, setIsDropTargetActive] = useState(false);
   const [gameSize, setGameSize] = useState<GameSize>({ height: 0, width: 0 });
 
   const dropTargetRectRef = useRef<DropTargetRect | null>(null);
   const dropTargetRef = useRef<View>(null);
-  const roundSettledRef = useRef(false);
-  const roundTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const selectedHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const levelProblems = useMemo(() => getSituationalSpeakingProblemsByLevel(level), [level]);
   const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
-  const sessionProblems = useMemo(
-    () => shuffle(levelProblems, problemSeed).slice(0, ROUND_COUNT),
-    [levelProblems, problemSeed],
-  );
-  const currentProblem = sessionProblems[Math.min(roundIndex, sessionProblems.length - 1)];
-  const choices = useMemo(
-    () => shuffle(currentProblem.choices, choiceSeed),
-    [choiceSeed, currentProblem.choices],
-  );
-  const selectedChoice = choices.find((choice) => choice.id === selectedChoiceId) ?? null;
-  const clearTimers = useCallback(() => {
-    if (roundTimeoutRef.current) {
-      clearTimeout(roundTimeoutRef.current);
-      roundTimeoutRef.current = null;
-    }
-
-    if (selectedHoldTimeoutRef.current) {
-      clearTimeout(selectedHoldTimeoutRef.current);
-      selectedHoldTimeoutRef.current = null;
-    }
-  }, []);
 
   const measureDropTarget = useCallback(() => {
     dropTargetRef.current?.measureInWindow((x, y, width, height) => {
       dropTargetRectRef.current = { height, width, x, y };
     });
-  }, []);
-
-  const advanceRound = useCallback(() => {
-    if (roundIndex >= sessionProblems.length - 1) {
-      setSessionEnded(true);
-      return;
-    }
-
-    setIsDropTargetActive(false);
-    setSelectedChoiceId(null);
-    setRoundIndex((current) => current + 1);
-    setChoiceSeed(createSeed());
-  }, [roundIndex, sessionProblems.length]);
-
-  const completeRound = useCallback(
-    (choice?: SituationalSpeakingChoice) => {
-      if (roundSettledRef.current || sessionEnded) {
-        return;
-      }
-
-      roundSettledRef.current = true;
-      clearTimers();
-      setIsDropTargetActive(false);
-
-      if (choice) {
-        setSelectedChoiceId(choice.id);
-        selectedHoldTimeoutRef.current = setTimeout(advanceRound, SELECTED_HOLD_MS);
-        return;
-      }
-
-      advanceRound();
-    },
-    [advanceRound, clearTimers, sessionEnded],
-  );
-
-  const resetSession = useCallback(() => {
-    setProblemSeed(createSeed());
-    setChoiceSeed(createSeed());
-    setRoundIndex(0);
-    setIsDropTargetActive(false);
-    setSelectedChoiceId(null);
-    setSessionEnded(false);
   }, []);
 
   const handleChoiceDrop = useCallback(
@@ -190,21 +126,29 @@ export function SituationalSpeakingGame() {
     );
   }, []);
 
-  useEffect(() => {
-    roundSettledRef.current = false;
-    measureDropTarget();
+  if (phase === 'intro') {
+    return (
+      <View
+        onLayout={handleGameLayout}
+        style={[styles.gameShell, responsiveStyles.gameShell]}
+      >
+        <View style={styles.centerContent}>
+          <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
+          <Text style={styles.title}>{INTRO_TEXT.title}</Text>
+          <Text style={styles.description}>{INTRO_TEXT.description}</Text>
 
-    if (sessionEnded) {
-      clearTimers();
-      return;
-    }
-
-    roundTimeoutRef.current = setTimeout(() => {
-      completeRound();
-    }, ROUND_MS);
-
-    return clearTimers;
-  }, [clearTimers, completeRound, currentProblem.id, measureDropTarget, sessionEnded]);
+          <Pressable
+            accessibilityLabel="start situational speaking session"
+            accessibilityRole="button"
+            onPress={startGame}
+            style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+          >
+            <Text style={styles.startButtonText}>{INTRO_TEXT.start}</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View
@@ -379,25 +323,6 @@ function isPointInsideDropTarget(x: number, y: number, target: DropTargetRect) {
   );
 }
 
-function shuffle<T>(items: readonly T[], seed: number): T[] {
-  const result = [...items];
-  let currentSeed = seed;
-
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    currentSeed = (currentSeed * 9301 + 49297) % 233280;
-    const randomIndex = Math.floor((currentSeed / 233280) * (index + 1));
-    const temp = result[index];
-    result[index] = result[randomIndex];
-    result[randomIndex] = temp;
-  }
-
-  return result;
-}
-
-function createSeed() {
-  return Date.now() + Math.floor(Math.random() * 1000);
-}
-
 function createResponsiveStyles(size: GameSize) {
   const availableWidth = Math.max(size.width - 20, 1);
   const availableHeight = Math.max(size.height - 20, 1);
@@ -451,6 +376,23 @@ function createResponsiveStyles(size: GameSize) {
     gameShell: {
       padding: scaleValue(10, scale),
     },
+    introArea: {
+      fontSize: scaleValue(18, scale),
+    },
+    introCard: {
+      borderRadius: scaleValue(22, scale),
+      paddingHorizontal: scaleValue(30, scale),
+      paddingVertical: scaleValue(26, scale),
+    },
+    introDescription: {
+      fontSize: scaleValue(18, scale),
+      lineHeight: scaleValue(27, scale),
+      marginBottom: scaleValue(24, scale),
+    },
+    introTitle: {
+      fontSize: scaleValue(32, scale),
+      marginBottom: scaleValue(12, scale),
+    },
     restartButton: {
       borderRadius: scaleValue(14, scale),
       minWidth: scaleValue(120, scale),
@@ -480,6 +422,15 @@ function createResponsiveStyles(size: GameSize) {
       fontSize: scaleValue(20, scale),
       lineHeight: scaleValue(28, scale),
     },
+    startButton: {
+      borderRadius: scaleValue(14, scale),
+      minWidth: scaleValue(140, scale),
+      paddingHorizontal: scaleValue(18, scale),
+      paddingVertical: scaleValue(12, scale),
+    },
+    startButtonText: {
+      fontSize: scaleValue(16, scale),
+    },
   };
 }
 
@@ -507,6 +458,12 @@ const styles = StyleSheet.create({
   buttonPressed: {
     opacity: 0.82,
     transform: [{ scale: 0.98 }],
+  },
+  areaText: {
+    color: '#6b9d3e',
+    fontSize: 17,
+    fontWeight: '800',
+    marginBottom: 8,
   },
   choiceCard: {
     alignItems: 'center',
@@ -551,6 +508,40 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     lineHeight: 24,
     textAlign: 'left',
+  },
+  centerContent: {
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  demoCircle: {
+    alignItems: 'center',
+    borderColor: '#242424',
+    borderRadius: 999,
+    borderWidth: 2,
+    height: 84,
+    justifyContent: 'center',
+    width: 84,
+  },
+  demoCircleText: {
+    color: '#242424',
+    fontSize: 24,
+    fontWeight: '900',
+  },
+  demoRow: {
+    flexDirection: 'row',
+    gap: 24,
+    marginBottom: 28,
+  },
+  description: {
+    color: '#4d4d4d',
+    fontSize: 17,
+    fontWeight: '600',
+    lineHeight: 26,
+    marginBottom: 24,
+    maxWidth: 620,
+    textAlign: 'center',
   },
   dialogColumn: {
     flex: 1,
@@ -609,6 +600,43 @@ const styles = StyleSheet.create({
     flex: 1,
     overflow: 'hidden',
     padding: 10,
+  },
+  introArea: {
+    color: '#9f78a8',
+    fontSize: 18,
+    fontWeight: '900',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  introCard: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderColor: '#d6d3e9',
+    borderRadius: 22,
+    borderWidth: 2,
+    justifyContent: 'center',
+    maxWidth: 640,
+    paddingHorizontal: 30,
+    paddingVertical: 26,
+    position: 'absolute',
+    top: '25%',
+    zIndex: 20,
+  },
+  introDescription: {
+    color: '#4d465f',
+    fontSize: 18,
+    fontWeight: '700',
+    lineHeight: 27,
+    marginBottom: 24,
+    textAlign: 'center',
+  },
+  introTitle: {
+    color: '#242424',
+    fontSize: 32,
+    fontWeight: '900',
+    marginBottom: 12,
+    textAlign: 'center',
   },
   restartButton: {
     alignItems: 'center',
@@ -670,5 +698,26 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '900',
     lineHeight: 28,
+  },
+  startButton: {
+    alignItems: 'center',
+    backgroundColor: '#242424',
+    borderRadius: 14,
+    justifyContent: 'center',
+    minWidth: 180,
+    paddingHorizontal: 28,
+    paddingVertical: 15,
+  },
+  startButtonText: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  title: {
+    color: '#242424',
+    fontSize: 32,
+    fontWeight: '900',
+    marginBottom: 12,
+    textAlign: 'center',
   },
 });

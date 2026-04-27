@@ -1,0 +1,150 @@
+import type { BoardBounds, Disk, Level, Mode, PoleId, PuzzleState } from './types';
+
+export const LEVELS: Record<Level, { diskCount: number; minMoves: number }> = {
+  1: { diskCount: 2, minMoves: 3 },
+  2: { diskCount: 3, minMoves: 7 },
+  3: { diskCount: 4, minMoves: 15 },
+};
+
+const PAPER_PALETTES = [
+  ['#f28c7c', '#f4c36a', '#7db7a5', '#7f95d1'],
+  ['#e67e6c', '#84c7e4', '#9acb77', '#caa5e8'],
+  ['#ef9a6f', '#9fd5a2', '#f0c36b', '#8cb1e8'],
+];
+
+export const POLE_IDS: PoleId[] = ['a', 'b', 'c'];
+const BOARD_LAYOUT = {
+  poles: {
+    a: {
+      laneLeft: '27%',
+      dropRange: { start: 0.25, end: 0.36, top: 0.31, bottom: 0.71 },
+    },
+    b: {
+      laneLeft: '48%',
+      dropRange: { start: 0.46, end: 0.57, top: 0.31, bottom: 0.71 },
+    },
+    c: {
+      laneLeft: '68.5%',
+      dropRange: { start: 0.665, end: 0.775, top: 0.31, bottom: 0.71 },
+    },
+  },
+} as const;
+
+const DISK_WIDTHS = [88, 124, 160, 196] as const;
+
+const DISK_LAYOUT = {
+  1: {
+    stackBase: 6,
+    stackStep: 27,
+  },
+  2: {
+    stackBase: 6,
+    stackStep: 27,
+  },
+  3: {
+    stackBase: 6,
+    stackStep: 27,
+  },
+} as const;
+
+export function createPuzzle(level: Level, mode: Mode, seed: number): PuzzleState {
+  const diskCount = LEVELS[level].diskCount;
+  const sourcePole = shuffle<PoleId>(['a', 'b'], seed + 1)[0];
+  const palette = shuffle(PAPER_PALETTES[seed % PAPER_PALETTES.length], seed + 2);
+
+  const disks = Array.from({ length: diskCount }, (_, index) => ({
+    id: `${mode}-${index + 1}`,
+    size: index + 1,
+    color: palette[index],
+  }));
+
+  const orderedDisks = mode === 'forward' ? [...disks].sort((a, b) => b.size - a.size) : [...disks];
+
+  return {
+    sourcePole,
+    targetPole: 'c',
+    poles: {
+      a: sourcePole === 'a' ? orderedDisks : [],
+      b: sourcePole === 'b' ? orderedDisks : [],
+      c: [],
+    },
+  };
+}
+
+export function isValidMove(mode: Mode, movingDisk: Disk, targetTop?: Disk) {
+  if (!targetTop) {
+    return true;
+  }
+
+  if (mode === 'forward') {
+    return movingDisk.size < targetTop.size;
+  }
+
+  return movingDisk.size > targetTop.size;
+}
+
+export function diskBottom(positionIndex: number, level: Level, scale: number) {
+  const { stackBase, stackStep } = DISK_LAYOUT[level];
+  return scaleValue(positionIndex * stackStep + stackBase, scale);
+}
+
+export function diskWidth(size: number, level: Level, scale: number) {
+  const diskCount = LEVELS[level].diskCount;
+  const widths = DISK_WIDTHS.slice(0, diskCount);
+  return scaleValue(widths[size - 1] ?? widths[widths.length - 1], scale);
+}
+
+export function getPoleFromPoint(moveX: number, moveY: number, bounds: BoardBounds): PoleId | null {
+  const relativeX = moveX - bounds.x;
+  const relativeY = moveY - bounds.y;
+
+  if (relativeX < 0 || relativeX > bounds.width || relativeY < 0 || relativeY > bounds.height) {
+    return null;
+  }
+
+  const normalizedX = relativeX / bounds.width;
+  const normalizedY = relativeY / bounds.height;
+
+  for (const poleId of POLE_IDS) {
+    const { start, end, top, bottom } = BOARD_LAYOUT.poles[poleId].dropRange;
+    if (
+      normalizedX >= start &&
+      normalizedX <= end &&
+      normalizedY >= top &&
+      normalizedY <= bottom
+    ) {
+      return poleId;
+    }
+  }
+
+  return null;
+}
+
+function shuffle<T>(items: T[], seed: number) {
+  const result = [...items];
+  let currentSeed = seed;
+
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    currentSeed = (currentSeed * 9301 + 49297) % 233280;
+    const randomIndex = Math.floor((currentSeed / 233280) * (index + 1));
+    const temp = result[index];
+    result[index] = result[randomIndex];
+    result[randomIndex] = temp;
+  }
+
+  return result;
+}
+
+export function createSeed() {
+  return Date.now() + Math.floor(Math.random() * 1000);
+}
+
+function scaleValue(value: number, scale: number) {
+  return Math.round(value * scale);
+}
+
+export const POLE_LANE_POSITIONS = {
+  a: { left: BOARD_LAYOUT.poles.a.laneLeft },
+  b: { left: BOARD_LAYOUT.poles.b.laneLeft },
+  c: { left: BOARD_LAYOUT.poles.c.laneLeft },
+} as const;
