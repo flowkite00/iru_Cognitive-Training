@@ -9,9 +9,8 @@ public record TapOnSoundResultRequest(
 
     public record TapOnSoundTrialResult(
             Integer trialIndex,
-            String simulusType,
+            String stimulusType,
             Boolean response,
-            Integer trialIndeRx,
             Integer reactionTimeMs,
             Boolean isAnticipatory,
             String outcome

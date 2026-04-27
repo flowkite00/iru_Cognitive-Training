@@ -10,6 +10,12 @@ import com.ssafy.s201.lru.app.domain.game.socialskill.SocialChoice;
 import com.ssafy.s201.lru.app.domain.game.socialskill.SocialChoiceType;
 import com.ssafy.s201.lru.app.domain.game.socialskill.SocialSkillSource;
 import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularySource;
+import com.ssafy.s201.lru.app.presentation.dto.DigitSpanResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.DigitSpanResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.GoNogoResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.GoNogoResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.HanoiResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.HanoiResultResponse;
 import com.ssafy.s201.lru.app.presentation.dto.NBackResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.NBackResultResponse;
 import com.ssafy.s201.lru.app.presentation.dto.RavenMatrixResultRequest;
@@ -20,10 +26,16 @@ import com.ssafy.s201.lru.app.presentation.dto.ReasoningSpeechResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.ReasoningSpeechResultResponse;
 import com.ssafy.s201.lru.app.presentation.dto.ShadowResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.ShadowResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.SocialSkillResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.SocialSkillResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.StarPositionMemoryResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.StarPositionMemoryResultResponse;
 import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionRequest;
 import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionResponse;
 import com.ssafy.s201.lru.app.presentation.dto.TapOnSoundResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.TapOnSoundResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.VocabularyResultRequest;
+import com.ssafy.s201.lru.app.presentation.dto.VocabularyResultResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -136,12 +148,11 @@ public class AppController {
         );
         for (TapOnSoundResultRequest.TapOnSoundTrialResult result : results) {
             log.info(
-                    "TapOnSoundTrialResult(sessionId={}, trialIndex={}, simulusType={}, response={}, trialIndeRx={}, reactionTimeMs={}, isAnticipatory={}, outcome={})",
+                    "TapOnSoundTrialResult(sessionId={}, trialIndex={}, stimulusType={}, response={}, reactionTimeMs={}, isAnticipatory={}, outcome={})",
                     request.sessionId(),
                     result.trialIndex(),
-                    result.simulusType(),
+                    result.stimulusType(),
                     result.response(),
-                    result.trialIndeRx(),
                     result.reactionTimeMs(),
                     result.isAnticipatory(),
                     result.outcome()
@@ -304,6 +315,190 @@ public class AppController {
                 "received",
                 request.sessionId(),
                 results.size()
+        );
+    }
+
+    @PostMapping("/games/go-nogo/results")
+    public GoNogoResultResponse receiveGoNogoResults(
+            @RequestBody GoNogoResultRequest request
+    ) {
+        List<GoNogoResultRequest.GoNogoTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received go-nogo result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (GoNogoResultRequest.GoNogoTrialResult result : results) {
+            log.info(
+                    "GoNogoTrialResult(sessionId={}, trialIndex={}, stimulusType={}, response={}, isCorrect={}, reactionTimeMs={}, outcome={})",
+                    request.sessionId(),
+                    result.trialIndex(),
+                    result.stimulusType(),
+                    result.response(),
+                    result.isCorrect(),
+                    result.reactionTimeMs(),
+                    result.outcome()
+            );
+        }
+
+        return new GoNogoResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
+        );
+    }
+
+    @PostMapping("/games/star-position-memory/results")
+    public StarPositionMemoryResultResponse receiveStarPositionMemoryResults(
+            @RequestBody StarPositionMemoryResultRequest request
+    ) {
+        List<StarPositionMemoryResultRequest.StarPositionMemoryTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received star-position-memory result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (StarPositionMemoryResultRequest.StarPositionMemoryTrialResult result : results) {
+            log.info(
+                    "StarPositionMemoryTrialResult(sessionId={}, trialIndex={}, selectedSequence={}, isCorrect={}, correctSteps={}, reactionTimeMs={})",
+                    request.sessionId(),
+                    result.trialIndex(),
+                    result.selectedSequence(),
+                    result.isCorrect(),
+                    result.correctSteps(),
+                    result.reactionTimeMs()
+            );
+        }
+
+        return new StarPositionMemoryResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
+        );
+    }
+
+    @PostMapping("/games/digit-span/results")
+    public DigitSpanResultResponse receiveDigitSpanResults(
+            @RequestBody DigitSpanResultRequest request
+    ) {
+        List<DigitSpanResultRequest.DigitSpanTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received digit-span result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (DigitSpanResultRequest.DigitSpanTrialResult result : results) {
+            log.info(
+                    "DigitSpanTrialResult(sessionId={}, trialIndex={}, mode={}, selectedSequence={}, isCorrect={}, correctSteps={}, reactionTimeMs={})",
+                    request.sessionId(),
+                    result.trialIndex(),
+                    result.mode(),
+                    result.selectedSequence(),
+                    result.isCorrect(),
+                    result.correctSteps(),
+                    result.reactionTimeMs()
+            );
+        }
+
+        return new DigitSpanResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
+        );
+    }
+
+    @PostMapping("/games/social-skill/results")
+    public SocialSkillResultResponse receiveSocialSkillResults(
+            @RequestBody SocialSkillResultRequest request
+    ) {
+        List<SocialSkillResultRequest.SocialSkillTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received social-skill result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (SocialSkillResultRequest.SocialSkillTrialResult result : results) {
+            log.info(
+                    "SocialSkillTrialResult(sessionId={}, questionId={}, selectedOptionOrder={}, selectedType={}, isCorrect={}, responseTimeMs={})",
+                    request.sessionId(),
+                    result.questionId(),
+                    result.selectedOptionOrder(),
+                    result.selectedType(),
+                    result.isCorrect(),
+                    result.responseTimeMs()
+            );
+        }
+
+        return new SocialSkillResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
+        );
+    }
+
+    @PostMapping("/games/vocabulary-comprehension/results")
+    public VocabularyResultResponse receiveVocabularyResults(
+            @RequestBody VocabularyResultRequest request
+    ) {
+        List<VocabularyResultRequest.VocabularyTrialResult> results =
+                request.results() == null ? List.of() : request.results();
+
+        log.info(
+                "Received vocabulary-comprehension result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                results.size()
+        );
+        for (VocabularyResultRequest.VocabularyTrialResult result : results) {
+            log.info(
+                    "VocabularyTrialResult(sessionId={}, questionId={}, selectedOptionOrder={}, isCorrect={}, responseTimeMs={}, sttText={}, sttDurationMs={})",
+                    request.sessionId(),
+                    result.questionId(),
+                    result.selectedOptionOrder(),
+                    result.isCorrect(),
+                    result.responseTimeMs(),
+                    result.sttText(),
+                    result.sttDurationMs()
+            );
+        }
+
+        return new VocabularyResultResponse(
+                "received",
+                request.sessionId(),
+                results.size()
+        );
+    }
+
+    @PostMapping("/games/hanoi/results")
+    public HanoiResultResponse receiveHanoiResults(
+            @RequestBody HanoiResultRequest request
+    ) {
+        log.info(
+                "Received hanoi result: sessionId={}, resultCount={}",
+                request.sessionId(),
+                1
+        );
+        log.info(
+                "HanoiResult(sessionId={}, totalMoves={}, initialRtMs={}, invalidMoveCount={}, elapsedTimeMs={}, isSuccess={})",
+                request.sessionId(),
+                request.totalMoves(),
+                request.initialRtMs(),
+                request.invalidMoveCount(),
+                request.elapsedTimeMs(),
+                request.isSuccess()
+        );
+
+        return new HanoiResultResponse(
+                "received",
+                request.sessionId(),
+                1
         );
     }
 
