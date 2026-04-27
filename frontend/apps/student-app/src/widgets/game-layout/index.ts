@@ -1,1 +1,1 @@
-export { GameLayout } from './ui/GameLayout';
+export { GameLayout } from './ui';
