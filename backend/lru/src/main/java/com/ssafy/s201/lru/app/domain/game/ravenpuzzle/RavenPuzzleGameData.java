@@ -5,7 +5,7 @@ import java.util.List;
 public record RavenPuzzleGameData(
         Long sessionId,
         int difficultyLevel,
-        int totalQuestions,
+        int problemCount,
         int choiceCount,
         int answerTimeMs,
         List<RavenPuzzleQuestion> questions

@@ -4,8 +4,8 @@ import java.util.List;
 
 public record DigitSpanProblem(
         int order,
+        String mode,
         List<Integer> digitSequence,
-        List<Integer> answerSequence,
-        int timeLimitSeconds
+        List<Integer> answerSequence
 ) {
 }

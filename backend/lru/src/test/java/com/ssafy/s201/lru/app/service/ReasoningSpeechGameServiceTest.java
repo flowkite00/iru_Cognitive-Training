@@ -39,8 +39,8 @@ class ReasoningSpeechGameServiceTest {
         ReasoningSpeechGameData result = reasoningSpeechGameService.generate(config);
 
         assertEquals(null, result.sessionId());
-        assertEquals(2, result.level());
-        assertEquals(6, result.totalQuestions());
+        assertEquals(2, result.difficultyLevel());
+        assertEquals(6, result.problemCount());
         assertEquals(240000, result.answerTimeMs());
         assertEquals(6, result.questions().size());
 

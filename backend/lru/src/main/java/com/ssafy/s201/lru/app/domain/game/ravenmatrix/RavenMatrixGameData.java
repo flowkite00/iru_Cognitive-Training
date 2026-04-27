@@ -8,6 +8,6 @@ public record RavenMatrixGameData(
         int problemCount,
         int choiceCount,
         int answerTimeMs,
-        List<RavenMatrixQuestion> problems
+        List<RavenMatrixQuestion> questions
 ) {
 }

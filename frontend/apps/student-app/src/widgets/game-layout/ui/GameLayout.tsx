@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { ReactNode, useCallback, useEffect } from 'react';
+import { PropsWithChildren, useCallback, useEffect } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -36,9 +36,28 @@ export function GameLayout({
   areaId,
   activeGameId,
   skin,
-  children,
-  remainingQuestionCount = DEFAULT_REMAINING_QUESTION_COUNT,
-}: GameLayoutProps) {
+  totalTimeSeconds,
+  remainingTimeSeconds,
+  totalQuestionCount,
+  solvedQuestionCount,
+}: PropsWithChildren<GameLayoutProps>) {
+  const remainingQuestionCount = totalQuestionCount - solvedQuestionCount;
+  const timeProgress = remainingTimeSeconds / totalTimeSeconds;
+}
+*/
+
+type GameLayoutProps = PropsWithChildren<{
+  areaId: TrainingAreaId;
+  activeGameId?: TrainingGameId;
+  skin?: TrainingLayoutSkin;
+}>;
+
+const TOTAL_TIME_SECONDS = 30;
+const REMAINING_TIME_SECONDS = 12;
+const TOTAL_QUESTION_COUNT = 10;
+const SOLVED_QUESTION_COUNT = 4;
+
+export function GameLayout({ areaId, activeGameId, children, skin }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
   const layoutSkin = skin ?? area.skin;
@@ -111,16 +130,16 @@ export function GameLayout({
         </View>
 
         <View style={styles.playArea}>
-          {children ? (
-            <View style={styles.gameContent}>{children}</View>
-          ) : (
+          {children ?? (
             <View style={styles.placeholderGame}>
               <Text style={styles.placeholderArea}>{area.label}</Text>
               <Text style={styles.placeholderTitle}>
-                {activeGame ? activeGame.title : KOREAN_TEXT.selectGuideTitle}
+                {activeGame ? activeGame.title : '게임 번호를 선택해주세요'}
               </Text>
               <Text style={styles.placeholderGuide}>
-                {activeGame ? KOREAN_TEXT.placeholderBody : KOREAN_TEXT.selectGuideBody}
+                {activeGame
+                  ? '이 위치에 실제 게임 구현이 들어갑니다.'
+                  : '위의 1, 2, 3 버튼으로 게임 페이지를 확인할 수 있습니다.'}
               </Text>
             </View>
           )}

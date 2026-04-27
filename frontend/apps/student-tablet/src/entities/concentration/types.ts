@@ -47,6 +47,16 @@ export type HeadPose = {
   roll?: number;
 };
 
+export type FrameQualityMetrics = {
+  blurScore?: number;
+  brightnessMean?: number;
+  brightnessStd?: number;
+  opticalFlowMean?: number;
+  opticalFlowStd?: number;
+  landmarkJitterScore?: number;
+  occlusionScore?: number;
+};
+
 export type MediaPipePluginStatus =
   | 'initializing'
   | 'ok'
@@ -81,6 +91,7 @@ export type MediaPipeFaceResult = {
   facialTransformationMatrix?: number[];
   pluginStatus: MediaPipePluginStatus;
   headEulerAngles?: HeadPose;
+  frameQuality?: FrameQualityMetrics;
   boundingBox?: {
     x: number;
     y: number;
@@ -113,6 +124,7 @@ export type AttentionFrameSample = {
   facePresent: boolean;
   faceCount: number;
   confidence: number;
+  selectedFaceArea: number;
   frameWidth: number;
   frameHeight: number;
   landmarksCount: number;
@@ -126,6 +138,7 @@ export type AttentionFrameSample = {
   gazeDeviation: number | null;
   gazeCentered: boolean;
   gazeCenterScore: number;
+  inputQualityScore: number;
   faceCenteredScore: number;
   faceDetectedScore: number;
   eyeOpenScore: number;
@@ -133,6 +146,13 @@ export type AttentionFrameSample = {
   headAway: boolean;
   headStableScore: number;
   motionStableScore: number;
+  blurScore: number | null;
+  brightnessMean: number | null;
+  brightnessStd: number | null;
+  opticalFlowMean: number | null;
+  opticalFlowStd: number | null;
+  landmarkJitterScore: number | null;
+  occlusionScore: number | null;
   engagementScore: number;
   attentionState: AttentionState;
   reasonCodes: AttentionFrameReasonCode[];
@@ -170,6 +190,10 @@ export type AttentionWindowPayload = {
   face_detected_ratio: number;
   low_ear_duration_ms: number;
   head_pose_away_duration_ms: number;
+  avg_input_quality_score: number;
+  avg_blur_score: number | null;
+  avg_optical_flow_mean: number | null;
+  avg_landmark_jitter_score: number | null;
   eye_open_score: number;
   gaze_center_score: number;
   face_present_score: number;

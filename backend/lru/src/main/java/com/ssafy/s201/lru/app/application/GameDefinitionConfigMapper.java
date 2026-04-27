@@ -61,7 +61,7 @@ public class GameDefinitionConfigMapper {
             }
 
             if (definition.gameType() == GameType.DIGIT_SPAN) {
-                specs.addAll(toDigitSpanSpecs(definition, difficultyLevel));
+                specs.add(toDigitSpanSpec(definition, difficultyLevel));
                 continue;
             }
 
@@ -93,8 +93,10 @@ public class GameDefinitionConfigMapper {
 
         return switch (definition.gameType()) {
             case GO_NOGO -> new GoNoGoGameConfig(
+                    null,
                     difficultyLevel,
                     problemCount,
+                    getRequiredInt(levelConfig, "go_rate"),
                     getRequiredInt(levelConfig, "sd_ms"),
                     getRequiredInt(levelConfig, "isi_ms"),
                     getTempAssetIds(definition.gameType()),
@@ -143,6 +145,7 @@ public class GameDefinitionConfigMapper {
                     getRequiredInt(levelConfig, "response_time_ms")
             );
             case STAR_POSITION_MEMORY -> new StarPositionMemoryGameConfig(
+                    null,
                     difficultyLevel,
                     problemCount,
                     getRequiredInt(levelConfig, "item_count"),
@@ -153,6 +156,8 @@ public class GameDefinitionConfigMapper {
                     getTempDistractorAssetIds(definition.gameType())
             );
             case VOCABULARY_COMPREHENSION -> new VocabularyGameConfig(
+                    null,
+                    definition.gameId(),
                     difficultyLevel,
                     problemCount,
                     getRequiredInt(levelConfig, "answer_time_ms") / 1000,
@@ -169,12 +174,15 @@ public class GameDefinitionConfigMapper {
                     reasoningSpeechSources
             );
             case SOCIAL_SKILL -> new SocialSkillGameConfig(
+                    null,
+                    definition.gameId(),
                     difficultyLevel,
                     problemCount,
                     getRequiredInt(levelConfig, "answer_time_ms") / 1000,
                     socialSkillSources
             );
             case HANOI -> new HanoiGameConfig(
+                    null,
                     getTempAssetIds(definition.gameType()),
                     difficultyLevel,
                     false,
@@ -186,34 +194,24 @@ public class GameDefinitionConfigMapper {
         };
     }
 
-    private List<TrainingGameAssembler.GameConfigSpec<?>> toDigitSpanSpecs(
+    private TrainingGameAssembler.GameConfigSpec<?> toDigitSpanSpec(
             GameDefinition definition,
             int difficultyLevel
     ) {
         JsonNode levelConfig = getLevelConfig(definition, difficultyLevel);
 
-        return List.of(
-                new TrainingGameAssembler.GameConfigSpec<>(
-                        definition.gameId(),
-                        definition.gameType(),
-                        new DigitSpanGameConfig(
-                                difficultyLevel,
-                                false,
-                                getProblemCount(definition, difficultyLevel, "forward"),
-                                getRequiredInt(levelConfig, "forward_span"),
-                                getRequiredInt(levelConfig, "forward_response_ms")
-                        )
-                ),
-                new TrainingGameAssembler.GameConfigSpec<>(
-                        definition.gameId(),
-                        definition.gameType(),
-                        new DigitSpanGameConfig(
-                                difficultyLevel,
-                                true,
-                                getProblemCount(definition, difficultyLevel, "backward"),
-                                getRequiredInt(levelConfig, "backward_span"),
-                                getRequiredInt(levelConfig, "backward_response_ms")
-                        )
+        return new TrainingGameAssembler.GameConfigSpec<>(
+                definition.gameId(),
+                definition.gameType(),
+                new DigitSpanGameConfig(
+                        null,
+                        difficultyLevel,
+                        getProblemCount(definition, difficultyLevel, "forward"),
+                        getProblemCount(definition, difficultyLevel, "backward"),
+                        getRequiredInt(levelConfig, "forward_span"),
+                        getRequiredInt(levelConfig, "backward_span"),
+                        getRequiredInt(levelConfig, "forward_response_ms"),
+                        getRequiredInt(levelConfig, "backward_response_ms")
                 )
         );
     }

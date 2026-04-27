@@ -1,2 +1,5 @@
 deploy/backend/.env
 deploy/backend/application-prod.env
+ml
+awesome-codex-subagents
+데이터구조.sql

@@ -2,14 +2,14 @@ package com.ssafy.s201.lru.app.domain.game.vocabulary;
 
 import com.ssafy.s201.lru.app.application.port.GamePayloadGenerator;
 import com.ssafy.s201.lru.app.domain.GameType;
-import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularyGameConfig;
-import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularyGameData;
-import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularyProblem;
-import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularySource;
+import com.ssafy.s201.lru.app.infrastructure.repository.VocabularyProblemRepository;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -17,6 +17,17 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
 
     private static final int CHOICE_COUNT = 4;
     private static final int TOTAL_SESSION_TIME = 180;
+    private static final String DEFAULT_QUESTION = "문장을 읽고 밑줄 친 단어의 뜻을 골라보세요.";
+    private final VocabularyProblemRepository vocabularyProblemRepository;
+
+    public VocabularyGameService() {
+        this.vocabularyProblemRepository = null;
+    }
+
+    @Autowired
+    public VocabularyGameService(VocabularyProblemRepository vocabularyProblemRepository) {
+        this.vocabularyProblemRepository = vocabularyProblemRepository;
+    }
 
     @Override
     public GameType supports() {
@@ -27,31 +38,77 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
     public VocabularyGameData generate(VocabularyGameConfig config) {
         validate(config);
 
-        List<VocabularySource> selectedSources = selectSources(config.sources(), config.problemCount());
-        List<VocabularyProblem> problems = new ArrayList<>(config.problemCount());
+        if (config.gameId() != null && vocabularyProblemRepository != null) {
+            return generateFromDatabase(config);
+        }
 
-        for (int order = 0; order < selectedSources.size(); order++) {
-            VocabularySource source = selectedSources.get(order);
-            List<String> choices = createChoices(source);
+        return generateFromSources(config);
+    }
 
-            problems.add(new VocabularyProblem(
-                    order,
-                    source.wordId(),
-                    source.contextSentence(),
-                    source.targetWord(),
-                    source.answerChoice(),
-                    choices,
-                    config.solvingTimeLimitSeconds(),
-                    config.sttTimeLimitSeconds()
-            ));
+    private VocabularyGameData generateFromDatabase(VocabularyGameConfig config) {
+        List<VocabularyProblemRepository.VocabularyProblemRecord> selectedProblems =
+                vocabularyProblemRepository.findRandomActiveProblems(
+                        config.gameId(),
+                        config.difficultyLevel(),
+                        config.problemCount()
+                );
+        if (selectedProblems.size() < config.problemCount()) {
+            throw new IllegalArgumentException("Not enough active vocabulary problems for the requested level");
+        }
+
+        Map<Long, List<VocabularyProblemRepository.VocabularyChoiceRecord>> choicesByProblemId =
+                vocabularyProblemRepository.findChoicesByProblemIds(
+                                selectedProblems.stream()
+                                        .map(VocabularyProblemRepository.VocabularyProblemRecord::problemId)
+                                        .toList()
+                        ).stream()
+                        .collect(Collectors.groupingBy(VocabularyProblemRepository.VocabularyChoiceRecord::problemId));
+
+        List<VocabularyProblem> questions = new ArrayList<>(config.problemCount());
+        for (int order = 0; order < selectedProblems.size(); order++) {
+            VocabularyProblemRepository.VocabularyProblemRecord problem = selectedProblems.get(order);
+            questions.add(toProblem(problem, choicesByProblemId.get(problem.problemId()), order, config));
         }
 
         return new VocabularyGameData(
+                config.sessionId(),
                 config.difficultyLevel(),
                 config.problemCount(),
                 CHOICE_COUNT,
                 TOTAL_SESSION_TIME,
-                problems
+                config.solvingTimeLimitSeconds() * 1000,
+                config.sttTimeLimitSeconds() * 1000,
+                questions
+        );
+    }
+
+    private VocabularyGameData generateFromSources(VocabularyGameConfig config) {
+        List<VocabularySource> selectedSources = selectSources(config.sources(), config.problemCount());
+        List<VocabularyProblem> questions = new ArrayList<>(config.problemCount());
+
+        for (int order = 0; order < selectedSources.size(); order++) {
+            VocabularySource source = selectedSources.get(order);
+            List<String> choiceTexts = createChoices(source);
+            List<VocabularyOption> options = toFallbackOptions(choiceTexts, source.answerChoice());
+
+            questions.add(new VocabularyProblem(
+                    String.valueOf(source.wordId()),
+                    DEFAULT_QUESTION,
+                    source.contextSentence(),
+                    source.targetWord(),
+                    options
+            ));
+        }
+
+        return new VocabularyGameData(
+                config.sessionId(),
+                config.difficultyLevel(),
+                config.problemCount(),
+                CHOICE_COUNT,
+                TOTAL_SESSION_TIME,
+                config.solvingTimeLimitSeconds() * 1000,
+                config.sttTimeLimitSeconds() * 1000,
+                questions
         );
     }
 
@@ -71,27 +128,29 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
         if (config.sttTimeLimitSeconds() <= 0) {
             throw new IllegalArgumentException("sttTimeLimitSeconds must be positive");
         }
-        if (config.sources() == null || config.sources().size() < config.problemCount()) {
+        if (config.gameId() == null && (config.sources() == null || config.sources().size() < config.problemCount())) {
             throw new IllegalArgumentException("sources must contain at least problemCount problems");
         }
 
-        boolean hasInvalidSource = config.sources().stream().anyMatch(source ->
-                source == null
-                        || source.wordId() == null
-                        || !hasText(source.contextSentence())
-                        || !hasText(source.targetWord())
-                        || !hasText(source.answerChoice())
-                        || source.distractorChoices() == null
-                        || source.distractorChoices().stream()
-                                .filter(this::hasText)
-                                .filter(choice -> !choice.equals(source.answerChoice()))
-                                .distinct()
-                                .count() < CHOICE_COUNT - 1
-        );
-        if (hasInvalidSource) {
-            throw new IllegalArgumentException(
-                    "each source must contain wordId, sentences, answerChoice, and at least 3 distinct distractors"
+        if (config.gameId() == null) {
+            boolean hasInvalidSource = config.sources().stream().anyMatch(source ->
+                    source == null
+                            || source.wordId() == null
+                            || !hasText(source.contextSentence())
+                            || !hasText(source.targetWord())
+                            || !hasText(source.answerChoice())
+                            || source.distractorChoices() == null
+                            || source.distractorChoices().stream()
+                                    .filter(this::hasText)
+                                    .filter(choice -> !choice.equals(source.answerChoice()))
+                                    .distinct()
+                                    .count() < CHOICE_COUNT - 1
             );
+            if (hasInvalidSource) {
+                throw new IllegalArgumentException(
+                        "each source must contain wordId, sentences, answerChoice, and at least 3 distinct distractors"
+                );
+            }
         }
     }
 
@@ -117,6 +176,82 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
         choices.addAll(distractors.subList(0, CHOICE_COUNT - 1));
         Collections.shuffle(choices, ThreadLocalRandom.current());
         return choices;
+    }
+
+    private VocabularyProblem toProblem(
+            VocabularyProblemRepository.VocabularyProblemRecord problem,
+            List<VocabularyProblemRepository.VocabularyChoiceRecord> choiceRecords,
+            int order,
+            VocabularyGameConfig config
+    ) {
+        if (choiceRecords == null || choiceRecords.size() != CHOICE_COUNT) {
+            throw new IllegalArgumentException("Vocabulary problem choices do not match the expected choice count");
+        }
+
+        List<VocabularyProblemRepository.VocabularyChoiceRecord> orderedChoices = new ArrayList<>(choiceRecords);
+        if (problem.shuffleEnabled()) {
+            Collections.shuffle(orderedChoices, ThreadLocalRandom.current());
+        }
+
+        List<VocabularyOption> options = new ArrayList<>(orderedChoices.size());
+        boolean hasAnswer = false;
+        for (int index = 0; index < orderedChoices.size(); index++) {
+            VocabularyProblemRepository.VocabularyChoiceRecord choice = orderedChoices.get(index);
+            options.add(new VocabularyOption(
+                    choice.choiceId(),
+                    choice.choiceText(),
+                    index,
+                    choice.isCorrect()
+            ));
+            if (choice.isCorrect()) {
+                hasAnswer = true;
+            }
+        }
+        if (!hasAnswer) {
+            throw new IllegalArgumentException("Vocabulary problem does not have a correct choice");
+        }
+
+        return new VocabularyProblem(
+                String.valueOf(problem.problemId()),
+                readQuestion(problem),
+                problem.stemText(),
+                readTargetWord(problem),
+                options
+        );
+    }
+
+    private String readQuestion(VocabularyProblemRepository.VocabularyProblemRecord problem) {
+        if (hasText(problem.questionText())) {
+            return problem.questionText();
+        }
+        return DEFAULT_QUESTION;
+    }
+
+    private List<VocabularyOption> toFallbackOptions(
+            List<String> choiceTexts,
+            String answerChoice
+    ) {
+        List<VocabularyOption> options = new ArrayList<>(choiceTexts.size());
+        for (int index = 0; index < choiceTexts.size(); index++) {
+            String choiceText = choiceTexts.get(index);
+            options.add(new VocabularyOption(
+                    choiceText,
+                    index,
+                    choiceText.equals(answerChoice)
+            ));
+        }
+        return options;
+    }
+
+    private String readTargetWord(VocabularyProblemRepository.VocabularyProblemRecord problem) {
+        String[] candidateFields = {"target_word", "targetWord"};
+        for (String field : candidateFields) {
+            String value = problem.contentConfig().path(field).asText("");
+            if (hasText(value)) {
+                return value;
+            }
+        }
+        throw new IllegalArgumentException("Vocabulary problem is missing target_word in content_config");
     }
 
     private boolean hasText(String value) {

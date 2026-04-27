@@ -29,8 +29,6 @@ public class StarPositionMemoryGameService implements GamePayloadGenerator<StarP
 
         int level = config.difficultyLevel();
         int targetCount = config.itemCount();
-        int timeLimit = config.responseTimeMs() / 1000;
-        double displayTime = config.displayTimeMs() / 1000.0;
 
         List<StarPositionMemoryProblem> problems = new ArrayList<>(config.problemCount());
 
@@ -38,16 +36,19 @@ public class StarPositionMemoryGameService implements GamePayloadGenerator<StarP
             problems.add(createProblem(
                     order,
                     config,
-                    targetCount,
-                    timeLimit,
-                    displayTime
+                    targetCount
             ));
         }
 
         return new StarPositionMemoryGameData(
+                config.sessionId(),
                 level,
                 config.problemCount(),
                 TOTAL_SESSION_TIME,
+                config.itemCount(),
+                config.hasDistractor(),
+                config.displayTimeMs(),
+                config.responseTimeMs(),
                 problems
         );
     }
@@ -71,21 +72,12 @@ public class StarPositionMemoryGameService implements GamePayloadGenerator<StarP
         if (config.responseTimeMs() <= 0) {
             throw new IllegalArgumentException("responseTimeMs must be positive");
         }
-        if (config.starAssetIds() == null || config.starAssetIds().isEmpty()) {
-            throw new IllegalArgumentException("starAssetIds must not be empty");
-        }
-        if (config.hasDistractor()
-                && (config.distractorAssetIds() == null || config.distractorAssetIds().isEmpty())) {
-            throw new IllegalArgumentException("distractorAssetIds must not be empty for this difficulty");
-        }
     }
 
     private StarPositionMemoryProblem createProblem(
             int order,
             StarPositionMemoryGameConfig config,
-            int targetCount,
-            int timeLimit,
-            double displayTime
+            int targetCount
     ) {
         boolean useDistractor = config.hasDistractor();
         int activeStarCount = useDistractor ? targetCount + 1 : targetCount;
@@ -93,16 +85,14 @@ public class StarPositionMemoryGameService implements GamePayloadGenerator<StarP
         List<Integer> availableIndices = centralIndices(activeStarCount);
         Collections.shuffle(availableIndices);
 
-        List<StarInfo> sequence = new ArrayList<>(activeStarCount);
+        List<StarInfo> positions = new ArrayList<>(activeStarCount);
         List<Integer> answerSequence = new ArrayList<>(targetCount);
 
         List<Integer> targetIndices = availableIndices.subList(0, targetCount);
         for (int index : targetIndices) {
-            sequence.add(new StarInfo(
+            positions.add(new StarInfo(
                     index,
-                    pickRandomAsset(config.starAssetIds()),
-                    true,
-                    displayTime
+                    true
             ));
             answerSequence.add(index);
         }
@@ -110,20 +100,16 @@ public class StarPositionMemoryGameService implements GamePayloadGenerator<StarP
         if (useDistractor) {
             StarInfo distractor = new StarInfo(
                     availableIndices.get(targetCount),
-                    pickRandomAsset(config.distractorAssetIds()),
-                    false,
-                    displayTime
+                    false
             );
-            int insertAt = ThreadLocalRandom.current().nextInt(sequence.size() + 1);
-            sequence.add(insertAt, distractor);
+            int insertAt = ThreadLocalRandom.current().nextInt(positions.size() + 1);
+            positions.add(insertAt, distractor);
         }
 
         return new StarPositionMemoryProblem(
-                order,
-                sequence,
-                answerSequence,
-                timeLimit,
-                activeStarCount
+            order,
+            positions,
+            answerSequence
         );
     }
 
@@ -138,8 +124,4 @@ public class StarPositionMemoryGameService implements GamePayloadGenerator<StarP
         };
     }
 
-    private int pickRandomAsset(List<Integer> assetIds) {
-        int randomIndex = ThreadLocalRandom.current().nextInt(assetIds.size());
-        return assetIds.get(randomIndex);
-    }
 }

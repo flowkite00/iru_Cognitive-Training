@@ -4,9 +4,7 @@ import java.util.List;
 
 public record StarPositionMemoryProblem(
         int order,
-        List<StarInfo> sequence,
-        List<Integer> answerSequence,
-        int timeLimitSeconds,
-        int activeStarCount
+        List<StarInfo> positions,
+        List<Integer> answerSequence
 ) {
 }

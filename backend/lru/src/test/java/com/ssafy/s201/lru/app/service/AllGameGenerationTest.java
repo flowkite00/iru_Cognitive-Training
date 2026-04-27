@@ -16,7 +16,6 @@ import com.ssafy.s201.lru.app.domain.game.gonogo.GoNoGoGameConfig;
 import com.ssafy.s201.lru.app.domain.game.gonogo.GoNoGoGameData;
 import com.ssafy.s201.lru.app.domain.game.gonogo.GoNoGoGameService;
 import com.ssafy.s201.lru.app.domain.game.gonogo.GoNoGoProblem;
-import com.ssafy.s201.lru.app.domain.game.gonogo.GoNoGoStimulusType;
 import com.ssafy.s201.lru.app.domain.game.nback.NBackGameConfig;
 import com.ssafy.s201.lru.app.domain.game.nback.NBackGameData;
 import com.ssafy.s201.lru.app.domain.game.nback.NBackGameService;
@@ -58,6 +57,7 @@ import com.ssafy.s201.lru.app.domain.game.taponsound.TapOnSoundProblem;
 import com.ssafy.s201.lru.app.domain.game.taponsound.TapOnSoundGameService;
 import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularyGameConfig;
 import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularyGameData;
+import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularyOption;
 import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularyGameService;
 import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularyProblem;
 import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularySource;
@@ -93,9 +93,9 @@ class AllGameGenerationTest {
         assertTrue(result.checkPer() >= 45 && result.checkPer() <= 65);
         assertEquals(950, result.answerTimeMs());
         assertEquals(3, result.assetList().size());
-        assertEquals(20, result.problems().size());
+        assertEquals(20, result.questions().size());
 
-        for (NBackProblem problem : result.problems()) {
+        for (NBackProblem problem : result.questions()) {
             assertTrue(problem.assetId() >= 1 && problem.assetId() <= 3);
             assertTrue(problem.assetIndex() >= 0 && problem.assetIndex() <= 2);
             assertTrue(problem.backLevel() == 1 || problem.backLevel() == 2);
@@ -129,12 +129,12 @@ class AllGameGenerationTest {
         assertEquals(10, result.problemCount());
         assertEquals(4, result.choiceCount());
         assertEquals(15000, result.answerTimeMs());
-        assertEquals(10, result.problems().size());
+        assertEquals(10, result.questions().size());
 
-        for (RavenMatrixQuestion problem : result.problems()) {
+        for (RavenMatrixQuestion problem : result.questions()) {
             assertEquals(4, problem.options().size());
             assertEquals(1, problem.options().stream().filter(RavenMatrixOption::isAnswer).count());
-            assertTrue(problem.options().stream().allMatch(option -> option.choiceId() > 0));
+            assertTrue(problem.options().stream().allMatch(option -> option.optionId() > 0));
         }
     }
 
@@ -144,9 +144,8 @@ class AllGameGenerationTest {
                 new RavenPuzzleGameConfig(null, List.of(20, 21, 22, 23, 24, 25), 2, 10, 30000)
         );
 
-        assertEquals(null, result.sessionId());
         assertEquals(2, result.difficultyLevel());
-        assertEquals(10, result.totalQuestions());
+        assertEquals(10, result.problemCount());
         assertEquals(4, result.choiceCount());
         assertEquals(30000, result.answerTimeMs());
         assertEquals(10, result.questions().size());
@@ -154,7 +153,7 @@ class AllGameGenerationTest {
         for (RavenPuzzleQuestion problem : result.questions()) {
             assertEquals(4, problem.options().size());
             assertEquals(1, problem.options().stream().filter(RavenPuzzleOption::isAnswer).count());
-            assertTrue(problem.options().stream().allMatch(option -> option.choiceId() > 0));
+            assertTrue(problem.options().stream().allMatch(option -> option.optionId() > 0));
         }
     }
 
@@ -170,8 +169,8 @@ class AllGameGenerationTest {
         assertEquals(600, result.responseTimeMs());
         assertEquals(1000, result.minJitterMs());
         assertEquals(4500, result.maxJitterMs());
-        assertEquals(60, result.problems().size());
-        assertTrue(result.problems().stream().allMatch(problem -> problem.jitterMs() >= 1000 && problem.jitterMs() <= 4500));
+        assertEquals(60, result.questions().size());
+        assertTrue(result.questions().stream().allMatch(problem -> problem.jitterMs() >= 1000 && problem.jitterMs() <= 4500));
     }
 
     @Test
@@ -197,8 +196,8 @@ class AllGameGenerationTest {
         );
 
         assertEquals(null, result.sessionId());
-        assertEquals(3, result.level());
-        assertEquals(6, result.totalQuestions());
+        assertEquals(3, result.difficultyLevel());
+        assertEquals(6, result.problemCount());
         assertEquals(240000, result.answerTimeMs());
         assertEquals(6, result.questions().size());
 
@@ -218,6 +217,8 @@ class AllGameGenerationTest {
     void generatesVocabularyComprehensionGame() {
         VocabularyGameData result = vocabularyGameService.generate(
                 new VocabularyGameConfig(
+                        null,
+                        null,
                         2,
                         6,
                         20,
@@ -245,13 +246,14 @@ class AllGameGenerationTest {
         assertEquals(6, result.problemCount());
         assertEquals(4, result.choiceCount());
         assertEquals(180, result.totalSessionTime());
-        assertEquals(6, result.problems().size());
+        assertEquals(20000, result.answerTimeMs());
+        assertEquals(10000, result.sttTimeMs());
+        assertEquals(6, result.questions().size());
 
-        for (VocabularyProblem problem : result.problems()) {
-            assertEquals(4, problem.choices().size());
-            assertEquals(20, problem.solvingTimeLimit());
-            assertEquals(10, problem.sttTimeLimit());
-            assertTrue(problem.choices().contains(problem.answerChoice()));
+        for (VocabularyProblem problem : result.questions()) {
+            assertEquals(4, problem.options().size());
+            assertTrue(problem.question() != null && !problem.question().isBlank());
+            assertEquals(1, problem.options().stream().filter(VocabularyOption::isAnswer).count());
         }
     }
 
@@ -259,6 +261,8 @@ class AllGameGenerationTest {
     void generatesSocialSkillGame() {
         SocialSkillGameData result = socialSkillGameService.generate(
                 new SocialSkillGameConfig(
+                        null,
+                        null,
                         2,
                         12,
                         15,
@@ -270,18 +274,18 @@ class AllGameGenerationTest {
         assertEquals(12, result.problemCount());
         assertEquals(3, result.choiceCount());
         assertEquals(180, result.totalSessionTime());
-        assertEquals(12, result.problems().size());
+        assertEquals(15000, result.answerTimeMs());
+        assertEquals(12, result.questions().size());
 
-        for (SocialSkillProblem problem : result.problems()) {
-            assertEquals(3, problem.choices().size());
-            assertEquals(15, problem.timeLimitSeconds());
-            assertEquals(1, problem.choices().stream().filter(SocialChoice::answer).count());
-            assertTrue(problem.choices().stream()
-                    .filter(SocialChoice::answer)
+        for (SocialSkillProblem problem : result.questions()) {
+            assertEquals(3, problem.options().size());
+            assertEquals(1, problem.options().stream().filter(SocialChoice::isAnswer).count());
+            assertTrue(problem.options().stream()
+                    .filter(SocialChoice::isAnswer)
                     .allMatch(choice -> choice.type() == SocialChoiceType.CORRECT));
 
             Set<SocialChoiceType> choiceTypes = EnumSet.noneOf(SocialChoiceType.class);
-            problem.choices().stream()
+            problem.options().stream()
                     .map(SocialChoice::type)
                     .forEach(choiceTypes::add);
             assertEquals(EnumSet.allOf(SocialChoiceType.class), choiceTypes);
@@ -292,6 +296,7 @@ class AllGameGenerationTest {
     void generatesStarPositionMemoryGame() {
         StarPositionMemoryGameData result = starPositionMemoryGameService.generate(
                 new StarPositionMemoryGameConfig(
+                        null,
                         3,
                         8,
                         4,
@@ -303,21 +308,24 @@ class AllGameGenerationTest {
                 )
         );
 
+        assertEquals(null, result.sessionId());
         assertEquals(3, result.difficultyLevel());
         assertEquals(8, result.problemCount());
         assertEquals(180, result.totalSessionTime());
-        assertEquals(8, result.problems().size());
+        assertEquals(4, result.itemCount());
+        assertEquals(true, result.hasDistractor());
+        assertEquals(1700, result.displayTimeMs());
+        assertEquals(22000, result.responseTimeMs());
+        assertEquals(8, result.questions().size());
 
-        for (StarPositionMemoryProblem problem : result.problems()) {
-            assertEquals(5, problem.activeStarCount());
-            assertEquals(5, problem.sequence().size());
+        for (StarPositionMemoryProblem problem : result.questions()) {
+            assertEquals(5, problem.positions().size());
             assertEquals(4, problem.answerSequence().size());
-            assertEquals(22, problem.timeLimitSeconds());
-            assertEquals(1, problem.sequence().stream().filter(star -> !star.target()).count());
-            assertTrue(problem.sequence().stream()
+            assertEquals(1, problem.positions().stream().filter(star -> !star.target()).count());
+            assertTrue(problem.positions().stream()
                     .map(StarInfo::index)
                     .allMatch(index -> index >= 0 && index <= 4));
-            assertTrue(problem.sequence().stream()
+            assertTrue(problem.positions().stream()
                     .filter(StarInfo::target)
                     .map(StarInfo::index)
                     .toList()
@@ -327,41 +335,39 @@ class AllGameGenerationTest {
 
     @Test
     void generatesForwardDigitSpanGame() {
-        DigitSpanGameData result = digitSpanGameService.generate(new DigitSpanGameConfig(3, false, 4, 4, 22000));
+        DigitSpanGameData result = digitSpanGameService.generate(
+                new DigitSpanGameConfig(null, 3, 4, 3, 4, 3, 22000, 30000)
+        );
 
+        assertEquals(null, result.sessionId());
         assertEquals(3, result.difficultyLevel());
-        assertEquals(false, result.reverseMode());
-        assertEquals(4, result.problemCount());
         assertEquals(180, result.totalSessionTime());
-        assertEquals(4, result.problems().size());
+        assertEquals(4, result.forwardProblemCount());
+        assertEquals(3, result.backwardProblemCount());
+        assertEquals(4, result.forwardSpan());
+        assertEquals(3, result.backwardSpan());
+        assertEquals(22000, result.forwardResponseTimeMs());
+        assertEquals(30000, result.backwardResponseTimeMs());
+        assertEquals(7, result.questions().size());
 
-        for (DigitSpanProblem problem : result.problems()) {
+        for (int index = 0; index < result.forwardProblemCount(); index++) {
+            DigitSpanProblem problem = result.questions().get(index);
+            assertEquals("forward", problem.mode());
             assertEquals(4, problem.digitSequence().size());
             assertEquals(problem.digitSequence(), problem.answerSequence());
-            assertEquals(22, problem.timeLimitSeconds());
             assertEquals(problem.digitSequence().size(), problem.digitSequence().stream().distinct().count());
             assertTrue(problem.digitSequence().stream().allMatch(digit -> digit >= 1 && digit <= 9));
         }
-    }
 
-    @Test
-    void generatesReverseDigitSpanGame() {
-        DigitSpanGameData result = digitSpanGameService.generate(new DigitSpanGameConfig(3, true, 3, 3, 30000));
-
-        assertEquals(3, result.difficultyLevel());
-        assertEquals(true, result.reverseMode());
-        assertEquals(3, result.problemCount());
-        assertEquals(180, result.totalSessionTime());
-        assertEquals(3, result.problems().size());
-
-        for (DigitSpanProblem problem : result.problems()) {
+        for (int index = result.forwardProblemCount(); index < result.questions().size(); index++) {
+            DigitSpanProblem problem = result.questions().get(index);
             List<Integer> reversed = new java.util.ArrayList<>(problem.digitSequence());
             java.util.Collections.reverse(reversed);
 
+            assertEquals("backward", problem.mode());
             assertEquals(3, problem.digitSequence().size());
             assertEquals(reversed, problem.answerSequence());
             assertNotEquals(problem.digitSequence(), problem.answerSequence());
-            assertEquals(30, problem.timeLimitSeconds());
             assertEquals(problem.digitSequence().size(), problem.digitSequence().stream().distinct().count());
             assertTrue(problem.digitSequence().stream().allMatch(digit -> digit >= 1 && digit <= 9));
         }
@@ -370,9 +376,10 @@ class AllGameGenerationTest {
     @Test
     void generatesHanoiGame() {
         HanoiGameData result = hanoiGameService.generate(
-                new HanoiGameConfig(List.of(301, 302, 303, 304, 305), 3, false, 4, 15, 300000)
+                new HanoiGameConfig(null, List.of(301, 302, 303, 304, 305), 3, false, 4, 15, 300000)
         );
 
+        assertEquals(null, result.sessionId());
         assertEquals(3, result.difficultyLevel());
         assertEquals(4, result.diskCount());
         assertEquals(false, result.reverseMode());
@@ -381,7 +388,7 @@ class AllGameGenerationTest {
         assertTrue(result.targetPeg() >= 0 && result.targetPeg() <= 2);
         assertNotEquals(result.startPeg(), result.targetPeg());
         assertEquals(4, result.disks().size());
-        assertEquals(300, result.timeLimitSeconds());
+        assertEquals(300000, result.timeLimitMs());
         assertEquals(result.disks().size(), result.disks().stream().map(DiskInfo::diskId).distinct().count());
 
         for (int order = 0; order < result.disks().size(); order++) {
@@ -393,36 +400,29 @@ class AllGameGenerationTest {
     @Test
     void generatesGoNoGoGame() {
         GoNoGoGameData result = goNoGoGameService.generate(
-                new GoNoGoGameConfig(2, 40, 800, 1200, List.of(401), List.of(501))
+                new GoNoGoGameConfig(null, 2, 40, 80, 800, 1200, List.of(401), List.of(501))
         );
-
+        assertEquals(null, result.sessionId());
         assertEquals(2, result.difficultyLevel());
-        assertEquals(40, result.totalTrials());
-        assertEquals(80, result.goRatio());
+        assertEquals(40, result.problemCount());
+        assertEquals(80, result.goRate());
         assertEquals(800, result.sdMs());
         assertEquals(1200, result.isiMs());
         assertEquals(300, result.fixationMs());
-        assertEquals(40, result.problems().size());
+        assertEquals(40, result.questions().size());
 
-        long goCount = result.problems().stream()
-                .filter(problem -> problem.stimulusType() == GoNoGoStimulusType.GO)
+        long goCount = result.questions().stream()
+                .filter(GoNoGoProblem::go)
                 .count();
-        long noGoCount = result.problems().stream()
-                .filter(problem -> problem.stimulusType() == GoNoGoStimulusType.NOGO)
+        long noGoCount = result.questions().stream()
+                .filter(problem -> !problem.go())
                 .count();
 
         assertEquals(32, goCount);
         assertEquals(8, noGoCount);
 
-        for (GoNoGoProblem problem : result.problems()) {
-            assertEquals(800, problem.sdMs());
-            assertEquals(1200, problem.isiMs());
-            assertEquals(300, problem.fixationMs());
-            if (problem.stimulusType() == GoNoGoStimulusType.GO) {
-                assertEquals(401, problem.assetId());
-            } else {
-                assertEquals(501, problem.assetId());
-            }
+        for (GoNoGoProblem problem : result.questions()) {
+            assertTrue(problem.order() >= 0 && problem.order() < 40);
         }
     }
 

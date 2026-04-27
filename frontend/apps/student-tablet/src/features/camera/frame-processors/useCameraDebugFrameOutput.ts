@@ -1,4 +1,4 @@
-import { scheduleOnRN } from 'react-native-worklets';
+import { Worklets } from 'react-native-worklets-core';
 import { useAsyncRunner, useFrameOutput } from 'react-native-vision-camera';
 
 import type { CameraDebugSnapshot } from '../types/camera';
@@ -33,24 +33,24 @@ export function useCameraDebugFrameOutput({
         'worklet';
 
         try {
-          scheduleOnRN(onStats, {
+          Worklets.runOnJS(() => onStats({
             lastProcessedAt: now,
             pixelFormat: frame.pixelFormat,
             resolution: `${frame.width}x${frame.height}`,
-          });
+          }));
         } finally {
           frame.dispose();
         }
       });
 
       if (!wasHandled) {
-        scheduleOnRN(onDrop);
+        Worklets.runOnJS(onDrop);
         frame.dispose();
       }
     },
     onFrameDropped() {
       'worklet';
-      scheduleOnRN(onDrop);
+      Worklets.runOnJS(onDrop);
     },
   });
 }

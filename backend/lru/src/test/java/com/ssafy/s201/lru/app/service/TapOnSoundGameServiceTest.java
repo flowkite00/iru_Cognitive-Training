@@ -26,9 +26,9 @@ class TapOnSoundGameServiceTest {
         assertEquals(1200, result.responseTimeMs());
         assertEquals(1500, result.minJitterMs());
         assertEquals(4000, result.maxJitterMs());
-        assertEquals(30, result.problems().size());
-        assertTrue(result.problems().stream().allMatch(TapOnSoundProblem::go));
-        assertTrue(result.problems().stream().allMatch(problem -> problem.jitterMs() >= 1500 && problem.jitterMs() <= 4000));
+        assertEquals(30, result.questions().size());
+        assertTrue(result.questions().stream().allMatch(TapOnSoundProblem::go));
+        assertTrue(result.questions().stream().allMatch(problem -> problem.jitterMs() >= 1500 && problem.jitterMs() <= 4000));
     }
 
     @Test
@@ -44,9 +44,9 @@ class TapOnSoundGameServiceTest {
         assertEquals(700, result.responseTimeMs());
         assertEquals(1000, result.minJitterMs());
         assertEquals(4500, result.maxJitterMs());
-        assertEquals(60, result.problems().size());
-        assertTrue(result.problems().stream().allMatch(problem -> problem.jitterMs() >= 1000 && problem.jitterMs() <= 4500));
-        long goCount = result.problems().stream().filter(TapOnSoundProblem::go).count();
+        assertEquals(60, result.questions().size());
+        assertTrue(result.questions().stream().allMatch(problem -> problem.jitterMs() >= 1000 && problem.jitterMs() <= 4500));
+        long goCount = result.questions().stream().filter(TapOnSoundProblem::go).count();
         assertEquals(48, goCount);
     }
 }
