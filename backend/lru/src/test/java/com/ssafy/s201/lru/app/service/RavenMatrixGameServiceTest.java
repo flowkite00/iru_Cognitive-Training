@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class RavenMatrixGameServiceTest {
 
-    private final RavenMatrixGameService ravenMatrixGameService = new RavenMatrixGameService();
+    private final RavenMatrixGameService ravenMatrixGameService = new RavenMatrixGameService(null, null, null);
 
     @Test
     void generateCreatesTenProblemsWithFourChoices() {

@@ -1,7 +1,10 @@
 package com.studenttabletapp.vision
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.os.SystemClock
+import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.MediaImageBuilder
 import com.google.mediapipe.tasks.components.containers.Category
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -10,6 +13,8 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import com.mrousavy.camera.frameprocessors.Frame
 import com.mrousavy.camera.frameprocessors.FrameProcessorPlugin
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 
@@ -34,31 +39,64 @@ class FaceLandmarksFrameProcessorPlugin(
       try {
         frame.image
       } catch (error: RuntimeException) {
-        return emptyResult("no-image", error.message ?: "Frame did not expose a MediaImage.")
+        return mapOf(
+          "payloadJson" to
+            emptyResultJson(
+              "no-image",
+              error.message ?: "Frame did not expose a MediaImage.",
+            ),
+        )
       }
 
     val activeLandmarker = ensureLandmarker()
-      ?: return emptyResult("model-unavailable", latestError.get()) +
-        frameMetadata(frame, false, nextTimestampMs(frame))
+      ?: return mapOf(
+        "payloadJson" to
+          emptyResultJson(
+            "model-unavailable",
+            latestError.get(),
+            frameMetadata(frame, false, nextTimestampMs(frame)),
+            modelAssetPath,
+          ),
+      )
 
     val timestampMs = nextTimestampMs(frame)
 
     return try {
       val mpImage =
-        MediaImageBuilder(mediaImage)
-          .build()
+        buildUprightMpImage(frame)
       val result = activeLandmarker.detectForVideo(mpImage, timestampMs)
       latestError.set(null)
-      result.toBridgeMap() +
-        frameMetadata(frame, true, timestampMs) +
-        mapOf("modelAssetPath" to modelAssetPath)
+      mapOf(
+        "payloadJson" to
+          result.toBridgeJson(frameMetadata(frame, true, timestampMs), modelAssetPath),
+      )
     } catch (error: RuntimeException) {
       latestError.set(error.message ?: error.javaClass.simpleName)
-      emptyResult("error", latestError.get()) +
-        frameMetadata(frame, false, timestampMs) +
-        mapOf("modelAssetPath" to modelAssetPath)
+      mapOf(
+        "payloadJson" to
+          emptyResultJson(
+            "error",
+            latestError.get(),
+            frameMetadata(frame, false, timestampMs),
+            modelAssetPath,
+          ),
+      )
     }
   }
+
+  private fun buildUprightMpImage(frame: Frame) =
+    try {
+      val imageProxy = frame.imageProxy
+      val rotationDegrees = imageProxy.imageInfo.rotationDegrees
+      val bitmap = imageProxy.toBitmap()
+      val uprightBitmap = bitmap.rotate(rotationDegrees)
+
+      BitmapImageBuilder(uprightBitmap)
+        .build()
+    } catch (_: RuntimeException) {
+      MediaImageBuilder(frame.image)
+        .build()
+    }
 
   private fun ensureLandmarker(): FaceLandmarker? {
     landmarker?.let {
@@ -105,9 +143,10 @@ class FaceLandmarksFrameProcessorPlugin(
   ): Map<String, Any> =
     mapOf(
       "accepted" to accepted,
-      "inputTimestampMs" to timestampMs,
-      "frameWidth" to frame.width,
-      "frameHeight" to frame.height,
+      "inputTimestampMs" to timestampMs.toDouble(),
+      "frameWidth" to frame.width.toDouble(),
+      "frameHeight" to frame.height.toDouble(),
+      "rotationDegrees" to frame.imageProxy.imageInfo.rotationDegrees.toDouble(),
     )
 
   private fun nextTimestampMs(frame: Frame): Long {
@@ -119,52 +158,87 @@ class FaceLandmarksFrameProcessorPlugin(
     return next
   }
 
-  private fun FaceLandmarkerResult.toBridgeMap(): Map<String, Any> {
+  private fun FaceLandmarkerResult.toBridgeJson(
+    metadata: Map<String, Any>,
+    modelAssetPath: String,
+  ): String {
     val blendshapes =
       if (faceBlendshapes().isPresent) {
-        faceBlendshapes().get().map { categories -> categories.toBridgeMap() }
+        faceBlendshapes().get().map { categories -> categories.toBridgeJson() }
       } else {
         emptyList()
       }
     val transformationMatrixes =
       if (facialTransformationMatrixes().isPresent) {
-        facialTransformationMatrixes().get().map { matrix -> matrix.map { it.toDouble() } }
+        facialTransformationMatrixes().get().map { matrix ->
+          JSONArray().apply {
+            matrix.forEach { put(it.toDouble()) }
+          }
+        }
       } else {
         emptyList()
       }
 
-    val faces =
-      faceLandmarks().mapIndexed { index, landmarks ->
-        mapOf(
-          "index" to index,
-          "landmarks" to
-            landmarks.map { landmark ->
-              mapOf("x" to landmark.x(), "y" to landmark.y(), "z" to landmark.z())
-            },
-          "blendshapes" to blendshapes.getOrElse(index) { emptyMap<String, Double>() },
-          "facialTransformationMatrix" to
-            transformationMatrixes.getOrElse(index) { emptyList<Double>() },
+    val faces = JSONArray()
+    faceLandmarks().forEachIndexed { index, landmarks ->
+      val points = JSONArray()
+      landmarks.forEach { landmark ->
+        points.put(
+          JSONObject()
+            .put("x", landmark.x().toDouble())
+            .put("y", landmark.y().toDouble())
+            .put("z", landmark.z().toDouble()),
         )
       }
 
-    return mapOf(
-      "status" to "ok",
-      "timestampMs" to timestampMs(),
-      "faceCount" to faces.size,
-      "faces" to faces,
-    )
+      faces.put(
+        JSONObject()
+          .put("index", index.toDouble())
+          .put("landmarks", points)
+          .put("blendshapes", blendshapes.getOrElse(index) { JSONObject() })
+          .put(
+            "facialTransformationMatrix",
+            transformationMatrixes.getOrElse(index) { JSONArray() },
+          ),
+      )
+    }
+
+    return JSONObject()
+      .put("status", "ok")
+      .put("timestampMs", timestampMs().toDouble())
+      .put("faceCount", faceLandmarks().size.toDouble())
+      .put("faces", faces)
+      .putMetadata(metadata)
+      .put("modelAssetPath", modelAssetPath)
+      .toString()
   }
 
-  private fun List<Category>.toBridgeMap(): Map<String, Double> =
-    associate { category -> category.categoryName() to category.score().toDouble() }
+  private fun List<Category>.toBridgeJson(): JSONObject =
+    JSONObject().apply {
+      forEach { category ->
+        put(category.categoryName(), category.score().toDouble())
+      }
+    }
 
-  private fun emptyResult(status: String, error: String? = null): Map<String, Any> =
-    mapOf(
-      "status" to status,
-      "faceCount" to 0,
-      "faces" to emptyList<Map<String, Any>>(),
-      "error" to (error ?: ""),
-    )
+  private fun emptyResultJson(
+    status: String,
+    error: String? = null,
+    metadata: Map<String, Any> = emptyMap(),
+    modelAssetPath: String = DEFAULT_MODEL_ASSET,
+  ): String =
+    JSONObject()
+      .put("status", status)
+      .put("faceCount", 0.0)
+      .put("faces", JSONArray())
+      .put("error", error ?: "")
+      .putMetadata(metadata)
+      .put("modelAssetPath", modelAssetPath)
+      .toString()
+
+  private fun JSONObject.putMetadata(metadata: Map<String, Any>): JSONObject {
+    metadata.forEach { (key, value) -> put(key, value) }
+    return this
+  }
 
   companion object {
     private const val DEFAULT_MODEL_ASSET = "face_landmarker.task"
@@ -199,3 +273,16 @@ internal fun Context.assetExists(assetPath: String): Boolean =
   } catch (_: Exception) {
     false
   }
+
+private fun Bitmap.rotate(rotationDegrees: Int): Bitmap {
+  val normalizedDegrees = ((rotationDegrees % 360) + 360) % 360
+  if (normalizedDegrees == 0) {
+    return this
+  }
+
+  val matrix = Matrix().apply {
+    postRotate(normalizedDegrees.toFloat())
+  }
+
+  return Bitmap.createBitmap(this, 0, 0, width, height, matrix, true)
+}

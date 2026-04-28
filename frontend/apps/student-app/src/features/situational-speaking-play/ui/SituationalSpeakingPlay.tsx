@@ -11,9 +11,7 @@ import {
   type PanResponderGestureState,
 } from 'react-native';
 
-import animalCastReference from '@/assets/images/situational-speaking/references/animal-cast-reference.png';
-
-import type { SituationalSpeakingChoice } from '../model/problems';
+import type { SituationalSpeakingChoice } from '../model/types';
 import type { UseSituationalSpeakingPlayResult } from '../model/useSituationalSpeakingPlay';
 
 type DropTargetRect = {
@@ -170,7 +168,7 @@ export function SituationalSpeakingPlay({
             <View style={styles.scenePanel}>
               <Image
                 contentFit="contain"
-                source={animalCastReference}
+                source={currentProblem.contextImage}
                 style={styles.sceneImage}
               />
             </View>

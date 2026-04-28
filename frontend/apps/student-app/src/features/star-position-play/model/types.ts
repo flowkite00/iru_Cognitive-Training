@@ -12,7 +12,12 @@ export type RoundCue = {
 
 export type RoundState = {
   cues: RoundCue[];
+  difficultyLevel: number;
+  displayTimeMs: number;
   id: string;
+  order: number;
+  responseTimeMs: number;
+  slotCount: number;
   starImage: ImageSourcePropType;
   targetSlotIndices: number[];
 };

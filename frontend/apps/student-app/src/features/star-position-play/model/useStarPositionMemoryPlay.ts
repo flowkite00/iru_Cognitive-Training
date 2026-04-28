@@ -5,24 +5,25 @@ import greenStarImage from '@/assets/images/star-position/green-star.png';
 import purpleStarImage from '@/assets/images/star-position/purple-star.png';
 import redStarImage from '@/assets/images/star-position/red-star.png';
 import yellowStarImage from '@/assets/images/star-position/yellow-star.png';
+import {
+  getPayloadLevels,
+  optionalNumber,
+  requireArray,
+  requireBoolean,
+  requireNumber,
+  requirePositiveNumber,
+  requireRecord,
+} from '@/src/features/session-flow/model/backendPayload';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import type {
+  GameLayoutTimerStatePair,
+  GameProblemResult,
+} from '@/src/features/session-flow/types';
 
-import type { Level, Phase, RoundCue, RoundState } from './types';
-
-const LEVEL_CONFIGS: Record<
-  Level,
-  {
-    distractorCount: number;
-    flashMs: number;
-    roundCount: number;
-    slotCount: number;
-  }
-> = {
-  1: { distractorCount: 0, flashMs: 1200, roundCount: 2, slotCount: 3 },
-  2: { distractorCount: 1, flashMs: 1200, roundCount: 2, slotCount: 3 },
-  3: { distractorCount: 0, flashMs: 1100, roundCount: 2, slotCount: 4 },
-  4: { distractorCount: 1, flashMs: 1000, roundCount: 2, slotCount: 4 },
-  5: { distractorCount: 1, flashMs: 900, roundCount: 2, slotCount: 5 },
-};
+import type { Phase, RoundCue, RoundState } from './types';
 
 const STAR_IMAGES = [
   redStarImage,
@@ -32,17 +33,23 @@ const STAR_IMAGES = [
   purpleStarImage,
 ] as const;
 
-
-const SESSION_TOTAL_MS = 45_000;
 const CUE_GAP_MS = 260;
 const RESULT_DELAY_MS = 1500;
+const SLOT_COUNT = 5;
+
+type StarPositionSession = {
+  rounds: RoundState[];
+  totalSessionMs: number;
+};
 
 export type UseStarPositionMemoryPlayResult = {
   guideText: string;
   handleRestart: () => void;
   handleSlotPress: (slotIndex: number) => void;
   highlightedSlotIndex: number | null;
+  layoutTimer: GameLayoutTimerStatePair;
   phase: Phase;
+  remainingCount: number;
   round: RoundState;
   roundOutcome: 'failed' | 'success' | null;
   sessionEnded: boolean;
@@ -52,11 +59,11 @@ export type UseStarPositionMemoryPlayResult = {
 };
 
 export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
-  const level: Level = 1;
-  const [sessionRemainingMs, setSessionRemainingMs] = useState(SESSION_TOTAL_MS);
-  const [roundNumber, setRoundNumber] = useState(1);
+  const session = useMemo(() => readBackendStarPositionSession(), []);
+  const [sessionRemainingMs, setSessionRemainingMs] = useState(session.totalSessionMs);
+  const [roundIndex, setRoundIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>('intro');
-  const [round, setRound] = useState<RoundState>(() => createRound(1, createSeed()));
+  const [round, setRound] = useState<RoundState>(() => session.rounds[0]);
   const [memorizeStep, setMemorizeStep] = useState(0);
   const [selectedSlotIndices, setSelectedSlotIndices] = useState<number[]>([]);
   const [mistakeCount, setMistakeCount] = useState(0);
@@ -69,16 +76,17 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
   const roundStartedAtRef = useRef(0);
   const selectedSlotIndicesRef = useRef<number[]>([]);
   const mistakeCountRef = useRef(0);
-  const sessionRemainingRef = useRef(SESSION_TOTAL_MS);
+  const sessionRemainingRef = useRef(session.totalSessionMs);
+  const resultHistoryRef = useRef<GameProblemResult[]>([]);
 
-  const levelConfig = LEVEL_CONFIGS[level];
   const slotIndices = useMemo(
-    () => Array.from({ length: levelConfig.slotCount }, (_, index) => index),
-    [levelConfig.slotCount],
+    () => Array.from({ length: round.slotCount }, (_, index) => index),
+    [round.slotCount],
   );
   const sessionEnded = sessionRemainingMs <= 0;
+  const remainingCount = sessionEnded ? 0 : Math.max(session.rounds.length - roundIndex, 0);
   const guideText =
-    phase === 'memorize' ? '별 위치를 기억해보아요' : '이제 별이 반짝인 순서대로 별을 눌러보아요';
+    phase === 'memorize' ? '별 위치를 기억해보세요' : '이제 별이 반짝인 순서대로 눌러보세요';
   const visibleCue = useMemo(() => {
     if (phase !== 'memorize' || sessionEnded || memorizeStep % 2 === 1) {
       return null;
@@ -99,10 +107,6 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
     sessionRemainingRef.current = sessionRemainingMs;
   }, [sessionRemainingMs]);
 
-  useEffect(() => {
-    roundStartedAtRef.current = Date.now();
-  }, []);
-
   const clearTimers = useCallback(() => {
     if (nextRoundTimeoutRef.current) {
       clearTimeout(nextRoundTimeoutRef.current);
@@ -118,13 +122,20 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
   useEffect(() => clearTimers, [clearTimers]);
 
   const prepareRound = useCallback(
-    (nextLevel: Level) => {
+    (nextRoundIndex: number) => {
       clearTimers();
 
-      const nextRound = createRound(nextLevel, createSeed());
+      const nextRound = session.rounds[nextRoundIndex];
+
+      if (!nextRound) {
+        setSessionRemainingMs(0);
+        return;
+      }
 
       roundSettledRef.current = false;
       roundStartedAtRef.current = Date.now();
+      selectedSlotIndicesRef.current = [];
+      mistakeCountRef.current = 0;
       setRound(nextRound);
       setPhase('memorize');
       setMemorizeStep(0);
@@ -133,17 +144,16 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
       setRoundOutcome(null);
       setHighlightedSlotIndex(null);
     },
-    [clearTimers],
+    [clearTimers, session.rounds],
   );
 
-  const resetSession = useCallback(
-    (nextLevel: Level) => {
-      setSessionRemainingMs(SESSION_TOTAL_MS);
-      setRoundNumber(1);
-      prepareRound(nextLevel);
-    },
-    [prepareRound],
-  );
+  const resetSession = useCallback(() => {
+    resultHistoryRef.current = [];
+    saveAssignedTrainingGameResults('memory', []);
+    setSessionRemainingMs(session.totalSessionMs);
+    setRoundIndex(0);
+    prepareRound(0);
+  }, [prepareRound, session.totalSessionMs]);
 
   const completeRound = useCallback(
     (outcome: 'failed' | 'success') => {
@@ -153,28 +163,40 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
 
       roundSettledRef.current = true;
       setRoundOutcome(outcome);
-
-      const nextRoundDelayMs = RESULT_DELAY_MS;
+      resultHistoryRef.current = [
+        ...resultHistoryRef.current,
+        toStarPositionProblemResult({
+          durationMs: Date.now() - roundStartedAtRef.current,
+          mistakeCount: mistakeCountRef.current,
+          outcome,
+          round,
+          selectedSlotIndices: selectedSlotIndicesRef.current,
+          trialIndex: resultHistoryRef.current.length,
+        }),
+      ];
 
       nextRoundTimeoutRef.current = setTimeout(() => {
-        if (roundNumber >= LEVEL_CONFIGS[level].roundCount) {
+        if (roundIndex >= session.rounds.length - 1) {
+          saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
           setSessionRemainingMs(0);
           return;
         }
 
         if (sessionRemainingRef.current <= 0) {
+          saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
           return;
         }
 
-        setRoundNumber((current) => current + 1);
-        prepareRound(level);
-      }, nextRoundDelayMs);
+        const nextRoundIndex = roundIndex + 1;
+        setRoundIndex(nextRoundIndex);
+        prepareRound(nextRoundIndex);
+      }, RESULT_DELAY_MS);
     },
-    [level, prepareRound, roundNumber],
+    [prepareRound, round, roundIndex, session.rounds.length],
   );
 
   const handleRestart = () => {
-    resetSession(level);
+    resetSession();
   };
 
   const handleSlotPress = (slotIndex: number) => {
@@ -238,34 +260,51 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
       return () => clearTimeout(transitionTimeout);
     }
 
-    const stepDuration = memorizeStep % 2 === 0 ? levelConfig.flashMs : CUE_GAP_MS;
+    const stepDuration = memorizeStep % 2 === 0 ? round.displayTimeMs : CUE_GAP_MS;
     const stepTimeout = setTimeout(() => {
       setMemorizeStep((current) => current + 1);
     }, stepDuration);
 
     return () => clearTimeout(stepTimeout);
-  }, [levelConfig.flashMs, memorizeStep, phase, round.cues.length, sessionEnded]);
+  }, [memorizeStep, phase, round.cues.length, round.displayTimeMs, sessionEnded]);
 
   useEffect(() => {
     if (phase !== 'recall' || roundOutcome || sessionEnded) {
       return;
     }
 
-    const recallMs = getRecallMs(level, round.cues.length);
     const recallTimeout = setTimeout(() => {
       completeRound('failed');
-    }, recallMs);
+    }, round.responseTimeMs);
 
     return () => clearTimeout(recallTimeout);
-  }, [completeRound, level, phase, round.cues.length, round.id, roundOutcome, sessionEnded]);
+  }, [completeRound, phase, round.id, round.responseTimeMs, roundOutcome, sessionEnded]);
 
+  useEffect(() => {
+    if (sessionEnded) {
+      saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+    }
+  }, [sessionEnded]);
 
   return {
     guideText,
     handleRestart,
     handleSlotPress,
     highlightedSlotIndex,
+    layoutTimer: {
+      question: {
+        durationMs: round.responseTimeMs,
+        isRunning: phase === 'recall' && !sessionEnded && !roundOutcome,
+        resetKey: round.id,
+      },
+      total: {
+        durationMs: session.totalSessionMs,
+        isRunning: phase !== 'intro' && !sessionEnded,
+        resetKey: 'star-position-session',
+      },
+    },
     phase,
+    remainingCount,
     round,
     roundOutcome,
     sessionEnded,
@@ -275,68 +314,134 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
   };
 }
 
-function createRound(level: Level, seed: number): RoundState {
-  const { distractorCount, slotCount } = LEVEL_CONFIGS[level];
-  const baseSlotIndices = Array.from({ length: slotCount }, (_, index) => index);
-  const targetSlotIndices = shuffle(baseSlotIndices, seed);
-  const starImage = STAR_IMAGES[seed % STAR_IMAGES.length];
+function readBackendStarPositionSession(): StarPositionSession {
+  const payloadLevels = getPayloadLevels(
+    getBackendTrainingGameLevels('memory'),
+    'STAR_POSITION_MEMORY',
+  );
+  let totalSessionSeconds = 0;
+  const rounds = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
+    const context = `STAR_POSITION_MEMORY.levels[${levelIndex}].payload`;
+    const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+    const displayTimeMs = requirePositiveNumber(payload, 'displayTimeMs', context);
+    const responseTimeMs = requirePositiveNumber(payload, 'responseTimeMs', context);
+    const levelTotalSessionTime = optionalNumber(payload, 'totalSessionTime');
+    const questions = requireArray(payload.questions, `${context}.questions`);
 
-  const cues: RoundCue[] = targetSlotIndices.map((slotIndex, index) => ({
-    id: `target-${seed}-${index}`,
-    slotIndex,
-    type: 'target',
-  }));
+    totalSessionSeconds = Math.max(totalSessionSeconds, levelTotalSessionTime ?? 0);
 
-  const distractorSlots = shuffle(baseSlotIndices, seed + 41).slice(0, distractorCount);
-
-  distractorSlots.forEach((slotIndex, index) => {
-    const insertIndex = Math.min(
-      cues.length,
-      1 + ((seed + index * 17) % Math.max(cues.length - 1, 1)),
+    return questions.map((question, index) =>
+      toRoundState(
+        question,
+        {
+          difficultyLevel,
+          displayTimeMs,
+          levelIndex,
+          responseTimeMs,
+        },
+        `${context}.questions[${index}]`,
+      ),
     );
-
-    cues.splice(insertIndex, 0, {
-      id: `distractor-${seed}-${index}`,
-      slotIndex,
-      type: 'distractor',
-    });
   });
 
+  if (rounds.length === 0) {
+    throw new Error('STAR_POSITION_MEMORY: backend questions are empty.');
+  }
+
   return {
-    cues,
-    id: `round-${seed}`,
-    starImage,
-    targetSlotIndices,
+    rounds,
+    totalSessionMs: Math.max(totalSessionSeconds * 1000, rounds.length * 1000),
   };
 }
 
-function getRoundTotalMs(level: Level) {
-  return SESSION_TOTAL_MS / LEVEL_CONFIGS[level].roundCount;
+function toRoundState(
+  question: unknown,
+  config: {
+    difficultyLevel: number;
+    displayTimeMs: number;
+    levelIndex: number;
+    responseTimeMs: number;
+  },
+  context: string,
+): RoundState {
+  const backendQuestion = requireRecord(question, context);
+  const positions = requireArray(backendQuestion.positions, `${context}.positions`);
+  const answerSequence = requireArray(backendQuestion.answerSequence, `${context}.answerSequence`)
+    .map((slotIndex, index) => {
+      if (typeof slotIndex !== 'number') {
+        throw new Error(`${context}.answerSequence[${index}]: expected number.`);
+      }
+
+      return slotIndex;
+    });
+  const order = requireNumber(backendQuestion, 'order', context);
+  const cues = positions.map((position, index) =>
+    toRoundCue(position, `${context}.positions[${index}]`, order),
+  );
+
+  return {
+    cues,
+    difficultyLevel: config.difficultyLevel,
+    displayTimeMs: config.displayTimeMs,
+    id: `backend-star-${config.levelIndex}-${order}`,
+    order,
+    responseTimeMs: config.responseTimeMs,
+    slotCount: SLOT_COUNT,
+    starImage: STAR_IMAGES[(order + config.levelIndex) % STAR_IMAGES.length],
+    targetSlotIndices: answerSequence,
+  };
 }
 
-function getMemorizeMs(level: Level, cueCount: number) {
-  return cueCount * (LEVEL_CONFIGS[level].flashMs + CUE_GAP_MS) + CUE_GAP_MS;
+function toRoundCue(position: unknown, context: string, order: number): RoundCue {
+  const backendPosition = requireRecord(position, context);
+  const slotIndex = requireNumber(backendPosition, 'index', context);
+  const target = requireBoolean(backendPosition, 'target', context);
+
+  return {
+    id: `${order}-${slotIndex}-${target ? 'target' : 'distractor'}`,
+    slotIndex,
+    type: target ? 'target' : 'distractor',
+  };
 }
 
-function getRecallMs(level: Level, cueCount: number) {
-  return Math.max(getRoundTotalMs(level) - getMemorizeMs(level, cueCount) - RESULT_DELAY_MS, 1000);
-}
-
-function shuffle<T>(items: readonly T[], seed: number): T[] {
-  const result = [...items];
-  let currentSeed = seed;
-
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    currentSeed = (currentSeed * 9301 + 49297) % 233280;
-    const randomIndex = Math.floor((currentSeed / 233280) * (index + 1));
-    const temp = result[index];
-    result[index] = result[randomIndex];
-    result[randomIndex] = temp;
-  }
-
-  return result;
-}
-
-function createSeed() {
-  return Date.now() + Math.floor(Math.random() * 1000);
+function toStarPositionProblemResult({
+  durationMs,
+  mistakeCount,
+  outcome,
+  round,
+  selectedSlotIndices,
+  trialIndex,
+}: {
+  durationMs: number;
+  mistakeCount: number;
+  outcome: 'failed' | 'success';
+  round: RoundState;
+  selectedSlotIndices: number[];
+  trialIndex: number;
+}): GameProblemResult {
+  return {
+    answerChangeCount: mistakeCount,
+    durationMs,
+    isCorrect: outcome === 'success',
+    orderNo: trialIndex + 1,
+    presentedPayload: JSON.stringify({
+      cues: round.cues,
+      order: round.order,
+      targetSlotIndices: round.targetSlotIndices,
+    }),
+    problemId: null,
+    resultPayload: {
+      difficultyLevel: round.difficultyLevel,
+      displayTimeMs: round.displayTimeMs,
+      mistakeCount,
+      order: round.order,
+      outcome,
+      responseTimeMs: round.responseTimeMs,
+      selectedSlotIndices,
+      targetSlotIndices: round.targetSlotIndices,
+      trialIndex: trialIndex + 1,
+    },
+    resultType: 'TRIAL',
+    selectedAnswer: selectedSlotIndices.length > 0 ? selectedSlotIndices.join(',') : 'NONE',
+  };
 }

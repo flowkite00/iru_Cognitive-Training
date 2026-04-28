@@ -1,21 +1,23 @@
 import type { ImageSourcePropType } from 'react-native';
 
+import type {
+  BackendImageChoiceOption,
+  BackendImageChoiceProblem,
+} from '@/src/features/session-flow/model/imageChoicePayload';
+
 export type PuzzleMatchPhase = 'intro' | 'play';
 
-export type PuzzleMatchOption = {
-  choiceId: number;
-  image: ImageSourcePropType;
+export type PuzzleMatchOption = BackendImageChoiceOption & {
   optionIndex: number;
   optionScale: number;
 };
 
-export type PuzzleMatchProblem = {
-  boardImage: ImageSourcePropType;
+export type PuzzleMatchProblem = Omit<BackendImageChoiceProblem, 'options'> & {
   options: PuzzleMatchOption[];
-  questionId: string;
 };
 
 export type PuzzleMatchTrialResult = {
+  isCorrect: boolean;
   questionId: string;
   responseTimeMs: number;
   selectedOptionId: number;
