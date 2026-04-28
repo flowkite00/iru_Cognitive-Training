@@ -1,0 +1,69 @@
+import {
+  DEFAULT_STUDENT_API_BASE_URL,
+  normalizeStudentApiBaseUrl,
+} from './apiBaseUrl';
+import type { SessionAttentionUploadPayload } from './store';
+
+export type AttentionUploadResult = {
+  message: string;
+  ok: boolean;
+  uploadedAtMs: number;
+  uploadedSummaries: number;
+  uploadedWindows: number;
+};
+
+const API_BASE_URL = normalizeStudentApiBaseUrl(
+  process.env.EXPO_PUBLIC_STUDENT_API_BASE_URL ??
+  process.env.EXPO_PUBLIC_API_BASE_URL ??
+    DEFAULT_STUDENT_API_BASE_URL,
+);
+
+export const isAttentionUploadConfigured = (): boolean => API_BASE_URL.length > 0;
+
+export const uploadAttentionSession = async (
+  payload: SessionAttentionUploadPayload,
+): Promise<AttentionUploadResult> => {
+  if (!isAttentionUploadConfigured()) {
+    return {
+      message: 'attention upload API base URL is empty; kept local only.',
+      ok: true,
+      uploadedAtMs: Date.now(),
+      uploadedSummaries: 0,
+      uploadedWindows: 0,
+    };
+  }
+
+  const summaries = payload.sessionSummary == null ? [] : [payload.sessionSummary];
+  const response = await fetch(
+    `${API_BASE_URL}/app/training-sessions/${encodeURIComponent(payload.trainingSessionId)}/attention/batch`,
+    {
+      body: JSON.stringify({
+        summaries,
+        windows: payload.windows,
+      }),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      method: 'POST',
+    },
+  );
+  const uploadedAtMs = Date.now();
+
+  if (!response.ok) {
+    return {
+      message: `attention upload failed status=${response.status}`,
+      ok: false,
+      uploadedAtMs,
+      uploadedSummaries: 0,
+      uploadedWindows: 0,
+    };
+  }
+
+  return {
+    message: `attention uploaded windows=${payload.windows.length} summaries=${summaries.length}`,
+    ok: true,
+    uploadedAtMs,
+    uploadedSummaries: summaries.length,
+    uploadedWindows: payload.windows.length,
+  };
+};

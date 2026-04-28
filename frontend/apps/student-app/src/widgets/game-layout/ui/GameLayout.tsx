@@ -10,12 +10,17 @@ import {
   TrainingGameId,
   TrainingLayoutSkin,
 } from '@/src/entities/training-game';
+import { AttentionCameraLayer } from '@/src/features/attention-monitoring';
+import { uploadAttentionSession } from '@/src/features/session-flow/model/attentionUploadClient';
 import {
+  buildAttentionAreaUploadPayload,
   completeBackendTrainingSession,
   completeTrainingArea,
   getAssignedTrainingGame,
   getTrainingFlowState,
+  isAttentionAreaSubmitted,
   isTrainingAreaPlayable,
+  markAttentionAreaSubmitted,
   submitAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
 import type { GameLayoutTimerState } from '@/src/features/session-flow/types';
@@ -24,6 +29,7 @@ type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
   isAreaComplete?: boolean;
+  isAttentionMonitoringActive?: boolean;
   questionTimer?: GameLayoutTimerConfig;
   skin?: TrainingLayoutSkin;
   totalTimer?: GameLayoutTimerConfig;
@@ -39,7 +45,8 @@ const KOREAN_TEXT = {
   completeButton: '\uB2E4\uC74C\uC73C\uB85C',
   completeButtonPending: '\uC800\uC7A5 \uC911...',
   completeTitle: '\uC88B\uC544\uC694!',
-  resultSaveError: '\uACB0\uACFC\uB97C \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.',
+  resultSaveError:
+    '\uACB0\uACFC\uC640 \uC9D1\uC911\uB3C4 \uB370\uC774\uD130\uB97C \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.',
   selectGuideTitle: '\uBC30\uC815\uB41C \uAC8C\uC784\uC744 \uC900\uBE44\uD558\uACE0 \uC788\uC5B4\uC694.',
   selectGuideBody:
     '\uBA54\uC778 \uD654\uBA74\uC5D0\uC11C \uD604\uC7AC \uC601\uC5ED\uC744 \uC120\uD0DD\uD558\uBA74 \uAC8C\uC784\uC774 \uC2DC\uC791\uB429\uB2C8\uB2E4.',
@@ -53,6 +60,7 @@ export function GameLayout({
   activeGameId,
   children,
   isAreaComplete = false,
+  isAttentionMonitoringActive,
   questionTimer,
   skin,
   totalTimer,
@@ -81,6 +89,17 @@ export function GameLayout({
       ? clamp(displayedQuestionRemainingMs / questionDurationMs, 0, 1)
       : 0;
   const shouldShowCompletionOverlay = isAreaComplete || (!!activeGame && !children);
+  const monitorGameId = activeGame?.id ?? assignedGame?.id;
+  const isGamePlayActive =
+    isAttentionMonitoringActive ??
+    (totalTimer?.isRunning === true || questionTimer?.isRunning === true);
+  const shouldMonitorAttention =
+    flowState != null &&
+    monitorGameId != null &&
+    activeGame != null &&
+    isGamePlayActive &&
+    isPlayableArea &&
+    !shouldShowCompletionOverlay;
 
   useFocusEffect(
     useCallback(() => {
@@ -131,6 +150,7 @@ export function GameLayout({
         latestFlowState.completedAreaIds.length + 1 >= latestFlowState.areaOrder.length;
 
       await submitAssignedTrainingGameResults(areaId);
+      await submitAttentionForArea(areaId);
       if (willCompleteAll) {
         await completeBackendTrainingSession();
       }
@@ -209,9 +229,51 @@ export function GameLayout({
             </View>
           ) : null}
         </View>
+
+        {shouldMonitorAttention ? (
+          <AttentionCameraLayer
+            areaId={areaId}
+            gameId={monitorGameId}
+            isActive={shouldMonitorAttention}
+            sessionId={flowState.sessionId}
+          />
+        ) : null}
       </View>
     </View>
   );
+}
+
+async function submitAttentionForArea(areaId: TrainingAreaId) {
+  if (isAttentionAreaSubmitted(areaId)) {
+    return;
+  }
+
+  const payload = buildAttentionAreaUploadPayload(areaId);
+
+  if (payload == null || (payload.windows.length === 0 && payload.sessionSummary == null)) {
+    console.warn('[student-app] attention area upload empty', { areaId });
+    markAttentionAreaSubmitted(areaId);
+    return;
+  }
+
+  console.warn('[student-app] attention area upload payload', {
+    areaId,
+    sampleCount: payload.samples.length,
+    summaryScope: payload.sessionSummary?.scope_type ?? null,
+    windowCount: payload.windows.length,
+  });
+
+  const result = await uploadAttentionSession(payload);
+
+  if (!result.ok) {
+    throw new Error(result.message);
+  }
+
+  console.warn('[student-app] attention area upload result', {
+    areaId,
+    ...result,
+  });
+  markAttentionAreaSubmitted(areaId);
 }
 
 const styles = StyleSheet.create({

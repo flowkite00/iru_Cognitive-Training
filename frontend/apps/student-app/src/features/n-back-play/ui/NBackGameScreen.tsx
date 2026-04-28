@@ -19,6 +19,9 @@ function NBackGameContent() {
     <GameLayout
       activeGameId="n-back"
       areaId="memory"
+      isAttentionMonitoringActive={
+        nBackState.phase !== 'intro' && nBackState.phase !== 'finished'
+      }
       isAreaComplete={nBackState.isSessionComplete}
       questionTimer={nBackState.layoutTimer.question}
       remainingQuestionCount={nBackState.remainingQuestionCount}
