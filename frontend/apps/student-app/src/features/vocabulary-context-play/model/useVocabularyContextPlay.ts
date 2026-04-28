@@ -1,18 +1,48 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { VOCABULARY_QUESTIONS } from './mockQuestions';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import {
+  getPayloadLevels,
+  optionalNumber,
+  requireArray,
+  requireDifficultyLevel,
+  requirePositiveNumber,
+  requireRecord,
+  requireString,
+  toNullableProblemId,
+  toPositiveSeconds,
+} from '@/src/features/session-flow/model/backendPayload';
+import {
+  readBackendTextChoiceOptions,
+  requireAnswerTextChoiceOption,
+} from '@/src/features/session-flow/model/textChoicePayload';
+import type {
+  GameLayoutTimerStatePair,
+  GameProblemResult,
+} from '@/src/features/session-flow/types';
+
 import type { VocabularyContextPhase, VocabularyQuestion, VocabularyResponse } from './types';
 
-const DEMO_QUESTION_COUNT = 2;
-const ANSWER_SECONDS = 8;
-const STT_SECONDS = 4;
-const MOCK_STT_RESPONSE = '\uC74C\uC131 STT \uC751\uB2F5';
+const EMPTY_STT_TRANSCRIPT = '';
 const STT_LISTENING_TEXT = '\uC74C\uC131\uC744 \uB4E3\uB294 \uC911\uC774\uC5D0\uC694...';
 const STT_DONE_TEXT = '\uC0DD\uAC01\uC744 \uC800\uC7A5\uD588\uC5B4\uC694.';
+
+type VocabularySession = {
+  answerSeconds: number;
+  answerTimeMs: number;
+  questions: VocabularyQuestion[];
+  sttSeconds: number;
+  sttTimeMs: number;
+  totalTimeLimitMs: number;
+};
 
 export type UseVocabularyContextPlayResult = {
   answerSecondsLeft: number;
   currentQuestion: VocabularyQuestion | null;
+  layoutTimer: GameLayoutTimerStatePair;
   phase: VocabularyContextPhase;
   remainingCount: number;
   selectedOptionId: string | null;
@@ -25,17 +55,19 @@ export type UseVocabularyContextPlayResult = {
 };
 
 export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
+  const session = useMemo(() => readBackendVocabularySession(), []);
   const [phase, setPhase] = useState<VocabularyContextPhase>('intro');
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [answerSecondsLeft, setAnswerSecondsLeft] = useState(ANSWER_SECONDS);
-  const [sttSecondsLeft, setSttSecondsLeft] = useState(STT_SECONDS);
+  const [answerSecondsLeft, setAnswerSecondsLeft] = useState(session.answerSeconds);
+  const [sttSecondsLeft, setSttSecondsLeft] = useState(session.sttSeconds);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
-  const [responses, setResponses] = useState<VocabularyResponse[]>([]);
+  const [, setResponses] = useState<VocabularyResponse[]>([]);
+  const resultHistoryRef = useRef<GameProblemResult[]>([]);
+  const questionStartedAtRef = useRef<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const sessionQuestions = VOCABULARY_QUESTIONS.slice(0, DEMO_QUESTION_COUNT);
-  const currentQuestion = sessionQuestions[currentIndex] ?? null;
-  const totalCount = sessionQuestions.length;
+  const currentQuestion = session.questions[currentIndex] ?? null;
+  const totalCount = session.questions.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
 
   const clearTimer = useCallback(() => {
@@ -49,10 +81,10 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     (optionId: string | null) => {
       clearTimer();
       setSelectedOptionId(optionId);
-      setSttSecondsLeft(STT_SECONDS);
+      setSttSecondsLeft(session.sttSeconds);
       setPhase('stt');
     },
-    [clearTimer],
+    [clearTimer, session.sttSeconds],
   );
 
   const appendResponse = useCallback(
@@ -70,8 +102,18 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
           sttText,
         },
       ]);
+      resultHistoryRef.current.push(
+        toVocabularyProblemResult({
+          answerSecondsLeft,
+          question: currentQuestion,
+          questionStartedAt: questionStartedAtRef.current,
+          selectedOptionId,
+          sttText,
+          trialIndex: currentIndex,
+        }),
+      );
     },
-    [answerSecondsLeft, currentQuestion, selectedOptionId],
+    [answerSecondsLeft, currentIndex, currentQuestion, selectedOptionId],
   );
 
   const moveToNextQuestion = useCallback(() => {
@@ -83,18 +125,22 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     }
 
     setSelectedOptionId(null);
-    setAnswerSecondsLeft(ANSWER_SECONDS);
+    setAnswerSecondsLeft(session.answerSeconds);
+    questionStartedAtRef.current = Date.now();
     setCurrentIndex(nextIndex);
     setPhase('question');
-  }, [currentIndex, totalCount]);
+  }, [currentIndex, session.answerSeconds, totalCount]);
 
   const startGame = () => {
     clearTimer();
     setCurrentIndex(0);
     setResponses([]);
+    resultHistoryRef.current = [];
+    saveAssignedTrainingGameResults('language', []);
     setSelectedOptionId(null);
-    setAnswerSecondsLeft(ANSWER_SECONDS);
-    setSttSecondsLeft(STT_SECONDS);
+    setAnswerSecondsLeft(session.answerSeconds);
+    setSttSecondsLeft(session.sttSeconds);
+    questionStartedAtRef.current = Date.now();
     setPhase('question');
   };
 
@@ -111,7 +157,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       return;
     }
 
-    appendResponse(MOCK_STT_RESPONSE);
+    appendResponse(EMPTY_STT_TRANSCRIPT);
     moveToNextQuestion();
   };
 
@@ -142,10 +188,16 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   useEffect(() => {
     if (phase === 'stt' && sttSecondsLeft === 0) {
       clearTimer();
-      appendResponse(MOCK_STT_RESPONSE);
+      appendResponse(EMPTY_STT_TRANSCRIPT);
       moveToNextQuestion();
     }
   }, [appendResponse, clearTimer, moveToNextQuestion, phase, sttSecondsLeft]);
+
+  useEffect(() => {
+    if (phase === 'done') {
+      saveAssignedTrainingGameResults('language', resultHistoryRef.current);
+    }
+  }, [phase]);
 
   const sttText = useMemo(() => {
     if (phase !== 'stt') {
@@ -158,6 +210,18 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   return {
     answerSecondsLeft,
     currentQuestion,
+    layoutTimer: {
+      question: {
+        durationMs: session.answerTimeMs,
+        isRunning: phase === 'question',
+        resetKey: `${currentIndex}-question`,
+      },
+      total: {
+        durationMs: session.totalTimeLimitMs,
+        isRunning: phase !== 'intro' && phase !== 'done',
+        resetKey: 'vocabulary-context-session',
+      },
+    },
     phase,
     remainingCount,
     selectedOptionId,
@@ -168,4 +232,123 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     selectOption,
     finishSttStep,
   };
+}
+
+function toVocabularyProblemResult({
+  answerSecondsLeft,
+  question,
+  questionStartedAt,
+  selectedOptionId,
+  sttText,
+  trialIndex,
+}: {
+  answerSecondsLeft: number;
+  question: VocabularyQuestion;
+  questionStartedAt: number | null;
+  selectedOptionId: string | null;
+  sttText: string;
+  trialIndex: number;
+}): GameProblemResult {
+  const submittedAt = Date.now();
+  const durationMs = submittedAt - (questionStartedAt ?? submittedAt);
+  return {
+    answerChangeCount: 0,
+    durationMs,
+    isCorrect: selectedOptionId === question.answerId,
+    orderNo: trialIndex + 1,
+    presentedPayload: JSON.stringify(question),
+    problemId: toNullableProblemId(question.id),
+    resultPayload: {
+      answerId: question.answerId,
+      answerTimeRemaining: answerSecondsLeft,
+      difficultyLevel: question.level,
+      questionId: question.id,
+      selectedOptionId,
+      sttText,
+      targetWord: question.targetWord,
+      trialIndex: trialIndex + 1,
+    },
+    resultType: 'TRIAL',
+    selectedAnswer: selectedOptionId ?? 'NONE',
+  };
+}
+
+function readBackendVocabularySession(): VocabularySession {
+  const payloadLevels = getPayloadLevels(
+    getBackendTrainingGameLevels('language'),
+    'VOCABULARY_COMPREHENSION',
+  );
+  const parsedQuestions = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
+    const context = `VOCABULARY_COMPREHENSION.levels[${levelIndex}].payload`;
+    const questions = requireArray(payload.questions, `${context}.questions`);
+    const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+
+    return questions.map((question, index) =>
+      toVocabularyQuestion(
+        question,
+        difficultyLevel,
+        `${context}.questions[${index}]`,
+      ),
+    );
+  });
+
+  if (parsedQuestions.length === 0) {
+    throw new Error('VOCABULARY_COMPREHENSION: backend questions are empty.');
+  }
+
+  const firstPayload = payloadLevels[0].payload;
+  const answerTimeMs = requirePositiveNumber(
+    firstPayload,
+    'answerTimeMs',
+    'VOCABULARY_COMPREHENSION.levels[0].payload',
+  );
+  const sttTimeMs = requirePositiveNumber(
+    firstPayload,
+    'sttTimeMs',
+    'VOCABULARY_COMPREHENSION.levels[0].payload',
+  );
+  const totalSessionTimeSeconds = optionalNumber(firstPayload, 'totalSessionTime');
+
+  return {
+    answerSeconds: toPositiveSeconds(answerTimeMs),
+    answerTimeMs,
+    questions: parsedQuestions,
+    sttSeconds: toPositiveSeconds(sttTimeMs),
+    sttTimeMs,
+    totalTimeLimitMs:
+      totalSessionTimeSeconds && totalSessionTimeSeconds > 0
+        ? totalSessionTimeSeconds * 1000
+        : parsedQuestions.length * (answerTimeMs + sttTimeMs),
+  };
+}
+
+function toVocabularyQuestion(
+  question: unknown,
+  difficultyLevel: number,
+  context: string,
+): VocabularyQuestion {
+  const backendQuestion = requireRecord(question, context);
+  const options = readBackendTextChoiceOptions(backendQuestion.options, `${context}.options`);
+  const answerOption = requireAnswerTextChoiceOption(options, `${context}.options`);
+
+  return {
+    answerId: answerOption.id,
+    id: requireString(backendQuestion, 'questionId', context),
+    level: readDifficultyLevel(difficultyLevel),
+    options: options.map((option) => ({
+      id: option.id,
+      text: option.text,
+    })),
+    passage: requireString(backendQuestion, 'contextSentence', context),
+    question: requireString(backendQuestion, 'question', context),
+    targetWord: requireString(backendQuestion, 'targetWord', context),
+  };
+}
+
+function readDifficultyLevel(value: unknown): VocabularyQuestion['level'] {
+  return requireDifficultyLevel(
+    value,
+    [1, 2, 3] as const,
+    'VOCABULARY_COMPREHENSION.difficultyLevel',
+  );
 }

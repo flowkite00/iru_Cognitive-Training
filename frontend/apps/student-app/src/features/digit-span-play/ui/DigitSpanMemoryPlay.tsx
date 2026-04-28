@@ -189,6 +189,12 @@ export function DigitSpanMemoryPlay({
 
         {stage === 'transition' ? (
           <View style={[styles.overlay, responsiveStyles.overlay]}>
+            <Text style={[styles.overlayTitle, responsiveStyles.overlayTitle]}>
+              이제 반대로 눌러요
+            </Text>
+            <Text style={[styles.overlayBody, responsiveStyles.overlayBody]}>
+              들은 숫자를 거꾸로 기억해서 눌러주세요.
+            </Text>
             <Text style={[styles.overlayCount, responsiveStyles.overlayCount]}>
               {transitionRemainingSeconds}
             </Text>
@@ -312,6 +318,10 @@ function createResponsiveStyles(size: GameSize) {
     },
     overlayCount: {
       fontSize: scaleValue(44, scale),
+      marginTop: scaleValue(8, scale),
+    },
+    overlayBody: {
+      fontSize: scaleValue(16, scale),
       marginTop: scaleValue(8, scale),
     },
     overlayTitle: {
@@ -575,6 +585,14 @@ const styles = StyleSheet.create({
     fontSize: 44,
     fontWeight: '900',
     marginTop: 8,
+  },
+  overlayBody: {
+    color: '#4d5e70',
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 22,
+    marginTop: 8,
+    textAlign: 'center',
   },
   overlayTitle: {
     color: '#242424',

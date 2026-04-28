@@ -3,16 +3,18 @@ package com.ssafy.s201.lru.app.domain.game.socialskill;
 import com.ssafy.s201.lru.app.application.port.GamePayloadGenerator;
 import com.ssafy.s201.lru.app.domain.GameType;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.ssafy.s201.lru.app.application.GameAssetUrlService;
+import com.ssafy.s201.lru.app.infrastructure.repository.GameAssetRepository;
 import com.ssafy.s201.lru.app.infrastructure.repository.SocialSkillProblemRepository;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -22,14 +24,17 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     private static final int TOTAL_SESSION_TIME = 180;
     private static final Set<SocialChoiceType> REQUIRED_CHOICE_TYPES = EnumSet.allOf(SocialChoiceType.class);
     private final SocialSkillProblemRepository socialSkillProblemRepository;
+    private final GameAssetRepository gameAssetRepository;
+    private final GameAssetUrlService gameAssetUrlService;
 
-    public SocialSkillGameService() {
-        this.socialSkillProblemRepository = null;
-    }
-
-    @Autowired
-    public SocialSkillGameService(SocialSkillProblemRepository socialSkillProblemRepository) {
+    public SocialSkillGameService(
+            SocialSkillProblemRepository socialSkillProblemRepository,
+            GameAssetRepository gameAssetRepository,
+            GameAssetUrlService gameAssetUrlService
+    ) {
         this.socialSkillProblemRepository = socialSkillProblemRepository;
+        this.gameAssetRepository = gameAssetRepository;
+        this.gameAssetUrlService = gameAssetUrlService;
     }
 
     @Override
@@ -41,7 +46,7 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     public SocialSkillGameData generate(SocialSkillGameConfig config) {
         validate(config);
 
-        if (config.gameId() != null && socialSkillProblemRepository != null) {
+        if (config.gameId() != null) {
             return generateFromDatabase(config);
         }
 
@@ -66,11 +71,16 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
                                         .toList()
                         ).stream()
                         .collect(Collectors.groupingBy(SocialSkillProblemRepository.SocialSkillChoiceRecord::problemId));
+        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId = findProblemAssets(selectedProblems);
 
         List<SocialSkillProblem> questions = new ArrayList<>(config.problemCount());
         for (int order = 0; order < selectedProblems.size(); order++) {
             SocialSkillProblemRepository.SocialSkillProblemRecord problem = selectedProblems.get(order);
-            questions.add(toProblem(problem, choicesByProblemId.get(problem.problemId()), order, config.timeLimitSeconds()));
+            questions.add(toProblem(
+                    problem,
+                    choicesByProblemId.get(problem.problemId()),
+                    sourceAssetsByProblemId.get(problem.problemId())
+            ));
         }
 
         return new SocialSkillGameData(
@@ -206,8 +216,7 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     private SocialSkillProblem toProblem(
             SocialSkillProblemRepository.SocialSkillProblemRecord problem,
             List<SocialSkillProblemRepository.SocialSkillChoiceRecord> choiceRecords,
-            int order,
-            int timeLimitSeconds
+            GameAssetRepository.ProblemAssetRecord sourceAsset
     ) {
         if (choiceRecords == null || choiceRecords.size() != CHOICE_COUNT) {
             throw new IllegalArgumentException("Social skill problem choices do not match the expected choice count");
@@ -237,11 +246,40 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
 
         return new SocialSkillProblem(
                 String.valueOf(problem.problemId()),
-                readText(problem.contentConfig(), "context_image_url", "contextImageUrl", "character_a_image_url", "characterAImageUrl"),
+                imageUrl(sourceAsset).orElseGet(() -> readText(
+                        problem.contentConfig(),
+                        "context_image_url",
+                        "contextImageUrl",
+                        "character_a_image_url",
+                        "characterAImageUrl"
+                )),
                 readText(problem.contentConfig(), "audio_url", "audioUrl"),
                 readQuestion(problem),
                 choices
         );
+    }
+
+    private Map<Long, GameAssetRepository.ProblemAssetRecord> findProblemAssets(
+            List<SocialSkillProblemRepository.SocialSkillProblemRecord> problems
+    ) {
+        return gameAssetRepository.findProblemAssets(
+                        problems.stream()
+                                .map(SocialSkillProblemRepository.SocialSkillProblemRecord::problemId)
+                                .toList(),
+                        List.of("source")
+                ).stream()
+                .collect(Collectors.toMap(
+                        GameAssetRepository.ProblemAssetRecord::problemId,
+                        asset -> asset,
+                        (left, right) -> left
+                ));
+    }
+
+    private Optional<String> imageUrl(GameAssetRepository.ProblemAssetRecord asset) {
+        if (asset == null) {
+            return Optional.empty();
+        }
+        return Optional.of(gameAssetUrlService.getImageUrl(asset.bucketName(), asset.objectKey()));
     }
 
     private SocialChoiceType readChoiceType(JsonNode choiceConfig, boolean isCorrect, int incorrectIndex) {

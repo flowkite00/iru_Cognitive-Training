@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "scripts": {
     "start": "expo start",
+    "start:stable": "expo start --dev-client --max-workers 1 --clear",
     "android": "set \"GRADLE_USER_HOME=%LOCALAPPDATA%\\GradleStudentApp\" && expo run:android",
     "android:build": "set \"GRADLE_USER_HOME=%LOCALAPPDATA%\\GradleStudentApp\" && cd android && gradlew.bat app:assembleDebug -x lint -x test --configure-on-demand --build-cache -PreactNativeDevServerPort=8081 \"-PreactNativeArchitectures=arm64-v8a,armeabi-v7a\"",
     "android:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-android.ps1",
@@ -21,6 +22,7 @@
     "expo-audio": "~1.1.1",
     "expo-constants": "~18.0.13",
     "expo-dev-client": "~6.0.20",
+    "expo-file-system": "~19.0.21",
     "expo-font": "~14.0.11",
     "expo-haptics": "~15.0.8",
     "expo-image": "~3.0.11",

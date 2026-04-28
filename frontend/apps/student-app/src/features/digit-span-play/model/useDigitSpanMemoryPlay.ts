@@ -1,13 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 
-import type { GameMode, Level, Problem, RoundOutcome, SessionProblems, Stage } from './types';
+import {
+  getPayloadLevels,
+  optionalNumber,
+  requireArray,
+  requireNumber,
+  requireNumberArray,
+  requirePositiveNumber,
+  requireRecord,
+  requireString,
+} from '@/src/features/session-flow/model/backendPayload';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import type {
+  GameLayoutTimerStatePair,
+  GameProblemResult,
+} from '@/src/features/session-flow/types';
 
-type ModeConfig = {
-  digitCount: number;
-  dwellRangeSeconds: readonly [number, number];
-  roundCount: number;
-};
+import type { GameMode, Problem, RoundOutcome, SessionProblems, Stage } from './types';
 
 type SpeechRuntime = {
   SpeechSynthesisUtterance?: new (text?: string) => {
@@ -21,48 +34,15 @@ type SpeechRuntime = {
   };
 };
 
-const MODE_DURATION_MS = 24_000;
 const TRANSITION_SECONDS = 2;
 const DIGIT_SPEECH_GAP_MS = 720;
 const HIGHLIGHT_HOLD_MS = 180;
-const DEMO_ROUND_COUNT_PER_MODE = 1;
-const DEMO_DWELL_RANGE_SECONDS = [4, 6] as const;
+const ADVANCE_AFTER_ANSWER_MS = 450;
 
-const LEVEL_CONFIGS: Record<
-  Level,
-  {
-    age: number;
-    backward: ModeConfig;
-    forward: ModeConfig;
-  }
-> = {
-  1: {
-    age: 6,
-    forward: { digitCount: 3, dwellRangeSeconds: [10, 15], roundCount: 6 },
-    backward: { digitCount: 2, dwellRangeSeconds: [12, 18], roundCount: 5 },
-  },
-  2: {
-    age: 7,
-    forward: { digitCount: 3, dwellRangeSeconds: [12, 18], roundCount: 5 },
-    backward: { digitCount: 3, dwellRangeSeconds: [15, 25], roundCount: 4 },
-  },
-  3: {
-    age: 8,
-    forward: { digitCount: 4, dwellRangeSeconds: [15, 22], roundCount: 4 },
-    backward: { digitCount: 3, dwellRangeSeconds: [20, 30], roundCount: 3 },
-  },
-  4: {
-    age: 9,
-    forward: { digitCount: 4, dwellRangeSeconds: [18, 25], roundCount: 4 },
-    backward: { digitCount: 4, dwellRangeSeconds: [25, 35], roundCount: 3 },
-  },
-  5: {
-    age: 10,
-    forward: { digitCount: 5, dwellRangeSeconds: [20, 30], roundCount: 3 },
-    backward: { digitCount: 4, dwellRangeSeconds: [30, 45], roundCount: 2 },
-  },
+type DigitSpanSession = {
+  problems: SessionProblems;
+  totalTimeLimitMs: number;
 };
-
 
 export type UseDigitSpanMemoryPlayResult = {
   currentProblem: Problem;
@@ -71,9 +51,11 @@ export type UseDigitSpanMemoryPlayResult = {
   handleDigitPress: (digit: number) => void;
   inputLocked: boolean;
   isSpeaking: boolean;
+  layoutTimer: GameLayoutTimerStatePair;
   mode: GameMode;
   outcome: RoundOutcome;
   pressedDigit: number | null;
+  remainingCount: number;
   resetSession: () => void;
   startGame: () => void;
   stage: Stage;
@@ -81,8 +63,8 @@ export type UseDigitSpanMemoryPlayResult = {
 };
 
 export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
-  const [level, setLevel] = useState<Level>(1);
-  const [sessionSeed, setSessionSeed] = useState(() => createSeed());
+  const session = useMemo(() => readBackendDigitSpanSession(), []);
+  const sessionProblems = session.problems;
   const [stage, setStage] = useState<Stage>('intro');
   const [mode, setMode] = useState<GameMode>('forward');
   const [problemIndex, setProblemIndex] = useState(0);
@@ -93,29 +75,45 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   const [pressedDigit, setPressedDigit] = useState<number | null>(null);
 
   const roundTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sessionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speechTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const pressedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const roundSettledRef = useRef(false);
+  const roundStartedAtRef = useRef<number | null>(null);
+  const resultHistoryRef = useRef<GameProblemResult[]>([]);
+  const enteredDigitsRef = useRef<number[]>([]);
+  const finishSessionDueToTimeRef = useRef<() => void>(() => undefined);
 
-  const sessionProblems = useMemo(
-    () => createSessionProblems(level, sessionSeed),
-    [level, sessionSeed],
-  );
   const currentProblem =
     sessionProblems[mode][Math.min(problemIndex, sessionProblems[mode].length - 1)];
-  const expectedDigits = useMemo(
-    () =>
-      currentProblem.mode === 'forward'
-        ? currentProblem.sequence
-        : [...currentProblem.sequence].reverse(),
-    [currentProblem.mode, currentProblem.sequence],
-  );
+  const expectedDigits = currentProblem.answerSequence;
   const inputLocked = stage !== 'playing' || isSpeaking || !!outcome;
+  const remainingCount = getRemainingDigitSpanProblemCount(
+    sessionProblems,
+    mode,
+    problemIndex,
+    stage,
+  );
 
   const clearRoundTimer = useCallback(() => {
     if (roundTimerRef.current) {
       clearTimeout(roundTimerRef.current);
       roundTimerRef.current = null;
+    }
+  }, []);
+
+  const clearAdvanceTimer = useCallback(() => {
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+  }, []);
+
+  const clearSessionTimer = useCallback(() => {
+    if (sessionTimerRef.current) {
+      clearTimeout(sessionTimerRef.current);
+      sessionTimerRef.current = null;
     }
   }, []);
 
@@ -139,24 +137,34 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     }
   }, []);
 
-  const resetSession = useCallback(
-    (nextLevel: Level) => {
-      clearRoundTimer();
-      clearSpeech();
-      clearPressedTimer();
-      roundSettledRef.current = false;
-      setLevel(nextLevel);
-      setSessionSeed(createSeed());
-      setStage('playing');
-      setMode('forward');
-      setProblemIndex(0);
-      setEnteredDigits([]);
-      setTransitionRemainingSeconds(TRANSITION_SECONDS);
-      setOutcome(null);
-      setPressedDigit(null);
-    },
-    [clearPressedTimer, clearRoundTimer, clearSpeech],
-  );
+  const resetSession = useCallback(() => {
+    clearRoundTimer();
+    clearAdvanceTimer();
+    clearSessionTimer();
+    clearSpeech();
+    clearPressedTimer();
+    roundSettledRef.current = false;
+    resultHistoryRef.current = [];
+    saveAssignedTrainingGameResults('memory', []);
+    setStage('playing');
+    setMode('forward');
+    setProblemIndex(0);
+    enteredDigitsRef.current = [];
+    setEnteredDigits([]);
+    setTransitionRemainingSeconds(TRANSITION_SECONDS);
+    setOutcome(null);
+    setPressedDigit(null);
+    sessionTimerRef.current = setTimeout(() => {
+      finishSessionDueToTimeRef.current();
+    }, session.totalTimeLimitMs);
+  }, [
+    clearAdvanceTimer,
+    clearPressedTimer,
+    clearRoundTimer,
+    clearSessionTimer,
+    clearSpeech,
+    session.totalTimeLimitMs,
+  ]);
 
   const playSequence = useCallback(
     (sequence: number[]) => {
@@ -196,17 +204,24 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   const advanceAfterProblem = useCallback(
     (completedMode: GameMode, completedProblemIndex: number) => {
       stopSpeechPlayback();
+      clearAdvanceTimer();
       clearPressedTimer();
       setIsSpeaking(false);
+      enteredDigitsRef.current = [];
       setEnteredDigits([]);
       setOutcome(null);
       setPressedDigit(null);
 
       if (completedMode === 'forward') {
         if (completedProblemIndex >= sessionProblems.forward.length - 1) {
+          if (sessionProblems.backward.length === 0) {
+            setStage('finished');
+            return;
+          }
+
           setTransitionRemainingSeconds(TRANSITION_SECONDS);
-          setStage('transition');
           setProblemIndex(0);
+          setStage('transition');
           return;
         }
 
@@ -221,7 +236,23 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
 
       setProblemIndex(completedProblemIndex + 1);
     },
-    [clearPressedTimer, sessionProblems, stopSpeechPlayback],
+    [clearAdvanceTimer, clearPressedTimer, sessionProblems, stopSpeechPlayback],
+  );
+
+  const recordRoundResult = useCallback(
+    (candidateDigits: number[], nextOutcome: Exclude<RoundOutcome, null>) => {
+      resultHistoryRef.current = [
+        ...resultHistoryRef.current,
+        toDigitSpanProblemResult({
+          candidateDigits,
+          durationMs: Date.now() - (roundStartedAtRef.current ?? Date.now()),
+          outcome: nextOutcome,
+          problem: currentProblem,
+          trialIndex: resultHistoryRef.current.length,
+        }),
+      ];
+    },
+    [currentProblem],
   );
 
   const settleRound = useCallback(
@@ -230,11 +261,46 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
         return;
       }
 
+      const nextOutcome = areSameDigits(candidateDigits, expectedDigits) ? 'success' : 'failed';
+
       roundSettledRef.current = true;
-      setOutcome(areSameDigits(candidateDigits, expectedDigits) ? 'success' : 'failed');
+      recordRoundResult(candidateDigits, nextOutcome);
+      setOutcome(nextOutcome);
+      clearRoundTimer();
+      clearAdvanceTimer();
+      advanceTimerRef.current = setTimeout(() => {
+        advanceAfterProblem(currentProblem.mode, problemIndex);
+      }, ADVANCE_AFTER_ANSWER_MS);
     },
-    [expectedDigits],
+    [
+      advanceAfterProblem,
+      clearAdvanceTimer,
+      clearRoundTimer,
+      currentProblem.mode,
+      expectedDigits,
+      problemIndex,
+      recordRoundResult,
+    ],
   );
+
+  finishSessionDueToTimeRef.current = () => {
+    if (stage === 'intro' || stage === 'finished') {
+      return;
+    }
+
+    clearRoundTimer();
+    clearAdvanceTimer();
+    clearPressedTimer();
+    clearSpeech();
+
+    if (stage === 'playing' && !roundSettledRef.current) {
+      roundSettledRef.current = true;
+      recordRoundResult(enteredDigitsRef.current, 'failed');
+    }
+
+    setOutcome(null);
+    setStage('finished');
+  };
 
   const handleDigitPress = (digit: number) => {
     if (inputLocked || enteredDigits.length >= expectedDigits.length) {
@@ -248,6 +314,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     }, HIGHLIGHT_HOLD_MS);
 
     const nextDigits = [...enteredDigits, digit];
+    enteredDigitsRef.current = nextDigits;
     setEnteredDigits(nextDigits);
 
     if (nextDigits.length === expectedDigits.length) {
@@ -257,11 +324,19 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
 
   useEffect(() => {
     return () => {
+      clearAdvanceTimer();
       clearRoundTimer();
+      clearSessionTimer();
       clearPressedTimer();
       stopSpeechPlayback();
     };
-  }, [clearPressedTimer, clearRoundTimer, stopSpeechPlayback]);
+  }, [
+    clearAdvanceTimer,
+    clearPressedTimer,
+    clearRoundTimer,
+    clearSessionTimer,
+    stopSpeechPlayback,
+  ]);
 
   useEffect(() => {
     if (stage !== 'transition') {
@@ -277,6 +352,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     const transitionTimer = setTimeout(() => {
       setMode('backward');
       setProblemIndex(0);
+      enteredDigitsRef.current = [];
       setEnteredDigits([]);
       setOutcome(null);
       setStage('playing');
@@ -295,6 +371,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
 
     clearRoundTimer();
     roundSettledRef.current = false;
+    roundStartedAtRef.current = Date.now();
     const speechStartTimer = setTimeout(() => {
       playSequence(currentProblem.sequence);
     }, 0);
@@ -302,6 +379,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     roundTimerRef.current = setTimeout(() => {
       if (!roundSettledRef.current) {
         roundSettledRef.current = true;
+        recordRoundResult(enteredDigitsRef.current, 'failed');
         setOutcome('failed');
       }
 
@@ -321,13 +399,15 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     currentProblem.sequence,
     playSequence,
     problemIndex,
+    recordRoundResult,
     stage,
   ]);
 
-
-  const restartSession = useCallback(() => {
-    resetSession(level);
-  }, [level, resetSession]);
+  useEffect(() => {
+    if (stage === 'finished') {
+      saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+    }
+  }, [stage]);
 
   return {
     currentProblem,
@@ -336,70 +416,171 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     handleDigitPress,
     inputLocked,
     isSpeaking,
+    layoutTimer: {
+      question: {
+        durationMs: currentProblem.dwellMs,
+        isRunning: stage === 'playing' && !outcome,
+        resetKey: currentProblem.id,
+      },
+      total: {
+        durationMs: session.totalTimeLimitMs,
+        isRunning: stage !== 'intro' && stage !== 'finished',
+        resetKey: 'digit-span-session',
+      },
+    },
     mode,
     outcome,
     pressedDigit,
-    resetSession: restartSession,
-    startGame: restartSession,
+    remainingCount,
+    resetSession,
+    startGame: resetSession,
     stage,
     transitionRemainingSeconds,
   };
 }
 
-function createSessionProblems(level: Level, seed: number): SessionProblems {
+function readBackendDigitSpanSession(): DigitSpanSession {
+  const payloadLevels = getPayloadLevels(getBackendTrainingGameLevels('memory'), 'DIGIT_SPAN');
+  let totalSessionSeconds = 0;
+  const problems = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
+    const context = `DIGIT_SPAN.levels[${levelIndex}].payload`;
+    const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+    const forwardResponseTimeMs = requirePositiveNumber(payload, 'forwardResponseTimeMs', context);
+    const backwardResponseTimeMs = requirePositiveNumber(payload, 'backwardResponseTimeMs', context);
+    const levelTotalSessionTime = optionalNumber(payload, 'totalSessionTime');
+    const questions = requireArray(payload.questions, `${context}.questions`);
+
+    totalSessionSeconds = Math.max(totalSessionSeconds, levelTotalSessionTime ?? 0);
+
+    return questions.map((question, index) =>
+      toDigitSpanProblem(
+        question,
+        {
+          backwardResponseTimeMs,
+          difficultyLevel,
+          forwardResponseTimeMs,
+          levelIndex,
+        },
+        `${context}.questions[${index}]`,
+      ),
+    );
+  });
+  const sessionProblems = {
+    backward: problems.filter((problem) => problem.mode === 'backward'),
+    forward: problems.filter((problem) => problem.mode === 'forward'),
+  };
+
+  if (sessionProblems.forward.length === 0) {
+    throw new Error('DIGIT_SPAN: backend forward questions are empty.');
+  }
+
   return {
-    forward: createProblemsForMode(level, 'forward', seed + 11),
-    backward: createProblemsForMode(level, 'backward', seed + 97),
+    problems: sessionProblems,
+    totalTimeLimitMs:
+      totalSessionSeconds > 0
+        ? totalSessionSeconds * 1000
+        : problems.reduce((sum, problem) => sum + problem.dwellMs, 0),
   };
 }
 
-function createProblemsForMode(level: Level, mode: GameMode, seed: number): Problem[] {
-  const config = LEVEL_CONFIGS[level][mode];
-  const roundCount = Math.min(config.roundCount, DEMO_ROUND_COUNT_PER_MODE);
-  const dwellMs = getDwellMs({
-    ...config,
-    dwellRangeSeconds: DEMO_DWELL_RANGE_SECONDS,
-    roundCount,
-  });
+function toDigitSpanProblem(
+  question: unknown,
+  config: {
+    backwardResponseTimeMs: number;
+    difficultyLevel: number;
+    forwardResponseTimeMs: number;
+    levelIndex: number;
+  },
+  context: string,
+): Problem {
+  const backendQuestion = requireRecord(question, context);
+  const mode = readMode(requireString(backendQuestion, 'mode', context), `${context}.mode`);
+  const sequence = requireNumberArray(backendQuestion.digitSequence, `${context}.digitSequence`);
+  const answerSequence = requireNumberArray(backendQuestion.answerSequence, `${context}.answerSequence`);
+  const order = requireNumber(backendQuestion, 'order', context);
 
-  return Array.from({ length: roundCount }, (_, index) => ({
-    dwellMs,
-    id: `${mode}-${level}-${seed}-${index}`,
+  return {
+    answerSequence,
+    difficultyLevel: config.difficultyLevel,
+    dwellMs: mode === 'forward' ? config.forwardResponseTimeMs : config.backwardResponseTimeMs,
+    id: `backend-digit-span-${config.levelIndex}-${mode}-${order}`,
     mode,
-    sequence: createDigitSequence(config.digitCount, seed + index * 53),
-  }));
+    order,
+    sequence,
+  };
 }
 
-function getDwellMs(config: ModeConfig) {
-  const [minSeconds, maxSeconds] = config.dwellRangeSeconds;
-  const targetMs = MODE_DURATION_MS / config.roundCount;
-  const minMs = minSeconds * 1000;
-  const maxMs = maxSeconds * 1000;
-
-  return Math.max(minMs, Math.min(targetMs, maxMs));
+function toDigitSpanProblemResult({
+  candidateDigits,
+  durationMs,
+  outcome,
+  problem,
+  trialIndex,
+}: {
+  candidateDigits: number[];
+  durationMs: number;
+  outcome: Exclude<RoundOutcome, null>;
+  problem: Problem;
+  trialIndex: number;
+}): GameProblemResult {
+  return {
+    answerChangeCount: 0,
+    durationMs,
+    isCorrect: outcome === 'success',
+    orderNo: trialIndex + 1,
+    presentedPayload: JSON.stringify({
+      mode: problem.mode,
+      order: problem.order,
+      sequence: problem.sequence,
+    }),
+    problemId: null,
+    resultPayload: {
+      answerSequence: problem.answerSequence,
+      difficultyLevel: problem.difficultyLevel,
+      enteredDigits: candidateDigits,
+      mode: problem.mode,
+      order: problem.order,
+      outcome,
+      sequence: problem.sequence,
+      trialIndex: trialIndex + 1,
+    },
+    resultType: 'TRIAL',
+    selectedAnswer: candidateDigits.length > 0 ? candidateDigits.join('') : 'NONE',
+  };
 }
 
-function createDigitSequence(length: number, seed: number) {
-  const sequence: number[] = [];
-  let currentSeed = seed;
-
-  while (sequence.length < length) {
-    currentSeed = (currentSeed * 9301 + 49297) % 233280;
-    const digit = 1 + Math.floor((currentSeed / 233280) * 9);
-    const previousDigit = sequence[sequence.length - 1];
-
-    if (digit !== previousDigit) {
-      sequence.push(digit);
-    }
+function readMode(value: string, context: string): GameMode {
+  if (value === 'forward' || value === 'backward') {
+    return value;
   }
 
-  return sequence;
+  throw new Error(`${context}: expected forward or backward.`);
 }
 
 function areSameDigits(left: readonly number[], right: readonly number[]) {
   return left.length === right.length && left.every((digit, index) => digit === right[index]);
 }
 
-function createSeed() {
-  return Date.now() + Math.floor(Math.random() * 1000);
+function getRemainingDigitSpanProblemCount(
+  sessionProblems: SessionProblems,
+  mode: GameMode,
+  problemIndex: number,
+  stage: Stage,
+) {
+  if (stage === 'finished') {
+    return 0;
+  }
+
+  if (stage === 'intro') {
+    return sessionProblems.forward.length + sessionProblems.backward.length;
+  }
+
+  if (mode === 'forward') {
+    return (
+      Math.max(sessionProblems.forward.length - problemIndex, 0) +
+      sessionProblems.backward.length
+    );
+  }
+
+  return Math.max(sessionProblems.backward.length - problemIndex, 0);
 }

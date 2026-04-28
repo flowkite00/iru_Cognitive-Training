@@ -1,6 +1,7 @@
 package com.ssafy.s201.lru.admin.infrastructure.repository;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.DomainRequest;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.DomainResponse;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.GameRequest;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.GameResponse;
@@ -10,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -39,8 +39,55 @@ public class AdminGameRepository {
         ));
     }
 
-    public List<GameResponse> findGames() {
+    public DomainResponse findDomain(long domainId) {
+        return findDomains().stream()
+                .filter(domain -> domain.domainId() == domainId)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Domain not found: " + domainId));
+    }
+
+    public long insertDomain(DomainRequest request) {
+        long domainId = request.domainId() == null ? nextId("game_domains", "domain_id") : request.domainId();
         String sql = """
+                INSERT INTO public.game_domains (domain_id, domain_code, name_ko, sort_order)
+                VALUES (:domainId, :domainCode, :nameKo, :sortOrder)
+                """;
+
+        jdbcTemplate.update(sql, domainParameters(domainId, request));
+        return domainId;
+    }
+
+    public void updateDomain(long domainId, DomainRequest request) {
+        String sql = """
+                UPDATE public.game_domains
+                SET domain_code = :domainCode,
+                    name_ko = :nameKo,
+                    sort_order = :sortOrder
+                WHERE domain_id = :domainId
+                """;
+
+        int updated = jdbcTemplate.update(sql, domainParameters(domainId, request));
+        if (updated == 0) {
+            throw new IllegalArgumentException("Domain not found: " + domainId);
+        }
+    }
+
+    public void deleteDomain(long domainId) {
+        int updated = jdbcTemplate.update(
+                "DELETE FROM public.game_domains WHERE domain_id = :domainId",
+                new MapSqlParameterSource("domainId", domainId)
+        );
+        if (updated == 0) {
+            throw new IllegalArgumentException("Domain not found: " + domainId);
+        }
+    }
+
+    public List<GameResponse> findGames() {
+        return findGames(null);
+    }
+
+    public List<GameResponse> findGames(Long domainId) {
+        StringBuilder sql = new StringBuilder("""
                 SELECT
                     g.game_id,
                     g.domain_id,
@@ -56,10 +103,17 @@ public class AdminGameRepository {
                     g.sort_order
                 FROM public.games g
                 LEFT JOIN public.game_domains d ON d.domain_id = g.domain_id
-                ORDER BY g.sort_order ASC, g.game_id ASC
-                """;
+                WHERE 1 = 1
+                """);
 
-        return jdbcTemplate.query(sql, Map.of(), (rs, rowNum) -> new GameResponse(
+        MapSqlParameterSource parameters = new MapSqlParameterSource();
+        if (domainId != null) {
+            sql.append(" AND g.domain_id = :domainId\n");
+            parameters.addValue("domainId", domainId);
+        }
+        sql.append(" ORDER BY g.sort_order ASC, g.game_id ASC\n");
+
+        return jdbcTemplate.query(sql.toString(), parameters, (rs, rowNum) -> new GameResponse(
                 rs.getLong("game_id"),
                 rs.getLong("domain_id"),
                 rs.getString("domain_code"),
@@ -83,6 +137,7 @@ public class AdminGameRepository {
     }
 
     public long insertGame(GameRequest request) {
+        long gameId = request.gameId() == null ? nextId("games", "game_id") : request.gameId();
         String sql = """
                 INSERT INTO public.games (
                     game_id, domain_id, game_code, name_ko, problem_model, max_difficulty_level,
@@ -94,9 +149,8 @@ public class AdminGameRepository {
                 )
                 """;
 
-        GeneratedKeyHolder keyHolder = new GeneratedKeyHolder();
-        jdbcTemplate.update(sql, gameParameters(request.gameId(), request), keyHolder, new String[]{"game_id"});
-        return keyHolder.getKey().longValue();
+        jdbcTemplate.update(sql, gameParameters(gameId, request));
+        return gameId;
     }
 
     public void updateGame(long gameId, GameRequest request) {
@@ -143,6 +197,20 @@ public class AdminGameRepository {
                 .addValue("gameConfig", writeJson(request.gameConfig()))
                 .addValue("isActive", request.isActive())
                 .addValue("sortOrder", request.sortOrder());
+    }
+
+    private MapSqlParameterSource domainParameters(Long domainId, DomainRequest request) {
+        return new MapSqlParameterSource()
+                .addValue("domainId", domainId)
+                .addValue("domainCode", request.domainCode())
+                .addValue("nameKo", request.nameKo())
+                .addValue("sortOrder", request.sortOrder());
+    }
+
+    private long nextId(String tableName, String idColumn) {
+        String sql = "SELECT COALESCE(MAX(%s), 0) + 1 FROM public.%s".formatted(idColumn, tableName);
+        Long nextId = jdbcTemplate.queryForObject(sql, Map.of(), Long.class);
+        return nextId == null ? 1L : nextId;
     }
 
     private Object readJson(String rawJson) {

@@ -1,5 +1,10 @@
 import type { ImageSourcePropType } from 'react-native';
 
+import type {
+  BackendImageChoiceOption,
+  BackendImageChoiceProblem,
+} from '@/src/features/session-flow/model/imageChoicePayload';
+
 export type RavenMatricesPhase = 'intro' | 'play';
 
 export type RavenMatricesOptionDisplay = {
@@ -9,18 +14,12 @@ export type RavenMatricesOptionDisplay = {
   placedScale: number;
 };
 
-export type RavenMatricesOption = {
-  choiceId: number;
-  image: ImageSourcePropType;
-  isAnswer: boolean;
+export type RavenMatricesOption = BackendImageChoiceOption & {
   optionDisplay: RavenMatricesOptionDisplay;
-  optionIndex: number;
 };
 
-export type RavenMatricesProblem = {
-  boardImage: ImageSourcePropType;
+export type RavenMatricesProblem = Omit<BackendImageChoiceProblem, 'options'> & {
   options: RavenMatricesOption[];
-  questionId: string;
 };
 
 export type RavenMatricesTrialResult = {

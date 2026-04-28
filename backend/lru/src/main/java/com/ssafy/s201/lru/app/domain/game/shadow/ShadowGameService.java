@@ -1,15 +1,17 @@
 package com.ssafy.s201.lru.app.domain.game.shadow;
 
 import com.ssafy.s201.lru.app.application.port.GamePayloadGenerator;
+import com.ssafy.s201.lru.app.application.GameAssetUrlService;
 import com.ssafy.s201.lru.app.domain.GameType;
+import com.ssafy.s201.lru.app.infrastructure.repository.GameAssetRepository;
 import com.ssafy.s201.lru.app.infrastructure.repository.ShadowProblemRepository;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -18,14 +20,17 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
     private static final String TEMP_IMAGE_URL = "https://picsum.photos/id/237/200/300";
 
     private final ShadowProblemRepository shadowProblemRepository;
+    private final GameAssetRepository gameAssetRepository;
+    private final GameAssetUrlService gameAssetUrlService;
 
-    public ShadowGameService() {
-        this.shadowProblemRepository = null;
-    }
-
-    @Autowired
-    public ShadowGameService(ShadowProblemRepository shadowProblemRepository) {
+    public ShadowGameService(
+            ShadowProblemRepository shadowProblemRepository,
+            GameAssetRepository gameAssetRepository,
+            GameAssetUrlService gameAssetUrlService
+    ) {
         this.shadowProblemRepository = shadowProblemRepository;
+        this.gameAssetRepository = gameAssetRepository;
+        this.gameAssetUrlService = gameAssetUrlService;
     }
 
     @Override
@@ -37,7 +42,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
     public ShadowGameData generate(ShadowGameConfig config) {
         validate(config);
 
-        if (config.gameId() != null && shadowProblemRepository != null) {
+        if (config.gameId() != null) {
             return generateFromDatabase(config);
         }
 
@@ -61,8 +66,17 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
                 ).stream()
                 .collect(Collectors.groupingBy(ShadowProblemRepository.ShadowChoiceRecord::problemId));
 
+        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId = findProblemAssets(problems, "source");
+        Map<Long, String> choiceImageUrlsByChoiceId = findChoiceImageUrls(choicesByProblemId);
+
         List<ShadowQuestion> questions = problems.stream()
-                .map(problem -> toQuestion(problem, choicesByProblemId.get(problem.problemId()), config.choiceCount()))
+                .map(problem -> toQuestion(
+                        problem,
+                        choicesByProblemId.get(problem.problemId()),
+                        config.choiceCount(),
+                        sourceAssetsByProblemId.get(problem.problemId()),
+                        choiceImageUrlsByChoiceId
+                ))
                 .toList();
 
         return new ShadowGameData(
@@ -154,7 +168,9 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
     private ShadowQuestion toQuestion(
             ShadowProblemRepository.ShadowProblemRecord problem,
             List<ShadowProblemRepository.ShadowChoiceRecord> choiceRecords,
-            int expectedChoiceCount
+            int expectedChoiceCount,
+            GameAssetRepository.ProblemAssetRecord sourceAsset,
+            Map<Long, String> choiceImageUrlsByChoiceId
     ) {
         if (choiceRecords == null || choiceRecords.size() != expectedChoiceCount) {
             throw new IllegalArgumentException("Shadow problem choices do not match the expected choice count");
@@ -170,7 +186,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
             ShadowProblemRepository.ShadowChoiceRecord choice = orderedChoices.get(optionOrder);
             options.add(new ShadowOption(
                     choice.choiceId(),
-                    TEMP_IMAGE_URL,
+                    choiceImageUrlsByChoiceId.getOrDefault(choice.choiceId(), TEMP_IMAGE_URL),
                     optionOrder,
                     choice.isCorrect()
             ));
@@ -178,9 +194,56 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
 
         return new ShadowQuestion(
                 problem.problemId(),
-                TEMP_IMAGE_URL,
+                imageUrl(sourceAsset).orElse(TEMP_IMAGE_URL),
                 options
         );
+    }
+
+    private Map<Long, GameAssetRepository.ProblemAssetRecord> findProblemAssets(
+            List<ShadowProblemRepository.ShadowProblemRecord> problems,
+            String role
+    ) {
+        return gameAssetRepository.findProblemAssets(
+                        problems.stream()
+                                .map(ShadowProblemRepository.ShadowProblemRecord::problemId)
+                                .toList(),
+                        List.of(role)
+                ).stream()
+                .collect(Collectors.toMap(
+                        GameAssetRepository.ProblemAssetRecord::problemId,
+                        asset -> asset,
+                        (left, right) -> left
+                ));
+    }
+
+    private Map<Long, String> findChoiceImageUrls(
+            Map<Long, List<ShadowProblemRepository.ShadowChoiceRecord>> choicesByProblemId
+    ) {
+        List<Long> choiceIds = choicesByProblemId.values().stream()
+                .flatMap(List::stream)
+                .map(ShadowProblemRepository.ShadowChoiceRecord::choiceId)
+                .toList();
+
+        return gameAssetRepository.findChoiceAssets(choiceIds, List.of("choice")).stream()
+                .collect(Collectors.toMap(
+                        GameAssetRepository.ChoiceAssetRecord::choiceId,
+                        asset -> imageUrl(asset).orElse(TEMP_IMAGE_URL),
+                        (left, right) -> left
+                ));
+    }
+
+    private Optional<String> imageUrl(GameAssetRepository.ProblemAssetRecord asset) {
+        if (asset == null) {
+            return Optional.empty();
+        }
+        return Optional.of(gameAssetUrlService.getImageUrl(asset.bucketName(), asset.objectKey()));
+    }
+
+    private Optional<String> imageUrl(GameAssetRepository.ChoiceAssetRecord asset) {
+        if (asset == null) {
+            return Optional.empty();
+        }
+        return Optional.of(gameAssetUrlService.getImageUrl(asset.bucketName(), asset.objectKey()));
     }
 
     private List<ShadowOption> toFallbackOptions(

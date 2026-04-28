@@ -3,6 +3,7 @@ export type NBackDifficultyLevel = 1 | 2 | 3;
 export type NBackPhase = 'intro' | 'show' | 'blank' | 'finished';
 
 export type NBackTrial = {
+  answerTimeMs?: number;
   backLevel: number;
   assetId: number;
   assetIndex: number;

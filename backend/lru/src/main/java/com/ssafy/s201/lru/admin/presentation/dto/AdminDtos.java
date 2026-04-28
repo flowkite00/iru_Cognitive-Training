@@ -15,6 +15,14 @@ public final class AdminDtos {
     ) {
     }
 
+    public record DomainRequest(
+            Long domainId,
+            String domainCode,
+            String nameKo,
+            Integer sortOrder
+    ) {
+    }
+
     public record GameRequest(
             Long gameId,
             Long domainId,
@@ -218,6 +226,7 @@ public final class AdminDtos {
             Integer versionNo,
             String bucketName,
             String objectKey,
+            String publicUrl,
             String originalFileName,
             String contentType,
             Integer fileSizeBytes,

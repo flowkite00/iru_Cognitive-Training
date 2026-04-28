@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { PropsWithChildren, useCallback, useEffect } from 'react';
+import { PropsWithChildren, useCallback, useEffect, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -10,30 +10,43 @@ import {
   TrainingGameId,
   TrainingLayoutSkin,
 } from '@/src/entities/training-game';
+import { AttentionCameraLayer } from '@/src/features/attention-monitoring';
+import { uploadAttentionSession } from '@/src/features/session-flow/model/attentionUploadClient';
 import {
+  buildAttentionAreaUploadPayload,
+  completeBackendTrainingSession,
   completeTrainingArea,
   getAssignedTrainingGame,
   getTrainingFlowState,
+  isAttentionAreaSubmitted,
   isTrainingAreaPlayable,
+  markAttentionAreaSubmitted,
+  submitAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
+import type { GameLayoutTimerState } from '@/src/features/session-flow/types';
 
 type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
   isAreaComplete?: boolean;
+  isAttentionMonitoringActive?: boolean;
+  questionTimer?: GameLayoutTimerConfig;
   skin?: TrainingLayoutSkin;
+  totalTimer?: GameLayoutTimerConfig;
   remainingQuestionCount?: number;
 }>;
 
-const TOTAL_TIME_SECONDS = 30;
-const REMAINING_TIME_SECONDS = 12;
+type GameLayoutTimerConfig = GameLayoutTimerState;
+
 const MAIN_ROUTE = '/main' as Href;
 const COMPLETE_ROUTE = '/complete' as Href;
-const DEFAULT_REMAINING_QUESTION_COUNT = 6;
 const KOREAN_TEXT = {
   completeBody: '\uC774 \uC601\uC5ED\uC758 \uAC8C\uC784\uC744 \uB9C8\uCCE4\uC5B4\uC694.',
   completeButton: '\uB2E4\uC74C\uC73C\uB85C',
+  completeButtonPending: '\uC800\uC7A5 \uC911...',
   completeTitle: '\uC88B\uC544\uC694!',
+  resultSaveError:
+    '\uACB0\uACFC\uC640 \uC9D1\uC911\uB3C4 \uB370\uC774\uD130\uB97C \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.',
   selectGuideTitle: '\uBC30\uC815\uB41C \uAC8C\uC784\uC744 \uC900\uBE44\uD558\uACE0 \uC788\uC5B4\uC694.',
   selectGuideBody:
     '\uBA54\uC778 \uD654\uBA74\uC5D0\uC11C \uD604\uC7AC \uC601\uC5ED\uC744 \uC120\uD0DD\uD558\uBA74 \uAC8C\uC784\uC774 \uC2DC\uC791\uB429\uB2C8\uB2E4.',
@@ -47,17 +60,46 @@ export function GameLayout({
   activeGameId,
   children,
   isAreaComplete = false,
+  isAttentionMonitoringActive,
+  questionTimer,
   skin,
-  remainingQuestionCount = DEFAULT_REMAINING_QUESTION_COUNT,
+  totalTimer,
+  remainingQuestionCount = 0,
 }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
   const assignedGame = getAssignedTrainingGame(areaId);
   const flowState = getTrainingFlowState();
   const isPlayableArea = isTrainingAreaPlayable(areaId);
+  const [completionError, setCompletionError] = useState<string | null>(null);
+  const [isCompleting, setIsCompleting] = useState(false);
   const layoutSkin = skin ?? area.skin;
-  const timeProgress = REMAINING_TIME_SECONDS / TOTAL_TIME_SECONDS;
+  const questionDurationMs = normalizeTimerDuration(questionTimer?.durationMs);
+  const questionRemainingMs = useCountdownTimer(questionTimer);
+  const totalDurationMs = normalizeTimerDuration(totalTimer?.durationMs);
+  const totalRemainingMs = useCountdownTimer(totalTimer);
+  const displayedQuestionRemainingMs = isAreaComplete
+    ? 0
+    : questionRemainingMs ?? questionDurationMs;
+  const displayedTotalRemainingMs = isAreaComplete
+    ? 0
+    : totalRemainingMs ?? totalDurationMs;
+  const timeProgress =
+    questionDurationMs > 0
+      ? clamp(displayedQuestionRemainingMs / questionDurationMs, 0, 1)
+      : 0;
   const shouldShowCompletionOverlay = isAreaComplete || (!!activeGame && !children);
+  const monitorGameId = activeGame?.id ?? assignedGame?.id;
+  const isGamePlayActive =
+    isAttentionMonitoringActive ??
+    (totalTimer?.isRunning === true || questionTimer?.isRunning === true);
+  const shouldMonitorAttention =
+    flowState != null &&
+    monitorGameId != null &&
+    activeGame != null &&
+    isGamePlayActive &&
+    isPlayableArea &&
+    !shouldShowCompletionOverlay;
 
   useFocusEffect(
     useCallback(() => {
@@ -94,10 +136,37 @@ export function GameLayout({
     isPlayableArea,
   ]);
 
-  const handleCompletionPress = () => {
-    const target = completeTrainingArea(areaId);
+  const handleCompletionPress = async () => {
+    if (isCompleting) {
+      return;
+    }
 
-    router.replace(target.status === 'all-complete' ? COMPLETE_ROUTE : MAIN_ROUTE);
+    setCompletionError(null);
+    setIsCompleting(true);
+    try {
+      const latestFlowState = getTrainingFlowState();
+      const willCompleteAll =
+        latestFlowState?.areaOrder[latestFlowState.completedAreaIds.length] === areaId &&
+        latestFlowState.completedAreaIds.length + 1 >= latestFlowState.areaOrder.length;
+
+      await submitAssignedTrainingGameResults(areaId);
+      await submitAttentionForArea(areaId);
+      if (willCompleteAll) {
+        await completeBackendTrainingSession();
+      }
+
+      const target = completeTrainingArea(areaId);
+
+      router.replace(target.status === 'all-complete' ? COMPLETE_ROUTE : MAIN_ROUTE);
+    } catch (error) {
+      console.error('[student-app] failed to submit game results', {
+        areaId,
+        error,
+      });
+      setCompletionError(KOREAN_TEXT.resultSaveError);
+    } finally {
+      setIsCompleting(false);
+    }
   };
 
   if ((activeGameId && !activeGame) || flowState?.completedAt || !isPlayableArea) {
@@ -112,7 +181,7 @@ export function GameLayout({
             <View style={[styles.timeBarFill, { width: `${timeProgress * 100}%` }]} />
           </View>
           <View style={styles.timeBox}>
-            <Text style={styles.timeText}>{REMAINING_TIME_SECONDS}</Text>
+            <Text style={styles.timeText}>{formatTimer(displayedTotalRemainingMs)}</Text>
           </View>
         </View>
 
@@ -141,22 +210,70 @@ export function GameLayout({
               <Pressable
                 accessibilityLabel="complete current training area"
                 accessibilityRole="button"
+                accessibilityState={{ disabled: isCompleting }}
+                disabled={isCompleting}
                 onPress={handleCompletionPress}
                 style={({ pressed }) => [
                   styles.completionButton,
-                  pressed && styles.buttonPressed,
+                  isCompleting && styles.completionButtonDisabled,
+                  pressed && !isCompleting && styles.buttonPressed,
                 ]}
               >
                 <Text style={styles.completionButtonText}>
-                  {KOREAN_TEXT.completeButton}
+                  {isCompleting ? KOREAN_TEXT.completeButtonPending : KOREAN_TEXT.completeButton}
                 </Text>
               </Pressable>
+              {completionError ? (
+                <Text style={styles.completionErrorText}>{completionError}</Text>
+              ) : null}
             </View>
           ) : null}
         </View>
+
+        {shouldMonitorAttention ? (
+          <AttentionCameraLayer
+            areaId={areaId}
+            gameId={monitorGameId}
+            isActive={shouldMonitorAttention}
+            sessionId={flowState.sessionId}
+          />
+        ) : null}
       </View>
     </View>
   );
+}
+
+async function submitAttentionForArea(areaId: TrainingAreaId) {
+  if (isAttentionAreaSubmitted(areaId)) {
+    return;
+  }
+
+  const payload = buildAttentionAreaUploadPayload(areaId);
+
+  if (payload == null || (payload.windows.length === 0 && payload.sessionSummary == null)) {
+    console.warn('[student-app] attention area upload empty', { areaId });
+    markAttentionAreaSubmitted(areaId);
+    return;
+  }
+
+  console.warn('[student-app] attention area upload payload', {
+    areaId,
+    sampleCount: payload.samples.length,
+    summaryScope: payload.sessionSummary?.scope_type ?? null,
+    windowCount: payload.windows.length,
+  });
+
+  const result = await uploadAttentionSession(payload);
+
+  if (!result.ok) {
+    throw new Error(result.message);
+  }
+
+  console.warn('[student-app] attention area upload result', {
+    areaId,
+    ...result,
+  });
+  markAttentionAreaSubmitted(areaId);
 }
 
 const styles = StyleSheet.create({
@@ -208,7 +325,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     height: '78%',
     justifyContent: 'center',
-    width: 48,
+    width: 72,
   },
   timeText: {
     color: '#242424',
@@ -317,12 +434,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 14,
   },
+  completionButtonDisabled: {
+    opacity: 0.65,
+  },
   completionButtonText: {
     color: '#ffffff',
     fontSize: 17,
     fontWeight: '900',
     letterSpacing: 0,
     lineHeight: 23,
+    textAlign: 'center',
+  },
+  completionErrorText: {
+    color: '#b42318',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0,
+    lineHeight: 18,
+    marginTop: 12,
     textAlign: 'center',
   },
 });
@@ -341,3 +470,51 @@ const skinStyles: Record<TrainingLayoutSkin, { stage: { backgroundColor: string 
     stage: { backgroundColor: '#fbfaf5' },
   },
 };
+
+function useCountdownTimer(timer?: GameLayoutTimerConfig) {
+  const durationMs = normalizeTimerDuration(timer?.durationMs);
+  const isRunning = timer?.isRunning === true && durationMs > 0;
+  const resetKey = timer?.resetKey ?? null;
+  const [remainingMs, setRemainingMs] = useState<number | null>(
+    durationMs > 0 ? durationMs : null,
+  );
+
+  useEffect(() => {
+    if (durationMs <= 0) {
+      setRemainingMs(null);
+      return;
+    }
+
+    if (!isRunning) {
+      setRemainingMs(durationMs);
+      return;
+    }
+
+    const startedAt = Date.now();
+    setRemainingMs(durationMs);
+
+    const interval = setInterval(() => {
+      setRemainingMs(Math.max(durationMs - (Date.now() - startedAt), 0));
+    }, 100);
+
+    return () => clearInterval(interval);
+  }, [durationMs, isRunning, resetKey]);
+
+  return remainingMs;
+}
+
+function normalizeTimerDuration(value: number | null | undefined) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function formatTimer(milliseconds: number) {
+  const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(value, max));
+}
