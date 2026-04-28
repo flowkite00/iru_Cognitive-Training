@@ -1,0 +1,252 @@
+.problem-intro {
+  width: min(100%, 900px);
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  padding: 24px 36px;
+  text-align: center;
+}
+
+.problem-intro > span {
+  color: #8a6b4f;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.problem-intro h2,
+.pattern-play-panel h2 {
+  margin: 0;
+  color: #242424;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 42px;
+}
+
+.problem-intro p {
+  max-width: 720px;
+  margin: 0;
+  color: #4d4d4d;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.problem-intro-image {
+  width: min(100%, 440px);
+  max-height: 180px;
+  object-fit: contain;
+}
+
+.hanoi-preview {
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72);
+  padding: 8px;
+}
+
+.pattern-preview {
+  display: grid;
+  grid-template-columns: 260px 180px;
+  align-items: center;
+  gap: 18px;
+  margin: 4px 0;
+}
+
+.pattern-preview > img {
+  width: 260px;
+  height: 160px;
+  border: 3px solid #9a7a52;
+  border-radius: 18px;
+  background: #fffef8;
+  object-fit: contain;
+  padding: 8px;
+}
+
+.pattern-preview > div {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.pattern-preview > div img {
+  width: 84px;
+  height: 84px;
+  border: 3px solid #9a7a52;
+  border-radius: 14px;
+  background: #ffffff;
+  object-fit: contain;
+  padding: 8px;
+}
+
+.hanoi-play-panel {
+  width: min(100%, 900px);
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.hanoi-guide {
+  min-height: 42px;
+  margin: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #7a4a1d;
+  padding: 8px 20px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.hanoi {
+  width: min(100%, 820px);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.hanoi-board-image {
+  width: min(100%, 560px);
+  max-height: 150px;
+  object-fit: contain;
+}
+
+.hanoi button {
+  height: 220px;
+  position: relative;
+  border: 3px solid #9a7a52;
+  border-radius: 18px;
+  background: #fff6dc;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: flex-start;
+  padding-bottom: 26px;
+}
+
+.hanoi button.selected {
+  outline: 6px solid #9ac8dc;
+}
+
+.peg {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  width: 12px;
+  height: 156px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #9b7446;
+}
+
+.disk {
+  z-index: 1;
+  height: 32px;
+  border-radius: 999px;
+  background: #ffe98f;
+  border: 3px solid #9c6b33;
+  box-shadow: 0 4px 8px rgba(96, 67, 40, 0.18);
+}
+
+.disk-1 {
+  width: 78px;
+}
+
+.disk-2 {
+  width: 120px;
+}
+
+.disk-3 {
+  width: 164px;
+}
+
+.pattern-play-panel {
+  width: min(100%, 900px);
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  padding: 18px 24px;
+  text-align: center;
+}
+
+.pattern-board-frame {
+  width: min(100%, 470px);
+  max-height: 230px;
+  border: 3px solid #242424;
+  border-radius: 18px;
+  background: #fffef8;
+  padding: 12px;
+}
+
+.pattern-board-frame img {
+  width: 100%;
+  max-height: 204px;
+  object-fit: contain;
+}
+
+.pattern-options {
+  width: min(100%, 760px);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pattern-options button {
+  min-height: 126px;
+  position: relative;
+  border: 3px solid #242424;
+  border-radius: 18px;
+  background: #ffffff;
+  cursor: pointer;
+  padding: 12px;
+}
+
+.pattern-options button.selected {
+  background: #ffe98f;
+}
+
+.pattern-options button:active {
+  transform: scale(0.98);
+}
+
+.pattern-options button span {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #242424;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.pattern-options img {
+  width: 100%;
+  height: 98px;
+  object-fit: contain;
+}
+
+.pattern-feedback {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 860px) {
+  .hanoi {
+    grid-template-columns: 1fr;
+  }
+
+  .hanoi button {
+    height: 220px;
+  }
+}

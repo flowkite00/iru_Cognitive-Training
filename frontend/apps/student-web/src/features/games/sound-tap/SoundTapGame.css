@@ -1,0 +1,83 @@
+.sound-demo-row {
+  display: flex;
+  gap: 24px;
+  margin: 8px 0 4px;
+}
+
+.sound-demo-image {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+}
+
+.signal-image {
+  width: 22%;
+  height: 22%;
+  min-width: 72px;
+  min-height: 72px;
+  position: absolute;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+}
+
+.sound-play-field {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sound-play-field:active {
+  opacity: 0.85;
+  transform: scale(0.98);
+}
+
+.sound-guide {
+  position: absolute;
+  left: 50%;
+  top: 18px;
+  transform: translateX(-50%);
+  border: 2px solid #242424;
+  border-radius: 999px;
+  background: #ffffff;
+  padding: 8px 22px;
+  color: #242424;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.ready-dot {
+  width: 18px;
+  height: 18px;
+  position: absolute;
+  left: 50%;
+  top: 124px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #d6ead0;
+}
+
+.sound-feedback {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  color: #242424;
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.response-guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  color: #7a7a7a;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
