@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, Text, TextInput, View } from 'react-native';
 
 import { authenticateAge, sanitizeAgeInput } from '../api';
 import { styles } from './AgeEntryScreen.styles';
 import { saveAgeSession } from '../model/store';
 
+const elephantImage = require('../../../../assets/images/elephant.png');
 const AGE_PLACEHOLDER = '나이를 입력해주세요';
 const POST_LOGIN_ROUTE = '/session' as Href;
 
@@ -47,6 +48,17 @@ export function AgeEntryScreen() {
         <View style={styles.leafTop} />
         <View style={styles.leafBottom} />
 
+        <View
+          pointerEvents="none"
+          style={styles.mascotAnchor}
+        >
+          <Image
+            accessibilityIgnoresInvertColors
+            source={elephantImage}
+            style={styles.mascotImage}
+          />
+        </View>
+
         <View style={styles.header}>
           <Text style={styles.title}>나이 입력</Text>
           <Text style={styles.subtitle}>학습을 시작할 나이를 입력해주세요</Text>
@@ -54,17 +66,6 @@ export function AgeEntryScreen() {
 
         <View style={styles.formRow}>
           <View style={styles.inputCard}>
-            <View
-              pointerEvents="none"
-              style={styles.mascotAnchor}
-            >
-              <View style={styles.mascotGlow} />
-              <View style={styles.mascotBody} />
-              <View style={styles.mascotFace} />
-              <View style={styles.mascotEarLeft} />
-              <View style={styles.mascotEarRight} />
-            </View>
-
             <View style={styles.inputGroup}>
               <View style={[styles.inputShell, errorMessage && styles.inputError]}>
                 {!ageInput && !isAgeInputFocused ? (
