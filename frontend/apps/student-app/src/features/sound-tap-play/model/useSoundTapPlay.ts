@@ -3,7 +3,23 @@ import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { createSoundTapTrials, defaultSoundTapConfig } from './mockTrials';
+import {
+  getPayloadLevels,
+  optionalNumber,
+  requireArray,
+  requireBoolean,
+  requirePositiveNumber,
+  requireRecord,
+} from '@/src/features/session-flow/model/backendPayload';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import type {
+  GameLayoutTimerStatePair,
+  GameProblemResult,
+} from '@/src/features/session-flow/types';
+
 import type { SoundTapPhase, SoundTapTrial, SoundTapTrialResult } from './types';
 
 const TRANSITION_MS = 450;
@@ -23,6 +39,12 @@ type NativeBeepPlayers = {
   nonTarget: AudioPlayer;
 };
 
+type SoundTapSession = {
+  responseTimeMs: number;
+  totalTimeLimitMs: number;
+  trials: SoundTapTrial[];
+};
+
 export type SoundTapSummary = {
   correctCount: number;
   omissionCount: number;
@@ -33,6 +55,7 @@ export type SoundTapSummary = {
 
 export type UseSoundTapPlayResult = {
   currentTrial: SoundTapTrial | null;
+  layoutTimer: GameLayoutTimerStatePair;
   phase: SoundTapPhase;
   remainingCount: number;
   responseTimeMs: number;
@@ -130,8 +153,9 @@ const createSummary = (results: SoundTapTrialResult[]): SoundTapSummary => {
 };
 
 export function useSoundTapPlay(): UseSoundTapPlayResult {
+  const session = useMemo(() => readBackendSoundTapSession(), []);
   const [phase, setPhase] = useState<SoundTapPhase>('intro');
-  const [trials, setTrials] = useState<SoundTapTrial[]>(() => createSoundTapTrials());
+  const [trials, setTrials] = useState<SoundTapTrial[]>(session.trials);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [targetPosition, setTargetPosition] = useState<TargetPosition>(() => createTargetPosition());
   const [results, setResults] = useState<SoundTapTrialResult[]>([]);
@@ -196,9 +220,10 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     }
 
     void audioContextRef.current?.resume();
-    setTrials(createSoundTapTrials(defaultSoundTapConfig));
+    setTrials(session.trials);
     setCurrentIndex(0);
     setResults([]);
+    saveAssignedTrainingGameResults('attention', []);
     setTargetPosition(createTargetPosition());
     hasRespondedRef.current = false;
     signalStartedAtRef.current = null;
@@ -212,11 +237,14 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
 
     if (phase === 'waiting') {
       completeTrial({
-        order: currentTrial.order,
-        go: currentTrial.go,
         correct: false,
-        reactionTimeMs: null,
+        difficultyLevel: currentTrial.difficultyLevel,
         errorType: 'premature',
+        go: currentTrial.go,
+        jitterMs: currentTrial.jitterMs,
+        order: currentTrial.order,
+        reactionTimeMs: null,
+        responseTimeMs: currentTrial.responseTimeMs,
       });
       return;
     }
@@ -225,11 +253,14 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
       signalStartedAtRef.current === null ? null : Math.max(0, Math.round(performance.now() - signalStartedAtRef.current));
 
     completeTrial({
-      order: currentTrial.order,
-      go: currentTrial.go,
       correct: currentTrial.go,
-      reactionTimeMs,
+      difficultyLevel: currentTrial.difficultyLevel,
       errorType: currentTrial.go ? 'none' : 'false_alarm',
+      go: currentTrial.go,
+      jitterMs: currentTrial.jitterMs,
+      order: currentTrial.order,
+      reactionTimeMs,
+      responseTimeMs: currentTrial.responseTimeMs,
     });
   };
 
@@ -256,13 +287,16 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     if (phase === 'signal') {
       timeoutRef.current = setTimeout(() => {
         completeTrial({
-          order: currentTrial.order,
-          go: currentTrial.go,
           correct: !currentTrial.go,
-          reactionTimeMs: null,
+          difficultyLevel: currentTrial.difficultyLevel,
           errorType: currentTrial.go ? 'omission' : 'none',
+          go: currentTrial.go,
+          jitterMs: currentTrial.jitterMs,
+          order: currentTrial.order,
+          reactionTimeMs: null,
+          responseTimeMs: currentTrial.responseTimeMs,
         });
-      }, defaultSoundTapConfig.responseTimeMs);
+      }, currentTrial.responseTimeMs);
     }
 
     if (phase === 'transition') {
@@ -280,18 +314,118 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     };
   }, []);
 
+  useEffect(() => {
+    if (phase === 'done') {
+      saveAssignedTrainingGameResults(
+        'attention',
+        results.map((result, index) => toSoundTapProblemResult(result, index)),
+      );
+    }
+  }, [phase, results]);
+
   const summary = useMemo(() => createSummary(results), [results]);
 
   return {
     currentTrial,
+    layoutTimer: {
+      question: {
+        durationMs: currentTrial?.responseTimeMs ?? session.responseTimeMs,
+        isRunning: phase === 'signal',
+        resetKey: `${currentIndex}-signal`,
+      },
+      total: {
+        durationMs: session.totalTimeLimitMs,
+        isRunning: phase !== 'intro' && phase !== 'done',
+        resetKey: 'sound-tap-session',
+      },
+    },
     phase,
     remainingCount,
-    responseTimeMs: defaultSoundTapConfig.responseTimeMs,
+    responseTimeMs: currentTrial?.responseTimeMs ?? session.responseTimeMs,
     targetPosition,
     isGoSignal: currentTrial?.go ?? true,
     summary,
     startGame,
     handleTap,
+  };
+}
+
+function readBackendSoundTapSession(): SoundTapSession {
+  const payloadLevels = getPayloadLevels(getBackendTrainingGameLevels('attention'), 'TAP_ON_SOUND');
+  const trials = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
+    const context = `TAP_ON_SOUND.levels[${levelIndex}].payload`;
+    const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+    const responseTimeMs = requirePositiveNumber(payload, 'responseTimeMs', context);
+    const questions = requireArray(payload.questions, `${context}.questions`);
+
+    return questions.map((question, index) =>
+      toSoundTapTrial(
+        question,
+        index,
+        difficultyLevel,
+        responseTimeMs,
+        `${context}.questions[${index}]`,
+      ),
+    );
+  });
+
+  if (trials.length === 0) {
+    throw new Error('TAP_ON_SOUND: backend questions are empty.');
+  }
+
+  return {
+    responseTimeMs: trials[0].responseTimeMs,
+    totalTimeLimitMs: trials.reduce(
+      (sum, trial) => sum + trial.jitterMs + trial.responseTimeMs + TRANSITION_MS,
+      0,
+    ),
+    trials,
+  };
+}
+
+function toSoundTapTrial(
+  question: unknown,
+  index: number,
+  difficultyLevel: number,
+  responseTimeMs: number,
+  context: string,
+): SoundTapTrial {
+  const backendQuestion = requireRecord(question, context);
+
+  return {
+    difficultyLevel,
+    go: requireBoolean(backendQuestion, 'go', context),
+    jitterMs: requirePositiveNumber(backendQuestion, 'jitterMs', context),
+    order: optionalNumber(backendQuestion, 'order') ?? index + 1,
+    responseTimeMs,
+  };
+}
+
+function toSoundTapProblemResult(
+  result: SoundTapTrialResult,
+  index: number,
+): GameProblemResult {
+  const response = result.errorType === 'premature' || result.reactionTimeMs !== null;
+
+  return {
+    answerChangeCount: 0,
+    durationMs: result.reactionTimeMs ?? result.responseTimeMs,
+    isCorrect: result.correct,
+    orderNo: index + 1,
+    presentedPayload: JSON.stringify(result),
+    problemId: null,
+    resultPayload: {
+      difficultyLevel: result.difficultyLevel,
+      errorType: result.errorType,
+      go: result.go,
+      jitterMs: result.jitterMs,
+      reactionTimeMs: result.reactionTimeMs,
+      response,
+      responseTimeMs: result.responseTimeMs,
+      trialIndex: index + 1,
+    },
+    resultType: 'TRIAL',
+    selectedAnswer: response ? 'TAP' : 'NONE',
   };
 }
 

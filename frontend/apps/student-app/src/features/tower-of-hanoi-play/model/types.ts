@@ -8,6 +8,17 @@ export type Disk = {
   size: number;
 };
 
+export type HanoiPuzzleConfig = {
+  difficultyLevel: Level;
+  diskCount: number;
+  disks: Disk[];
+  minMoves: number;
+  mode: Mode;
+  startPeg: PoleId;
+  targetPeg: PoleId;
+  timeLimitMs: number;
+};
+
 export type PuzzleState = {
   sourcePole: PoleId;
   targetPole: PoleId;

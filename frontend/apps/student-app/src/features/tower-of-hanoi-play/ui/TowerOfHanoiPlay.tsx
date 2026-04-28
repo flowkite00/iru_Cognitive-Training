@@ -4,13 +4,7 @@ import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react
 
 import hanoiBoardImage from '@/assets/images/hanoi/hanoi.png';
 
-import {
-  LEVELS,
-  POLE_IDS,
-  POLE_LANE_POSITIONS,
-  diskBottom,
-  diskWidth,
-} from '../model/puzzle';
+import { POLE_IDS, POLE_LANE_POSITIONS, diskBottom, diskWidth } from '../model/puzzle';
 import type { Disk, Level } from '../model/types';
 import type { UseTowerOfHanoiPlayResult } from '../model/useTowerOfHanoiPlay';
 
@@ -49,6 +43,7 @@ export function TowerOfHanoiPlay({
   finishDrag,
   handleBoardLayout,
   level,
+  minMoves,
   moveCount,
   phase,
   phaseCleared,
@@ -97,7 +92,7 @@ export function TowerOfHanoiPlay({
           <View style={[styles.centerInfo, responsiveStyles.centerInfo]}>
             <Text style={[styles.infoText, responsiveStyles.infoText]}>이동 {moveCount}</Text>
             <Text style={[styles.infoText, responsiveStyles.infoText]}>
-              최소 {LEVELS[level].minMoves}
+              최소 {minMoves}
             </Text>
           </View>
         </View>

@@ -41,7 +41,7 @@ export function useFaceRecognitionGate({
       saveFaceRecognitionResult({
         confidence: recognitionResult?.confidence,
         recognizedAt: Date.now(),
-        source: recognitionResult?.source ?? 'development-mock',
+        source: recognitionResult?.source ?? 'manual',
       });
       setStatus('recognized');
 
@@ -71,7 +71,7 @@ export function useFaceRecognitionGate({
       completeFaceRecognition: () =>
         handleFaceRecognized({
           confidence: 1,
-          source: 'development-mock',
+          source: 'manual',
         }),
       recognizeFace: handleFaceRecognized,
       status,

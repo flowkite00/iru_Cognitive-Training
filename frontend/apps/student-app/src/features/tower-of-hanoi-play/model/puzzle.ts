@@ -1,4 +1,12 @@
-import type { BoardBounds, Disk, Level, Mode, PoleId, PuzzleState } from './types';
+import type {
+  BoardBounds,
+  Disk,
+  HanoiPuzzleConfig,
+  Level,
+  Mode,
+  PoleId,
+  PuzzleState,
+} from './types';
 
 export const LEVELS: Record<Level, { diskCount: number; minMoves: number }> = {
   1: { diskCount: 2, minMoves: 3 },
@@ -67,6 +75,23 @@ export function createPuzzle(level: Level, mode: Mode, seed: number): PuzzleStat
       a: sourcePole === 'a' ? orderedDisks : [],
       b: sourcePole === 'b' ? orderedDisks : [],
       c: [],
+    },
+  };
+}
+
+export function createPuzzleFromConfig(config: HanoiPuzzleConfig): PuzzleState {
+  const orderedDisks =
+    config.mode === 'forward'
+      ? [...config.disks].sort((a, b) => b.size - a.size)
+      : [...config.disks].sort((a, b) => a.size - b.size);
+
+  return {
+    sourcePole: config.startPeg,
+    targetPole: config.targetPeg,
+    poles: {
+      a: config.startPeg === 'a' ? orderedDisks : [],
+      b: config.startPeg === 'b' ? orderedDisks : [],
+      c: config.startPeg === 'c' ? orderedDisks : [],
     },
   };
 }

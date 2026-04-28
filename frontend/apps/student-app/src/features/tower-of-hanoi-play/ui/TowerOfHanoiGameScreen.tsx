@@ -1,9 +1,18 @@
+import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { TowerOfHanoiPlay } from './TowerOfHanoiPlay';
 import { useTowerOfHanoiPlay } from '../model/useTowerOfHanoiPlay';
 
 export function TowerOfHanoiGameScreen() {
+  return (
+    <AssignedGameGate areaId="problem-solving" gameId="tower-of-hanoi">
+      <TowerOfHanoiGameContent />
+    </AssignedGameGate>
+  );
+}
+
+function TowerOfHanoiGameContent() {
   const hanoiState = useTowerOfHanoiPlay();
 
   return (
@@ -11,6 +20,9 @@ export function TowerOfHanoiGameScreen() {
       activeGameId="tower-of-hanoi"
       areaId="problem-solving"
       isAreaComplete={hanoiState.phase === 'cleared'}
+      questionTimer={hanoiState.layoutTimer.question}
+      remainingQuestionCount={hanoiState.remainingCount}
+      totalTimer={hanoiState.layoutTimer.total}
     >
       <TowerOfHanoiPlay {...hanoiState} />
     </GameLayout>

@@ -1,12 +1,33 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { SHADOW_MATCH_LEVEL1, SHADOW_MATCH_SEQUENCE } from './mockProblems';
+import {
+  getPayloadLevels,
+  optionalNumber,
+  requireArray,
+  requireBoolean,
+  requireNumber,
+  requirePositiveNumber,
+  requireRecord,
+  requireString,
+  toImageSource,
+  toNullableProblemId,
+} from '@/src/features/session-flow/model/backendPayload';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import type {
+  GameLayoutTimerStatePair,
+  GameProblemResult,
+} from '@/src/features/session-flow/types';
+
 import type { ShadowMatchLevel, ShadowMatchOption, ShadowMatchPhase } from './types';
 
 export type UseShadowMatchPlayResult = {
   currentLevel: ShadowMatchLevel;
   currentProblemNumber: number;
   handleOptionPress: (optionId: ShadowMatchOption['id']) => void;
+  layoutTimer: GameLayoutTimerStatePair;
   phase: ShadowMatchPhase;
   remainingCount: number;
   restart: () => void;
@@ -16,57 +37,245 @@ export type UseShadowMatchPlayResult = {
 };
 
 export function useShadowMatchPlay(): UseShadowMatchPlayResult {
-  const sequence = useMemo<ShadowMatchLevel[]>(
-    () => SHADOW_MATCH_SEQUENCE,
-    [],
-  );
+  const sequence = useMemo<ShadowMatchLevel[]>(() => readBackendShadowLevels(), []);
   const totalProblemCount = sequence.length;
+  const totalTimeLimitMs = useMemo(
+    () => sequence.reduce((sum, level) => sum + level.answerTimeMs, 0),
+    [sequence],
+  );
   const [phase, setPhase] = useState<ShadowMatchPhase>('intro');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOptionId, setSelectedOptionId] = useState<ShadowMatchOption['id'] | null>(null);
+  const questionStartedAtRef = useRef<number | null>(null);
+  const roundSettledRef = useRef(false);
+  const resultHistoryRef = useRef<GameProblemResult[]>([]);
 
-  const currentLevel = sequence[currentIndex] ?? SHADOW_MATCH_LEVEL1;
-
-  const remainingCount = totalProblemCount - currentIndex;
+  const currentLevel = sequence[currentIndex];
+  const remainingCount = phase === 'done' ? 0 : totalProblemCount - currentIndex;
 
   const startGame = () => {
     setCurrentIndex(0);
     setSelectedOptionId(null);
+    roundSettledRef.current = false;
+    resultHistoryRef.current = [];
+    saveAssignedTrainingGameResults('attention', []);
+    questionStartedAtRef.current = Date.now();
     setPhase('playing');
   };
 
   const restart = () => {
     setCurrentIndex(0);
     setSelectedOptionId(null);
+    roundSettledRef.current = false;
+    resultHistoryRef.current = [];
     setPhase('intro');
   };
 
-  const handleOptionPress = (optionId: ShadowMatchOption['id']) => {
-    if (phase !== 'playing') {
-      return;
-    }
+  const completeCurrentProblem = useCallback(
+    (selectedOption: ShadowMatchOption | null) => {
+      if (phase !== 'playing' || roundSettledRef.current) {
+        return;
+      }
 
-    setSelectedOptionId(optionId);
+      roundSettledRef.current = true;
+      setSelectedOptionId(selectedOption?.id ?? null);
+      resultHistoryRef.current = [
+        ...resultHistoryRef.current,
+        toShadowProblemResult({
+          level: currentLevel,
+          option: selectedOption,
+          questionStartedAt: questionStartedAtRef.current,
+          trialIndex: currentIndex,
+        }),
+      ];
 
-    if (currentIndex >= totalProblemCount - 1) {
-      setPhase('done');
+      if (currentIndex >= totalProblemCount - 1) {
+        saveAssignedTrainingGameResults('attention', resultHistoryRef.current);
+        setPhase('done');
+        setSelectedOptionId(null);
+        return;
+      }
+
+      setCurrentIndex((current) => current + 1);
+      questionStartedAtRef.current = Date.now();
+      roundSettledRef.current = false;
       setSelectedOptionId(null);
+    },
+    [currentIndex, currentLevel, phase, totalProblemCount],
+  );
+
+  const handleOptionPress = (optionId: ShadowMatchOption['id']) => {
+    if (phase !== 'playing' || roundSettledRef.current) {
       return;
     }
 
-    setCurrentIndex((current) => current + 1);
-    setSelectedOptionId(null);
+    const selectedOption = currentLevel.options.find((option) => option.id === optionId);
+
+    if (!selectedOption) {
+      return;
+    }
+
+    completeCurrentProblem(selectedOption);
   };
+
+  useEffect(() => {
+    if (phase !== 'playing' || roundSettledRef.current) {
+      return;
+    }
+
+    const timeout = setTimeout(() => {
+      completeCurrentProblem(null);
+    }, currentLevel.answerTimeMs);
+
+    return () => clearTimeout(timeout);
+  }, [completeCurrentProblem, currentLevel.answerTimeMs, currentLevel.id, phase]);
 
   return {
     currentLevel,
     currentProblemNumber: currentIndex + 1,
     handleOptionPress,
+    layoutTimer: {
+      question: {
+        durationMs: currentLevel.answerTimeMs,
+        isRunning: phase === 'playing' && selectedOptionId === null,
+        resetKey: currentLevel.id,
+      },
+      total: {
+        durationMs: totalTimeLimitMs,
+        isRunning: phase !== 'intro' && phase !== 'done',
+        resetKey: 'shadow-match-session',
+      },
+    },
     phase,
     remainingCount,
     restart,
     selectedOptionId,
     startGame,
     totalProblemCount,
+  };
+}
+
+function readBackendShadowLevels(): ShadowMatchLevel[] {
+  const payloadLevels = getPayloadLevels(getBackendTrainingGameLevels('attention'), 'SHADOW');
+  const levels = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
+    const context = `SHADOW.levels[${levelIndex}].payload`;
+    const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+    const answerTimeMs = requirePositiveNumber(payload, 'answerTimeMs', context);
+    const questions = requireArray(payload.questions, `${context}.questions`);
+
+    return questions.map((question, index) =>
+      toShadowLevel(
+        question,
+        {
+          answerTimeMs,
+          difficultyLevel,
+          levelIndex,
+        },
+        `${context}.questions[${index}]`,
+      ),
+    );
+  });
+
+  if (levels.length === 0) {
+    throw new Error('SHADOW: backend questions are empty.');
+  }
+
+  return levels;
+}
+
+function toShadowLevel(
+  question: unknown,
+  config: {
+    answerTimeMs: number;
+    difficultyLevel: number;
+    levelIndex: number;
+  },
+  context: string,
+): ShadowMatchLevel {
+  const backendQuestion = requireRecord(question, context);
+  const questionId = String(requireNumber(backendQuestion, 'questionId', context));
+  const options = requireArray(backendQuestion.options, `${context}.options`)
+    .map((option, index) => toShadowOption(option, `${context}.options[${index}]`, index))
+    .sort((first, second) => first.optionOrder - second.optionOrder);
+  const answer = options.find((option) => option.isAnswer);
+
+  if (!answer) {
+    throw new Error(`${context}.options: expected answer option.`);
+  }
+
+  return {
+    answerId: answer.id,
+    answerTimeMs: config.answerTimeMs,
+    difficultyLevel: config.difficultyLevel,
+    guideText: '같은 그림자를 찾아보세요',
+    id: `backend-shadow-${config.levelIndex}-${questionId}`,
+    options,
+    problemImage: toImageSource(
+      requireString(backendQuestion, 'questionImageUrl', context),
+      `${context}.questionImageUrl`,
+    ),
+    questionId,
+  };
+}
+
+function toShadowOption(
+  option: unknown,
+  context: string,
+  optionIndex: number,
+): ShadowMatchOption {
+  const backendOption = requireRecord(option, context);
+  const optionOrder = optionalNumber(backendOption, 'optionOrder') ?? optionIndex;
+  const optionId = requireNumber(backendOption, 'optionId', context);
+
+  return {
+    id: String(optionId),
+    image: toImageSource(
+      requireString(backendOption, 'optionImageUrl', context),
+      `${context}.optionImageUrl`,
+    ),
+    isAnswer: requireBoolean(backendOption, 'isAnswer', context),
+    label: String(optionOrder + 1),
+    optionOrder,
+  };
+}
+
+function toShadowProblemResult({
+  level,
+  option,
+  questionStartedAt,
+  trialIndex,
+}: {
+  level: ShadowMatchLevel;
+  option: ShadowMatchOption | null;
+  questionStartedAt: number | null;
+  trialIndex: number;
+}): GameProblemResult {
+  const submittedAt = Date.now();
+
+  return {
+    answerChangeCount: 0,
+    durationMs: option ? submittedAt - (questionStartedAt ?? submittedAt) : level.answerTimeMs,
+    isCorrect: option?.id === level.answerId,
+    orderNo: trialIndex + 1,
+    presentedPayload: JSON.stringify({
+      options: level.options.map((item) => ({
+        id: item.id,
+        isAnswer: item.isAnswer,
+        optionOrder: item.optionOrder,
+      })),
+      questionId: level.questionId,
+    }),
+    problemId: toNullableProblemId(level.questionId),
+    resultPayload: {
+      answerId: level.answerId,
+      answerTimeMs: level.answerTimeMs,
+      difficultyLevel: level.difficultyLevel,
+      questionId: level.questionId,
+      selectedOptionId: option?.id ?? null,
+      timeout: option === null,
+      trialIndex: trialIndex + 1,
+    },
+    resultType: 'TRIAL',
+    selectedAnswer: option?.id ?? 'NONE',
   };
 }
