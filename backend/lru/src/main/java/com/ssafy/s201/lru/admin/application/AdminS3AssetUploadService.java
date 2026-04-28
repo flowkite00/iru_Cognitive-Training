@@ -129,6 +129,7 @@ public class AdminS3AssetUploadService {
                     versionNo,
                     bucketName,
                     objectKey,
+                    publicUrl(objectKey),
                     originalFileName,
                     contentType,
                     bytes.length,
@@ -164,8 +165,8 @@ public class AdminS3AssetUploadService {
             String objectKey
     ) {
         String bindingConfig = """
-                {"assetVersionId":%d,"bucketName":"%s","objectKey":"%s"}
-                """.formatted(assetVersionId, bucketName, objectKey).trim();
+                {"assetVersionId":%d,"bucketName":"%s","objectKey":"%s","publicUrl":"%s"}
+                """.formatted(assetVersionId, bucketName, objectKey, publicUrl(objectKey)).trim();
         if (uploadTarget == UploadTarget.PROBLEM) {
             assetRepository.insertProblemAssetBinding(problemId, assetId, assetRole, bindingConfig);
         }
@@ -234,6 +235,10 @@ public class AdminS3AssetUploadService {
                 choiceId == null ? "null" : choiceId,
                 jsonText(assetRole)
         ).trim();
+    }
+
+    private String publicUrl(String objectKey) {
+        return "https://%s.s3.amazonaws.com/%s".formatted(bucketName, objectKey);
     }
 
     private String sanitizeFileName(String fileName) {

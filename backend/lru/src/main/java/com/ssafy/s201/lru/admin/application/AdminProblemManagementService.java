@@ -7,6 +7,7 @@ import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.AssetRequest;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.AssetResponse;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.AssetVersionRequest;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.AssetVersionResponse;
+import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.DomainRequest;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.DomainResponse;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.GameRequest;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.GameResponse;
@@ -39,9 +40,31 @@ public class AdminProblemManagementService {
         return gameRepository.findDomains();
     }
 
+    @Transactional
+    public DomainResponse createDomain(DomainRequest request) {
+        long domainId = gameRepository.insertDomain(request);
+        return gameRepository.findDomain(domainId);
+    }
+
+    @Transactional
+    public DomainResponse updateDomain(long domainId, DomainRequest request) {
+        gameRepository.updateDomain(domainId, request);
+        return gameRepository.findDomain(domainId);
+    }
+
+    @Transactional
+    public void deleteDomain(long domainId) {
+        gameRepository.deleteDomain(domainId);
+    }
+
     @Transactional(readOnly = true)
     public List<GameResponse> getGames() {
-        return gameRepository.findGames();
+        return getGames(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GameResponse> getGames(Long domainId) {
+        return gameRepository.findGames(domainId);
     }
 
     @Transactional

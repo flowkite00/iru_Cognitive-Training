@@ -6,6 +6,15 @@ public record DigitSpanProblem(
         int order,
         String mode,
         List<Integer> digitSequence,
-        List<Integer> answerSequence
+        List<Integer> answerSequence,
+        String audioUrl
 ) {
+    public DigitSpanProblem(
+            int order,
+            String mode,
+            List<Integer> digitSequence,
+            List<Integer> answerSequence
+    ) {
+        this(order, mode, digitSequence, answerSequence, "");
+    }
 }
