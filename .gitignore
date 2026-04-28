@@ -13,5 +13,5 @@ ml/round_06_safe_attention_model/cache/*
 !ml/round_06_safe_attention_model/cache/safe_model_service.pkl
 awesome-codex-subagents
 *.log
-.codex/
+.codex*
 데이터구조.sql
