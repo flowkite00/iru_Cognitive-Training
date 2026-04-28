@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>problem_management</title>
+  <title>problem management</title>
   <style>
     :root {
-      --bg: #f6f7f9;
+      --bg: #f5f7fb;
       --panel: #ffffff;
-      --line: #d7dce3;
+      --line: #d9dee8;
       --text: #17202a;
       --muted: #667085;
       --primary: #2563eb;
@@ -25,45 +25,40 @@
     }
     header {
       height: 56px;
-      padding: 0 24px;
+      padding: 0 22px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: #101828;
+      background: #111827;
       color: white;
     }
+    h1 { margin: 0; font-size: 18px; letter-spacing: 0; }
     main {
       display: grid;
-      grid-template-columns: 360px 1fr;
-      gap: 16px;
-      padding: 16px;
+      grid-template-columns: 320px 360px 1fr;
+      gap: 14px;
+      padding: 14px;
       min-height: calc(100vh - 56px);
     }
-    section, aside {
+    aside, section {
+      min-width: 0;
       background: var(--panel);
       border: 1px solid var(--line);
       border-radius: 8px;
       overflow: hidden;
     }
-    .toolbar, .section-head {
+    .head {
+      min-height: 50px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
       display: flex;
-      gap: 8px;
       align-items: center;
       justify-content: space-between;
-      padding: 12px;
-      border-bottom: 1px solid var(--line);
+      gap: 8px;
     }
-    .tabs { display: flex; gap: 6px; }
-    .tab {
-      border: 1px solid var(--line);
-      background: white;
-      border-radius: 6px;
-      padding: 8px 10px;
-      cursor: pointer;
-    }
-    .tab.active { color: white; border-color: var(--primary); background: var(--primary); }
-    .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; }
-    .list { max-height: calc(100vh - 176px); overflow: auto; }
+    .head strong { font-size: 15px; }
+    .stack { display: grid; gap: 10px; padding: 12px; }
+    .list { max-height: calc(100vh - 142px); overflow: auto; }
     .row {
       width: 100%;
       text-align: left;
@@ -76,7 +71,28 @@
     .row:hover, .row.selected { background: #eff6ff; }
     .row strong { display: block; margin-bottom: 4px; }
     .muted { color: var(--muted); font-size: 12px; }
-    form { padding: 14px; }
+    .empty { padding: 18px 12px; color: var(--muted); }
+    .stage-group { border-bottom: 1px solid #edf0f4; }
+    .stage-head {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      background: #f8fafc;
+      border-bottom: 1px solid #edf0f4;
+      color: #344054;
+      font-weight: 750;
+    }
+    .stage-empty {
+      padding: 12px;
+      color: var(--muted);
+      font-size: 12px;
+      border-bottom: 1px solid #edf0f4;
+    }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .full { grid-column: 1 / -1; }
     label { display: grid; gap: 6px; font-weight: 650; }
@@ -88,87 +104,188 @@
       font: inherit;
       background: white;
     }
-    textarea { min-height: 92px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    textarea {
+      min-height: 86px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 13px;
+    }
     button {
       border: 1px solid var(--line);
       border-radius: 6px;
-      padding: 9px 12px;
+      padding: 8px 11px;
       background: white;
       cursor: pointer;
       font-weight: 650;
+      white-space: nowrap;
     }
-    button.primary { background: var(--primary); color: white; border-color: var(--primary); }
+    button.primary { color: white; background: var(--primary); border-color: var(--primary); }
     button.danger { color: white; background: var(--danger); border-color: var(--danger); }
     button.ghost { color: var(--muted); }
-    .actions { display: flex; gap: 8px; justify-content: flex-end; padding-top: 12px; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
     .nested {
       border: 1px solid var(--line);
       border-radius: 8px;
       padding: 12px;
-      margin-top: 12px;
       background: #fbfcfe;
     }
-    .nested-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-    .chip { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 8px; background: #ecfdf3; color: var(--ok); font-size: 12px; }
+    .nested + .nested { margin-top: 10px; }
+    .nested-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 2px 8px;
+      background: #ecfdf3;
+      color: var(--ok);
+      font-size: 12px;
+      font-weight: 650;
+    }
     .hidden { display: none; }
+    .preview { margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
+    .json-editor {
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: white;
+    }
+    .json-row {
+      display: grid;
+      grid-template-columns: minmax(120px, 1fr) minmax(160px, 2fr) auto;
+      gap: 8px;
+      align-items: center;
+    }
+    .json-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 650;
+    }
     #toast {
       position: fixed;
       right: 16px;
       bottom: 16px;
+      max-width: min(520px, calc(100vw - 32px));
       padding: 12px 14px;
       border-radius: 8px;
-      background: #101828;
+      background: #111827;
       color: white;
       opacity: 0;
       transform: translateY(8px);
       transition: .16s ease;
+      pointer-events: none;
     }
     #toast.show { opacity: 1; transform: translateY(0); }
-    @media (max-width: 980px) {
+    @media (max-width: 1180px) {
       main { grid-template-columns: 1fr; }
+      .list { max-height: 320px; }
+    }
+    @media (max-width: 760px) {
       .grid { grid-template-columns: 1fr; }
-      .list { max-height: 360px; }
+      .json-row { grid-template-columns: 1fr; }
+      header { padding: 0 14px; }
+      main { padding: 10px; }
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>problem_management</h1>
-    <span class="muted">admin_api: /admin</span>
+    <h1>problem management</h1>
+    <span class="muted">/api/v1/admin</span>
   </header>
 
   <main>
     <aside>
-      <div class="toolbar">
-        <div class="tabs">
-          <button class="tab active" data-tab="problems">problems</button>
-          <button class="tab" data-tab="games">games</button>
-          <button class="tab" data-tab="assets">assets</button>
-        </div>
-        <button id="newBtn" class="primary">new</button>
+      <div class="head">
+        <strong>도메인</strong>
+        <button id="newDomainBtn" class="primary">추가</button>
       </div>
-      <div id="problemFilters" class="filters">
-        <select id="filterGame"></select>
-        <select id="filterStatus">
-          <option value="">all_status</option>
-          <option value="ACTIVE">ACTIVE</option>
-          <option value="INACTIVE">INACTIVE</option>
-          <option value="DRAFT">DRAFT</option>
-        </select>
+      <div id="domainList" class="list"></div>
+    </aside>
+
+    <aside>
+      <div class="head">
+        <strong id="gamePanelTitle">게임</strong>
+        <button id="newGameBtn" class="primary" disabled>추가</button>
       </div>
-      <div id="list" class="list"></div>
+      <div id="gameList" class="list"></div>
     </aside>
 
     <section>
-      <div class="section-head">
-        <strong id="editorTitle">problem_editor</strong>
-        <span id="selectedMeta" class="chip">new</span>
+      <div class="head">
+        <strong id="editorTitle">문제 상세</strong>
+        <span id="selectedMeta" class="chip">선택 없음</span>
       </div>
 
-      <form id="problemForm">
+      <form id="domainForm" class="stack hidden">
+        <div class="grid">
+          <label>domain_id<input name="domainId" type="number" placeholder="비우면 자동"></label>
+          <label>sort_order<input name="sortOrder" type="number" value="1" required></label>
+          <label>domain_code<input name="domainCode" required></label>
+          <label>name_ko<input name="nameKo" required></label>
+        </div>
+        <div class="actions">
+          <button type="button" id="deleteDomain" class="danger">삭제</button>
+          <button type="submit" class="primary">저장</button>
+        </div>
+      </form>
+
+      <form id="gameForm" class="stack hidden">
+        <div class="grid">
+          <label>game_id<input name="gameId" type="number" placeholder="비우면 자동"></label>
+          <label>domain_id<select name="domainId" id="gameDomain"></select></label>
+          <label>game_code<input name="gameCode" required></label>
+          <label>name_ko<input name="nameKo" required></label>
+          <label>problem_model<input name="problemModel" value="CHOICE" required></label>
+          <label>max_difficulty_level<input name="maxDifficultyLevel" type="number" value="1" required></label>
+          <label>is_active<input name="isActive" type="number" min="0" max="1" value="1" required></label>
+          <label>sort_order<input name="sortOrder" type="number" value="1" required></label>
+          <div class="full">
+            <div class="json-label">problem_count JSON <button type="button" data-json-add="problemCount">key 추가</button></div>
+            <div id="problemCountEditor" class="json-editor" data-json-name="problemCount"></div>
+          </div>
+          <div class="full">
+            <div class="json-label">game_config JSON <button type="button" data-json-add="gameConfig">key 추가</button></div>
+            <div id="gameConfigEditor" class="json-editor" data-json-name="gameConfig"></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" id="deleteGame" class="danger">삭제</button>
+          <button type="submit" class="primary">저장</button>
+        </div>
+      </form>
+
+      <div id="problemShell" class="hidden">
+        <div class="head">
+          <strong id="problemListTitle">문제 목록</strong>
+          <div class="actions">
+            <select id="filterStatus">
+              <option value="">전체 상태</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="INACTIVE">INACTIVE</option>
+              <option value="DRAFT">DRAFT</option>
+            </select>
+            <button id="editGameBtn">게임 수정</button>
+            <button id="newProblemBtn" class="primary">문제 추가</button>
+          </div>
+        </div>
+        <div id="problemList" class="list"></div>
+      </div>
+
+      <form id="problemForm" class="stack hidden">
         <div class="grid">
           <label>game_id<select name="gameId" id="problemGame"></select></label>
-          <label>status<input name="status" value="ACTIVE"></label>
+          <label>status<input name="status" value="ACTIVE" required></label>
           <label>title<input name="title" required></label>
           <label>difficulty_level<input name="difficultyLevel" type="number" min="1" value="1" required></label>
           <label class="full">stem_text<textarea name="stemText"></textarea></label>
@@ -178,124 +295,64 @@
           <label>max_attempts<input name="maxAttempts" type="number"></label>
           <label>shuffle_enabled<input name="shuffleEnabled" type="number" min="0" max="1" value="0"></label>
           <label>audio_enabled<input name="audioEnabled" type="number" min="0" max="1" value="0"></label>
-          <label class="full">content_config JSON<textarea name="contentConfig">{}</textarea></label>
-          <label class="full">rule_config JSON<textarea name="ruleConfig">{}</textarea></label>
           <label>created_by_admin_id<input name="createdByAdminId" type="number"></label>
           <label>updated_by_admin_id<input name="updatedByAdminId" type="number"></label>
+          <div class="full">
+            <div class="json-label">content_config JSON <button type="button" data-json-add="contentConfig">key 추가</button></div>
+            <div id="contentConfigEditor" class="json-editor" data-json-name="contentConfig"></div>
+          </div>
+          <div class="full">
+            <div class="json-label">rule_config JSON <button type="button" data-json-add="ruleConfig">key 추가</button></div>
+            <div id="ruleConfigEditor" class="json-editor" data-json-name="ruleConfig"></div>
+          </div>
         </div>
 
         <div class="nested">
-          <div class="nested-head"><strong>problem_choices</strong><button type="button" id="addChoice">add</button></div>
-          <div id="choices"></div>
-        </div>
-
-        <div class="nested">
-          <div class="nested-head"><strong>problem_assets</strong><button type="button" id="addProblemAsset">add</button></div>
+          <div class="nested-head">
+            <strong>문제 에셋</strong>
+            <div class="actions">
+              <button type="button" id="uploadProblemAsset">파일 업로드</button>
+              <button type="button" id="addProblemAsset">asset_id 직접 추가</button>
+            </div>
+          </div>
           <div id="problemAssets"></div>
         </div>
 
-        <div class="actions">
-          <button type="button" id="deleteProblem" class="danger">delete</button>
-          <button type="submit" class="primary">save</button>
-        </div>
-      </form>
-
-      <form id="gameForm" class="hidden">
-        <div class="grid">
-          <label>game_id<input name="gameId" type="number"></label>
-          <label>domain_id<select name="domainId" id="gameDomain"></select></label>
-          <label>is_active<input name="isActive" type="number" min="0" max="1" value="1"></label>
-          <label>game_code<input name="gameCode" required></label>
-          <label>name_ko<input name="nameKo" required></label>
-          <label>problem_model<input name="problemModel" value="CHOICE"></label>
-          <label>max_difficulty_level<input name="maxDifficultyLevel" type="number" value="1"></label>
-          <label>sort_order<input name="sortOrder" type="number" value="1"></label>
-          <label class="full">problem_count JSON<textarea name="problemCount">{}</textarea></label>
-          <label class="full">game_config JSON<textarea name="gameConfig">{}</textarea></label>
-        </div>
-        <div class="actions">
-          <button type="button" id="deleteGame" class="danger">delete</button>
-          <button type="submit" class="primary">save</button>
-        </div>
-      </form>
-
-      <form id="assetForm" class="hidden">
-        <div class="grid">
-          <label>asset_id<input name="assetId" type="number"></label>
-          <label>asset_type<input name="assetType" value="IMAGE"></label>
-          <label>status<input name="status" value="ACTIVE"></label>
-          <label>current_version_id<input name="currentVersionId" type="number"></label>
-          <label>created_by_admin_id<input name="createdByAdminId" type="number"></label>
-          <label>updated_by_admin_id<input name="updatedByAdminId" type="number"></label>
-        </div>
         <div class="nested">
-          <div class="nested-head"><strong>asset_versions</strong></div>
-          <div class="grid">
-            <label>asset_version_id<input name="assetVersionId" type="number"></label>
-            <label>version_no<input name="versionNo" type="number" value="1"></label>
-            <label>storage_provider<input name="storageProvider" value="S3"></label>
-            <label>bucket_name<input name="bucketName"></label>
-            <label>object_key<input name="objectKey"></label>
-            <label>original_file_name<input name="originalFileName"></label>
-            <label>content_type<input name="contentType"></label>
-            <label>file_size_bytes<input name="fileSizeBytes" type="number"></label>
-            <label>checksum_sha256<input name="checksumSha256"></label>
-            <label>upload_status<input name="uploadStatus" value="PENDING"></label>
-            <label class="full">metadata<textarea name="metadata"></textarea></label>
+          <div class="nested-head">
+            <strong>선택지</strong>
+            <button type="button" id="addChoice">추가</button>
           </div>
+          <div id="choices"></div>
         </div>
-        <div class="nested">
-          <div class="nested-head"><strong>s3_upload</strong></div>
-          <div class="grid">
-            <label class="full">file<input name="uploadFile" type="file"></label>
-            <label>target_type
-              <select name="uploadTargetType">
-                <option value="COMMON">COMMON</option>
-                <option value="PROBLEM">PROBLEM</option>
-                <option value="CHOICE">CHOICE</option>
-              </select>
-            </label>
-            <label>game_id<select name="uploadGameId" id="uploadGame"></select></label>
-            <label>problem_id<input name="uploadProblemId" type="number"></label>
-            <label>choice_id<input name="uploadChoiceId" type="number"></label>
-            <label>asset_role<input name="uploadAssetRole" value="source"></label>
-            <label>asset_type<input name="uploadAssetType" value="IMAGE"></label>
-            <label>created_by_admin_id<input name="uploadCreatedByAdminId" type="number"></label>
-          </div>
-        </div>
+
         <div class="actions">
-          <button type="button" id="uploadAsset" class="primary">upload_s3</button>
-          <button type="button" id="saveVersion">save_version</button>
-          <button type="button" id="deleteAsset" class="danger">delete</button>
-          <button type="submit" class="primary">save_asset</button>
+          <button type="button" id="deleteProblem" class="danger">삭제</button>
+          <button type="submit" class="primary">저장</button>
         </div>
       </form>
     </section>
   </main>
+
+  <input id="assetFilePicker" class="hidden" type="file" accept="image/*,audio/*">
   <div id="toast"></div>
 
   <script>
-    const state = { tab: 'problems', domains: [], games: [], assets: [], selectedId: null };
+    const state = {
+      domains: [],
+      games: [],
+      problems: [],
+      selectedDomainId: null,
+      selectedGameId: null,
+      selectedProblemId: null,
+      editor: 'none',
+      pendingUpload: null
+    };
     const $ = (selector) => document.querySelector(selector);
-    const list = $('#list');
 
     async function api(path, options = {}) {
-      const response = await fetch(`admin${path}`, {
-        headers: { 'Content-Type': 'application/json' },
-        ...options
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok || body.success === false) {
-        throw new Error(body.error?.message || response.statusText);
-      }
-      return body.data ?? body;
-    }
-
-    async function apiForm(path, formData) {
-      const response = await fetch(`admin${path}`, {
-        method: 'POST',
-        body: formData
-      });
+      const headers = options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' };
+      const response = await fetch(`admin${path}`, { headers, ...options });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || body.success === false) {
         throw new Error(body.error?.message || response.statusText);
@@ -307,160 +364,250 @@
       const el = $('#toast');
       el.textContent = message;
       el.classList.add('show');
-      setTimeout(() => el.classList.remove('show'), 1800);
+      setTimeout(() => el.classList.remove('show'), 2200);
     }
 
-    function jsonValue(form, name) {
-      const raw = form.elements[name].value.trim();
-      return raw ? JSON.parse(raw) : null;
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     }
 
-    function jsonText(value) {
-      if (value === null || value === undefined) return '';
-      if (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0) return '';
-      if (Array.isArray(value) && value.length === 0) return '';
-      return JSON.stringify(value, null, 2);
+    function row(id, title, meta, selected) {
+      return `<button class="row${selected ? ' selected' : ''}" data-id="${id}">
+        <strong>${escapeHtml(title || '(empty)')}</strong>
+        <span class="muted">#${id} · ${escapeHtml(meta || '')}</span>
+      </button>`;
     }
 
-    function jsonObjectText(value) {
-      if (value === null || value === undefined) return '{}';
-      if (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0) return '{}';
-      return JSON.stringify(value, null, 2);
-    }
-
-    function numberValue(form, name) {
-      const value = form.elements[name].value;
-      return value === '' ? null : Number(value);
-    }
-
-    function textValue(form, name) {
-      const value = form.elements[name].value;
-      return value === '' ? null : value;
-    }
-
-    function setOptions(select, items, getValue, getLabel, emptyLabel) {
-      select.innerHTML = emptyLabel ? `<option value="">${emptyLabel}</option>` : '';
-      select.insertAdjacentHTML('beforeend', items.map(item =>
-        `<option value="${getValue(item)}">${getLabel(item)}</option>`
-      ).join(''));
+    function setOptions(select, items, getValue, getLabel) {
+      select.innerHTML = items.map(item => `<option value="${getValue(item)}">${escapeHtml(getLabel(item))}</option>`).join('');
     }
 
     async function bootstrap() {
       state.domains = await api('/game-domains');
       state.games = await api('/games');
-      state.assets = await api('/assets');
-      setOptions($('#filterGame'), state.games, g => g.gameId, g => `${g.nameKo} (${g.gameId})`, 'all_games');
-      setOptions($('#problemGame'), state.games, g => g.gameId, g => `${g.nameKo} (${g.gameId})`);
-      setOptions($('#uploadGame'), state.games, g => g.gameId, g => `${g.nameKo} (${g.gameId})`);
-      setOptions($('#gameDomain'), state.domains, d => d.domainId, d => `${d.nameKo} (${d.domainCode})`);
-      renderList();
-    }
-
-    async function renderList() {
-      list.innerHTML = '';
-      if (state.tab === 'games') {
-        state.games = await api('/games');
-        list.innerHTML = state.games.map(g => row(g.gameId, g.nameKo, `${g.gameCode} · ${g.domainNameKo} · active ${g.isActive}`)).join('');
-      } else if (state.tab === 'assets') {
-        state.assets = await api('/assets');
-        list.innerHTML = state.assets.map(a => row(a.assetId, `${a.assetType} #${a.assetId}`, `${a.status} · current ${a.currentVersionId ?? '-'}`)).join('');
+      renderDomains();
+      refreshDomainSelects();
+      if (state.selectedDomainId) {
+        renderGames();
       } else {
-        const params = new URLSearchParams();
-        if ($('#filterGame').value) params.set('gameId', $('#filterGame').value);
-        if ($('#filterStatus').value) params.set('status', $('#filterStatus').value);
-        const problems = await api(`/problems?${params}`);
-        list.innerHTML = problems.map(p => row(p.problemId, p.title, `${p.gameNameKo} · Lv.${p.difficultyLevel} · ${p.status}`)).join('');
+        $('#gameList').innerHTML = '<div class="empty">도메인을 선택하세요.</div>';
       }
-      [...list.querySelectorAll('.row')].forEach(btn => btn.addEventListener('click', () => selectItem(btn.dataset.id)));
+      showProblemPlaceholder();
     }
 
-    function row(id, title, meta) {
-      const selected = String(state.selectedId) === String(id) ? ' selected' : '';
-      return `<button class="row${selected}" data-id="${id}"><strong>${escapeHtml(title || '(empty_title)')}</strong><span class="muted">#${id} · ${escapeHtml(meta || '')}</span></button>`;
+    function refreshDomainSelects() {
+      setOptions($('#gameDomain'), state.domains, d => d.domainId, d => `${d.nameKo} (${d.domainCode})`);
     }
 
-    function escapeHtml(value) {
-      return String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    function refreshGameSelects() {
+      const games = gamesForSelectedDomain();
+      setOptions($('#problemGame'), games, g => g.gameId, g => `${g.nameKo} (${g.gameCode})`);
     }
 
-    async function selectItem(id) {
-      state.selectedId = id;
-      $('#selectedMeta').textContent = `#${id}`;
-      if (state.tab === 'games') fillGame(state.games.find(g => String(g.gameId) === String(id)));
-      if (state.tab === 'assets') fillAsset(state.assets.find(a => String(a.assetId) === String(id)));
-      if (state.tab === 'problems') fillProblem(await api(`/problems/${id}`));
-      renderList();
+    function gamesForSelectedDomain() {
+      return state.games.filter(g => String(g.domainId) === String(state.selectedDomainId));
     }
 
-    function switchTab(tab) {
-      state.tab = tab;
-      state.selectedId = null;
-      $('.tab.active').classList.remove('active');
-      document.querySelector(`[data-tab="${tab}"]`).classList.add('active');
-      $('#problemFilters').classList.toggle('hidden', tab !== 'problems');
-      $('#problemForm').classList.toggle('hidden', tab !== 'problems');
-      $('#gameForm').classList.toggle('hidden', tab !== 'games');
-      $('#assetForm').classList.toggle('hidden', tab !== 'assets');
-      $('#editorTitle').textContent = tab === 'games' ? 'game_editor' : tab === 'assets' ? 'asset_editor' : 'problem_editor';
-      newItem();
-      renderList();
+    function renderDomains() {
+      $('#domainList').innerHTML = state.domains.length
+        ? state.domains.map(d => row(d.domainId, d.nameKo, d.domainCode, String(d.domainId) === String(state.selectedDomainId))).join('')
+        : '<div class="empty">도메인이 없습니다.</div>';
+      $('#domainList').querySelectorAll('.row').forEach(btn => btn.onclick = () => selectDomain(btn.dataset.id));
     }
 
-    function newItem() {
-      state.selectedId = null;
-      $('#selectedMeta').textContent = 'new';
-      if (state.tab === 'games') fillGame({});
-      if (state.tab === 'assets') fillAsset({});
-      if (state.tab === 'problems') fillProblem({ choices: [], assets: [], contentConfig: {}, ruleConfig: {}, status: 'ACTIVE', difficultyLevel: 1 });
+    async function selectDomain(domainId) {
+      state.selectedDomainId = Number(domainId);
+      state.selectedGameId = null;
+      state.selectedProblemId = null;
+      $('#newGameBtn').disabled = false;
+      fillDomain(state.domains.find(d => String(d.domainId) === String(domainId)));
+      renderDomains();
+      renderGames();
     }
 
-    function fillProblem(problem) {
-      const form = $('#problemForm');
+    function renderGames() {
+      const domain = state.domains.find(d => String(d.domainId) === String(state.selectedDomainId));
+      $('#gamePanelTitle').textContent = domain ? `${domain.nameKo} 게임` : '게임';
+      const games = gamesForSelectedDomain();
+      $('#gameList').innerHTML = games.length
+        ? games.map(g => row(g.gameId, g.nameKo, `${g.gameCode} · active ${g.isActive}`, String(g.gameId) === String(state.selectedGameId))).join('')
+        : '<div class="empty">이 도메인에 게임이 없습니다.</div>';
+      $('#gameList').querySelectorAll('.row').forEach(btn => btn.onclick = () => selectGame(btn.dataset.id));
+    }
+
+    async function selectGame(gameId) {
+      state.selectedGameId = Number(gameId);
+      state.selectedProblemId = null;
+      fillGame(state.games.find(g => String(g.gameId) === String(gameId)));
+      renderGames();
+      await renderProblems();
+    }
+
+    async function renderProblems() {
+      hideForms();
+      $('#problemShell').classList.remove('hidden');
+      refreshGameSelects();
+      const game = state.games.find(g => String(g.gameId) === String(state.selectedGameId));
+      $('#problemListTitle').textContent = game ? `${game.nameKo} 문제 목록` : '문제 목록';
+      const params = new URLSearchParams({ gameId: state.selectedGameId });
+      if ($('#filterStatus').value) params.set('status', $('#filterStatus').value);
+      state.problems = await api(`/problems?${params}`);
+      $('#problemList').innerHTML = state.problems.length
+        ? state.problems.map(p => row(p.problemId, p.title, `Lv.${p.difficultyLevel} · ${p.status}`, String(p.problemId) === String(state.selectedProblemId))).join('')
+        : '<div class="empty">문제가 없습니다.</div>';
+      if (state.problems.length) {
+        $('#problemList').innerHTML = renderProblemStages(state.problems, game);
+      }
+      $('#problemList').querySelectorAll('.row').forEach(btn => btn.onclick = () => selectProblem(btn.dataset.id));
+      $('#editorTitle').textContent = '문제 목록';
+      $('#selectedMeta').textContent = game ? `game #${game.gameId}` : '선택 없음';
+    }
+
+    function renderProblemStages(problems, game) {
+      const grouped = new Map();
+      problems.forEach(problem => {
+        const level = problem.difficultyLevel ?? 0;
+        if (!grouped.has(level)) grouped.set(level, []);
+        grouped.get(level).push(problem);
+      });
+
+      const maxLevel = Number(game?.maxDifficultyLevel ?? 0);
+      const levels = maxLevel > 0
+        ? Array.from({ length: maxLevel }, (_, index) => index + 1)
+        : [...grouped.keys()].sort((a, b) => a - b);
+
+      return levels.map(level => {
+        const problemsInStage = grouped.get(level) ?? [];
+        const rows = problemsInStage
+          .sort((a, b) => Number(b.problemId) - Number(a.problemId))
+          .map(problem => row(
+            problem.problemId,
+            problem.title,
+            problem.status,
+            String(problem.problemId) === String(state.selectedProblemId)
+          ))
+          .join('');
+        return `
+          <div class="stage-group">
+            <div class="stage-head">
+              <span>${level}단계</span>
+              <span class="muted">${problemsInStage.length}개</span>
+            </div>
+            ${rows || '<div class="stage-empty">이 단계에 문제가 없습니다.</div>'}
+          </div>`;
+      }).join('');
+    }
+
+    async function selectProblem(problemId) {
+      state.selectedProblemId = Number(problemId);
+      const problem = await api(`/problems/${problemId}`);
+      await renderProblems();
+      fillProblem(problem);
+    }
+
+    function showProblemPlaceholder() {
+      hideForms();
+      $('#problemShell').classList.add('hidden');
+      $('#editorTitle').textContent = '문제 상세';
+      $('#selectedMeta').textContent = state.selectedDomainId ? '게임 선택 필요' : '도메인 선택 필요';
+    }
+
+    function hideForms() {
+      $('#domainForm').classList.add('hidden');
+      $('#gameForm').classList.add('hidden');
+      $('#problemForm').classList.add('hidden');
+    }
+
+    function showForm(name, title, meta) {
+      hideForms();
+      $('#problemShell').classList.toggle('hidden', name !== 'problem');
+      $(`#${name}Form`).classList.remove('hidden');
+      $('#editorTitle').textContent = title;
+      $('#selectedMeta').textContent = meta;
+      state.editor = name;
+    }
+
+    function fillDomain(domain = {}) {
+      const form = $('#domainForm');
       form.reset();
-      form.elements.gameId.value = problem.gameId ?? state.games[0]?.gameId ?? '';
-      ['title','stemText','questionText','instructionText','status'].forEach(name => form.elements[name].value = problem[name] ?? '');
-      ['difficultyLevel','timeLimitSeconds','maxAttempts','shuffleEnabled','audioEnabled','createdByAdminId','updatedByAdminId'].forEach(name => form.elements[name].value = problem[name] ?? '');
-      form.elements.contentConfig.value = jsonObjectText(problem.contentConfig);
-      form.elements.ruleConfig.value = jsonObjectText(problem.ruleConfig);
-      $('#choices').innerHTML = '';
-      (problem.choices ?? []).forEach(addChoiceBlock);
-      $('#problemAssets').innerHTML = '';
-      (problem.assets ?? []).forEach(addProblemAssetBlock);
+      form.elements.domainId.value = domain.domainId ?? '';
+      form.elements.domainCode.value = domain.domainCode ?? '';
+      form.elements.nameKo.value = domain.nameKo ?? '';
+      form.elements.sortOrder.value = domain.sortOrder ?? 1;
+      showForm('domain', '도메인 상세', domain.domainId ? `domain #${domain.domainId}` : 'new domain');
     }
 
-    function fillGame(game) {
+    function fillGame(game = {}) {
       const form = $('#gameForm');
       form.reset();
-      form.elements.domainId.value = game.domainId ?? state.domains[0]?.domainId ?? '';
-      ['gameCode','nameKo','problemModel'].forEach(name => form.elements[name].value = game[name] ?? '');
-      ['gameId','maxDifficultyLevel','isActive','sortOrder'].forEach(name => form.elements[name].value = game[name] ?? '');
-      form.elements.problemCount.value = jsonText(game.problemCount);
-      form.elements.gameConfig.value = jsonText(game.gameConfig);
+      form.elements.gameId.value = game.gameId ?? '';
+      form.elements.domainId.value = game.domainId ?? state.selectedDomainId ?? '';
+      form.elements.gameCode.value = game.gameCode ?? '';
+      form.elements.nameKo.value = game.nameKo ?? '';
+      form.elements.problemModel.value = game.problemModel ?? 'CHOICE';
+      form.elements.maxDifficultyLevel.value = game.maxDifficultyLevel ?? 1;
+      form.elements.isActive.value = game.isActive ?? 1;
+      form.elements.sortOrder.value = game.sortOrder ?? nextSortOrder(gamesForSelectedDomain());
+      setJsonEditor($('#problemCountEditor'), game.problemCount);
+      setJsonEditor($('#gameConfigEditor'), game.gameConfig);
+      showForm('game', '게임 상세', game.gameId ? `game #${game.gameId}` : 'new game');
     }
 
-    function fillAsset(asset) {
-      const form = $('#assetForm');
+    function fillProblem(problem = {}) {
+      refreshGameSelects();
+      const form = $('#problemForm');
       form.reset();
-      ['assetType','status'].forEach(name => form.elements[name].value = asset[name] ?? '');
-      ['assetId','currentVersionId','createdByAdminId','updatedByAdminId'].forEach(name => form.elements[name].value = asset[name] ?? '');
+      form.elements.gameId.value = problem.gameId ?? state.selectedGameId ?? '';
+      form.elements.title.value = problem.title ?? '';
+      form.elements.difficultyLevel.value = problem.difficultyLevel ?? 1;
+      form.elements.stemText.value = problem.stemText ?? '';
+      form.elements.questionText.value = problem.questionText ?? '';
+      form.elements.instructionText.value = problem.instructionText ?? '';
+      form.elements.timeLimitSeconds.value = problem.timeLimitSeconds ?? '';
+      form.elements.maxAttempts.value = problem.maxAttempts ?? '';
+      form.elements.shuffleEnabled.value = problem.shuffleEnabled ?? 0;
+      form.elements.audioEnabled.value = problem.audioEnabled ?? 0;
+      form.elements.status.value = problem.status ?? 'ACTIVE';
+      form.elements.createdByAdminId.value = problem.createdByAdminId ?? '';
+      form.elements.updatedByAdminId.value = problem.updatedByAdminId ?? '';
+      setJsonEditor($('#contentConfigEditor'), problem.contentConfig);
+      setJsonEditor($('#ruleConfigEditor'), problem.ruleConfig);
+      $('#problemAssets').innerHTML = '';
+      (problem.assets ?? []).forEach(asset => addProblemAssetBlock(asset));
+      $('#choices').innerHTML = '';
+      (problem.choices ?? []).forEach(choice => addChoiceBlock(choice));
+      showForm('problem', '문제 상세', problem.problemId ? `problem #${problem.problemId}` : 'new problem');
     }
 
     function addChoiceBlock(choice = {}) {
       const wrapper = document.createElement('div');
       wrapper.className = 'nested';
+      wrapper.dataset.choiceId = choice.choiceId ?? '';
       wrapper.innerHTML = `
-        <div class="nested-head"><strong>problem_choice</strong><button type="button" class="ghost remove">remove</button></div>
+        <div class="nested-head">
+          <strong>선택지 <span class="muted">${choice.choiceId ? `#${choice.choiceId}` : 'new'}</span></strong>
+          <div class="actions">
+            <button type="button" class="upload-choice-asset">파일 업로드</button>
+            <button type="button" class="add-choice-asset">asset_id 직접 추가</button>
+            <button type="button" class="ghost remove">삭제</button>
+          </div>
+        </div>
         <div class="grid">
           <label>choice_no<input data-field="choiceNo" type="number" value="${choice.choiceNo ?? ''}"></label>
           <label>is_correct<input data-field="isCorrect" type="number" min="0" max="1" value="${choice.isCorrect ?? 0}"></label>
           <label class="full">choice_text<textarea data-field="choiceText">${escapeHtml(choice.choiceText ?? '')}</textarea></label>
-          <label class="full">choice_config JSON<textarea data-field="choiceConfig"></textarea></label>
+          <div class="full">
+            <div class="json-label">choice_config JSON <button type="button" class="add-choice-config">key 추가</button></div>
+            <div class="json-editor" data-field="choiceConfig"></div>
+          </div>
         </div>
-        <div class="nested-head"><span class="muted">choice_assets</span><button type="button" class="add-choice-asset">add</button></div>
+        <div class="nested-head"><span class="muted">choice_assets</span></div>
         <div data-role="choiceAssets"></div>`;
+      setJsonEditor(wrapper.querySelector('[data-field="choiceConfig"]'), choice.choiceConfig);
       wrapper.querySelector('.remove').onclick = () => wrapper.remove();
+      wrapper.querySelector('.add-choice-config').onclick = () => addJsonRow(wrapper.querySelector('[data-field="choiceConfig"]'));
       wrapper.querySelector('.add-choice-asset').onclick = () => addChoiceAssetBlock(wrapper.querySelector('[data-role="choiceAssets"]'));
-      wrapper.querySelector('[data-field="choiceConfig"]').value = jsonObjectText(choice.choiceConfig);
+      wrapper.querySelector('.upload-choice-asset').onclick = () => startAssetUpload('CHOICE', wrapper);
       $('#choices').appendChild(wrapper);
       (choice.assets ?? []).forEach(asset => addChoiceAssetBlock(wrapper.querySelector('[data-role="choiceAssets"]'), asset));
     }
@@ -476,14 +623,46 @@
     function assetBlock(asset = {}) {
       const wrapper = document.createElement('div');
       wrapper.className = 'grid nested';
+      const objectKey = asset.objectKey || asset.bindingConfig?.objectKey || asset.bindingConfig?.publicUrl || '';
       wrapper.innerHTML = `
-        <label>asset_id<input data-field="assetId" type="number" value="${asset.assetId ?? ''}"></label>
-        <label>asset_role<input data-field="assetRole" value="${escapeHtml(asset.assetRole ?? '')}"></label>
-        <label class="full">binding_config JSON<textarea data-field="bindingConfig"></textarea></label>
-        <button type="button" class="ghost remove">remove</button>`;
+        <label>asset_id<input data-field="assetId" type="number" value="${asset.assetId ?? ''}" required></label>
+        <label>asset_role<input data-field="assetRole" value="${escapeHtml(asset.assetRole ?? 'source')}" required></label>
+        <div class="full">
+          <div class="json-label">binding_config JSON <button type="button" class="add-binding-config">key 추가</button></div>
+          <div class="json-editor" data-field="bindingConfig"></div>
+        </div>
+        <div class="full preview">${escapeHtml(objectKey)}</div>
+        <button type="button" class="ghost remove">삭제</button>`;
+      setJsonEditor(wrapper.querySelector('[data-field="bindingConfig"]'), asset.bindingConfig);
+      wrapper.querySelector('.add-binding-config').onclick = () => addJsonRow(wrapper.querySelector('[data-field="bindingConfig"]'));
       wrapper.querySelector('.remove').onclick = () => wrapper.remove();
-      wrapper.querySelector('[data-field="bindingConfig"]').value = jsonObjectText(asset.bindingConfig);
       return wrapper;
+    }
+
+    function collectDomain() {
+      const form = $('#domainForm');
+      return {
+        domainId: numberValue(form, 'domainId'),
+        domainCode: textValue(form, 'domainCode'),
+        nameKo: textValue(form, 'nameKo'),
+        sortOrder: numberValue(form, 'sortOrder')
+      };
+    }
+
+    function collectGame() {
+      const form = $('#gameForm');
+      return {
+        gameId: numberValue(form, 'gameId'),
+        domainId: numberValue(form, 'domainId'),
+        gameCode: textValue(form, 'gameCode'),
+        nameKo: textValue(form, 'nameKo'),
+        problemModel: textValue(form, 'problemModel'),
+        maxDifficultyLevel: numberValue(form, 'maxDifficultyLevel'),
+        problemCount: jsonValue(form, 'problemCount'),
+        gameConfig: jsonValue(form, 'gameConfig'),
+        isActive: numberValue(form, 'isActive'),
+        sortOrder: numberValue(form, 'sortOrder')
+      };
     }
 
     function collectProblem() {
@@ -511,10 +690,11 @@
 
     function collectChoice(el) {
       return {
+        choiceId: el.dataset.choiceId ? Number(el.dataset.choiceId) : null,
         choiceNo: num(el, 'choiceNo'),
         choiceText: val(el, 'choiceText'),
         isCorrect: num(el, 'isCorrect'),
-        choiceConfig: parseOptionalJson(val(el, 'choiceConfig')),
+        choiceConfig: collectJsonEditor(el.querySelector('[data-field="choiceConfig"]')),
         assets: [...el.querySelector('[data-role="choiceAssets"]').children].map(collectAssetBinding)
       };
     }
@@ -523,141 +703,239 @@
       return {
         assetId: num(el, 'assetId'),
         assetRole: val(el, 'assetRole'),
-        bindingConfig: parseOptionalJson(val(el, 'bindingConfig'))
+        bindingConfig: collectJsonEditor(el.querySelector('[data-field="bindingConfig"]'))
       };
     }
 
-    function val(root, field) { return root.querySelector(`[data-field="${field}"]`).value || null; }
-    function num(root, field) { const value = val(root, field); return value === null ? null : Number(value); }
-    function parseOptionalJson(value) { return value === null ? null : JSON.parse(value); }
-
-    function collectGame() {
-      const form = $('#gameForm');
-      return {
-        gameId: numberValue(form, 'gameId'),
-        domainId: numberValue(form, 'domainId'),
-        gameCode: textValue(form, 'gameCode'),
-        nameKo: textValue(form, 'nameKo'),
-        problemModel: textValue(form, 'problemModel'),
-        maxDifficultyLevel: numberValue(form, 'maxDifficultyLevel'),
-        problemCount: jsonValue(form, 'problemCount'),
-        gameConfig: jsonValue(form, 'gameConfig'),
-        isActive: numberValue(form, 'isActive'),
-        sortOrder: numberValue(form, 'sortOrder')
-      };
+    function textValue(form, name) {
+      const value = form.elements[name].value.trim();
+      return value === '' ? null : value;
     }
 
-    function collectAsset() {
-      const form = $('#assetForm');
-      return {
-        assetId: numberValue(form, 'assetId'),
-        assetType: textValue(form, 'assetType'),
-        currentVersionId: numberValue(form, 'currentVersionId'),
-        status: textValue(form, 'status'),
-        createdByAdminId: numberValue(form, 'createdByAdminId'),
-        updatedByAdminId: numberValue(form, 'updatedByAdminId')
-      };
+    function numberValue(form, name) {
+      const value = form.elements[name].value;
+      return value === '' ? null : Number(value);
     }
 
-    function collectVersion() {
-      const form = $('#assetForm');
-      return {
-        assetVersionId: numberValue(form, 'assetVersionId'),
-        assetId: Number(state.selectedId),
-        versionNo: numberValue(form, 'versionNo'),
-        storageProvider: textValue(form, 'storageProvider'),
-        bucketName: textValue(form, 'bucketName'),
-        objectKey: textValue(form, 'objectKey'),
-        originalFileName: textValue(form, 'originalFileName'),
-        contentType: textValue(form, 'contentType'),
-        fileSizeBytes: numberValue(form, 'fileSizeBytes'),
-        checksumSha256: textValue(form, 'checksumSha256'),
-        metadata: textValue(form, 'metadata'),
-        uploadStatus: textValue(form, 'uploadStatus'),
-        createdByAdminId: numberValue(form, 'createdByAdminId')
-      };
+    function jsonValue(form, name) {
+      const editor = form.querySelector(`[data-json-name="${name}"]`);
+      if (editor) {
+        return collectJsonEditor(editor);
+      }
+      const raw = form.elements[name].value.trim();
+      return raw ? JSON.parse(raw) : null;
     }
 
-    $('#problemForm').onsubmit = async (event) => {
+    function setJsonEditor(editor, value) {
+      editor.innerHTML = '';
+      const objectValue = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      Object.entries(objectValue).forEach(([key, rowValue]) => addJsonRow(editor, key, rowValue));
+      if (editor.children.length === 0) {
+        addJsonRow(editor);
+      }
+    }
+
+    function addJsonRow(editor, key = '', value = '') {
+      const row = document.createElement('div');
+      row.className = 'json-row';
+      row.innerHTML = `
+        <input data-json-key placeholder="key" value="${escapeHtml(key)}">
+        <input data-json-value placeholder="value" value="${escapeHtml(formatJsonCellValue(value))}">
+        <button type="button" class="ghost">삭제</button>`;
+      row.querySelector('button').onclick = () => row.remove();
+      editor.appendChild(row);
+    }
+
+    function collectJsonEditor(editor) {
+      if (!editor) return null;
+      const result = {};
+      [...editor.querySelectorAll('.json-row')].forEach(row => {
+        const key = row.querySelector('[data-json-key]').value.trim();
+        if (!key) return;
+        result[key] = parseJsonCellValue(row.querySelector('[data-json-value]').value.trim());
+      });
+      return Object.keys(result).length === 0 ? null : result;
+    }
+
+    function formatJsonCellValue(value) {
+      if (value === null || value === undefined) return '';
+      if (typeof value === 'object') return JSON.stringify(value);
+      return String(value);
+    }
+
+    function parseJsonCellValue(value) {
+      if (value === '') return '';
+      try {
+        return JSON.parse(value);
+      } catch (error) {
+        return value;
+      }
+    }
+
+    function val(root, field) {
+      const value = root.querySelector(`[data-field="${field}"]`).value.trim();
+      return value === '' ? null : value;
+    }
+
+    function num(root, field) {
+      const value = val(root, field);
+      return value === null ? null : Number(value);
+    }
+
+    function nextSortOrder(items) {
+      return items.reduce((max, item) => Math.max(max, Number(item.sortOrder ?? 0)), 0) + 1;
+    }
+
+    function startAssetUpload(targetType, choiceEl = null) {
+      if (!state.selectedProblemId) return toast('문제를 먼저 저장한 뒤 업로드하세요.');
+      if (targetType === 'CHOICE' && !choiceEl?.dataset.choiceId) {
+        return toast('선택지를 저장한 뒤 업로드하세요.');
+      }
+      state.pendingUpload = { targetType, choiceEl };
+      $('#assetFilePicker').value = '';
+      $('#assetFilePicker').click();
+    }
+
+    $('#assetFilePicker').onchange = async (event) => {
+      const file = event.target.files[0];
+      const pending = state.pendingUpload;
+      if (!file || !pending) return;
+      try {
+        const form = $('#problemForm');
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('targetType', pending.targetType);
+        formData.append('gameId', form.elements.gameId.value);
+        formData.append('problemId', state.selectedProblemId);
+        if (pending.targetType === 'CHOICE') formData.append('choiceId', pending.choiceEl.dataset.choiceId);
+        formData.append('assetRole', pending.targetType === 'CHOICE' ? 'choice' : 'source');
+        formData.append('assetType', file.type.startsWith('audio/') ? 'AUDIO' : 'IMAGE');
+        if (form.elements.updatedByAdminId.value) formData.append('createdByAdminId', form.elements.updatedByAdminId.value);
+
+        const uploaded = await api('/assets/upload', { method: 'POST', body: formData });
+        const asset = {
+          assetId: uploaded.assetId,
+          assetRole: pending.targetType === 'CHOICE' ? 'choice' : 'source',
+          bindingConfig: {
+            assetVersionId: uploaded.assetVersionId,
+            bucketName: uploaded.bucketName,
+            objectKey: uploaded.objectKey,
+            publicUrl: uploaded.publicUrl
+          }
+        };
+        if (pending.targetType === 'CHOICE') {
+          addChoiceAssetBlock(pending.choiceEl.querySelector('[data-role="choiceAssets"]'), asset);
+        } else {
+          addProblemAssetBlock(asset);
+        }
+        toast('S3 업로드 완료');
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        state.pendingUpload = null;
+      }
+    };
+
+    $('#newDomainBtn').onclick = () => {
+      state.selectedDomainId = null;
+      state.selectedGameId = null;
+      state.selectedProblemId = null;
+      $('#newGameBtn').disabled = true;
+      renderDomains();
+      $('#gameList').innerHTML = '<div class="empty">도메인을 저장하면 게임을 추가할 수 있습니다.</div>';
+      fillDomain({ sortOrder: nextSortOrder(state.domains) });
+    };
+
+    $('#newGameBtn').onclick = () => fillGame({});
+    $('#newProblemBtn').onclick = () => {
+      state.selectedProblemId = null;
+      fillProblem({ gameId: state.selectedGameId, choices: [], assets: [], contentConfig: {}, ruleConfig: {} });
+    };
+    $('#editGameBtn').onclick = () => fillGame(state.games.find(g => String(g.gameId) === String(state.selectedGameId)));
+    $('#filterStatus').onchange = () => renderProblems().catch(error => toast(error.message));
+    $('#addChoice').onclick = () => addChoiceBlock({ choiceNo: $('#choices').children.length + 1, choiceConfig: {} });
+    $('#addProblemAsset').onclick = () => addProblemAssetBlock();
+    $('#uploadProblemAsset').onclick = () => startAssetUpload('PROBLEM');
+    document.querySelectorAll('[data-json-add]').forEach(button => {
+      button.onclick = () => addJsonRow(document.querySelector(`[data-json-name="${button.dataset.jsonAdd}"]`));
+    });
+
+    $('#domainForm').onsubmit = async (event) => {
       event.preventDefault();
-      const method = state.selectedId ? 'PUT' : 'POST';
-      const path = state.selectedId ? `/problems/${state.selectedId}` : '/problems';
-      const saved = await api(path, { method, body: JSON.stringify(collectProblem()) });
-      state.selectedId = saved.problemId;
-      await renderList();
-      toast('problem_saved');
+      const id = state.selectedDomainId;
+      const saved = await api(id ? `/game-domains/${id}` : '/game-domains', {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(collectDomain())
+      });
+      state.selectedDomainId = saved.domainId;
+      await bootstrap();
+      fillDomain(saved);
+      $('#newGameBtn').disabled = false;
+      toast('도메인 저장 완료');
     };
 
     $('#gameForm').onsubmit = async (event) => {
       event.preventDefault();
-      const method = state.selectedId ? 'PUT' : 'POST';
-      const path = state.selectedId ? `/games/${state.selectedId}` : '/games';
-      const saved = await api(path, { method, body: JSON.stringify(collectGame()) });
-      state.selectedId = saved.gameId;
-      await bootstrap();
-      toast('game_saved');
+      const id = state.selectedGameId;
+      const saved = await api(id ? `/games/${id}` : '/games', {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(collectGame())
+      });
+      state.selectedDomainId = saved.domainId;
+      state.selectedGameId = saved.gameId;
+      state.games = await api('/games');
+      refreshDomainSelects();
+      renderDomains();
+      renderGames();
+      fillGame(saved);
+      toast('게임 저장 완료');
     };
 
-    $('#assetForm').onsubmit = async (event) => {
+    $('#problemForm').onsubmit = async (event) => {
       event.preventDefault();
-      const method = state.selectedId ? 'PUT' : 'POST';
-      const path = state.selectedId ? `/assets/${state.selectedId}` : '/assets';
-      await api(path, { method, body: JSON.stringify(collectAsset()) });
-      await renderList();
-      toast('asset_saved');
+      const id = state.selectedProblemId;
+      const saved = await api(id ? `/problems/${id}` : '/problems', {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(collectProblem())
+      });
+      state.selectedProblemId = saved.problemId;
+      await renderProblems();
+      fillProblem(saved);
+      toast('문제 저장 완료');
     };
 
-    $('#saveVersion').onclick = async () => {
-      if (!state.selectedId) return toast('select_asset_first');
-      await api('/asset-versions', { method: 'POST', body: JSON.stringify(collectVersion()) });
-      toast('asset_version_saved');
-    };
+    $('#deleteDomain').onclick = async () => removeSelected('domain');
+    $('#deleteGame').onclick = async () => removeSelected('game');
+    $('#deleteProblem').onclick = async () => removeSelected('problem');
 
-    $('#uploadAsset').onclick = async () => {
-      const form = $('#assetForm');
-      const file = form.elements.uploadFile.files[0];
-      if (!file) return toast('select_file_first');
-
-      const formData = new FormData();
-      if (state.selectedId) formData.append('assetId', state.selectedId);
-      formData.append('file', file);
-      formData.append('targetType', form.elements.uploadTargetType.value);
-      formData.append('gameId', form.elements.uploadGameId.value);
-      if (form.elements.uploadProblemId.value) formData.append('problemId', form.elements.uploadProblemId.value);
-      if (form.elements.uploadChoiceId.value) formData.append('choiceId', form.elements.uploadChoiceId.value);
-      formData.append('assetRole', form.elements.uploadAssetRole.value);
-      formData.append('assetType', form.elements.uploadAssetType.value);
-      if (form.elements.uploadCreatedByAdminId.value) {
-        formData.append('createdByAdminId', form.elements.uploadCreatedByAdminId.value);
+    async function removeSelected(type) {
+      const config = {
+        domain: [state.selectedDomainId, '/game-domains/', '도메인 삭제 완료'],
+        game: [state.selectedGameId, '/games/', '게임 삭제 완료'],
+        problem: [state.selectedProblemId, '/problems/', '문제 삭제 완료']
+      }[type];
+      if (!config[0]) return;
+      if (!confirm('선택한 항목을 삭제할까요?')) return;
+      await api(`${config[1]}${config[0]}`, { method: 'DELETE' });
+      if (type === 'domain') {
+        state.selectedDomainId = null;
+        state.selectedGameId = null;
+        state.selectedProblemId = null;
+        await bootstrap();
       }
-
-      const uploaded = await apiForm('/assets/upload', formData);
-      state.selectedId = uploaded.assetId;
-      await renderList();
-      fillAsset(state.assets.find(a => String(a.assetId) === String(uploaded.assetId)) ?? { assetId: uploaded.assetId });
-      $('#selectedMeta').textContent = `#${uploaded.assetId}`;
-      toast('s3_upload_complete');
-    };
-
-    $('#deleteProblem').onclick = async () => removeSelected('/problems/', 'problem_deleted');
-    $('#deleteGame').onclick = async () => removeSelected('/games/', 'game_deleted');
-    $('#deleteAsset').onclick = async () => removeSelected('/assets/', 'asset_deleted');
-
-    async function removeSelected(prefix, message) {
-      if (!state.selectedId) return;
-      if (!confirm('delete_selected?')) return;
-      await api(`${prefix}${state.selectedId}`, { method: 'DELETE' });
-      newItem();
-      await renderList();
-      toast(message);
+      if (type === 'game') {
+        state.selectedGameId = null;
+        state.selectedProblemId = null;
+        state.games = await api('/games');
+        renderGames();
+        showProblemPlaceholder();
+      }
+      if (type === 'problem') {
+        state.selectedProblemId = null;
+        await renderProblems();
+      }
+      toast(config[2]);
     }
-
-    document.querySelectorAll('.tab').forEach(tab => tab.onclick = () => switchTab(tab.dataset.tab));
-    $('#newBtn').onclick = newItem;
-    $('#filterGame').onchange = renderList;
-    $('#filterStatus').onchange = renderList;
-    $('#addChoice').onclick = () => addChoiceBlock();
-    $('#addProblemAsset').onclick = () => addProblemAssetBlock();
 
     bootstrap().catch(error => toast(error.message));
   </script>

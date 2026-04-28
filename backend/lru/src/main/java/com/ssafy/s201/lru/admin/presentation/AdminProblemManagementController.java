@@ -7,6 +7,7 @@ import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.AssetResponse;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.AssetUploadResponse;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.AssetVersionRequest;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.AssetVersionResponse;
+import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.DomainRequest;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.DomainResponse;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.GameRequest;
 import com.ssafy.s201.lru.admin.presentation.dto.AdminDtos.GameResponse;
@@ -47,9 +48,24 @@ public class AdminProblemManagementController {
         return service.getDomains();
     }
 
+    @PostMapping("/game-domains")
+    public DomainResponse createDomain(@RequestBody DomainRequest request) {
+        return call(() -> service.createDomain(request));
+    }
+
+    @PutMapping("/game-domains/{domainId}")
+    public DomainResponse updateDomain(@PathVariable long domainId, @RequestBody DomainRequest request) {
+        return call(() -> service.updateDomain(domainId, request));
+    }
+
+    @DeleteMapping("/game-domains/{domainId}")
+    public void deleteDomain(@PathVariable long domainId) {
+        callVoid(() -> service.deleteDomain(domainId));
+    }
+
     @GetMapping("/games")
-    public List<GameResponse> getGames() {
-        return service.getGames();
+    public List<GameResponse> getGames(@RequestParam(required = false) Long domainId) {
+        return service.getGames(domainId);
     }
 
     @PostMapping("/games")
