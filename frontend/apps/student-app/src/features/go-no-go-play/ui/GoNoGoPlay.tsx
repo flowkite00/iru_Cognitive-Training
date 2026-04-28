@@ -13,12 +13,8 @@ const KOREAN_TEXT = {
     'GO\uAC00 \uB098\uC624\uBA74 \uBE68\uAC04 \uD48D\uC120\uC744 \uB204\uB974\uACE0, NO GO\uAC00 \uB098\uC624\uBA74 \uD30C\uB780 \uD48D\uC120\uC744 \uBCF4\uACE0 \uAE30\uB2E4\uB824\uC694.',
   start: '\uC2DC\uC791\uD558\uAE30',
   fixationGuide: '\uAC00\uC6B4\uB370\uB97C \uC798 \uBCF4\uACE0 \uC900\uBE44\uD574\uC694.',
-  goGuide: '\uBE68\uAC04 \uD48D\uC120\uC774 \uB098\uC654\uC5B4\uC694! \uD48D\uC120\uC744 \uB20C\uB7EC\uC694.',
-  noGoGuide: '\uD30C\uB780 \uD48D\uC120\uC774 \uB098\uC654\uC5B4\uC694. \uB204\uB974\uC9C0 \uB9D0\uACE0 \uAE30\uB2E4\uB824\uC694.',
   goLabel: 'GO',
   noGoLabel: 'NO GO',
-  correct: '\uCC38 \uC798\uD588\uC5B4\uC694!',
-  retry: '\uD55C \uBC88 \uB354 \uD574\uBD10\uC694!',
   doneTitle: '\uB05D\uB0AC\uC5B4\uC694!',
   doneDescription: 'GO / NO GO \uB180\uC774\uB97C \uBAA8\uB450 \uB9C8\uCCE4\uC5B4\uC694.',
   restart: '\uB2E4\uC2DC\uD558\uAE30',
@@ -26,8 +22,6 @@ const KOREAN_TEXT = {
 
 export function GoNoGoPlay({
   currentTrial,
-  feedbackText,
-  feedbackTone,
   phase,
   startGame,
   handleStimulusPress,
@@ -69,23 +63,6 @@ export function GoNoGoPlay({
           >
             <Image contentFit="contain" source={balloonImage} style={styles.stimulusImage} />
           </Pressable>
-          <Text style={styles.helperText}>{isGoTrial ? KOREAN_TEXT.goGuide : KOREAN_TEXT.noGoGuide}</Text>
-        </View>
-      ) : null}
-
-      {phase === 'feedback' ? (
-        <View style={styles.centerContent}>
-          <View
-            style={[
-              styles.feedbackBadge,
-              feedbackTone === 'correct' ? styles.feedbackCorrect : styles.feedbackWrong,
-            ]}
-          >
-            <Text style={styles.feedbackBadgeText}>
-              {feedbackTone === 'correct' ? KOREAN_TEXT.correct : KOREAN_TEXT.retry}
-            </Text>
-          </View>
-          <Text style={styles.feedbackText}>{feedbackText}</Text>
         </View>
       ) : null}
 
@@ -186,30 +163,6 @@ const styles = StyleSheet.create({
   stimulusImage: {
     height: 300,
     width: 210,
-  },
-  feedbackBadge: {
-    borderRadius: 999,
-    marginBottom: 18,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-  },
-  feedbackCorrect: {
-    backgroundColor: '#dff2cf',
-  },
-  feedbackWrong: {
-    backgroundColor: '#ffe0d3',
-  },
-  feedbackBadgeText: {
-    color: '#242424',
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  feedbackText: {
-    color: '#313131',
-    fontSize: 20,
-    fontWeight: '700',
-    maxWidth: 560,
-    textAlign: 'center',
   },
   pressed: {
     opacity: 0.85,
