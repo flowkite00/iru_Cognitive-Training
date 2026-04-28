@@ -1,27 +1,45 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, type ImageSourcePropType } from 'react-native';
 
 import candyFluffImage from '@/assets/images/n-back/candy-fluff.png';
 import churrosImage from '@/assets/images/n-back/churros.png';
 import popcornImage from '@/assets/images/n-back/popcorn.png';
 import storeImage from '@/assets/images/n-back/store.png';
+import {
+  getPayloadLevels,
+  requireArray,
+  requireBoolean,
+  requireDifficultyLevel,
+  requireNumber,
+  requirePositiveNumber,
+  requireRecord,
+} from '@/src/features/session-flow/model/backendPayload';
+import {
+  getAssignedBackendTrainingGame,
+  getBackendTrainingGameLevels,
+  getTrainingFlowState,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import type {
+  GameLayoutTimerStatePair,
+  GameProblemResult,
+} from '@/src/features/session-flow/types';
 
-import { buildNBackTrialResult, mockNBackSession } from './mockTrials';
-import type { NBackPhase, NBackTrialResult } from './types';
+import type { NBackPhase, NBackSession, NBackTrial, NBackTrialResult } from './types';
 
 const BLANK_DURATION_MS = 1000;
-
-const SNACK_IMAGES: ImageSourcePropType[] = [
+const LOCAL_SNACK_IMAGES = [
   candyFluffImage,
   churrosImage,
   popcornImage,
-];
+] as const satisfies readonly ImageSourcePropType[];
 
 export type UseNBackPlayResult = {
   currentSnack: ImageSourcePropType | null;
   hasSubmittedResponse: boolean;
   introSnackImages: readonly ImageSourcePropType[];
   isSessionComplete: boolean;
+  layoutTimer: GameLayoutTimerStatePair;
   phase: NBackPhase;
   recordResponse: () => void;
   remainingQuestionCount: number;
@@ -31,28 +49,39 @@ export type UseNBackPlayResult = {
 };
 
 export function useNBackPlay(): UseNBackPlayResult {
-  const session = mockNBackSession;
+  const session = useMemo(() => readBackendNBackSession(), []);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [phase, setPhase] = useState<NBackPhase>('intro');
   const [currentResult, setCurrentResult] = useState<NBackTrialResult | null>(null);
   const resultHistoryRef = useRef<NBackTrialResult[]>([]);
+  const backendResultHistoryRef = useRef<GameProblemResult[]>([]);
   const currentResultRef = useRef<NBackTrialResult | null>(null);
   const shownAtRef = useRef<number | null>(null);
   const [snackScale] = useState(() => new Animated.Value(2));
 
   const currentTrial = session.problems[currentIndex] ?? null;
-  const currentSnack = currentTrial ? SNACK_IMAGES[currentTrial.assetIndex] ?? null : null;
+  const currentSnack = currentTrial ? getSnackSource(session, currentTrial) : null;
+  const introSnackImages = useMemo(
+    () => LOCAL_SNACK_IMAGES,
+    [],
+  );
   const hasSubmittedResponse = currentResult !== null;
   const isSessionComplete = phase === 'finished';
   const remainingQuestionCount = isSessionComplete
     ? 0
     : Math.max(session.problemCount - currentIndex, 0);
 
-  const commitTrialResult = useCallback((trialResult: NBackTrialResult) => {
-    currentResultRef.current = trialResult;
-    setCurrentResult(trialResult);
-    resultHistoryRef.current.push(trialResult);
-  }, []);
+  const commitTrialResult = useCallback(
+    (trialResult: NBackTrialResult, trial: NBackTrial, trialIndex: number) => {
+      currentResultRef.current = trialResult;
+      setCurrentResult(trialResult);
+      resultHistoryRef.current.push(trialResult);
+      backendResultHistoryRef.current.push(
+        toNBackProblemResult(session, trial, trialResult, trialIndex),
+      );
+    },
+    [session],
+  );
 
   useEffect(() => {
     if (phase === 'intro' || phase === 'finished' || !currentTrial) {
@@ -72,11 +101,11 @@ export function useNBackPlay(): UseNBackPlayResult {
             trialIndex: currentIndex,
           });
 
-          commitTrialResult(trialResult);
+          commitTrialResult(trialResult, currentTrial, currentIndex);
         }
 
         setPhase('blank');
-      }, session.answerTimeMs);
+      }, currentTrial.answerTimeMs ?? session.answerTimeMs);
 
       return () => clearTimeout(showTimer);
     }
@@ -100,7 +129,6 @@ export function useNBackPlay(): UseNBackPlayResult {
     currentTrial,
     commitTrialResult,
     phase,
-    session.answerTimeMs,
     session.problemCount,
     session.session_id,
   ]);
@@ -121,7 +149,7 @@ export function useNBackPlay(): UseNBackPlayResult {
       return;
     }
 
-    console.warn('N-Back mock submission payload', resultHistoryRef.current);
+    saveAssignedTrainingGameResults('memory', backendResultHistoryRef.current);
   }, [phase]);
 
   const recordResponse = () => {
@@ -139,7 +167,7 @@ export function useNBackPlay(): UseNBackPlayResult {
       trialIndex: currentIndex,
     });
 
-    commitTrialResult(trialResult);
+    commitTrialResult(trialResult, currentTrial, currentIndex);
   };
 
   const startGame = () => {
@@ -147,6 +175,8 @@ export function useNBackPlay(): UseNBackPlayResult {
     setCurrentResult(null);
     currentResultRef.current = null;
     resultHistoryRef.current = [];
+    backendResultHistoryRef.current = [];
+    saveAssignedTrainingGameResults('memory', []);
     shownAtRef.current = null;
     setPhase('show');
   };
@@ -154,13 +184,176 @@ export function useNBackPlay(): UseNBackPlayResult {
   return {
     currentSnack,
     hasSubmittedResponse,
-    introSnackImages: SNACK_IMAGES,
+    introSnackImages,
     isSessionComplete,
+    layoutTimer: {
+      question: {
+        durationMs: currentTrial?.answerTimeMs ?? session.answerTimeMs,
+        isRunning: phase === 'show',
+        resetKey: `${currentIndex}-show`,
+      },
+      total: {
+        durationMs: session.problemCount * (session.answerTimeMs + BLANK_DURATION_MS),
+        isRunning: phase !== 'intro' && phase !== 'finished',
+        resetKey: 'n-back-session',
+      },
+    },
     phase,
     recordResponse,
     remainingQuestionCount,
     snackScale,
     startGame,
     storeImage,
+  };
+}
+
+function toNBackProblemResult(
+  session: NBackSession,
+  trial: NBackTrial,
+  trialResult: NBackTrialResult,
+  trialIndex: number,
+): GameProblemResult {
+  return {
+    answerChangeCount: 0,
+    durationMs: trialResult.reaction_time_ms ?? trial.answerTimeMs ?? session.answerTimeMs,
+    isCorrect: trialResult.is_correct,
+    orderNo: trialIndex + 1,
+    presentedPayload: JSON.stringify(trial),
+    problemId: null,
+    resultPayload: {
+      assetId: trial.assetId,
+      assetIndex: trial.assetIndex,
+      backLevel: trial.backLevel,
+      difficultyLevel: session.difficultyLevel,
+      isTarget: trial.isTarget,
+      outcome: trialResult.outcome,
+      reactionTimeMs: trialResult.reaction_time_ms,
+      response: trialResult.response,
+      trialIndex: trialIndex + 1,
+    },
+    resultType: 'TRIAL',
+    selectedAnswer: trialResult.response ? 'TAP' : 'NONE',
+  };
+}
+
+function readBackendNBackSession(): NBackSession {
+  const payloadLevels = getPayloadLevels(getBackendTrainingGameLevels('memory'), 'N_BACK');
+  const firstPayload = payloadLevels[0].payload;
+  const assetList = readBackendAssetList(firstPayload);
+  const problems = payloadLevels.flatMap(({ payload }, levelIndex) => {
+    const context = `N_BACK.levels[${levelIndex}].payload`;
+    const answerTimeMs = requirePositiveNumber(payload, 'answerTimeMs', context);
+    const questions = requireArray(payload.questions, `${context}.questions`);
+
+    return questions.map((question, index) =>
+      toNBackTrial(question, answerTimeMs, `${context}.questions[${index}]`),
+    );
+  });
+
+  if (problems.length === 0) {
+    throw new Error('N_BACK: backend questions are empty.');
+  }
+
+  return {
+    answerTimeMs: requirePositiveNumber(firstPayload, 'answerTimeMs', 'N_BACK.levels[0].payload'),
+    assetList,
+    checkPer: requireNumber(firstPayload, 'checkPer', 'N_BACK.levels[0].payload'),
+    difficultyLevel: readDifficultyLevel(firstPayload.difficultyLevel),
+    node_types: assetList.length,
+    problemCount: problems.length,
+    problems,
+    session_id: readBackendNBackSessionId(firstPayload),
+  };
+}
+
+function readBackendNBackSessionId(firstPayload: Record<string, unknown>) {
+  const sessionId = firstPayload.sessionId;
+
+  if (typeof sessionId === 'number' && Number.isFinite(sessionId)) {
+    return String(sessionId);
+  }
+
+  if (typeof sessionId === 'string' && sessionId.length > 0) {
+    return sessionId;
+  }
+
+  const trainingFlow = getTrainingFlowState();
+  const backendGame = getAssignedBackendTrainingGame('memory');
+
+  if (trainingFlow && backendGame) {
+    return `${trainingFlow.trainingSessionId}-${backendGame.sessionGameId}`;
+  }
+
+  return 'n-back-v1-session';
+}
+
+function toNBackTrial(
+  question: unknown,
+  answerTimeMs: number,
+  context: string,
+): NBackTrial {
+  const backendQuestion = requireRecord(question, context);
+
+  return {
+    answerTimeMs,
+    assetId: requireNumber(backendQuestion, 'assetId', context),
+    assetIndex: requireNumber(backendQuestion, 'assetIndex', context),
+    backLevel: requireNumber(backendQuestion, 'backLevel', context),
+    isTarget: requireBoolean(backendQuestion, 'isTarget', context),
+  };
+}
+
+function getSnackSource(session: NBackSession, trial: NBackTrial) {
+  const assetUri = LOCAL_SNACK_IMAGES[trial.assetIndex % LOCAL_SNACK_IMAGES.length];
+
+  if (!assetUri) {
+    throw new Error('N_BACK: local snack assets are empty.');
+  }
+
+  return assetUri;
+}
+
+function readBackendAssetList(firstPayload: Record<string, unknown>) {
+  const backendAssetList = requireArray(
+    firstPayload.assetList,
+    'N_BACK.levels[0].payload.assetList',
+  );
+
+  return backendAssetList.map((asset, index) => {
+    if (typeof asset === 'string') {
+      return asset;
+    }
+
+    throw new Error(`N_BACK.assetList[${index}]: expected string.`);
+  });
+}
+
+function readDifficultyLevel(value: unknown): NBackSession['difficultyLevel'] {
+  return requireDifficultyLevel(value, [1, 2, 3] as const, 'N_BACK.difficultyLevel');
+}
+
+function buildNBackTrialResult(params: {
+  reactionTimeMs: number | null;
+  response: boolean;
+  sessionId: string;
+  trialIndex: number;
+  trial: NBackTrial;
+}): NBackTrialResult {
+  const { reactionTimeMs, response, sessionId, trial, trialIndex } = params;
+  const outcome = trial.isTarget
+    ? response
+      ? 'hit'
+      : 'omission_error'
+    : response
+      ? 'commission_error'
+      : 'correct_rejection';
+
+  return {
+    is_correct: outcome === 'hit' || outcome === 'correct_rejection',
+    outcome,
+    reaction_time_ms: reactionTimeMs,
+    response,
+    session_id: sessionId,
+    trial_index: trialIndex,
   };
 }

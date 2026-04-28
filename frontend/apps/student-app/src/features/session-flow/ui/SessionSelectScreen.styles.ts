@@ -87,6 +87,9 @@ export const styles = StyleSheet.create({
     backgroundColor: '#fff5d9',
     transform: [{ scale: 0.98 }],
   },
+  sessionButtonDisabled: {
+    opacity: 0.55,
+  },
   sessionButtonPrefix: {
     color: '#222222',
     fontSize: 22,
@@ -103,6 +106,19 @@ export const styles = StyleSheet.create({
     lineHeight: 38,
     marginTop: 2,
     textAlign: 'center',
+  },
+  feedbackText: {
+    color: '#b42318',
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: 0,
+    lineHeight: 20,
+    marginTop: 14,
+    minHeight: 20,
+    textAlign: 'center',
+  },
+  feedbackTextHidden: {
+    opacity: 0,
   },
   characterArea: {
     alignItems: 'center',

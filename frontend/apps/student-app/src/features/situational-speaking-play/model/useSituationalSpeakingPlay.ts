@@ -1,22 +1,50 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ImageSourcePropType } from 'react-native';
 
+import fallbackContextImage from '@/assets/images/situational-speaking/references/animal-cast-reference.png';
 import {
-  getSituationalSpeakingProblemsByLevel,
-  type SituationalSpeakingChoice,
-  type SituationalSpeakingLevel,
-  type SituationalSpeakingProblem,
-} from './problems';
+  getPayloadLevels,
+  optionalNumber,
+  optionalString,
+  requireArray,
+  requireBoolean,
+  requireDifficultyLevel,
+  requirePositiveNumber,
+  requireRecord,
+  requireString,
+  toImageSource,
+  toNullableProblemId,
+} from '@/src/features/session-flow/model/backendPayload';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import type {
+  GameLayoutTimerStatePair,
+  GameProblemResult,
+} from '@/src/features/session-flow/types';
 
-const SESSION_TOTAL_MS = 45_000;
-const ROUND_COUNT = 2;
-const ROUND_MS = SESSION_TOTAL_MS / ROUND_COUNT;
+import type {
+  SituationalChoiceKind,
+  SituationalSpeakingChoice,
+  SituationalSpeakingLevel,
+  SituationalSpeakingProblem,
+} from './types';
+
 const SELECTED_HOLD_MS = 900;
+
+type SituationalSpeakingSession = {
+  problems: SituationalSpeakingProblem[];
+  totalTimeLimitMs: number;
+};
 
 export type UseSituationalSpeakingPlayResult = {
   choices: SituationalSpeakingChoice[];
   completeRound: (choice?: SituationalSpeakingChoice) => void;
   currentProblem: SituationalSpeakingProblem;
+  layoutTimer: GameLayoutTimerStatePair;
   phase: 'intro' | 'playing' | 'done';
+  remainingCount: number;
   resetSession: () => void;
   selectedChoice: SituationalSpeakingChoice | null;
   selectedChoiceId: string | null;
@@ -25,9 +53,8 @@ export type UseSituationalSpeakingPlayResult = {
 };
 
 export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
-  const level: SituationalSpeakingLevel = 1;
-  const [problemSeed, setProblemSeed] = useState(() => createSeed());
-  const [choiceSeed, setChoiceSeed] = useState(() => createSeed());
+  const session = useMemo(() => readBackendSituationalSession(), []);
+  const sessionProblems = session.problems;
   const [roundIndex, setRoundIndex] = useState(0);
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
   const [sessionEnded, setSessionEnded] = useState(false);
@@ -36,17 +63,12 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   const roundSettledRef = useRef(false);
   const roundTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectedHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const roundStartedAtRef = useRef<number | null>(null);
+  const resultHistoryRef = useRef<GameProblemResult[]>([]);
+  const completeRoundRef = useRef<(choice?: SituationalSpeakingChoice) => void>(() => undefined);
 
-  const levelProblems = useMemo(() => getSituationalSpeakingProblemsByLevel(level), [level]);
-  const sessionProblems = useMemo(
-    () => shuffle(levelProblems, problemSeed).slice(0, ROUND_COUNT),
-    [levelProblems, problemSeed],
-  );
   const currentProblem = sessionProblems[Math.min(roundIndex, sessionProblems.length - 1)];
-  const choices = useMemo(
-    () => shuffle(currentProblem.choices, choiceSeed),
-    [choiceSeed, currentProblem.choices],
-  );
+  const choices = currentProblem.choices;
   const selectedChoice = choices.find((choice) => choice.id === selectedChoiceId) ?? null;
 
   const clearTimers = useCallback(() => {
@@ -63,14 +85,19 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
   const advanceRound = useCallback(() => {
     if (roundIndex >= sessionProblems.length - 1) {
+      saveAssignedTrainingGameResults('language', resultHistoryRef.current);
       setSessionEnded(true);
       return;
     }
 
     setSelectedChoiceId(null);
     setRoundIndex((current) => current + 1);
-    setChoiceSeed(createSeed());
-  }, [roundIndex, sessionProblems.length]);
+    roundSettledRef.current = false;
+    roundStartedAtRef.current = Date.now();
+    roundTimeoutRef.current = setTimeout(() => {
+      completeRoundRef.current();
+    }, sessionProblems[roundIndex + 1].answerTimeMs);
+  }, [roundIndex, sessionProblems]);
 
   const completeRound = useCallback(
     (choice?: SituationalSpeakingChoice) => {
@@ -80,6 +107,15 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
       roundSettledRef.current = true;
       clearTimers();
+      resultHistoryRef.current = [
+        ...resultHistoryRef.current,
+        toSituationalProblemResult({
+          choice: choice ?? null,
+          problem: currentProblem,
+          questionStartedAt: roundStartedAtRef.current,
+          trialIndex: resultHistoryRef.current.length,
+        }),
+      ];
 
       if (choice) {
         setSelectedChoiceId(choice.id);
@@ -89,40 +125,49 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
       advanceRound();
     },
-    [advanceRound, clearTimers, hasStarted, sessionEnded],
+    [advanceRound, clearTimers, currentProblem, hasStarted, sessionEnded],
   );
 
+  completeRoundRef.current = completeRound;
+
   const startGame = useCallback(() => {
-    setProblemSeed(createSeed());
-    setChoiceSeed(createSeed());
+    clearTimers();
+    resultHistoryRef.current = [];
+    saveAssignedTrainingGameResults('language', []);
     setRoundIndex(0);
     setSelectedChoiceId(null);
     setSessionEnded(false);
     setHasStarted(true);
-  }, []);
-
-  useEffect(() => {
     roundSettledRef.current = false;
-
-    if (!hasStarted || sessionEnded) {
-      clearTimers();
-      return;
-    }
-
+    roundStartedAtRef.current = Date.now();
     roundTimeoutRef.current = setTimeout(() => {
-      completeRound();
-    }, ROUND_MS);
+      completeRoundRef.current();
+    }, sessionProblems[0].answerTimeMs);
+  }, [clearTimers, sessionProblems]);
 
-    return clearTimers;
-  }, [clearTimers, completeRound, currentProblem.id, hasStarted, sessionEnded]);
+  useEffect(() => clearTimers, [clearTimers]);
 
   const phase = !hasStarted ? 'intro' : sessionEnded ? 'done' : 'playing';
+  const remainingCount = sessionEnded ? 0 : Math.max(sessionProblems.length - roundIndex, 0);
 
   return {
     choices,
     completeRound,
     currentProblem,
+    layoutTimer: {
+      question: {
+        durationMs: currentProblem.answerTimeMs,
+        isRunning: phase === 'playing' && selectedChoiceId === null,
+        resetKey: currentProblem.id,
+      },
+      total: {
+        durationMs: session.totalTimeLimitMs,
+        isRunning: phase === 'playing',
+        resetKey: 'situational-speaking-session',
+      },
+    },
     phase,
+    remainingCount,
     resetSession: startGame,
     selectedChoice,
     selectedChoiceId,
@@ -131,21 +176,172 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   };
 }
 
-function shuffle<T>(items: readonly T[], seed: number): T[] {
-  const result = [...items];
-  let currentSeed = seed;
+function readBackendSituationalSession(): SituationalSpeakingSession {
+  const payloadLevels = getPayloadLevels(getBackendTrainingGameLevels('language'), 'SOCIAL_SKILL');
+  let totalSessionSeconds = 0;
+  const problems = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
+    const context = `SOCIAL_SKILL.levels[${levelIndex}].payload`;
+    const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+    const answerTimeMs = requirePositiveNumber(payload, 'answerTimeMs', context);
+    const levelTotalSessionTime = optionalNumber(payload, 'totalSessionTime');
+    const questions = requireArray(payload.questions, `${context}.questions`);
 
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    currentSeed = (currentSeed * 9301 + 49297) % 233280;
-    const randomIndex = Math.floor((currentSeed / 233280) * (index + 1));
-    const temp = result[index];
-    result[index] = result[randomIndex];
-    result[randomIndex] = temp;
+    totalSessionSeconds = Math.max(totalSessionSeconds, levelTotalSessionTime ?? 0);
+
+    return questions.map((question, index) =>
+      toSituationalProblem(
+        question,
+        {
+          answerTimeMs,
+          difficultyLevel,
+        },
+        `${context}.questions[${index}]`,
+      ),
+    );
+  });
+
+  if (problems.length === 0) {
+    throw new Error('SOCIAL_SKILL: backend questions are empty.');
   }
 
-  return result;
+  return {
+    problems,
+    totalTimeLimitMs:
+      totalSessionSeconds > 0
+        ? totalSessionSeconds * 1000
+        : problems.reduce((sum, problem) => sum + problem.answerTimeMs, 0),
+  };
 }
 
-function createSeed() {
-  return Date.now() + Math.floor(Math.random() * 1000);
+function toSituationalProblem(
+  question: unknown,
+  config: {
+    answerTimeMs: number;
+    difficultyLevel: number;
+  },
+  context: string,
+): SituationalSpeakingProblem {
+  const backendQuestion = requireRecord(question, context);
+  const questionId = requireString(backendQuestion, 'questionId', context);
+  const contextImageUrl = optionalString(backendQuestion, 'contextImageUrl') ?? null;
+  const contextImage = readContextImage(contextImageUrl, `${context}.contextImageUrl`);
+  const audioUrl = optionalString(backendQuestion, 'audioUrl') ?? '';
+  const questionText =
+    optionalString(backendQuestion, 'question') ?? 'Choose the right response.';
+  const options = requireArray(backendQuestion.options, `${context}.options`)
+    .map((option, index) => toSituationalChoice(option, `${context}.options[${index}]`, index));
+  const answer = options.find((choice) => choice.kind === 'correct');
+
+  if (!answer) {
+    throw new Error(`${context}.options: expected correct answer.`);
+  }
+
+  return {
+    answerTimeMs: config.answerTimeMs,
+    audioUrl,
+    choices: options,
+    contextImage,
+    contextImageUrl: contextImageUrl ?? '',
+    contextType: 'social-skill',
+    correctChoiceId: answer.id,
+    id: questionId,
+    illustrationPrompt: contextImageUrl ?? '',
+    level: readDifficultyLevel(config.difficultyLevel),
+    sceneId: questionId,
+    situation: questionText,
+    speakerA: 'A',
+    speakerALine: questionText,
+  };
+}
+
+function readContextImage(
+  contextImageUrl: string | null,
+  context: string,
+): ImageSourcePropType {
+  if (!contextImageUrl) {
+    return fallbackContextImage;
+  }
+
+  return toImageSource(contextImageUrl, context);
+}
+
+function toSituationalChoice(
+  option: unknown,
+  context: string,
+  optionIndex: number,
+): SituationalSpeakingChoice {
+  const backendOption = requireRecord(option, context);
+  const optionOrder = optionalNumber(backendOption, 'optionOrder') ?? optionIndex;
+  const optionId = optionalNumber(backendOption, 'optionId');
+  const kind = toChoiceKind(requireString(backendOption, 'type', context));
+  const isAnswer = requireBoolean(backendOption, 'isAnswer', context);
+
+  return {
+    id: optionId ? String(optionId) : `option-${optionOrder}`,
+    kind: isAnswer ? 'correct' : kind,
+    text: requireString(backendOption, 'optionText', context),
+  };
+}
+
+function toChoiceKind(value: string): SituationalChoiceKind {
+  if (value === 'CORRECT') {
+    return 'correct';
+  }
+
+  if (value === 'WEIRD') {
+    return 'offTopic';
+  }
+
+  if (value === 'HOSTILE') {
+    return 'hurtful';
+  }
+
+  throw new Error(`SOCIAL_SKILL.choice.type: unsupported type ${value}.`);
+}
+
+function toSituationalProblemResult({
+  choice,
+  problem,
+  questionStartedAt,
+  trialIndex,
+}: {
+  choice: SituationalSpeakingChoice | null;
+  problem: SituationalSpeakingProblem;
+  questionStartedAt: number | null;
+  trialIndex: number;
+}): GameProblemResult {
+  const submittedAt = Date.now();
+
+  return {
+    answerChangeCount: 0,
+    durationMs: submittedAt - (questionStartedAt ?? submittedAt),
+    isCorrect: choice?.id === problem.correctChoiceId,
+    orderNo: trialIndex + 1,
+    presentedPayload: JSON.stringify({
+      choices: problem.choices,
+      questionId: problem.id,
+      speakerALine: problem.speakerALine,
+    }),
+    problemId: toNullableProblemId(problem.id),
+    resultPayload: {
+      audioUrl: problem.audioUrl,
+      choiceKind: choice?.kind ?? null,
+      contextImageUrl: problem.contextImageUrl,
+      correctChoiceId: problem.correctChoiceId,
+      difficultyLevel: problem.level,
+      questionId: problem.id,
+      selectedChoiceId: choice?.id ?? null,
+      trialIndex: trialIndex + 1,
+    },
+    resultType: 'TRIAL',
+    selectedAnswer: choice?.id ?? 'NONE',
+  };
+}
+
+function readDifficultyLevel(value: number): SituationalSpeakingLevel {
+  return requireDifficultyLevel(
+    value,
+    [1, 2, 3, 4, 5] as const,
+    'SOCIAL_SKILL.difficultyLevel',
+  );
 }

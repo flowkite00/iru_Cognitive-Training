@@ -1,13 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { mockTrials } from './mockTrials';
-import type { GoNoGoPhase, GoNoGoTrial } from './types';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import {
+  getPayloadLevels,
+  optionalNumber,
+  requireArray,
+  requireBoolean,
+  requirePositiveNumber,
+  requireRecord,
+} from '@/src/features/session-flow/model/backendPayload';
+import type {
+  GameLayoutTimerStatePair,
+  GameProblemResult,
+} from '@/src/features/session-flow/types';
 
-const FIXATION_MS = 500;
-const STIMULUS_MS = 900;
+import type { GoNoGoPhase, GoNoGoTrial } from './types';
 
 export type UseGoNoGoPlayResult = {
   currentTrial: GoNoGoTrial | null;
+  layoutTimer: GameLayoutTimerStatePair;
   phase: GoNoGoPhase;
   remainingCount: number;
   startGame: () => void;
@@ -16,12 +30,17 @@ export type UseGoNoGoPlayResult = {
 };
 
 export function useGoNoGoPlay(): UseGoNoGoPlayResult {
+  const session = useMemo(() => readBackendGoNoGoSession(), []);
   const [phase, setPhase] = useState<GoNoGoPhase>('intro');
   const [currentIndex, setCurrentIndex] = useState(0);
+  const resultHistoryRef = useRef<GameProblemResult[]>([]);
+  const recordedTrialIndexesRef = useRef<Set<number>>(new Set());
+  const stimulusStartedAtRef = useRef<number | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const currentTrial = mockTrials[currentIndex] ?? null;
-  const remainingCount = phase === 'done' ? 0 : Math.max(mockTrials.length - currentIndex, 0);
+  const currentTrial = session.trials[currentIndex] ?? null;
+  const remainingCount =
+    phase === 'done' ? 0 : Math.max(session.trials.length - currentIndex, 0);
 
   const clearScheduledStep = () => {
     if (timeoutRef.current) {
@@ -34,7 +53,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     setCurrentIndex((prevIndex) => {
       const nextIndex = prevIndex + 1;
 
-      if (nextIndex >= mockTrials.length) {
+      if (nextIndex >= session.trials.length) {
         setPhase('done');
         return prevIndex;
       }
@@ -44,9 +63,52 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     });
   };
 
+  const recordTrialResult = (response: boolean) => {
+    if (!currentTrial) {
+      return;
+    }
+
+    if (recordedTrialIndexesRef.current.has(currentIndex)) {
+      return;
+    }
+
+    recordedTrialIndexesRef.current.add(currentIndex);
+
+    const submittedAt = Date.now();
+    const startedAt = stimulusStartedAtRef.current ?? submittedAt;
+    const durationMs = response
+      ? submittedAt - startedAt
+      : currentTrial.stimulusMs ?? session.stimulusMs;
+    const reactionTimeMs = response ? durationMs : null;
+    const isCorrect = currentTrial.stimulusType === 'GO' ? response : !response;
+    const result: GameProblemResult = {
+      answerChangeCount: 0,
+      durationMs,
+      isCorrect,
+      orderNo: currentIndex + 1,
+      presentedPayload: JSON.stringify(currentTrial),
+      problemId: null,
+      resultPayload: {
+        difficultyLevel: currentTrial.difficultyLevel ?? null,
+        reactionTimeMs,
+        response,
+        stimulusType: currentTrial.stimulusType,
+        trialIndex: currentIndex + 1,
+      },
+      resultType: 'TRIAL',
+      selectedAnswer: response ? 'TAP' : 'NONE',
+    };
+
+    resultHistoryRef.current = [...resultHistoryRef.current, result];
+  };
+
   const startGame = () => {
     clearScheduledStep();
     setCurrentIndex(0);
+    resultHistoryRef.current = [];
+    recordedTrialIndexesRef.current = new Set();
+    stimulusStartedAtRef.current = null;
+    saveAssignedTrainingGameResults('attention', []);
     setPhase('fixation');
   };
 
@@ -56,6 +118,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     }
 
     clearScheduledStep();
+    recordTrialResult(true);
     moveToNextTrial();
   };
 
@@ -65,22 +128,30 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     if (phase === 'fixation') {
       timeoutRef.current = setTimeout(() => {
         setPhase('stimulus');
-      }, FIXATION_MS);
+      }, currentTrial?.fixationMs ?? session.fixationMs);
     }
 
     if (phase === 'stimulus') {
+      stimulusStartedAtRef.current = Date.now();
       timeoutRef.current = setTimeout(() => {
         if (!currentTrial) {
           setPhase('done');
           return;
         }
 
+        recordTrialResult(false);
         moveToNextTrial();
-      }, STIMULUS_MS);
+      }, currentTrial.stimulusMs ?? session.stimulusMs);
     }
 
     return clearScheduledStep;
-  }, [currentTrial, phase]);
+  }, [currentTrial, phase, session.fixationMs, session.stimulusMs]);
+
+  useEffect(() => {
+    if (phase === 'done') {
+      saveAssignedTrainingGameResults('attention', resultHistoryRef.current);
+    }
+  }, [phase]);
 
   const stimulusLabel = useMemo(() => {
     if (!currentTrial) {
@@ -92,10 +163,77 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
 
   return {
     currentTrial,
+    layoutTimer: {
+      question: {
+        durationMs: currentTrial?.stimulusMs ?? session.stimulusMs,
+        isRunning: phase === 'stimulus',
+        resetKey: `${currentIndex}-stimulus`,
+      },
+      total: {
+        durationMs: session.totalTimeLimitMs,
+        isRunning: phase !== 'intro' && phase !== 'done',
+        resetKey: 'go-no-go-session',
+      },
+    },
     phase,
     remainingCount,
     startGame,
     stimulusLabel,
     handleStimulusPress,
+  };
+}
+
+function readBackendGoNoGoSession() {
+  const payloadLevels = getPayloadLevels(getBackendTrainingGameLevels('attention'), 'GO_NOGO');
+  const trials = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
+    const context = `GO_NOGO.levels[${levelIndex}].payload`;
+    const questions = requireArray(payload.questions, `${context}.questions`);
+    const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+    const fixationMs = requirePositiveNumber(payload, 'fixationMs', context);
+    const stimulusMs = requirePositiveNumber(payload, 'sdMs', context);
+
+    return questions.map((question, index) =>
+      toGoNoGoTrial(
+        question,
+        index,
+        difficultyLevel,
+        fixationMs,
+        stimulusMs,
+        `${context}.questions[${index}]`,
+      ),
+    );
+  });
+
+  if (trials.length === 0) {
+    throw new Error('GO_NOGO: backend questions are empty.');
+  }
+
+  return {
+    fixationMs: trials[0].fixationMs ?? 0,
+    stimulusMs: trials[0].stimulusMs ?? 0,
+    totalTimeLimitMs: trials.reduce(
+      (sum, trial) => sum + (trial.fixationMs ?? 0) + (trial.stimulusMs ?? 0),
+      0,
+    ),
+    trials,
+  };
+}
+
+function toGoNoGoTrial(
+  question: unknown,
+  index: number,
+  difficultyLevel: number,
+  fixationMs: number,
+  stimulusMs: number,
+  context: string,
+): GoNoGoTrial {
+  const backendQuestion = requireRecord(question, context);
+
+  return {
+    difficultyLevel,
+    fixationMs,
+    order: optionalNumber(backendQuestion, 'order') ?? index + 1,
+    stimulusMs,
+    stimulusType: requireBoolean(backendQuestion, 'go', context) ? 'GO' : 'NOGO',
   };
 }

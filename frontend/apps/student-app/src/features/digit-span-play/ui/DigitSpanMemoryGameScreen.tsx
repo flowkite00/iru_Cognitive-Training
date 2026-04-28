@@ -1,9 +1,18 @@
+import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { DigitSpanMemoryPlay } from './DigitSpanMemoryPlay';
 import { useDigitSpanMemoryPlay } from '../model/useDigitSpanMemoryPlay';
 
 export function DigitSpanMemoryGameScreen() {
+  return (
+    <AssignedGameGate areaId="memory" gameId="digit-span">
+      <DigitSpanMemoryGameContent />
+    </AssignedGameGate>
+  );
+}
+
+function DigitSpanMemoryGameContent() {
   const digitSpanState = useDigitSpanMemoryPlay();
 
   return (
@@ -11,6 +20,9 @@ export function DigitSpanMemoryGameScreen() {
       activeGameId="digit-span"
       areaId="memory"
       isAreaComplete={digitSpanState.stage === 'finished'}
+      questionTimer={digitSpanState.layoutTimer.question}
+      remainingQuestionCount={digitSpanState.remainingCount}
+      totalTimer={digitSpanState.layoutTimer.total}
     >
       <DigitSpanMemoryPlay {...digitSpanState} />
     </GameLayout>

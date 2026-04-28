@@ -1,8 +1,37 @@
-import { useCallback, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Animated, View, type LayoutChangeEvent } from 'react-native';
 
-import { LEVELS, createPuzzle, createSeed, getPoleFromPoint, isValidMove } from './puzzle';
-import type { BoardBounds, Disk, Level, Mode, PoleId, PuzzleState } from './types';
+import {
+  getBackendTrainingGamePayload,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import {
+  requireArray,
+  requireBoolean,
+  requireDifficultyLevel,
+  requireNumber,
+  requirePositiveNumber,
+  requireRecord,
+  requireString,
+} from '@/src/features/session-flow/model/backendPayload';
+import type {
+  GameLayoutTimerStatePair,
+  GameProblemResult,
+} from '@/src/features/session-flow/types';
+
+import {
+  createPuzzleFromConfig,
+  getPoleFromPoint,
+  isValidMove,
+} from './puzzle';
+import type {
+  BoardBounds,
+  Disk,
+  HanoiPuzzleConfig,
+  Level,
+  PoleId,
+  PuzzleState,
+} from './types';
 
 export type UseTowerOfHanoiPlayResult = {
   boardBounds: BoardBounds | null;
@@ -11,28 +40,38 @@ export type UseTowerOfHanoiPlayResult = {
   dragPosition: Animated.ValueXY;
   finishDrag: (moveX: number, moveY: number) => void;
   handleBoardLayout: (event: LayoutChangeEvent) => void;
+  diskCount: number;
+  layoutTimer: GameLayoutTimerStatePair;
   level: Level;
+  minMoves: number;
   moveCount: number;
   phase: 'intro' | 'playing' | 'cleared';
   phaseCleared: boolean;
   puzzle: PuzzleState;
+  remainingCount: number;
   startGame: () => void;
   startDiskDrag: (poleId: PoleId, diskId: string) => void;
   warningMessage: string | null;
 };
 
+const INVALID_FORWARD_MOVE =
+  '\uC791\uC740 \uC6D0\uBC18 \uC704\uC5D0\uB294 \uD070 \uC6D0\uBC18\uC744 \uC62C\uB9B4 \uC218 \uC5C6\uC5B4\uC694.';
+const INVALID_REVERSE_MOVE =
+  '\uD070 \uC6D0\uBC18 \uC704\uC5D0\uB294 \uC791\uC740 \uC6D0\uBC18\uC744 \uC62C\uB9B4 \uC218 \uC5C6\uC5B4\uC694.';
+
 export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
-  const level: Level = 1;
-  const mode = 'forward' satisfies Mode;
+  const config = useRef(readBackendHanoiConfig()).current;
   const [hasStarted, setHasStarted] = useState(false);
   const [moveCount, setMoveCount] = useState(0);
   const [phaseCleared, setPhaseCleared] = useState(false);
   const [warningMessage, setWarningMessage] = useState<string | null>(null);
-  const [puzzle, setPuzzle] = useState<PuzzleState>(() => createPuzzle(1, 'forward', createSeed()));
+  const [puzzle, setPuzzle] = useState<PuzzleState>(() => createPuzzleFromConfig(config));
   const [boardBounds, setBoardBounds] = useState<BoardBounds | null>(null);
   const [draggingDiskId, setDraggingDiskId] = useState<string | null>(null);
   const [dragSourcePole, setDragSourcePole] = useState<PoleId | null>(null);
   const [dragPosition] = useState(() => new Animated.ValueXY());
+  const invalidMoveCountRef = useRef(0);
+  const startedAtRef = useRef<number | null>(null);
 
   const boardRef = useRef<View>(null);
 
@@ -69,11 +108,10 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
       return;
     }
 
-    if (!isValidMove(mode, movingDisk, targetTop)) {
+    if (!isValidMove(config.mode, movingDisk, targetTop)) {
+      invalidMoveCountRef.current += 1;
       setWarningMessage(
-        mode === 'forward'
-          ? '작은 도넛 위에는 큰 도넛을 올릴 수 없어요.'
-          : '큰 도넛 위에는 작은 도넛을 올릴 수 없어요.',
+        config.mode === 'forward' ? INVALID_FORWARD_MOVE : INVALID_REVERSE_MOVE,
       );
       return;
     }
@@ -94,7 +132,7 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
       poles: nextPoles,
     }));
     setMoveCount((current) => current + 1);
-    setPhaseCleared(nextPoles.c.length === LEVELS[level].diskCount);
+    setPhaseCleared(nextPoles[config.targetPeg].length === config.diskCount);
   };
 
   const finishDrag = (moveX: number, moveY: number) => {
@@ -118,17 +156,19 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
     completeMove(sourcePole, targetPole);
   };
 
-
   const startGame = useCallback(() => {
     setMoveCount(0);
     setPhaseCleared(false);
     setWarningMessage(null);
-    setPuzzle(createPuzzle(level, mode, createSeed()));
+    invalidMoveCountRef.current = 0;
+    startedAtRef.current = Date.now();
+    saveAssignedTrainingGameResults('problem-solving', []);
+    setPuzzle(createPuzzleFromConfig(config));
     setDraggingDiskId(null);
     setDragSourcePole(null);
     dragPosition.setValue({ x: 0, y: 0 });
     setHasStarted(true);
-  }, [dragPosition, level, mode]);
+  }, [config, dragPosition]);
 
   const startDiskDrag = useCallback(
     (poleId: PoleId, diskId: string) => {
@@ -145,6 +185,22 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
 
   const phase = !hasStarted ? 'intro' : phaseCleared ? 'cleared' : 'playing';
 
+  useEffect(() => {
+    if (!phaseCleared) {
+      return;
+    }
+
+    const submittedAt = Date.now();
+    saveAssignedTrainingGameResults('problem-solving', [
+      toHanoiProblemResult({
+        config,
+        durationMs: submittedAt - (startedAtRef.current ?? submittedAt),
+        invalidMoveCount: invalidMoveCountRef.current,
+        moveCount,
+      }),
+    ]);
+  }, [config, moveCount, phaseCleared]);
+
   return {
     boardBounds,
     boardRef,
@@ -152,13 +208,119 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
     dragPosition,
     finishDrag,
     handleBoardLayout,
-    level,
+    diskCount: config.diskCount,
+    layoutTimer: {
+      question: {
+        durationMs: config.timeLimitMs,
+        isRunning: phase === 'playing',
+        resetKey: 'hanoi-problem',
+      },
+      total: {
+        durationMs: config.timeLimitMs,
+        isRunning: phase === 'playing',
+        resetKey: 'hanoi-session',
+      },
+    },
+    level: config.difficultyLevel,
+    minMoves: config.minMoves,
     moveCount,
     phase,
     phaseCleared,
     puzzle,
+    remainingCount: phaseCleared ? 0 : 1,
     startGame,
     startDiskDrag,
     warningMessage,
   };
+}
+
+function toHanoiProblemResult({
+  config,
+  durationMs,
+  invalidMoveCount,
+  moveCount,
+}: {
+  config: HanoiPuzzleConfig;
+  durationMs: number;
+  invalidMoveCount: number;
+  moveCount: number;
+}): GameProblemResult {
+  return {
+    answerChangeCount: invalidMoveCount,
+    durationMs,
+    isCorrect: true,
+    orderNo: 1,
+    presentedPayload: JSON.stringify(config),
+    problemId: null,
+    resultPayload: {
+      difficultyLevel: config.difficultyLevel,
+      diskCount: config.diskCount,
+      invalidMoveCount,
+      isSuccess: true,
+      minMoves: config.minMoves,
+      moveCount,
+      reverseMode: config.mode === 'reverse',
+      startPeg: config.startPeg,
+      targetPeg: config.targetPeg,
+      timeLimitMs: config.timeLimitMs,
+    },
+    resultType: 'SUMMARY',
+    selectedAnswer: 'CLEARED',
+  };
+}
+
+function readBackendHanoiConfig(): HanoiPuzzleConfig {
+  const payload = getBackendTrainingGamePayload('problem-solving');
+  const data = requireRecord(payload, 'HANOI.payload');
+  const context = 'HANOI.payload';
+  const disks = requireArray(data.disks, `${context}.disks`).map((disk, index) =>
+    toHanoiDisk(disk, `${context}.disks[${index}]`),
+  );
+  const difficultyLevel = readDifficultyLevel(data.difficultyLevel);
+  const diskCount = requirePositiveNumber(data, 'diskCount', context);
+
+  if (disks.length < diskCount) {
+    throw new Error(`${context}.disks: expected at least ${diskCount} disks.`);
+  }
+
+  return {
+    difficultyLevel,
+    diskCount,
+    disks: disks.slice(0, diskCount),
+    minMoves: requirePositiveNumber(data, 'minMoves', context),
+    mode: requireBoolean(data, 'reverseMode', context) ? 'reverse' : 'forward',
+    startPeg: readPeg(requireNumber(data, 'startPeg', context), `${context}.startPeg`),
+    targetPeg: readPeg(requireNumber(data, 'targetPeg', context), `${context}.targetPeg`),
+    timeLimitMs: requirePositiveNumber(data, 'timeLimitMs', context),
+  };
+}
+
+function toHanoiDisk(disk: unknown, context: string): Disk {
+  const backendDisk = requireRecord(disk, context);
+
+  return {
+    color: requireString(backendDisk, 'colorCode', context),
+    id: String(requireNumber(backendDisk, 'diskId', context)),
+    size: requireNumber(backendDisk, 'sizeOrder', context),
+  };
+}
+
+function readDifficultyLevel(value: unknown): Level {
+  return requireDifficultyLevel(value, [1, 2, 3] as const, 'HANOI.payload.difficultyLevel');
+}
+
+function readPeg(value: number, context: string): PoleId {
+  if (value === 0) {
+    return 'a';
+  }
+
+  if (value === 1) {
+    return 'b';
+  }
+
+  if (value === 2) {
+    return 'c';
+  }
+
+  throw new Error(`${context}: expected 0, 1, or 2.`);
 }

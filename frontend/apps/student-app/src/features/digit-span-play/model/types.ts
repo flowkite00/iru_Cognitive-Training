@@ -4,9 +4,12 @@ export type Stage = 'intro' | 'playing' | 'transition' | 'finished';
 export type RoundOutcome = 'failed' | 'success' | null;
 
 export type Problem = {
+  answerSequence: number[];
+  difficultyLevel: number;
   dwellMs: number;
   id: string;
   mode: GameMode;
+  order: number;
   sequence: number[];
 };
 
