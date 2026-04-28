@@ -2,8 +2,15 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import learningCenterImage from '@/assets/images/learning-center.png';
+import forestImage from '@/assets/images/forest.png';
+import starElephantImage from '@/assets/images/star-elephant.png';
 import { clearSessionFlow } from '@/src/features/session-flow/model/store';
+
+const COMPLETE_TEXT = {
+  backToStart: '\uCC98\uC74C\uC73C\uB85C',
+  description: '\uC624\uB298\uC758 \uB124 \uAC00\uC9C0 \uAC8C\uC784\uC744 \uBAA8\uB450 \uB9C8\uCCE4\uC5B4\uC694.',
+  title: '\uC815\uB9D0 \uBA4B\uC838\uC694!',
+} as const;
 
 export default function CompleteScreen() {
   const handleRestartPress = () => {
@@ -14,19 +21,26 @@ export default function CompleteScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.stage}>
-        <Image contentFit="contain" source={learningCenterImage} style={styles.image} />
+        <View style={styles.copyGroup}>
+          <Text style={styles.title}>{COMPLETE_TEXT.title}</Text>
+          <Text style={styles.description}>{COMPLETE_TEXT.description}</Text>
+        </View>
 
-        <Text style={styles.title}>참 잘했어요!</Text>
-        <Text style={styles.description}>오늘의 네 가지 게임을 모두 마쳤어요.</Text>
+        <View style={styles.scene}>
+          <Image contentFit="contain" source={forestImage} style={styles.forestImage} />
+          <Image contentFit="contain" source={starElephantImage} style={styles.elephantImage} />
+        </View>
 
-        <Pressable
-          accessibilityLabel="처음으로"
-          accessibilityRole="button"
-          onPress={handleRestartPress}
-          style={({ pressed }) => [styles.restartButton, pressed && styles.buttonPressed]}
-        >
-          <Text style={styles.restartButtonText}>처음으로</Text>
-        </Pressable>
+        <View style={styles.actionGroup}>
+          <Pressable
+            accessibilityLabel={COMPLETE_TEXT.backToStart}
+            accessibilityRole="button"
+            onPress={handleRestartPress}
+            style={({ pressed }) => [styles.restartButton, pressed && styles.buttonPressed]}
+          >
+            <Text style={styles.restartButtonText}>{COMPLETE_TEXT.backToStart}</Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -50,48 +64,76 @@ const styles = StyleSheet.create({
     maxHeight: '100%',
     maxWidth: 1180,
     overflow: 'hidden',
-    paddingHorizontal: 40,
+    paddingHorizontal: 56,
     position: 'relative',
     width: '100%',
   },
-  image: {
-    height: 180,
-    marginBottom: 12,
-    width: 220,
+  copyGroup: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'absolute',
+    top: 56,
+    zIndex: 2,
+  },
+  scene: {
+    alignItems: 'center',
+    bottom: -90,
+    height: 716,
+    justifyContent: 'flex-end',
+    maxWidth: 1560,
+    position: 'absolute',
+    width: '134%',
+  },
+  forestImage: {
+    bottom: 0,
+    height: 716,
+    position: 'absolute',
+    width: '100%',
+  },
+  elephantImage: {
+    bottom: 228,
+    height: 365,
+    position: 'absolute',
+    width: 410,
+  },
+  actionGroup: {
+    alignItems: 'center',
+    bottom: 52,
+    position: 'absolute',
+    zIndex: 3,
   },
   title: {
     color: '#242424',
-    fontSize: 44,
+    fontSize: 54,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 54,
-    marginBottom: 10,
+    lineHeight: 64,
+    marginBottom: 8,
     textAlign: 'center',
   },
   description: {
     color: '#4d4d4d',
-    fontSize: 22,
+    fontSize: 28,
     fontWeight: '700',
     letterSpacing: 0,
-    lineHeight: 30,
-    marginBottom: 28,
+    lineHeight: 38,
     textAlign: 'center',
   },
   restartButton: {
     alignItems: 'center',
     backgroundColor: '#242424',
-    borderRadius: 16,
+    borderRadius: 18,
+    height: 68,
     justifyContent: 'center',
-    minWidth: 180,
-    paddingHorizontal: 30,
-    paddingVertical: 16,
+    minWidth: 210,
+    paddingHorizontal: 34,
   },
   restartButtonText: {
     color: '#ffffff',
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 26,
+    lineHeight: 30,
     textAlign: 'center',
   },
   buttonPressed: {
