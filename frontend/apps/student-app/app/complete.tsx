@@ -1,11 +1,44 @@
+import { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import learningCenterImage from '@/assets/images/learning-center.png';
-import { clearSessionFlow } from '@/src/features/session-flow/model/store';
+import { uploadAttentionSession } from '@/src/features/session-flow/model/attentionUploadClient';
+import {
+  clearSessionFlow,
+  getAttentionUploadPayload,
+} from '@/src/features/session-flow/model/store';
 
 export default function CompleteScreen() {
+  const uploadStartedRef = useRef(false);
+  const [attentionUploadStatus, setAttentionUploadStatus] = useState('attention local-ready');
+
+  useEffect(() => {
+    if (uploadStartedRef.current) {
+      return;
+    }
+
+    uploadStartedRef.current = true;
+    const payload = getAttentionUploadPayload();
+
+    if (payload == null) {
+      setAttentionUploadStatus('attention empty');
+      return;
+    }
+
+    uploadAttentionSession(payload)
+      .then((result) => {
+        setAttentionUploadStatus(result.message);
+        console.warn('student-app attention upload result', result);
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        setAttentionUploadStatus(`attention upload error: ${message}`);
+        console.warn('student-app attention upload error', message);
+      });
+  }, []);
+
   const handleRestartPress = () => {
     clearSessionFlow();
     router.replace('/');
@@ -18,6 +51,8 @@ export default function CompleteScreen() {
 
         <Text style={styles.title}>참 잘했어요!</Text>
         <Text style={styles.description}>오늘의 네 가지 게임을 모두 마쳤어요.</Text>
+
+        <Text style={styles.uploadStatus}>{attentionUploadStatus}</Text>
 
         <Pressable
           accessibilityLabel="처음으로"
@@ -75,6 +110,15 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
     lineHeight: 30,
     marginBottom: 28,
+    textAlign: 'center',
+  },
+  uploadStatus: {
+    color: '#6b7280',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0,
+    lineHeight: 16,
+    marginBottom: 12,
     textAlign: 'center',
   },
   restartButton: {

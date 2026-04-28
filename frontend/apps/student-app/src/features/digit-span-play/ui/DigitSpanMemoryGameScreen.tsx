@@ -19,6 +19,9 @@ function DigitSpanMemoryGameContent() {
     <GameLayout
       activeGameId="digit-span"
       areaId="memory"
+      isAttentionMonitoringActive={
+        digitSpanState.stage !== 'intro' && digitSpanState.stage !== 'finished'
+      }
       isAreaComplete={digitSpanState.stage === 'finished'}
       questionTimer={digitSpanState.layoutTimer.question}
       remainingQuestionCount={digitSpanState.remainingCount}

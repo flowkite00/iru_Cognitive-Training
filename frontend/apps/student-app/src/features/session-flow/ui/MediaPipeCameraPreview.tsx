@@ -12,26 +12,17 @@ import {
 } from 'react-native-vision-camera';
 import { useRunOnJS } from 'react-native-worklets-core';
 
-type MediaPipeFaceResult = {
-  confidence: number;
-  error?: string;
-  faceCount: number;
-  facePresent: boolean;
-  facialTransformationMatrix?: number[];
-  landmarks: NormalizedLandmark[];
-  landmarksCount: number;
-  pluginStatus: MediaPipePluginStatus;
-  timestampMs: number;
-};
-
-type MediaPipePluginStatus =
-  | 'disabled'
-  | 'error'
-  | 'initializing'
-  | 'model-unavailable'
-  | 'native-unavailable'
-  | 'no-image'
-  | 'ok';
+import {
+  createAttentionFrameSample,
+  createInitialAttentionCalibration,
+  isAttentionCalibrationReady,
+  updateAttentionCalibration,
+  type AttentionCalibrationState,
+  type AttentionFrameSample,
+  type MediaPipeFaceResult,
+  type MediaPipePluginStatus,
+  type NormalizedLandmark,
+} from '@/src/features/attention-monitoring';
 
 type NativeFaceLandmarksResult = {
   error?: string;
@@ -41,15 +32,13 @@ type NativeFaceLandmarksResult = {
     facialTransformationMatrix?: number[];
     landmarks?: Array<{ x?: number; y?: number; z?: number }>;
   }>;
+  frameHeight?: number;
+  frameQuality?: MediaPipeFaceResult['frameQuality'];
+  frameWidth?: number;
+  inputTimestampMs?: number;
   status?: string;
   timestampMs?: number;
   payloadJson?: string;
-};
-
-type NormalizedLandmark = {
-  x: number;
-  y: number;
-  z?: number;
 };
 
 type HeadPose = {
@@ -627,26 +616,41 @@ const toMediaPipeFaceResult = (
       ? (JSON.parse(nativeResult.payloadJson) as NativeFaceLandmarksResult)
       : nativeResult;
   const firstFace = parsedResult?.faces?.[0];
-  const landmarks =
-    firstFace?.landmarks?.filter(
-      point => typeof point.x === 'number' && typeof point.y === 'number',
-    ).map(point => ({
-      x: point.x ?? 0,
-      y: point.y ?? 0,
-      z: point.z,
+  const faces =
+    parsedResult?.faces?.map((face, index) => ({
+      index,
+      landmarks:
+        face.landmarks?.filter(
+          point => typeof point.x === 'number' && typeof point.y === 'number',
+        ).map(point => ({
+          x: point.x ?? 0,
+          y: point.y ?? 0,
+          z: point.z,
+        })) ?? [],
+      blendshapes: face.blendshapes ?? {},
+      facialTransformationMatrix: face.facialTransformationMatrix ?? [],
     })) ?? [];
+  const landmarks = faces[0]?.landmarks ?? [];
   const facePresent = (parsedResult?.faceCount ?? 0) > 0 && landmarks.length > 0;
-  const blendshapes = firstFace?.blendshapes ?? {};
+  const blendshapes = faces[0]?.blendshapes ?? firstFace?.blendshapes ?? {};
+  const pluginStatus = pluginStatusFromNative(parsedResult?.status);
 
   return {
     timestampMs: parsedResult?.timestampMs ?? Date.now(),
+    inputTimestampMs: parsedResult?.inputTimestampMs,
     faceCount: parsedResult?.faceCount ?? 0,
     facePresent,
-    facialTransformationMatrix: firstFace?.facialTransformationMatrix,
+    faces,
+    facialTransformationMatrix: faces[0]?.facialTransformationMatrix,
     confidence: confidenceFromBlendshapes(facePresent, blendshapes),
     landmarks,
     landmarksCount: landmarks.length,
-    pluginStatus: pluginStatusFromNative(parsedResult?.status),
+    blendshapes,
+    frameHeight: parsedResult?.frameHeight,
+    frameQuality: parsedResult?.frameQuality,
+    frameWidth: parsedResult?.frameWidth,
+    pluginStatus,
+    status: pluginStatus,
     error: parsedResult?.error,
   };
 };
@@ -663,6 +667,10 @@ export function MediaPipeCameraPreview({
   const lastAcceptedSampleAtRef = useRef<number | null>(null);
   const calibrationAnchorSnapshotRef = useRef<MotionSnapshot | null>(null);
   const previousMotionSnapshotRef = useRef<MotionSnapshot | null>(null);
+  const attentionCalibrationRef = useRef<AttentionCalibrationState>(
+    createInitialAttentionCalibration(),
+  );
+  const previousAttentionSampleRef = useRef<AttentionFrameSample | undefined>(undefined);
 
   const nativePlugin = useMemo<FrameProcessorPlugin | undefined>(
     () =>
@@ -693,28 +701,34 @@ export function MediaPipeCameraPreview({
         lastAcceptedSampleAtRef.current = null;
         calibrationAnchorSnapshotRef.current = null;
         previousMotionSnapshotRef.current = null;
+        attentionCalibrationRef.current = createInitialAttentionCalibration();
+        previousAttentionSampleRef.current = undefined;
         setStatusText(result.error ?? `MediaPipe status: ${result.pluginStatus}`);
         return;
       }
 
-      const leftEAR = result.facePresent ? calculateEAR(result.landmarks, LEFT_EYE) : null;
-      const rightEAR = result.facePresent ? calculateEAR(result.landmarks, RIGHT_EYE) : null;
-      const avgEAR =
-        leftEAR != null && rightEAR != null ? (leftEAR + rightEAR) / 2 : null;
-      const gazeDeviation = result.facePresent
-        ? gazeDeviationFromIris(result.landmarks)
-        : null;
-      const headPose = headPoseFromMatrix(result.facialTransformationMatrix);
-      const headAway = isHeadAway(headPose);
-      const faceCenteredScore = faceCenteredScoreFromLandmarks(result.landmarks);
-      const faceBox = boundingBoxFromLandmarks(result.landmarks);
-      const selectedFaceArea = faceBox == null ? 0 : faceBox.width * faceBox.height;
-      const faceDetectedScore = result.facePresent ? 100 : 0;
-      const facePresentScore = result.facePresent ? 1 : 0;
-      const inputQualityScore = inputQualityScoreFromMetrics({
-        faceCenteredScore,
-        faceDetectedScore,
+      const previousAcceptedSamples = attentionCalibrationRef.current.acceptedSamples;
+      const attentionSample = createAttentionFrameSample({
+        result,
+        previousSample: previousAttentionSampleRef.current,
+        baselineEAR: attentionCalibrationRef.current.baselineEAR,
       });
+      attentionCalibrationRef.current = updateAttentionCalibration(
+        attentionCalibrationRef.current,
+        attentionSample,
+      );
+      previousAttentionSampleRef.current = attentionSample;
+
+      const avgEAR = attentionSample.avgEAR;
+      const gazeDeviation = attentionSample.gazeDeviation;
+      const headPose = attentionSample.headPose;
+      const headAway = attentionSample.headAway;
+      const faceCenteredScore = attentionSample.faceCenteredScore;
+      const faceBox = boundingBoxFromLandmarks(result.landmarks);
+      const selectedFaceArea = attentionSample.selectedFaceArea;
+      const faceDetectedScore = attentionSample.faceDetectedScore;
+      const facePresentScore = result.facePresent ? 1 : 0;
+      const inputQualityScore = attentionSample.inputQualityScore;
       const distanceState = evaluateDistanceState({
         faceArea: selectedFaceArea,
         faceCenteredScore,
@@ -750,13 +764,8 @@ export function MediaPipeCameraPreview({
       const motionState = stricterMotionState(frameMotionState, anchorMotionState);
       previousMotionSnapshotRef.current = motionSnapshot;
       const sampleAccepted =
-        result.facePresent &&
+        attentionCalibrationRef.current.acceptedSamples > previousAcceptedSamples &&
         result.landmarksCount >= MIN_RECOGNITION_LANDMARKS &&
-        result.confidence >= RECOGNITION_CONFIDENCE_THRESHOLD &&
-        avgEAR != null &&
-        avgEAR >= MIN_ACCEPTED_EAR &&
-        gazeDeviation != null &&
-        gazeDeviation <= MAX_ACCEPTED_GAZE_DEVIATION &&
         distanceState.level !== 'far' &&
         motionState.level !== 'moving' &&
         !headAway;
@@ -767,15 +776,16 @@ export function MediaPipeCameraPreview({
           lastAcceptedAt != null &&
           result.timestampMs - lastAcceptedAt > MAX_CALIBRATION_SAMPLE_GAP_MS
         ) {
+          attentionCalibrationRef.current = createInitialAttentionCalibration();
+          previousAttentionSampleRef.current = undefined;
           acceptedSamplesRef.current = 0;
           calibrationStartedAtRef.current = result.timestampMs;
           calibrationAnchorSnapshotRef.current = motionSnapshot;
         }
-        calibrationStartedAtRef.current ??= result.timestampMs;
+        calibrationStartedAtRef.current ??= attentionCalibrationRef.current.startedAtMs ?? result.timestampMs;
         calibrationAnchorSnapshotRef.current ??= motionSnapshot;
         lastAcceptedSampleAtRef.current = result.timestampMs;
-        acceptedSamplesRef.current += 1;
-        const elapsedMs = result.timestampMs - calibrationStartedAtRef.current;
+        acceptedSamplesRef.current = attentionCalibrationRef.current.acceptedSamples;
         setStatusText(
           collectingStatusText({
             acceptedSamples: acceptedSamplesRef.current,
@@ -785,8 +795,7 @@ export function MediaPipeCameraPreview({
         );
 
         if (
-          elapsedMs >= CALIBRATION_MS &&
-          acceptedSamplesRef.current >= CALIBRATION_MIN_ACCEPTED_SAMPLES
+          isAttentionCalibrationReady(attentionCalibrationRef.current, result.timestampMs)
         ) {
           onRecognized({
             confidence: result.confidence,
@@ -805,6 +814,8 @@ export function MediaPipeCameraPreview({
         calibrationStartedAtRef.current = null;
         lastAcceptedSampleAtRef.current = null;
         calibrationAnchorSnapshotRef.current = null;
+        attentionCalibrationRef.current = createInitialAttentionCalibration();
+        previousAttentionSampleRef.current = undefined;
       }
 
       setStatusText(
@@ -837,8 +848,10 @@ export function MediaPipeCameraPreview({
           faceCount: 0,
           facePresent: false,
           confidence: 0,
+          faces: [],
           landmarks: [],
           landmarksCount: 0,
+          blendshapes: {},
           pluginStatus: 'native-unavailable',
           error: 'MediaPipe frame processor plugin is not registered.',
         });
@@ -853,6 +866,8 @@ export function MediaPipeCameraPreview({
           toMediaPipeFaceResult({
             ...nativeResult,
             timestampMs: Date.now(),
+            frameWidth: frame.width,
+            frameHeight: frame.height,
           }),
         );
       });

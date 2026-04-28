@@ -19,6 +19,9 @@ function ShadowMatchGameContent() {
     <GameLayout
       activeGameId="shadow-match"
       areaId="attention"
+      isAttentionMonitoringActive={
+        shadowMatchState.phase !== 'intro' && shadowMatchState.phase !== 'done'
+      }
       isAreaComplete={shadowMatchState.phase === 'done'}
       questionTimer={shadowMatchState.layoutTimer.question}
       remainingQuestionCount={shadowMatchState.remainingCount}

@@ -19,6 +19,9 @@ function VocabularyContextGameContent() {
     <GameLayout
       activeGameId="vocabulary-context"
       areaId="language"
+      isAttentionMonitoringActive={
+        vocabularyState.phase !== 'intro' && vocabularyState.phase !== 'done'
+      }
       isAreaComplete={vocabularyState.phase === 'done'}
       questionTimer={vocabularyState.layoutTimer.question}
       remainingQuestionCount={vocabularyState.remainingCount}

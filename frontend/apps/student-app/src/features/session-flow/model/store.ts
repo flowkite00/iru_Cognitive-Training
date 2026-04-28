@@ -7,6 +7,18 @@ import {
 } from '@/src/entities/training-game';
 
 import { completeTrainingSession, saveGameResults } from '../api';
+import type { AttentionInferenceSource } from '../../attention-monitoring/model/attentionInference';
+import type { AttentionRuntimeLabel } from '../../attention-monitoring/model/attentionRuntimeModel';
+import {
+  createAttentionSummaryPayload,
+  createAttentionWindowPayload,
+} from '../../attention-monitoring/model/attentionWindow';
+import type {
+  AttentionDisplayStatus,
+  AttentionFrameSample,
+  AttentionSummaryPayload,
+  AttentionWindowPayload,
+} from '../../attention-monitoring/model/types';
 import type {
   AgeSession,
   BackendGameType,
@@ -49,6 +61,7 @@ const BACKEND_GAME_TYPE_BY_TRAINING_GAME_ID: Record<TrainingGameId, BackendGameT
 
 export type TrainingFlowState = {
   areaOrder: TrainingAreaId[];
+  attentionSubmittedAreaIds: TrainingAreaId[];
   backendCompletedAt: number | null;
   completedAreaIds: TrainingAreaId[];
   completedAt: number | null;
@@ -63,6 +76,7 @@ export type TrainingFlowState = {
 
 type PersistedSessionFlowState = {
   ageSession: AgeSession | null;
+  attentionUploadPayload: SessionAttentionUploadPayload | null;
   faceRecognitionResult: FaceRecognitionResult | null;
   learningSessionSelection: LearningSessionSelection | null;
   trainingFlow: TrainingFlowState | null;
@@ -78,6 +92,34 @@ let currentFaceRecognitionResult: FaceRecognitionResult | null =
   persistedState.faceRecognitionResult;
 let currentTrainingFlow: TrainingFlowState | null = persistedState.trainingFlow;
 
+export type SessionAttentionSample = AttentionFrameSample & {
+  areaId: TrainingAreaId;
+  displayStatus: AttentionDisplayStatus;
+  gameId: TrainingGameId;
+  inferenceSource?: AttentionInferenceSource;
+  modelPredictionLabel?: string | null;
+  modelUsedFeatureCount?: number | null;
+  runtimeStatus: AttentionRuntimeLabel;
+  sessionId: LearningSessionId;
+  timestamp: string;
+};
+
+export type SessionAttentionUploadPayload = {
+  childId: string;
+  completedAt: string | null;
+  createdAt: string;
+  learningSessionId: LearningSessionId;
+  samples: SessionAttentionSample[];
+  sessionSummary: AttentionSummaryPayload | null;
+  startedAt: string;
+  trainingSessionId: string;
+  windows: AttentionWindowPayload[];
+};
+
+let currentAttentionSamples: SessionAttentionSample[] = [];
+let currentAttentionUploadPayload: SessionAttentionUploadPayload | null =
+  persistedState.attentionUploadPayload;
+
 export type TrainingFlowCompletionTarget =
   | {
       nextAreaId: TrainingAreaId;
@@ -92,6 +134,7 @@ export function saveAgeSession(session: AgeSession) {
   currentLearningSessionSelection = null;
   currentFaceRecognitionResult = null;
   currentTrainingFlow = null;
+  clearAttentionMonitoring();
   persistSessionFlowState();
 }
 
@@ -104,6 +147,7 @@ export function clearAgeSession() {
   currentLearningSessionSelection = null;
   currentFaceRecognitionResult = null;
   currentTrainingFlow = null;
+  clearAttentionMonitoring();
   persistSessionFlowState();
 }
 
@@ -123,6 +167,7 @@ export function saveLearningSessionSelection(
   currentFaceRecognitionResult = null;
   currentTrainingFlow = {
     areaOrder: [...TRAINING_FLOW_AREA_ORDER],
+    attentionSubmittedAreaIds: [],
     backendCompletedAt: null,
     completedAreaIds: [],
     completedAt: null,
@@ -134,6 +179,7 @@ export function saveLearningSessionSelection(
     startedAt: Date.now(),
     trainingSessionId: backendSession.trainingSessionId,
   };
+  clearAttentionMonitoring();
   persistSessionFlowState();
 }
 
@@ -144,6 +190,7 @@ export function getLearningSessionSelection() {
 export function clearLearningSessionSelection() {
   currentLearningSessionSelection = null;
   currentTrainingFlow = null;
+  clearAttentionMonitoring();
   persistSessionFlowState();
 }
 
@@ -159,6 +206,230 @@ export function getFaceRecognitionResult() {
 export function clearFaceRecognitionResult() {
   currentFaceRecognitionResult = null;
   persistSessionFlowState();
+}
+
+const getAttentionChildId = () =>
+  String(
+    currentLearningSessionSelection?.backendSession.childId ??
+      currentAgeSession?.childId ??
+      0,
+  );
+
+const getTrainingSessionId = () => {
+  if (!currentTrainingFlow) {
+    return 'student-app-session-unknown';
+  }
+
+  return String(currentTrainingFlow.trainingSessionId);
+};
+
+const getAttentionBackendGame = (sample?: SessionAttentionSample) => {
+  if (!currentTrainingFlow || !sample) {
+    return null;
+  }
+
+  const gameType = BACKEND_GAME_TYPE_BY_TRAINING_GAME_ID[sample.gameId];
+
+  return currentTrainingFlow.games.find((game) => game.gameType === gameType) ?? null;
+};
+
+const createAttentionContext = (sample?: SessionAttentionSample) => {
+  const backendGame = getAttentionBackendGame(sample);
+
+  return {
+    trainingSessionId: getTrainingSessionId(),
+    sessionGameId: backendGame == null ? null : String(backendGame.sessionGameId),
+    problemResultId: null,
+    childId: getAttentionChildId(),
+    domainId: null,
+    gameId: backendGame == null ? null : String(backendGame.gameId),
+  };
+};
+
+const createAttentionWindows = (
+  samples: SessionAttentionSample[],
+): AttentionWindowPayload[] => {
+  const windows: AttentionWindowPayload[] = [];
+  const sortedSamples = [...samples].sort((a, b) => a.timestampMs - b.timestampMs);
+  let windowSamples: SessionAttentionSample[] = [];
+
+  sortedSamples.forEach((sample) => {
+    const first = windowSamples[0];
+    const shouldStartNextWindow =
+      first != null &&
+      (sample.areaId !== first.areaId ||
+        sample.gameId !== first.gameId ||
+        sample.timestampMs - first.timestampMs >= 1000);
+
+    if (shouldStartNextWindow) {
+      const payload = createAttentionWindowPayload(
+        windowSamples,
+        createAttentionContext(first),
+      );
+      if (payload) {
+        windows.push(payload);
+      }
+      windowSamples = [];
+    }
+
+    windowSamples.push(sample);
+  });
+
+  if (windowSamples.length > 0) {
+    const payload = createAttentionWindowPayload(
+      windowSamples,
+      createAttentionContext(windowSamples[0]),
+    );
+    if (payload) {
+      windows.push(payload);
+    }
+  }
+
+  return windows;
+};
+
+const buildAttentionPayloadFromSamples = ({
+  completedAt,
+  samples,
+  summaryScope,
+  windows,
+}: {
+  completedAt: string | null;
+  samples: SessionAttentionSample[];
+  summaryScope: 'GAME' | 'SESSION';
+  windows: AttentionWindowPayload[];
+}): SessionAttentionUploadPayload | null => {
+  const flowState = currentTrainingFlow;
+
+  if (!flowState && samples.length === 0) {
+    return null;
+  }
+
+  const summaryContextSample =
+    summaryScope === 'GAME' ? samples[0] : undefined;
+  const sessionSummary = createAttentionSummaryPayload(
+    windows,
+    summaryScope,
+    createAttentionContext(summaryContextSample),
+  );
+  const learningSessionId =
+    flowState?.sessionId ?? currentLearningSessionSelection?.sessionId ?? 'A';
+  const firstSample = samples[0];
+  const startedAt = new Date(
+    firstSample?.timestampMs ??
+      flowState?.startedAt ??
+      currentLearningSessionSelection?.selectedAt ??
+      Date.now(),
+  ).toISOString();
+
+  return {
+    childId: getAttentionChildId(),
+    completedAt,
+    createdAt: new Date().toISOString(),
+    learningSessionId,
+    samples: [...samples],
+    sessionSummary,
+    startedAt,
+    trainingSessionId: getTrainingSessionId(),
+    windows,
+  };
+};
+
+export function appendAttentionSample(sample: SessionAttentionSample) {
+  currentAttentionSamples = [...currentAttentionSamples, sample];
+  currentAttentionUploadPayload = null;
+}
+
+export function getAttentionSamples() {
+  return currentAttentionSamples;
+}
+
+export function getAttentionBufferDebugSnapshot() {
+  const payload = buildAttentionUploadPayload();
+
+  return {
+    latestSample: currentAttentionSamples[currentAttentionSamples.length - 1] ?? null,
+    sampleCount: currentAttentionSamples.length,
+    sessionSummary: payload?.sessionSummary ?? null,
+    windowCount: payload?.windows.length ?? 0,
+  };
+}
+
+export function buildAttentionUploadPayload(): SessionAttentionUploadPayload | null {
+  const flowState = currentTrainingFlow;
+  const windows = createAttentionWindows(currentAttentionSamples);
+  const completedAt = flowState?.completedAt == null
+    ? null
+    : new Date(flowState.completedAt).toISOString();
+
+  return buildAttentionPayloadFromSamples({
+    completedAt,
+    samples: currentAttentionSamples,
+    summaryScope: 'SESSION',
+    windows,
+  });
+}
+
+export function buildAttentionAreaUploadPayload(
+  areaId: TrainingAreaId,
+): SessionAttentionUploadPayload | null {
+  const areaSamples = currentAttentionSamples.filter(sample => sample.areaId === areaId);
+  const windows = createAttentionWindows(areaSamples);
+  const lastSample = areaSamples[areaSamples.length - 1];
+
+  return buildAttentionPayloadFromSamples({
+    completedAt: lastSample == null ? null : new Date(lastSample.timestampMs).toISOString(),
+    samples: areaSamples,
+    summaryScope: 'GAME',
+    windows,
+  });
+}
+
+export function finalizeAttentionSession() {
+  const sessionPayload = buildAttentionUploadPayload();
+  currentAttentionUploadPayload = sessionPayload == null
+    ? null
+    : {
+        ...sessionPayload,
+        windows: [],
+      };
+  console.warn('student-app attention upload payload', {
+    sampleCount: currentAttentionUploadPayload?.samples.length ?? 0,
+    sessionSummary: currentAttentionUploadPayload?.sessionSummary ?? null,
+    trainingSessionId: currentAttentionUploadPayload?.trainingSessionId ?? null,
+    windowCount: currentAttentionUploadPayload?.windows.length ?? 0,
+  });
+  persistSessionFlowState();
+
+  return currentAttentionUploadPayload;
+}
+
+export function getAttentionUploadPayload() {
+  return currentAttentionUploadPayload;
+}
+
+export function isAttentionAreaSubmitted(areaId: TrainingAreaId) {
+  return currentTrainingFlow?.attentionSubmittedAreaIds.includes(areaId) ?? false;
+}
+
+export function markAttentionAreaSubmitted(areaId: TrainingAreaId) {
+  if (!currentTrainingFlow || isAttentionAreaSubmitted(areaId)) {
+    return;
+  }
+
+  currentTrainingFlow = {
+    ...currentTrainingFlow,
+    attentionSubmittedAreaIds: [
+      ...currentTrainingFlow.attentionSubmittedAreaIds,
+      areaId,
+    ],
+  };
+  persistSessionFlowState();
+}
+
+export function clearAttentionMonitoring() {
+  currentAttentionSamples = [];
+  currentAttentionUploadPayload = null;
 }
 
 export function getTrainingFlowState() {
@@ -335,6 +606,7 @@ export function completeTrainingArea(areaId: TrainingAreaId): TrainingFlowComple
       completedAt: Date.now(),
     };
     persistSessionFlowState();
+    finalizeAttentionSession();
 
     return { status: 'all-complete' };
   }
@@ -358,6 +630,7 @@ export function clearSessionFlow() {
   currentLearningSessionSelection = null;
   currentFaceRecognitionResult = null;
   currentTrainingFlow = null;
+  clearAttentionMonitoring();
   persistSessionFlowState();
 }
 
@@ -392,9 +665,16 @@ function readPersistedSessionFlowState(): PersistedSessionFlowState {
 
     return {
       ageSession: storedState.ageSession ?? null,
+      attentionUploadPayload: storedState.attentionUploadPayload ?? null,
       faceRecognitionResult: storedState.faceRecognitionResult ?? null,
       learningSessionSelection: storedState.learningSessionSelection ?? null,
-      trainingFlow: storedState.trainingFlow ?? null,
+      trainingFlow: storedState.trainingFlow == null
+        ? null
+        : {
+            ...storedState.trainingFlow,
+            attentionSubmittedAreaIds:
+              storedState.trainingFlow.attentionSubmittedAreaIds ?? [],
+          },
     };
   } catch (error) {
     console.warn('[student-app] failed to restore session flow state', error);
@@ -413,6 +693,7 @@ function persistSessionFlowState() {
     file.write(
       JSON.stringify({
         ageSession: currentAgeSession,
+        attentionUploadPayload: currentAttentionUploadPayload,
         faceRecognitionResult: currentFaceRecognitionResult,
         learningSessionSelection: currentLearningSessionSelection,
         trainingFlow: currentTrainingFlow,
@@ -430,6 +711,7 @@ function getSessionFlowFile() {
 function createEmptyPersistedSessionFlowState(): PersistedSessionFlowState {
   return {
     ageSession: null,
+    attentionUploadPayload: null,
     faceRecognitionResult: null,
     learningSessionSelection: null,
     trainingFlow: null,

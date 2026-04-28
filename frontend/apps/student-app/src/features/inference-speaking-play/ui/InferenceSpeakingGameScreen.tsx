@@ -19,6 +19,9 @@ function InferenceSpeakingGameContent() {
     <GameLayout
       activeGameId="inference-speaking"
       areaId="language"
+      isAttentionMonitoringActive={
+        inferenceState.phase !== 'intro' && inferenceState.phase !== 'done'
+      }
       isAreaComplete={inferenceState.phase === 'done'}
       questionTimer={inferenceState.layoutTimer.question}
       remainingQuestionCount={inferenceState.remainingCount}

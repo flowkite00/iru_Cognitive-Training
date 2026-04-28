@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 import type {
   AgeAuthResult,
   BackendGameType,
@@ -10,17 +8,17 @@ import type {
   TrainingSessionNo,
   TrainingSessionStartResponse,
 } from './types';
+import {
+  DEFAULT_STUDENT_API_BASE_URL,
+  normalizeStudentApiBaseUrl,
+} from './model/apiBaseUrl';
 
 const MIN_SESSION_AGE = 1;
 const MAX_SESSION_AGE = 18;
-const DEFAULT_API_BASE_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:8080/api/v1'
-    : 'http://localhost:8080/api/v1';
 
-const API_BASE_URL = (
-  process.env.EXPO_PUBLIC_API_BASE_URL ?? DEFAULT_API_BASE_URL
-).replace(/\/$/, '');
+const API_BASE_URL = normalizeStudentApiBaseUrl(
+  process.env.EXPO_PUBLIC_API_BASE_URL ?? DEFAULT_STUDENT_API_BASE_URL,
+);
 const BACKEND_GAME_TYPES = new Set<BackendGameType>([
   'DIGIT_SPAN',
   'GO_NOGO',

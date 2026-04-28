@@ -19,6 +19,9 @@ function StarPositionMemoryGameContent() {
     <GameLayout
       activeGameId="star-position"
       areaId="memory"
+      isAttentionMonitoringActive={
+        starPositionState.phase !== 'intro' && !starPositionState.sessionEnded
+      }
       isAreaComplete={starPositionState.sessionEnded}
       questionTimer={starPositionState.layoutTimer.question}
       remainingQuestionCount={starPositionState.remainingCount}
