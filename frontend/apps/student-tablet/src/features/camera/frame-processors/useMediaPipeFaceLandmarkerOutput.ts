@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NativeModules } from 'react-native';
-import { Worklets } from 'react-native-worklets-core';
+import { Worklets, useRunOnJS } from 'react-native-worklets-core';
 import {
   runAsync,
   type Frame,
@@ -228,6 +228,26 @@ export function useMediaPipeFaceLandmarkerOutput({
     });
   }, [onResult]);
 
+  const emitStats = useRunOnJS((stats: CameraDebugSnapshot) => {
+    onStats(stats);
+  }, [onStats]);
+
+  const emitResult = useRunOnJS((result: MediaPipeFaceResult) => {
+    onResult(result);
+  }, [onResult]);
+
+  const emitUnavailableResult = useRunOnJS(() => {
+    sendUnavailableResult();
+  }, [sendUnavailableResult]);
+
+  const emitPluginErrorResult = useRunOnJS((message: string) => {
+    sendPluginErrorResult(new Error(message));
+  }, [sendPluginErrorResult]);
+
+  const emitDrop = useRunOnJS(() => {
+    onDrop();
+  }, [onDrop]);
+
   return useFrameProcessor((frame: Frame) => {
       'worklet';
 
@@ -242,14 +262,14 @@ export function useMediaPipeFaceLandmarkerOutput({
         'worklet';
 
         try {
-          Worklets.runOnJS(() => onStats({
+          emitStats({
             lastProcessedAt: now,
             pixelFormat: frame.pixelFormat,
             resolution: `${frame.width}x${frame.height}`,
-          }));
+          });
 
           if (nativePlugin == null) {
-            Worklets.runOnJS(sendUnavailableResult);
+            emitUnavailableResult();
             return;
           }
 
@@ -261,24 +281,26 @@ export function useMediaPipeFaceLandmarkerOutput({
             frameWidth: nativeResult?.frameWidth ?? toNumber(frame.width),
             frameHeight: nativeResult?.frameHeight ?? toNumber(frame.height),
           });
-          Worklets.runOnJS(() => onResult(result));
+          emitResult(result);
         } catch (error) {
-          Worklets.runOnJS(() => sendPluginErrorResult(error));
-          Worklets.runOnJS(onDrop);
+          emitPluginErrorResult(
+            error instanceof Error ? error.message : 'MediaPipe frame processor failed.',
+          );
+          emitDrop();
         }
       });
       } catch (_error) {
-        Worklets.runOnJS(onDrop);
+        emitDrop();
       }
     },
     [
       enabled,
+      emitDrop,
+      emitPluginErrorResult,
+      emitResult,
+      emitStats,
+      emitUnavailableResult,
       nativePlugin,
-      onDrop,
-      onResult,
-      onStats,
-      sendPluginErrorResult,
-      sendUnavailableResult,
     ],
   );
 }

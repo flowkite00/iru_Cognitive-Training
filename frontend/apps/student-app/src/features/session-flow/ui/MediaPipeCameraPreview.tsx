@@ -64,6 +64,24 @@ type DistanceEvaluation = {
   reasons: string[];
 };
 
+type MotionEvaluation = {
+  centerDelta: number;
+  headPoseDelta: number;
+  landmarkJitter: number;
+  level: 'stable' | 'warn' | 'moving';
+  message: string;
+  reasons: string[];
+};
+
+type MotionSnapshot = {
+  area: number;
+  centerX: number;
+  centerY: number;
+  headPose: HeadPose;
+  landmarks: NormalizedLandmark[];
+  timestampMs: number;
+};
+
 type FrameProcessorPluginInitializer = {
   initFrameProcessorPlugin?: (
     name: string,
@@ -79,6 +97,13 @@ type MediaPipeCameraPreviewProps = {
 const RECOGNITION_CONFIDENCE_THRESHOLD = 0.65;
 const CALIBRATION_MS = 6000;
 const CALIBRATION_MIN_ACCEPTED_SAMPLES = 45;
+const MAX_CALIBRATION_SAMPLE_GAP_MS = 1500;
+const MAX_ACCEPTED_CENTER_DELTA = 0.08;
+const WARN_CENTER_DELTA = 0.045;
+const MAX_ACCEPTED_HEAD_POSE_DELTA = 10;
+const WARN_HEAD_POSE_DELTA = 6;
+const MAX_ACCEPTED_LANDMARK_JITTER = 0.035;
+const WARN_LANDMARK_JITTER = 0.02;
 const MIN_RECOGNITION_LANDMARKS = 478;
 const MIN_ACCEPTED_EAR = 0.18;
 const MAX_ACCEPTED_GAZE_DEVIATION = 0.4;
@@ -97,6 +122,7 @@ const LEFT_EYE = [33, 160, 158, 133, 153, 144] as const;
 const RIGHT_EYE = [362, 385, 387, 263, 373, 380] as const;
 const LEFT_IRIS = [468, 469, 470, 471, 472] as const;
 const RIGHT_IRIS = [473, 474, 475, 476, 477] as const;
+const MOTION_STABILITY_LANDMARKS = [1, 10, 33, 133, 263, 362, 152, 234, 454] as const;
 
 const pluginStatusFromNative = (status: string | undefined): MediaPipePluginStatus => {
   'worklet';
@@ -379,17 +405,165 @@ const evaluateDistanceState = ({
   };
 };
 
+const createMotionSnapshot = ({
+  area,
+  box,
+  headPose,
+  landmarks,
+  timestampMs,
+}: {
+  area: number;
+  box: NonNullable<ReturnType<typeof boundingBoxFromLandmarks>>;
+  headPose: HeadPose;
+  landmarks: NormalizedLandmark[];
+  timestampMs: number;
+}): MotionSnapshot => ({
+  area,
+  centerX: box.x + box.width / 2,
+  centerY: box.y + box.height / 2,
+  headPose,
+  landmarks,
+  timestampMs,
+});
+
+const landmarkJitterFromSnapshots = (
+  previous: MotionSnapshot,
+  current: MotionSnapshot,
+): number => {
+  const scale = Math.max(Math.sqrt(Math.max(current.area, previous.area)), 0.12);
+  const centerDeltaX = current.centerX - previous.centerX;
+  const centerDeltaY = current.centerY - previous.centerY;
+  let sum = 0;
+  let count = 0;
+
+  MOTION_STABILITY_LANDMARKS.forEach(index => {
+    const previousPoint = safeLandmark(previous.landmarks, index);
+    const currentPoint = safeLandmark(current.landmarks, index);
+    if (!previousPoint || !currentPoint) {
+      return;
+    }
+
+    const dx = currentPoint.x - previousPoint.x - centerDeltaX;
+    const dy = currentPoint.y - previousPoint.y - centerDeltaY;
+    sum += (dx * dx + dy * dy) / (scale * scale);
+    count += 1;
+  });
+
+  return count === 0 ? 0 : Math.sqrt(sum / count);
+};
+
+const evaluateMotionState = (
+  previous: MotionSnapshot | null,
+  current: MotionSnapshot,
+): MotionEvaluation => {
+  if (previous == null || current.timestampMs - previous.timestampMs > 350) {
+    return {
+      centerDelta: 0,
+      headPoseDelta: 0,
+      landmarkJitter: 0,
+      level: 'stable',
+      message: '움직임 기준을 잡는 중이에요.',
+      reasons: [],
+    };
+  }
+
+  const scale = Math.max(Math.sqrt(Math.max(current.area, previous.area)), 0.12);
+  const centerDelta =
+    Math.sqrt((current.centerX - previous.centerX) ** 2 + (current.centerY - previous.centerY) ** 2) /
+    scale;
+  const headPoseDelta = Math.max(
+    Math.abs((current.headPose.yaw ?? 0) - (previous.headPose.yaw ?? 0)),
+    Math.abs((current.headPose.pitch ?? 0) - (previous.headPose.pitch ?? 0)),
+    Math.abs((current.headPose.roll ?? 0) - (previous.headPose.roll ?? 0)),
+  );
+  const landmarkJitter = landmarkJitterFromSnapshots(previous, current);
+
+  const movingReasons: string[] = [];
+  if (centerDelta > MAX_ACCEPTED_CENTER_DELTA) movingReasons.push('face_moved');
+  if (headPoseDelta > MAX_ACCEPTED_HEAD_POSE_DELTA) movingReasons.push('head_moved');
+  if (landmarkJitter > MAX_ACCEPTED_LANDMARK_JITTER) movingReasons.push('landmark_jitter');
+
+  if (movingReasons.length > 0) {
+    return {
+      centerDelta,
+      headPoseDelta,
+      landmarkJitter,
+      level: 'moving',
+      message: '움직임이 커요. 잠시 정지해 주세요.',
+      reasons: movingReasons,
+    };
+  }
+
+  const warnReasons: string[] = [];
+  if (centerDelta > WARN_CENTER_DELTA) warnReasons.push('face_motion_borderline');
+  if (headPoseDelta > WARN_HEAD_POSE_DELTA) warnReasons.push('head_motion_borderline');
+  if (landmarkJitter > WARN_LANDMARK_JITTER) warnReasons.push('jitter_borderline');
+
+  if (warnReasons.length > 0) {
+    return {
+      centerDelta,
+      headPoseDelta,
+      landmarkJitter,
+      level: 'warn',
+      message: '움직임이 조금 있어요.',
+      reasons: warnReasons,
+    };
+  }
+
+  return {
+    centerDelta,
+    headPoseDelta,
+    landmarkJitter,
+    level: 'stable',
+    message: '움직임이 안정적이에요.',
+    reasons: [],
+  };
+};
+
+const motionRank = (level: MotionEvaluation['level']): number => {
+  switch (level) {
+    case 'moving':
+      return 2;
+    case 'warn':
+      return 1;
+    case 'stable':
+      return 0;
+  }
+};
+
+const stricterMotionState = (
+  first: MotionEvaluation,
+  second: MotionEvaluation,
+): MotionEvaluation =>
+  motionRank(second.level) > motionRank(first.level)
+    ? {
+        ...second,
+        centerDelta: Math.max(first.centerDelta, second.centerDelta),
+        headPoseDelta: Math.max(first.headPoseDelta, second.headPoseDelta),
+        landmarkJitter: Math.max(first.landmarkJitter, second.landmarkJitter),
+        reasons: Array.from(new Set([...first.reasons, ...second.reasons])),
+      }
+    : {
+        ...first,
+        centerDelta: Math.max(first.centerDelta, second.centerDelta),
+        headPoseDelta: Math.max(first.headPoseDelta, second.headPoseDelta),
+        landmarkJitter: Math.max(first.landmarkJitter, second.landmarkJitter),
+        reasons: Array.from(new Set([...first.reasons, ...second.reasons])),
+      };
+
 const firstBlockingReason = ({
   avgEAR,
   distanceState,
   gazeDeviation,
   headAway,
+  motionState,
   result,
 }: {
   avgEAR: number | null;
   distanceState: DistanceEvaluation;
   gazeDeviation: number | null;
   headAway: boolean;
+  motionState: MotionEvaluation;
   result: MediaPipeFaceResult;
 }): string => {
   if (!result.facePresent) {
@@ -399,7 +573,12 @@ const firstBlockingReason = ({
     return `얼굴 특징점을 찾는 중이에요. ${result.landmarksCount}/${MIN_RECOGNITION_LANDMARKS}`;
   }
   if (distanceState.level === 'far') {
-    return `${distanceState.message} area ${distanceState.reasons.includes('face_too_small') ? '작음' : '확인'}`;
+    return distanceState.reasons.includes('face_too_small')
+      ? '조금 더 가까이 와 주세요.'
+      : '얼굴을 화면 가운데에 맞춰주세요.';
+  }
+  if (motionState.level === 'moving') {
+    return motionState.message;
   }
   if (avgEAR == null || avgEAR < MIN_ACCEPTED_EAR) {
     return '눈을 뜨고 정면을 봐주세요.';
@@ -415,6 +594,27 @@ const firstBlockingReason = ({
   }
 
   return distanceState.message;
+};
+
+const collectingStatusText = ({
+  acceptedSamples,
+  distanceState,
+  motionState,
+}: {
+  acceptedSamples: number;
+  distanceState: DistanceEvaluation;
+  motionState: MotionEvaluation;
+}): string => {
+  if (motionState.level === 'warn') {
+    return '조금 흔들렸어요. 잠깐 멈춰 볼까요?';
+  }
+  if (distanceState.level === 'warn') {
+    return '조금 더 가까이 와 주세요.';
+  }
+  if (acceptedSamples >= Math.ceil(CALIBRATION_MIN_ACCEPTED_SAMPLES * 0.75)) {
+    return '좋아요. 거의 다 됐어요.';
+  }
+  return '좋아요. 잠깐만 그대로 있어 주세요.';
 };
 
 const toMediaPipeFaceResult = (
@@ -460,6 +660,9 @@ export function MediaPipeCameraPreview({
   const [statusText, setStatusText] = useState('Initializing camera');
   const acceptedSamplesRef = useRef(0);
   const calibrationStartedAtRef = useRef<number | null>(null);
+  const lastAcceptedSampleAtRef = useRef<number | null>(null);
+  const calibrationAnchorSnapshotRef = useRef<MotionSnapshot | null>(null);
+  const previousMotionSnapshotRef = useRef<MotionSnapshot | null>(null);
 
   const nativePlugin = useMemo<FrameProcessorPlugin | undefined>(
     () =>
@@ -487,6 +690,9 @@ export function MediaPipeCameraPreview({
       if (result.pluginStatus !== 'ok') {
         acceptedSamplesRef.current = 0;
         calibrationStartedAtRef.current = null;
+        lastAcceptedSampleAtRef.current = null;
+        calibrationAnchorSnapshotRef.current = null;
+        previousMotionSnapshotRef.current = null;
         setStatusText(result.error ?? `MediaPipe status: ${result.pluginStatus}`);
         return;
       }
@@ -516,6 +722,33 @@ export function MediaPipeCameraPreview({
         facePresentScore,
         inputQualityScore,
       });
+      const motionSnapshot =
+        faceBox == null
+          ? null
+          : createMotionSnapshot({
+              area: selectedFaceArea,
+              box: faceBox,
+              headPose,
+              landmarks: result.landmarks,
+              timestampMs: result.timestampMs,
+            });
+      const frameMotionState =
+        motionSnapshot == null
+          ? ({
+              centerDelta: 0,
+              headPoseDelta: 0,
+              landmarkJitter: 0,
+              level: 'moving',
+              message: '움직임 기준을 잡을 수 없어요.',
+              reasons: ['no_motion_snapshot'],
+            } satisfies MotionEvaluation)
+          : evaluateMotionState(previousMotionSnapshotRef.current, motionSnapshot);
+      const anchorMotionState =
+        motionSnapshot == null
+          ? frameMotionState
+          : evaluateMotionState(calibrationAnchorSnapshotRef.current, motionSnapshot);
+      const motionState = stricterMotionState(frameMotionState, anchorMotionState);
+      previousMotionSnapshotRef.current = motionSnapshot;
       const sampleAccepted =
         result.facePresent &&
         result.landmarksCount >= MIN_RECOGNITION_LANDMARKS &&
@@ -525,15 +758,30 @@ export function MediaPipeCameraPreview({
         gazeDeviation != null &&
         gazeDeviation <= MAX_ACCEPTED_GAZE_DEVIATION &&
         distanceState.level !== 'far' &&
+        motionState.level !== 'moving' &&
         !headAway;
 
       if (sampleAccepted) {
+        const lastAcceptedAt = lastAcceptedSampleAtRef.current;
+        if (
+          lastAcceptedAt != null &&
+          result.timestampMs - lastAcceptedAt > MAX_CALIBRATION_SAMPLE_GAP_MS
+        ) {
+          acceptedSamplesRef.current = 0;
+          calibrationStartedAtRef.current = result.timestampMs;
+          calibrationAnchorSnapshotRef.current = motionSnapshot;
+        }
         calibrationStartedAtRef.current ??= result.timestampMs;
+        calibrationAnchorSnapshotRef.current ??= motionSnapshot;
+        lastAcceptedSampleAtRef.current = result.timestampMs;
         acceptedSamplesRef.current += 1;
         const elapsedMs = result.timestampMs - calibrationStartedAtRef.current;
-        const distancePrefix = distanceState.level === 'warn' ? '거리 주의 · ' : '';
         setStatusText(
-          `${distancePrefix}등록 중 ${(elapsedMs / 1000).toFixed(1)}/6.0초 · 샘플 ${acceptedSamplesRef.current}/${CALIBRATION_MIN_ACCEPTED_SAMPLES}`,
+          collectingStatusText({
+            acceptedSamples: acceptedSamplesRef.current,
+            distanceState,
+            motionState,
+          }),
         );
 
         if (
@@ -548,6 +796,17 @@ export function MediaPipeCameraPreview({
         return;
       }
 
+      const lastAcceptedAt = lastAcceptedSampleAtRef.current;
+      if (
+        lastAcceptedAt != null &&
+        result.timestampMs - lastAcceptedAt > MAX_CALIBRATION_SAMPLE_GAP_MS
+      ) {
+        acceptedSamplesRef.current = 0;
+        calibrationStartedAtRef.current = null;
+        lastAcceptedSampleAtRef.current = null;
+        calibrationAnchorSnapshotRef.current = null;
+      }
+
       setStatusText(
         result.facePresent
           ? `${firstBlockingReason({
@@ -555,9 +814,10 @@ export function MediaPipeCameraPreview({
               distanceState,
               gazeDeviation,
               headAway,
+              motionState,
               result,
-            })} · 샘플 ${acceptedSamplesRef.current}/${CALIBRATION_MIN_ACCEPTED_SAMPLES} · 중앙 ${faceCenteredScore} · 거리 ${selectedFaceArea.toFixed(3)}`
-          : '얼굴을 찾는 중이에요.',
+            })}`
+          : '얼굴이 보이지 않아요. 화면 안으로 들어와 주세요.',
       );
     },
     [isRecognized, onRecognized],

@@ -1,4 +1,4 @@
-import { Worklets } from 'react-native-worklets-core';
+import { useRunOnJS } from 'react-native-worklets-core';
 import {
   runAsync,
   type Frame,
@@ -18,6 +18,14 @@ export function useCameraDebugFrameOutput({
   onDrop,
   onStats,
 }: CameraDebugFrameOutputParams) {
+  const emitStats = useRunOnJS((stats: CameraDebugSnapshot) => {
+    onStats(stats);
+  }, [onStats]);
+
+  const emitDrop = useRunOnJS(() => {
+    onDrop();
+  }, [onDrop]);
+
   return useFrameProcessor(
     (frame: Frame) => {
       'worklet';
@@ -32,18 +40,16 @@ export function useCameraDebugFrameOutput({
         runAsync(frame, () => {
         'worklet';
 
-          Worklets.runOnJS(() =>
-            onStats({
+          emitStats({
             lastProcessedAt: now,
             pixelFormat: frame.pixelFormat,
             resolution: `${frame.width}x${frame.height}`,
-            }),
-          );
+          });
       });
       } catch (_error) {
-        Worklets.runOnJS(onDrop);
+        emitDrop();
       }
     },
-    [enabled, onDrop, onStats],
+    [emitDrop, emitStats, enabled],
   );
 }
