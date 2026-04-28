@@ -69,15 +69,15 @@ import org.junit.jupiter.api.Test;
 class AllGameGenerationTest {
 
     private final NBackGameService nBackGameService = new NBackGameService();
-    private final ShadowGameService shadowGameService = new ShadowGameService();
-    private final RavenMatrixGameService ravenMatrixGameService = new RavenMatrixGameService();
-    private final RavenPuzzleGameService ravenPuzzleGameService = new RavenPuzzleGameService();
+    private final ShadowGameService shadowGameService = new ShadowGameService(null, null, null);
+    private final RavenMatrixGameService ravenMatrixGameService = new RavenMatrixGameService(null, null, null);
+    private final RavenPuzzleGameService ravenPuzzleGameService = new RavenPuzzleGameService(null, null, null);
     private final TapOnSoundGameService tapOnSoundGameService = new TapOnSoundGameService();
     private final ReasoningSpeechGameService reasoningSpeechGameService = new ReasoningSpeechGameService();
     private final VocabularyGameService vocabularyGameService = new VocabularyGameService();
-    private final SocialSkillGameService socialSkillGameService = new SocialSkillGameService();
+    private final SocialSkillGameService socialSkillGameService = new SocialSkillGameService(null, null, null);
     private final StarPositionMemoryGameService starPositionMemoryGameService = new StarPositionMemoryGameService();
-    private final DigitSpanGameService digitSpanGameService = new DigitSpanGameService();
+    private final DigitSpanGameService digitSpanGameService = new DigitSpanGameService(null);
     private final HanoiGameService hanoiGameService = new HanoiGameService();
     private final GoNoGoGameService goNoGoGameService = new GoNoGoGameService();
 

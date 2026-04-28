@@ -16,6 +16,12 @@ public class DigitSpanGameService implements GamePayloadGenerator<DigitSpanGameC
     private static final int TOTAL_SESSION_TIME = 180;
     private static final List<Integer> NUMBER_PAD = List.of(1, 2, 3, 4, 5, 6, 7, 8, 9);
 
+    private final DigitSpanAudioService digitSpanAudioService;
+
+    public DigitSpanGameService(DigitSpanAudioService digitSpanAudioService) {
+        this.digitSpanAudioService = digitSpanAudioService;
+    }
+
     @Override
     public GameType supports() {
         return GameType.DIGIT_SPAN;
@@ -90,7 +96,8 @@ public class DigitSpanGameService implements GamePayloadGenerator<DigitSpanGameC
                 order,
                 reverseMode ? "backward" : "forward",
                 digitSequence,
-                answerSequence
+                answerSequence,
+                digitSpanAudioService == null ? "" : digitSpanAudioService.getOrCreateAudioUrl(digitSequence)
         );
     }
 

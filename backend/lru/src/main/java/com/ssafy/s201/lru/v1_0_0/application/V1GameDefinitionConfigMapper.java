@@ -109,7 +109,7 @@ public class V1GameDefinitionConfigMapper {
             case SHADOW -> new ShadowGameConfig(
                     null,
                     definition.gameId(),
-                    getTempAssetIds(definition.gameType()),
+                    List.of(),
                     difficultyLevel,
                     problemCount,
                     getRequiredInt(levelConfig, "choiceCount"),
@@ -117,14 +117,16 @@ public class V1GameDefinitionConfigMapper {
             );
             case RAVEN_MATRIX -> new RavenMatrixGameConfig(
                     null,
-                    getTempAssetIds(definition.gameType()),
+                    definition.gameId(),
+                    List.of(),
                     difficultyLevel,
                     problemCount,
                     getRequiredInt(levelConfig, "answer_time_ms")
             );
             case RAVEN_PUZZLE -> new RavenPuzzleGameConfig(
                     null,
-                    getTempAssetIds(definition.gameType()),
+                    definition.gameId(),
+                    List.of(),
                     difficultyLevel,
                     problemCount,
                     getRequiredInt(levelConfig, "answer_time_ms")

@@ -15,6 +15,7 @@ type UseFaceRecognitionGateParams = {
 
 type UseFaceRecognitionGateResult = {
   completeFaceRecognition: () => void;
+  recognizeFace: (result?: Omit<FaceRecognitionResult, 'recognizedAt'>) => void;
   status: FaceRecognitionStatus;
 };
 
@@ -72,6 +73,7 @@ export function useFaceRecognitionGate({
           confidence: 1,
           source: 'manual',
         }),
+      recognizeFace: handleFaceRecognized,
       status,
     }),
     [handleFaceRecognized, status],

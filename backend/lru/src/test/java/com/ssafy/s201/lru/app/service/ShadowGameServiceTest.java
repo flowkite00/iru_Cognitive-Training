@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 class ShadowGameServiceTest {
 
-    private final ShadowGameService shadowGameService = new ShadowGameService();
+    private final ShadowGameService shadowGameService = new ShadowGameService(null, null, null);
 
     @Test
     void generateCreatesProblemsWithDifficultyBasedChoiceCount() {
