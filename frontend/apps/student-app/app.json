@@ -34,6 +34,12 @@
           "initialOrientation": "LANDSCAPE"
         }
       ],
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermissionText": "Allow camera access for face recognition before class."
+        }
+      ],
       "expo-router",
       [
         "expo-splash-screen",
