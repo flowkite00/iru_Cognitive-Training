@@ -27,9 +27,12 @@ backend:deploy:
     - ./mvnw -q -DskipTests package
     - JAR_PATH="$(find target -maxdepth 1 -name '*.jar' | head -n 1)"
     - test -n "$JAR_PATH"
+    - sudo cp "$CI_PROJECT_DIR/deploy/backend/docker-compose.prod.yml" "$DEPLOY_DIR/docker-compose.prod.yml"
     - sudo cp "$JAR_PATH" "$DEPLOY_DIR/app.jar"
-    - sudo chown ubuntu:ubuntu "$DEPLOY_DIR/app.jar"
-    - sudo systemctl restart lru-backend
-    - sudo systemctl status lru-backend --no-pager
+    - sudo chown ubuntu:ubuntu "$DEPLOY_DIR/docker-compose.prod.yml" "$DEPLOY_DIR/app.jar"
+    - cd "$DEPLOY_DIR"
+    - docker rm -f lru-app || true
+    - docker compose --env-file .env -f docker-compose.prod.yml up -d app
+    - docker ps --filter name=lru-app
   rules:
     - if: '$CI_COMMIT_BRANCH == "develop"'
