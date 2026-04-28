@@ -1,5 +1,5 @@
-import { GameLayout } from '@/src/widgets/game-layout';
+import { ShadowMatchGameScreen } from '@/src/features/shadow-match-play';
 
 export default function ShadowMatchScreen() {
-  return <GameLayout activeGameId="shadow-match" areaId="attention" />;
+  return <ShadowMatchGameScreen />;
 }
