@@ -29,6 +29,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class V1TrainingSessionService {
 
+    private static final int TEMP_DISABLED_SHADOW_DIFFICULTY_LEVEL = 3;
+
     private static final Map<Integer, List<GameType>> SESSION_GAME_TYPES = Map.of(
             1, List.of(
                     GameType.GO_NOGO,
@@ -238,7 +240,7 @@ public class V1TrainingSessionService {
     }
 
     private Map<Integer, Integer> calculateSampleProblemCounts(GameDefinition definition) {
-        List<Integer> levels = readDifficultyLevels(definition);
+        List<Integer> levels = readEnabledDifficultyLevels(definition);
         if (levels.isEmpty()) {
             throw new BusinessException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
@@ -258,6 +260,17 @@ public class V1TrainingSessionService {
         }
 
         return distributeProblemCounts(levels, targetTotal);
+    }
+
+    private List<Integer> readEnabledDifficultyLevels(GameDefinition definition) {
+        List<Integer> levels = readDifficultyLevels(definition);
+        if (definition.gameType() != GameType.SHADOW) {
+            return levels;
+        }
+
+        return levels.stream()
+                .filter(level -> level != TEMP_DISABLED_SHADOW_DIFFICULTY_LEVEL)
+                .toList();
     }
 
     private List<Integer> readDifficultyLevels(GameDefinition definition) {
