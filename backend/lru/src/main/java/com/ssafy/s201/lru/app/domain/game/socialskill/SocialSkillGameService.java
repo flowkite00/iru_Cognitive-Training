@@ -15,7 +15,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -28,13 +27,6 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     private final GameAssetRepository gameAssetRepository;
     private final GameAssetUrlService gameAssetUrlService;
 
-    public SocialSkillGameService() {
-        this.socialSkillProblemRepository = null;
-        this.gameAssetRepository = null;
-        this.gameAssetUrlService = null;
-    }
-
-    @Autowired
     public SocialSkillGameService(
             SocialSkillProblemRepository socialSkillProblemRepository,
             GameAssetRepository gameAssetRepository,
@@ -54,7 +46,7 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     public SocialSkillGameData generate(SocialSkillGameConfig config) {
         validate(config);
 
-        if (config.gameId() != null && socialSkillProblemRepository != null) {
+        if (config.gameId() != null) {
             return generateFromDatabase(config);
         }
 
@@ -270,10 +262,6 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     private Map<Long, GameAssetRepository.ProblemAssetRecord> findProblemAssets(
             List<SocialSkillProblemRepository.SocialSkillProblemRecord> problems
     ) {
-        if (gameAssetRepository == null) {
-            return Map.of();
-        }
-
         return gameAssetRepository.findProblemAssets(
                         problems.stream()
                                 .map(SocialSkillProblemRepository.SocialSkillProblemRecord::problemId)
@@ -288,7 +276,7 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     }
 
     private Optional<String> imageUrl(GameAssetRepository.ProblemAssetRecord asset) {
-        if (asset == null || gameAssetUrlService == null) {
+        if (asset == null) {
             return Optional.empty();
         }
         return Optional.of(gameAssetUrlService.getImageUrl(asset.bucketName(), asset.objectKey()));

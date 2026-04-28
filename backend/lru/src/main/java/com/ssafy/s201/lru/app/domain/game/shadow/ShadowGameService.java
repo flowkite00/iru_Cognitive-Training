@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -24,13 +23,6 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
     private final GameAssetRepository gameAssetRepository;
     private final GameAssetUrlService gameAssetUrlService;
 
-    public ShadowGameService() {
-        this.shadowProblemRepository = null;
-        this.gameAssetRepository = null;
-        this.gameAssetUrlService = null;
-    }
-
-    @Autowired
     public ShadowGameService(
             ShadowProblemRepository shadowProblemRepository,
             GameAssetRepository gameAssetRepository,
@@ -50,7 +42,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
     public ShadowGameData generate(ShadowGameConfig config) {
         validate(config);
 
-        if (config.gameId() != null && shadowProblemRepository != null) {
+        if (config.gameId() != null) {
             return generateFromDatabase(config);
         }
 
@@ -211,10 +203,6 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
             List<ShadowProblemRepository.ShadowProblemRecord> problems,
             String role
     ) {
-        if (gameAssetRepository == null) {
-            return Map.of();
-        }
-
         return gameAssetRepository.findProblemAssets(
                         problems.stream()
                                 .map(ShadowProblemRepository.ShadowProblemRecord::problemId)
@@ -231,10 +219,6 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
     private Map<Long, String> findChoiceImageUrls(
             Map<Long, List<ShadowProblemRepository.ShadowChoiceRecord>> choicesByProblemId
     ) {
-        if (gameAssetRepository == null) {
-            return Map.of();
-        }
-
         List<Long> choiceIds = choicesByProblemId.values().stream()
                 .flatMap(List::stream)
                 .map(ShadowProblemRepository.ShadowChoiceRecord::choiceId)
@@ -249,14 +233,14 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
     }
 
     private Optional<String> imageUrl(GameAssetRepository.ProblemAssetRecord asset) {
-        if (asset == null || gameAssetUrlService == null) {
+        if (asset == null) {
             return Optional.empty();
         }
         return Optional.of(gameAssetUrlService.getImageUrl(asset.bucketName(), asset.objectKey()));
     }
 
     private Optional<String> imageUrl(GameAssetRepository.ChoiceAssetRecord asset) {
-        if (asset == null || gameAssetUrlService == null) {
+        if (asset == null) {
             return Optional.empty();
         }
         return Optional.of(gameAssetUrlService.getImageUrl(asset.bucketName(), asset.objectKey()));

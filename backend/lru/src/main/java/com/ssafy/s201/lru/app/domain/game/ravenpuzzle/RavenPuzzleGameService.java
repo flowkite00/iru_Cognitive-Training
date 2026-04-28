@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -26,13 +25,6 @@ public class RavenPuzzleGameService implements GamePayloadGenerator<RavenPuzzleG
     private final GameAssetRepository gameAssetRepository;
     private final GameAssetUrlService gameAssetUrlService;
 
-    public RavenPuzzleGameService() {
-        this.visualChoiceProblemRepository = null;
-        this.gameAssetRepository = null;
-        this.gameAssetUrlService = null;
-    }
-
-    @Autowired
     public RavenPuzzleGameService(
             VisualChoiceProblemRepository visualChoiceProblemRepository,
             GameAssetRepository gameAssetRepository,
@@ -52,7 +44,7 @@ public class RavenPuzzleGameService implements GamePayloadGenerator<RavenPuzzleG
     public RavenPuzzleGameData generate(RavenPuzzleGameConfig config) {
         validate(config);
 
-        if (config.gameId() != null && visualChoiceProblemRepository != null && gameAssetRepository != null) {
+        if (config.gameId() != null) {
             return generateFromDatabase(config);
         }
 
@@ -229,14 +221,14 @@ public class RavenPuzzleGameService implements GamePayloadGenerator<RavenPuzzleG
     }
 
     private Optional<String> imageUrl(GameAssetRepository.ProblemAssetRecord asset) {
-        if (asset == null || gameAssetUrlService == null) {
+        if (asset == null) {
             return Optional.empty();
         }
         return Optional.of(gameAssetUrlService.getImageUrl(asset.bucketName(), asset.objectKey()));
     }
 
     private Optional<String> imageUrl(GameAssetRepository.ChoiceAssetRecord asset) {
-        if (asset == null || gameAssetUrlService == null) {
+        if (asset == null) {
             return Optional.empty();
         }
         return Optional.of(gameAssetUrlService.getImageUrl(asset.bucketName(), asset.objectKey()));
