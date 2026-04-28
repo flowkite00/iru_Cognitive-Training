@@ -1,4 +1,4 @@
-import type { NBackSession, NBackTrial, NBackTrialOutcome, NBackTrialResult } from '../types';
+import type { NBackSession, NBackTrial, NBackTrialOutcome, NBackTrialResult } from './types';
 
 const MOCK_ASSET_LIST = [
   'asset://n-back/candy-fluff',
@@ -6,33 +6,25 @@ const MOCK_ASSET_LIST = [
   'asset://n-back/popcorn',
 ] as const;
 
-function createProblems(): NBackTrial[] {
-  return [
-    { backLevel: 2, assetId: 1, assetIndex: 0, isTarget: false },
-    { backLevel: 2, assetId: 2, assetIndex: 1, isTarget: false },
-    { backLevel: 2, assetId: 1, assetIndex: 0, isTarget: true },
-    { backLevel: 2, assetId: 3, assetIndex: 2, isTarget: false },
-    { backLevel: 2, assetId: 2, assetIndex: 1, isTarget: false },
-    { backLevel: 2, assetId: 3, assetIndex: 2, isTarget: true },
-    { backLevel: 2, assetId: 1, assetIndex: 0, isTarget: false },
-    { backLevel: 2, assetId: 1, assetIndex: 0, isTarget: false },
-    { backLevel: 2, assetId: 2, assetIndex: 1, isTarget: false },
-    { backLevel: 2, assetId: 1, assetIndex: 0, isTarget: true },
-  ];
-}
+const MOCK_N_BACK_TRIALS: NBackTrial[] = [
+  { backLevel: 2, assetId: 1, assetIndex: 0, isTarget: false },
+  { backLevel: 2, assetId: 2, assetIndex: 1, isTarget: false },
+  { backLevel: 2, assetId: 1, assetIndex: 0, isTarget: true },
+  { backLevel: 2, assetId: 3, assetIndex: 2, isTarget: false },
+];
 
 export const mockNBackSession: NBackSession = {
   session_id: 'mock-session-nback-001',
   difficultyLevel: 3,
-  problemCount: 10,
+  problemCount: MOCK_N_BACK_TRIALS.length,
   answerTimeMs: 2000,
   assetList: [...MOCK_ASSET_LIST],
   checkPer: 50,
   node_types: 3,
-  problems: createProblems(),
+  problems: MOCK_N_BACK_TRIALS,
 };
 
-export function buildTrialResult(params: {
+export function buildNBackTrialResult(params: {
   reactionTimeMs: number | null;
   response: boolean;
   sessionId: string;
@@ -58,3 +50,4 @@ export function buildTrialResult(params: {
     outcome,
   };
 }
+

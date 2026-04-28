@@ -3,8 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { VOCABULARY_QUESTIONS } from './mockQuestions';
 import type { VocabularyContextPhase, VocabularyQuestion, VocabularyResponse } from './types';
 
-const ANSWER_SECONDS = 20;
-const STT_SECONDS = 10;
+const DEMO_QUESTION_COUNT = 2;
+const ANSWER_SECONDS = 8;
+const STT_SECONDS = 4;
 const MOCK_STT_RESPONSE = '\uC74C\uC131 STT \uC751\uB2F5';
 const STT_LISTENING_TEXT = '\uC74C\uC131\uC744 \uB4E3\uB294 \uC911\uC774\uC5D0\uC694...';
 const STT_DONE_TEXT = '\uC0DD\uAC01\uC744 \uC800\uC7A5\uD588\uC5B4\uC694.';
@@ -32,8 +33,9 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const [responses, setResponses] = useState<VocabularyResponse[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const currentQuestion = VOCABULARY_QUESTIONS[currentIndex] ?? null;
-  const totalCount = VOCABULARY_QUESTIONS.length;
+  const sessionQuestions = VOCABULARY_QUESTIONS.slice(0, DEMO_QUESTION_COUNT);
+  const currentQuestion = sessionQuestions[currentIndex] ?? null;
+  const totalCount = sessionQuestions.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
 
   const clearTimer = useCallback(() => {

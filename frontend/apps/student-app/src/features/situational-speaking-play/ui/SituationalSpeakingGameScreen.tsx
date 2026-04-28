@@ -7,7 +7,11 @@ export function SituationalSpeakingGameScreen() {
   const situationalSpeakingState = useSituationalSpeakingPlay();
 
   return (
-    <GameLayout activeGameId="situational-speaking" areaId="language">
+    <GameLayout
+      activeGameId="situational-speaking"
+      areaId="language"
+      isAreaComplete={situationalSpeakingState.sessionEnded}
+    >
       <SituationalSpeakingPlay {...situationalSpeakingState} />
     </GameLayout>
   );

@@ -1,5 +1,7 @@
 export type NBackDifficultyLevel = 1 | 2 | 3;
 
+export type NBackPhase = 'intro' | 'show' | 'blank' | 'finished';
+
 export type NBackTrial = {
   backLevel: number;
   assetId: number;
@@ -32,3 +34,4 @@ export type NBackTrialResult = {
   reaction_time_ms: number | null;
   outcome: NBackTrialOutcome;
 };
+

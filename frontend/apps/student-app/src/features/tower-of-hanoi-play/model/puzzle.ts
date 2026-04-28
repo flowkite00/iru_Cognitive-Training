@@ -17,15 +17,15 @@ const BOARD_LAYOUT = {
   poles: {
     a: {
       laneLeft: '27%',
-      dropRange: { start: 0.25, end: 0.36, top: 0.31, bottom: 0.71 },
+      dropRange: { start: 0.25, end: 0.36, top: 0.39, bottom: 0.79 },
     },
     b: {
       laneLeft: '48%',
-      dropRange: { start: 0.46, end: 0.57, top: 0.31, bottom: 0.71 },
+      dropRange: { start: 0.46, end: 0.57, top: 0.39, bottom: 0.79 },
     },
     c: {
       laneLeft: '68.5%',
-      dropRange: { start: 0.665, end: 0.775, top: 0.31, bottom: 0.71 },
+      dropRange: { start: 0.665, end: 0.775, top: 0.39, bottom: 0.79 },
     },
   },
 } as const;
@@ -34,15 +34,15 @@ const DISK_WIDTHS = [88, 124, 160, 196] as const;
 
 const DISK_LAYOUT = {
   1: {
-    stackBase: 6,
+    stackBase: 0,
     stackStep: 27,
   },
   2: {
-    stackBase: 6,
+    stackBase: 0,
     stackStep: 27,
   },
   3: {
-    stackBase: 6,
+    stackBase: 0,
     stackStep: 27,
   },
 } as const;

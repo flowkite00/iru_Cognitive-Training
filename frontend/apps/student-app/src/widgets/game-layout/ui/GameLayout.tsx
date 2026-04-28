@@ -10,10 +10,17 @@ import {
   TrainingGameId,
   TrainingLayoutSkin,
 } from '@/src/entities/training-game';
+import {
+  completeTrainingArea,
+  getAssignedTrainingGame,
+  getTrainingFlowState,
+  isTrainingAreaPlayable,
+} from '@/src/features/session-flow/model/store';
 
 type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
+  isAreaComplete?: boolean;
   skin?: TrainingLayoutSkin;
   remainingQuestionCount?: number;
 }>;
@@ -21,13 +28,15 @@ type GameLayoutProps = PropsWithChildren<{
 const TOTAL_TIME_SECONDS = 30;
 const REMAINING_TIME_SECONDS = 12;
 const MAIN_ROUTE = '/main' as Href;
+const COMPLETE_ROUTE = '/complete' as Href;
 const DEFAULT_REMAINING_QUESTION_COUNT = 6;
 const KOREAN_TEXT = {
-  backToMain: '\uBA54\uC778\uC73C\uB85C',
-  gameButtonLabel: '\uAC8C\uC784',
-  selectGuideTitle: '\uAC8C\uC784 \uBC88\uD638\uB97C \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.',
+  completeBody: '\uC774 \uC601\uC5ED\uC758 \uAC8C\uC784\uC744 \uB9C8\uCCE4\uC5B4\uC694.',
+  completeButton: '\uB2E4\uC74C\uC73C\uB85C',
+  completeTitle: '\uC88B\uC544\uC694!',
+  selectGuideTitle: '\uBC30\uC815\uB41C \uAC8C\uC784\uC744 \uC900\uBE44\uD558\uACE0 \uC788\uC5B4\uC694.',
   selectGuideBody:
-    '\uC704\uC758 1, 2, 3 \uBC84\uD2BC\uC744 \uB20C\uB7EC \uAC8C\uC784\uC744 \uBCFC \uC218 \uC788\uC5B4\uC694.',
+    '\uBA54\uC778 \uD654\uBA74\uC5D0\uC11C \uD604\uC7AC \uC601\uC5ED\uC744 \uC120\uD0DD\uD558\uBA74 \uAC8C\uC784\uC774 \uC2DC\uC791\uB429\uB2C8\uB2E4.',
   placeholderBody:
     '\uC774 \uC704\uCE58\uC5D0 \uC2E4\uC81C \uAC8C\uC784 \uD654\uBA74\uC774 \uB4E4\uC5B4\uAC11\uB2C8\uB2E4.',
   remainingLabel: '\uB0A8\uC740 \uBB38\uC81C',
@@ -37,13 +46,18 @@ export function GameLayout({
   areaId,
   activeGameId,
   children,
+  isAreaComplete = false,
   skin,
   remainingQuestionCount = DEFAULT_REMAINING_QUESTION_COUNT,
 }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
+  const assignedGame = getAssignedTrainingGame(areaId);
+  const flowState = getTrainingFlowState();
+  const isPlayableArea = isTrainingAreaPlayable(areaId);
   const layoutSkin = skin ?? area.skin;
   const timeProgress = REMAINING_TIME_SECONDS / TOTAL_TIME_SECONDS;
+  const shouldShowCompletionOverlay = isAreaComplete || (!!activeGame && !children);
 
   useFocusEffect(
     useCallback(() => {
@@ -54,54 +68,45 @@ export function GameLayout({
   );
 
   useEffect(() => {
+    if (flowState?.completedAt) {
+      router.replace(COMPLETE_ROUTE);
+      return;
+    }
+
+    if (!isPlayableArea) {
+      router.replace(MAIN_ROUTE);
+      return;
+    }
+
+    if (assignedGame && (!activeGameId || activeGameId !== assignedGame.id)) {
+      router.replace(assignedGame.route);
+      return;
+    }
+
     if (activeGameId && !activeGame) {
       router.replace(MAIN_ROUTE);
     }
-  }, [activeGame, activeGameId]);
+  }, [
+    activeGame,
+    activeGameId,
+    assignedGame,
+    flowState?.completedAt,
+    isPlayableArea,
+  ]);
 
-  if (activeGameId && !activeGame) {
+  const handleCompletionPress = () => {
+    const target = completeTrainingArea(areaId);
+
+    router.replace(target.status === 'all-complete' ? COMPLETE_ROUTE : MAIN_ROUTE);
+  };
+
+  if ((activeGameId && !activeGame) || flowState?.completedAt || !isPlayableArea) {
     return null;
   }
 
   return (
     <View style={styles.screen}>
       <View style={[styles.stage, skinStyles[layoutSkin].stage]}>
-        <View style={styles.navRow}>
-          <Pressable
-            accessibilityLabel="go back to main page"
-            accessibilityRole="button"
-            onPress={() => router.replace(MAIN_ROUTE)}
-            style={({ pressed }) => [styles.backButton, pressed && styles.buttonPressed]}
-          >
-            <Text style={styles.backButtonText}>{KOREAN_TEXT.backToMain}</Text>
-          </Pressable>
-
-          <View style={styles.gameButtons}>
-            {area.games.map((game) => (
-              <Pressable
-                accessibilityLabel={`${area.label} ${game.order}${KOREAN_TEXT.gameButtonLabel}`}
-                accessibilityRole="button"
-                key={game.id}
-                onPress={() => router.replace(game.route)}
-                style={({ pressed }) => [
-                  styles.gameButton,
-                  activeGameId === game.id && styles.activeGameButton,
-                  pressed && styles.buttonPressed,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.gameButtonText,
-                    activeGameId === game.id && styles.activeGameButtonText,
-                  ]}
-                >
-                  {game.order}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
         <View style={styles.header}>
           <View style={styles.timeBar}>
             <View style={[styles.timeBarFill, { width: `${timeProgress * 100}%` }]} />
@@ -128,6 +133,26 @@ export function GameLayout({
             <Text style={styles.remainingLabel}>{KOREAN_TEXT.remainingLabel}</Text>
             <Text style={styles.remainingCount}>{remainingQuestionCount}</Text>
           </View>
+
+          {shouldShowCompletionOverlay ? (
+            <View style={styles.completionOverlay}>
+              <Text style={styles.completionTitle}>{KOREAN_TEXT.completeTitle}</Text>
+              <Text style={styles.completionBody}>{KOREAN_TEXT.completeBody}</Text>
+              <Pressable
+                accessibilityLabel="complete current training area"
+                accessibilityRole="button"
+                onPress={handleCompletionPress}
+                style={({ pressed }) => [
+                  styles.completionButton,
+                  pressed && styles.buttonPressed,
+                ]}
+              >
+                <Text style={styles.completionButtonText}>
+                  {KOREAN_TEXT.completeButton}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
       </View>
     </View>
@@ -153,56 +178,9 @@ const styles = StyleSheet.create({
     paddingTop: '4%',
     width: '100%',
   },
-  navRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 8,
-  },
-  backButton: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 8,
-    borderWidth: 2,
-    justifyContent: 'center',
-    minWidth: 92,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
   buttonPressed: {
     opacity: 0.75,
     transform: [{ scale: 0.98 }],
-  },
-  backButtonText: {
-    color: '#242424',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  gameButtons: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  gameButton: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 8,
-    borderWidth: 2,
-    height: 34,
-    justifyContent: 'center',
-    width: 38,
-  },
-  activeGameButton: {
-    backgroundColor: '#242424',
-  },
-  gameButtonText: {
-    color: '#242424',
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  activeGameButtonText: {
-    color: '#ffffff',
   },
   header: {
     alignItems: 'center',
@@ -296,6 +274,56 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     lineHeight: 22,
+  },
+  completionOverlay: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderColor: '#242424',
+    borderRadius: 18,
+    borderWidth: 2,
+    justifyContent: 'center',
+    maxWidth: 420,
+    paddingHorizontal: 34,
+    paddingVertical: 28,
+    position: 'absolute',
+    top: '28%',
+    zIndex: 50,
+  },
+  completionTitle: {
+    color: '#242424',
+    fontSize: 28,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 36,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  completionBody: {
+    color: '#4d4d4d',
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: 0,
+    lineHeight: 25,
+    marginBottom: 20,
+    textAlign: 'center',
+  },
+  completionButton: {
+    alignItems: 'center',
+    backgroundColor: '#242424',
+    borderRadius: 14,
+    justifyContent: 'center',
+    minWidth: 150,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+  },
+  completionButtonText: {
+    color: '#ffffff',
+    fontSize: 17,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 23,
+    textAlign: 'center',
   },
 });
 
