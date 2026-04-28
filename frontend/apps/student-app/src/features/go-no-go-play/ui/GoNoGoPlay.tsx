@@ -13,8 +13,6 @@ const KOREAN_TEXT = {
     'GO\uAC00 \uB098\uC624\uBA74 \uBE68\uAC04 \uD48D\uC120\uC744 \uB204\uB974\uACE0, NO GO\uAC00 \uB098\uC624\uBA74 \uD30C\uB780 \uD48D\uC120\uC744 \uBCF4\uACE0 \uAE30\uB2E4\uB824\uC694.',
   start: '\uC2DC\uC791\uD558\uAE30',
   fixationGuide: '\uAC00\uC6B4\uB370\uB97C \uC798 \uBCF4\uACE0 \uC900\uBE44\uD574\uC694.',
-  goGuide: '\uBE68\uAC04 \uD48D\uC120\uC774 \uB098\uC654\uC5B4\uC694! \uD48D\uC120\uC744 \uB20C\uB7EC\uC694.',
-  noGoGuide: '\uD30C\uB780 \uD48D\uC120\uC774 \uB098\uC654\uC5B4\uC694. \uB204\uB974\uC9C0 \uB9D0\uACE0 \uAE30\uB2E4\uB824\uC694.',
   goLabel: 'GO',
   noGoLabel: 'NO GO',
   doneTitle: '\uB05D\uB0AC\uC5B4\uC694!',
@@ -65,7 +63,6 @@ export function GoNoGoPlay({
           >
             <Image contentFit="contain" source={balloonImage} style={styles.stimulusImage} />
           </Pressable>
-          <Text style={styles.helperText}>{isGoTrial ? KOREAN_TEXT.goGuide : KOREAN_TEXT.noGoGuide}</Text>
         </View>
       ) : null}
 

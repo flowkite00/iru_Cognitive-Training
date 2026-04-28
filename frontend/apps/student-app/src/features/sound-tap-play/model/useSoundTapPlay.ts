@@ -1,3 +1,4 @@
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
@@ -6,12 +7,20 @@ import { createSoundTapTrials, defaultSoundTapConfig } from './mockTrials';
 import type { SoundTapPhase, SoundTapTrial, SoundTapTrialResult } from './types';
 
 const TRANSITION_MS = 450;
+const SIGNAL_BEEP_MS = 500;
 const TARGET_POSITION_MIN = 12;
 const TARGET_POSITION_MAX = 68;
+const TARGET_BEEP_SOURCE = require('../../../../assets/sounds/sound-tap/target-beep.wav');
+const NON_TARGET_BEEP_SOURCE = require('../../../../assets/sounds/sound-tap/non-target-beep.wav');
 
 type TargetPosition = {
   left: `${number}%`;
   top: `${number}%`;
+};
+
+type NativeBeepPlayers = {
+  target: AudioPlayer;
+  nonTarget: AudioPlayer;
 };
 
 export type SoundTapSummary = {
@@ -42,27 +51,64 @@ const createTargetPosition = (): TargetPosition => ({
   top: randomPercent(),
 });
 
-const playSignal = (go: boolean) => {
+const createAudioContext = () => {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const AudioContextCtor = window.AudioContext ?? window.webkitAudioContext;
 
-    if (AudioContextCtor) {
-      const audioContext = new AudioContextCtor();
-      const oscillator = audioContext.createOscillator();
-      const gain = audioContext.createGain();
+    return AudioContextCtor ? new AudioContextCtor() : null;
+  }
 
-      oscillator.type = 'sine';
-      oscillator.frequency.value = go ? 880 : 260;
-      gain.gain.value = 0.08;
-      oscillator.connect(gain);
-      gain.connect(audioContext.destination);
-      oscillator.start();
-      oscillator.stop(audioContext.currentTime + 0.18);
-    }
+  return null;
+};
+
+const createNativeBeepPlayers = (): NativeBeepPlayers | null => {
+  if (Platform.OS === 'web') {
+    return null;
+  }
+
+  return {
+    target: createAudioPlayer(TARGET_BEEP_SOURCE, { downloadFirst: true, keepAudioSessionActive: true }),
+    nonTarget: createAudioPlayer(NON_TARGET_BEEP_SOURCE, { downloadFirst: true, keepAudioSessionActive: true }),
+  };
+};
+
+const playNativeSignal = (go: boolean, players: NativeBeepPlayers | null) => {
+  const player = go ? players?.target : players?.nonTarget;
+
+  if (!player) {
+    Haptics.impactAsync(go ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Soft);
     return;
   }
 
-  Haptics.impactAsync(go ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Soft);
+  player.pause();
+  void player.seekTo(0).then(() => {
+    player.play();
+  });
+};
+
+const playSignal = (go: boolean, audioContext: AudioContext | null, nativePlayers: NativeBeepPlayers | null) => {
+  if (audioContext) {
+    void audioContext.resume();
+
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const now = audioContext.currentTime;
+    const durationSeconds = SIGNAL_BEEP_MS / 1000;
+
+    oscillator.type = 'sine';
+    oscillator.frequency.value = go ? 880 : 260;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.08, now + 0.01);
+    gain.gain.setValueAtTime(0.08, now + durationSeconds - 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + durationSeconds);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + durationSeconds);
+    return;
+  }
+
+  playNativeSignal(go, nativePlayers);
 };
 
 const createSummary = (results: SoundTapTrialResult[]): SoundTapSummary => {
@@ -92,6 +138,8 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const signalStartedAtRef = useRef<number | null>(null);
   const hasRespondedRef = useRef(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const nativeBeepPlayersRef = useRef<NativeBeepPlayers | null>(null);
 
   const currentTrial = trials[currentIndex] ?? null;
   const remainingCount = phase === 'done' ? 0 : Math.max(trials.length - currentIndex, 0);
@@ -135,6 +183,19 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
 
   const startGame = () => {
     clearScheduledStep();
+    if (Platform.OS === 'web' && !audioContextRef.current) {
+      audioContextRef.current = createAudioContext();
+    }
+
+    if (Platform.OS !== 'web' && !nativeBeepPlayersRef.current) {
+      void setAudioModeAsync({
+        interruptionMode: 'mixWithOthers',
+        playsInSilentMode: true,
+      });
+      nativeBeepPlayersRef.current = createNativeBeepPlayers();
+    }
+
+    void audioContextRef.current?.resume();
     setTrials(createSoundTapTrials(defaultSoundTapConfig));
     setCurrentIndex(0);
     setResults([]);
@@ -187,8 +248,8 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
       signalStartedAtRef.current = null;
       timeoutRef.current = setTimeout(() => {
         signalStartedAtRef.current = performance.now();
-        playSignal(currentTrial.go);
         setPhase('signal');
+        playSignal(currentTrial.go, audioContextRef.current, nativeBeepPlayersRef.current);
       }, currentTrial.jitterMs);
     }
 
@@ -210,6 +271,14 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
 
     return clearScheduledStep;
   }, [currentTrial, phase]);
+
+  useEffect(() => {
+    return () => {
+      nativeBeepPlayersRef.current?.target.remove();
+      nativeBeepPlayersRef.current?.nonTarget.remove();
+      nativeBeepPlayersRef.current = null;
+    };
+  }, []);
 
   const summary = useMemo(() => createSummary(results), [results]);
 
