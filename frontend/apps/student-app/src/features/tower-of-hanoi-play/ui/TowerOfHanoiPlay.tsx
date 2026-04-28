@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
   },
   diskStack: {
     alignItems: 'center',
-    bottom: '0%',
+    bottom: '-5%',
     left: 0,
     position: 'absolute',
     right: 0,

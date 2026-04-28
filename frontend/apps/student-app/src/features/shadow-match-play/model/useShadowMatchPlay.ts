@@ -1,14 +1,7 @@
 import { useMemo, useState } from 'react';
 
-import {
-  SHADOW_MATCH_LEVEL1,
-  SHADOW_MATCH_LEVEL2,
-  SHADOW_MATCH_LEVEL4,
-  type ShadowMatchLevel,
-  type ShadowMatchOption,
-} from './level1';
-
-type ShadowMatchPhase = 'intro' | 'playing' | 'done';
+import { SHADOW_MATCH_LEVEL1, SHADOW_MATCH_SEQUENCE } from './mockProblems';
+import type { ShadowMatchLevel, ShadowMatchOption, ShadowMatchPhase } from './types';
 
 export type UseShadowMatchPlayResult = {
   currentLevel: ShadowMatchLevel;
@@ -24,7 +17,7 @@ export type UseShadowMatchPlayResult = {
 
 export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const sequence = useMemo<ShadowMatchLevel[]>(
-    () => [SHADOW_MATCH_LEVEL1, SHADOW_MATCH_LEVEL2, SHADOW_MATCH_LEVEL4],
+    () => SHADOW_MATCH_SEQUENCE,
     [],
   );
   const totalProblemCount = sequence.length;

@@ -17,11 +17,11 @@ const LEVEL_CONFIGS: Record<
     slotCount: number;
   }
 > = {
-  1: { distractorCount: 0, flashMs: 2000, roundCount: 12, slotCount: 3 },
-  2: { distractorCount: 1, flashMs: 2000, roundCount: 9, slotCount: 3 },
-  3: { distractorCount: 0, flashMs: 1800, roundCount: 8, slotCount: 4 },
-  4: { distractorCount: 1, flashMs: 1500, roundCount: 7, slotCount: 4 },
-  5: { distractorCount: 1, flashMs: 1200, roundCount: 6, slotCount: 5 },
+  1: { distractorCount: 0, flashMs: 1200, roundCount: 2, slotCount: 3 },
+  2: { distractorCount: 1, flashMs: 1200, roundCount: 2, slotCount: 3 },
+  3: { distractorCount: 0, flashMs: 1100, roundCount: 2, slotCount: 4 },
+  4: { distractorCount: 1, flashMs: 1000, roundCount: 2, slotCount: 4 },
+  5: { distractorCount: 1, flashMs: 900, roundCount: 2, slotCount: 5 },
 };
 
 const STAR_IMAGES = [
@@ -33,9 +33,9 @@ const STAR_IMAGES = [
 ] as const;
 
 
-const SESSION_TOTAL_MS = 180_000;
+const SESSION_TOTAL_MS = 45_000;
 const CUE_GAP_MS = 260;
-const RESULT_DELAY_MS = 900;
+const RESULT_DELAY_MS = 1500;
 
 export type UseStarPositionMemoryPlayResult = {
   guideText: string;
@@ -154,8 +154,7 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
       roundSettledRef.current = true;
       setRoundOutcome(outcome);
 
-      const elapsedMs = Date.now() - roundStartedAtRef.current;
-      const nextRoundDelayMs = Math.max(getRoundTotalMs(level) - elapsedMs, RESULT_DELAY_MS);
+      const nextRoundDelayMs = RESULT_DELAY_MS;
 
       nextRoundTimeoutRef.current = setTimeout(() => {
         if (roundNumber >= LEVEL_CONFIGS[level].roundCount) {

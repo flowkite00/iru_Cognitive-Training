@@ -7,8 +7,8 @@ import {
   type SituationalSpeakingProblem,
 } from './problems';
 
-const SESSION_TOTAL_MS = 180_000;
-const ROUND_COUNT = 12;
+const SESSION_TOTAL_MS = 45_000;
+const ROUND_COUNT = 2;
 const ROUND_MS = SESSION_TOTAL_MS / ROUND_COUNT;
 const SELECTED_HOLD_MS = 900;
 

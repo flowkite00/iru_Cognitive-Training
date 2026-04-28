@@ -1,8 +1,7 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  Image as NativeImage,
   ImageBackground,
   ImageSourcePropType,
   ImageStyle,
@@ -19,7 +18,14 @@ import languageSectionImage from '@/assets/images/mainpage/language-section.png'
 import memorySectionImage from '@/assets/images/mainpage/memory-section.png';
 import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving-section.png';
 import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-game';
+import {
+  clearSessionFlow,
+  getActiveTrainingAreaId,
+  getAssignedTrainingGame,
+  getTrainingFlowState,
+} from '@/src/features/session-flow/model/store';
 
+import { preloadMainPageAssets } from '../model/preloadMainPageAssets';
 import { styles } from './MainPage.styles';
 
 type MainArea = {
@@ -33,21 +39,58 @@ type MainArea = {
 };
 
 const LOGIN_ROUTE = '/' as const;
+const COMPLETE_ROUTE = '/complete' as const;
+const MAIN_PAGE_TEXT = {
+  attention: '\uC8FC\uC758\uB825',
+  backToLogin: '\uCC98\uC74C\uC73C\uB85C',
+  language: '\uC5B8\uC5B4',
+  memory: '\uAE30\uC5B5\uB825',
+  problemSolving: '\uBB38\uC81C\uD574\uACB0',
+} as const;
 
 export function MainPage() {
-  useEffect(() => {
-    const imageUris = MAIN_AREAS.map((area) => NativeImage.resolveAssetSource(area.image)?.uri).filter(
-      (uri): uri is string => Boolean(uri),
-    );
+  const [, setFocusRevision] = useState(0);
 
-    Image.prefetch(imageUris, 'memory-disk');
+  useFocusEffect(
+    useCallback(() => {
+      setFocusRevision((revision) => revision + 1);
+    }, []),
+  );
+
+  const flowState = getTrainingFlowState();
+  const activeAreaId = getActiveTrainingAreaId();
+
+  useEffect(() => {
+    void preloadMainPageAssets();
   }, []);
 
-  const handleAreaPress = (route: TrainingAreaRoute) => {
-    router.push({ pathname: route });
+  useEffect(() => {
+    if (flowState?.completedAt) {
+      router.replace(COMPLETE_ROUTE);
+    }
+  }, [flowState?.completedAt]);
+
+  const handleAreaPress = (area: MainArea) => {
+    if (!flowState) {
+      router.push({ pathname: area.route });
+      return;
+    }
+
+    if (activeAreaId !== area.id) {
+      return;
+    }
+
+    const assignedGame = getAssignedTrainingGame(area.id);
+
+    if (!assignedGame) {
+      return;
+    }
+
+    router.push({ pathname: assignedGame.route });
   };
 
   const handleLoginDebugPress = () => {
+    clearSessionFlow();
     router.replace(LOGIN_ROUTE);
   };
 
@@ -55,28 +98,42 @@ export function MainPage() {
     <View style={styles.screen}>
       <View style={styles.stage}>
         <ImageBackground source={backgroundImage} resizeMode="stretch" style={styles.map}>
-          {MAIN_AREAS.map((area) => (
-            <Pressable
-              accessibilityLabel={area.accessibilityLabel}
-              accessibilityRole="button"
-              key={area.id}
-              onPress={() => handleAreaPress(area.route)}
-              style={({ pressed }) => [styles.area, area.style, pressed && styles.areaPressed]}
-            >
-              <Image
-                cachePolicy="memory-disk"
-                contentFit="contain"
-                priority="high"
-                source={area.image}
-                style={[styles.building, area.buildingStyle]}
-                transition={0}
-              />
-              <Text style={styles.areaLabel}>{area.label}</Text>
-            </Pressable>
-          ))}
+          {MAIN_AREAS.map((area) => {
+            const isEnabled = !flowState || activeAreaId === area.id;
+
+            return (
+              <Pressable
+                accessibilityLabel={area.accessibilityLabel}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !isEnabled }}
+                disabled={!isEnabled}
+                key={area.id}
+                onPress={() => handleAreaPress(area)}
+                style={({ pressed }) => [
+                  styles.area,
+                  area.style,
+                  flowState && activeAreaId === area.id && styles.areaActive,
+                  !isEnabled && styles.areaDisabled,
+                  pressed && isEnabled && styles.areaPressed,
+                ]}
+              >
+                <Image
+                  cachePolicy="memory-disk"
+                  contentFit="contain"
+                  priority="high"
+                  source={area.image}
+                  style={[styles.building, area.buildingStyle]}
+                  transition={0}
+                />
+                <Text style={[styles.areaLabel, !isEnabled && styles.areaLabelDisabled]}>
+                  {area.label}
+                </Text>
+              </Pressable>
+            );
+          })}
 
           <Pressable
-            accessibilityLabel="login debug"
+            accessibilityLabel={MAIN_PAGE_TEXT.backToLogin}
             accessibilityRole="button"
             onPress={handleLoginDebugPress}
             style={({ pressed }) => [
@@ -84,7 +141,7 @@ export function MainPage() {
               pressed && styles.loginDebugButtonPressed,
             ]}
           >
-            <Text style={styles.loginDebugButtonText}>로그인</Text>
+            <Text style={styles.loginDebugButtonText}>{MAIN_PAGE_TEXT.backToLogin}</Text>
           </Pressable>
         </ImageBackground>
       </View>
@@ -97,7 +154,7 @@ const MAIN_AREAS: MainArea[] = [
     id: 'attention',
     accessibilityLabel: 'attention training area',
     image: focusSectionImage,
-    label: '주의력',
+    label: MAIN_PAGE_TEXT.attention,
     route: '/areas/attention',
     style: styles.topLeftArea,
     buildingStyle: styles.topLeftBuilding,
@@ -106,7 +163,7 @@ const MAIN_AREAS: MainArea[] = [
     id: 'memory',
     accessibilityLabel: 'memory training area',
     image: memorySectionImage,
-    label: '기억력',
+    label: MAIN_PAGE_TEXT.memory,
     route: '/areas/memory',
     style: styles.topRightArea,
     buildingStyle: styles.topRightBuilding,
@@ -115,7 +172,7 @@ const MAIN_AREAS: MainArea[] = [
     id: 'language',
     accessibilityLabel: 'language training area',
     image: languageSectionImage,
-    label: '언어',
+    label: MAIN_PAGE_TEXT.language,
     route: '/areas/language',
     style: styles.bottomLeftArea,
     buildingStyle: styles.bottomLeftBuilding,
@@ -124,7 +181,7 @@ const MAIN_AREAS: MainArea[] = [
     id: 'problem-solving',
     accessibilityLabel: 'problem solving training area',
     image: problemSolvingSectionImage,
-    label: '문제해결',
+    label: MAIN_PAGE_TEXT.problemSolving,
     route: '/areas/problem-solving',
     style: styles.bottomRightArea,
     buildingStyle: styles.bottomRightBuilding,

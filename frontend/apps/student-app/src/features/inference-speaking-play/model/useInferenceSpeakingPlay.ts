@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { INFERENCE_QUESTIONS } from './mockQuestions';
 import type { InferenceQuestion, InferenceResponse, InferenceSpeakingPhase } from './types';
 
-const QUESTION_SECONDS = 40;
+const DEMO_QUESTION_COUNT = 2;
+const QUESTION_SECONDS = 10;
 
 export type UseInferenceSpeakingPlayResult = {
   currentQuestion: InferenceQuestion | null;
@@ -24,8 +25,9 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const [responses, setResponses] = useState<InferenceResponse[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const currentQuestion = INFERENCE_QUESTIONS[currentIndex] ?? null;
-  const totalCount = INFERENCE_QUESTIONS.length;
+  const sessionQuestions = INFERENCE_QUESTIONS.slice(0, DEMO_QUESTION_COUNT);
+  const currentQuestion = sessionQuestions[currentIndex] ?? null;
+  const totalCount = sessionQuestions.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
 
   const clearTimer = useCallback(() => {

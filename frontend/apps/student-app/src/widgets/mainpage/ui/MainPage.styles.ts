@@ -23,6 +23,15 @@ export const styles = StyleSheet.create({
     justifyContent: 'flex-start',
     position: 'absolute',
   },
+  areaActive: {
+    shadowColor: '#f0b429',
+    shadowOffset: { height: 0, width: 0 },
+    shadowOpacity: 0.48,
+    shadowRadius: 16,
+  },
+  areaDisabled: {
+    opacity: 0.42,
+  },
   areaPressed: {
     opacity: 0.85,
     transform: [{ scale: 0.98 }],
@@ -46,6 +55,11 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 3,
     textAlign: 'center',
+  },
+  areaLabelDisabled: {
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderColor: '#8d8d8d',
+    color: '#6b6b6b',
   },
   loginDebugButton: {
     alignItems: 'center',

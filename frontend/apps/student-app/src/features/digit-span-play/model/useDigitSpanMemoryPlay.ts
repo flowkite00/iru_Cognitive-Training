@@ -21,10 +21,12 @@ type SpeechRuntime = {
   };
 };
 
-const MODE_DURATION_MS = 90_000;
-const TRANSITION_SECONDS = 3;
+const MODE_DURATION_MS = 24_000;
+const TRANSITION_SECONDS = 2;
 const DIGIT_SPEECH_GAP_MS = 720;
 const HIGHLIGHT_HOLD_MS = 180;
+const DEMO_ROUND_COUNT_PER_MODE = 1;
+const DEMO_DWELL_RANGE_SECONDS = [4, 6] as const;
 
 const LEVEL_CONFIGS: Record<
   Level,
@@ -353,9 +355,14 @@ function createSessionProblems(level: Level, seed: number): SessionProblems {
 
 function createProblemsForMode(level: Level, mode: GameMode, seed: number): Problem[] {
   const config = LEVEL_CONFIGS[level][mode];
-  const dwellMs = getDwellMs(config);
+  const roundCount = Math.min(config.roundCount, DEMO_ROUND_COUNT_PER_MODE);
+  const dwellMs = getDwellMs({
+    ...config,
+    dwellRangeSeconds: DEMO_DWELL_RANGE_SECONDS,
+    roundCount,
+  });
 
-  return Array.from({ length: config.roundCount }, (_, index) => ({
+  return Array.from({ length: roundCount }, (_, index) => ({
     dwellMs,
     id: `${mode}-${level}-${seed}-${index}`,
     mode,

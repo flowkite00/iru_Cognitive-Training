@@ -7,7 +7,11 @@ export function TowerOfHanoiGameScreen() {
   const hanoiState = useTowerOfHanoiPlay();
 
   return (
-    <GameLayout activeGameId="tower-of-hanoi" areaId="problem-solving">
+    <GameLayout
+      activeGameId="tower-of-hanoi"
+      areaId="problem-solving"
+      isAreaComplete={hanoiState.phase === 'cleared'}
+    >
       <TowerOfHanoiPlay {...hanoiState} />
     </GameLayout>
   );

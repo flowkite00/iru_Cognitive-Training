@@ -1,7 +1,7 @@
 import { GameLayout } from '@/src/widgets/game-layout';
 
-import { useVocabularyContextPlay } from '../model/useVocabularyContextPlay';
 import { VocabularyContextPlay } from './VocabularyContextPlay';
+import { useVocabularyContextPlay } from '../model/useVocabularyContextPlay';
 
 export function VocabularyContextGameScreen() {
   const vocabularyState = useVocabularyContextPlay();
@@ -10,6 +10,7 @@ export function VocabularyContextGameScreen() {
     <GameLayout
       activeGameId="vocabulary-context"
       areaId="language"
+      isAreaComplete={vocabularyState.phase === 'done'}
       remainingQuestionCount={vocabularyState.remainingCount}
     >
       <VocabularyContextPlay {...vocabularyState} />
