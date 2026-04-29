@@ -25,6 +25,7 @@ function NBackGameContent() {
       isAreaComplete={nBackState.isSessionComplete}
       questionTimer={nBackState.layoutTimer.question}
       remainingQuestionCount={nBackState.remainingQuestionCount}
+      skin="attention"
       totalTimer={nBackState.layoutTimer.total}
     >
       <NBackPlay {...nBackState} />
