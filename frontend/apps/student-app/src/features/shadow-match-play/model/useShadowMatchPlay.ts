@@ -12,10 +12,12 @@ import {
   toImageSource,
   toNullableProblemId,
 } from '@/src/features/session-flow/model/backendPayload';
+import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
+import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -47,6 +49,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOptionId, setSelectedOptionId] = useState<ShadowMatchOption['id'] | null>(null);
   const questionStartedAtRef = useRef<number | null>(null);
+  const gameStartedAtRef = useRef<number | null>(null);
   const roundSettledRef = useRef(false);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
 
@@ -59,7 +62,9 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     roundSettledRef.current = false;
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('attention', []);
-    questionStartedAtRef.current = Date.now();
+    const startedAt = Date.now();
+    gameStartedAtRef.current = startedAt;
+    questionStartedAtRef.current = startedAt;
     setPhase('playing');
   };
 
@@ -82,6 +87,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
       resultHistoryRef.current = [
         ...resultHistoryRef.current,
         toShadowProblemResult({
+          gameStartedAt: gameStartedAtRef.current,
           level: currentLevel,
           option: selectedOption,
           questionStartedAt: questionStartedAtRef.current,
@@ -117,6 +123,37 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
 
     completeCurrentProblem(selectedOption);
   };
+
+  const finishSessionDueToTime = useCallback(() => {
+    if (phase !== 'playing') {
+      return;
+    }
+
+    if (!roundSettledRef.current) {
+      roundSettledRef.current = true;
+      resultHistoryRef.current = [
+        ...resultHistoryRef.current,
+        toShadowProblemResult({
+          gameStartedAt: gameStartedAtRef.current,
+          level: currentLevel,
+          option: null,
+          questionStartedAt: questionStartedAtRef.current,
+          trialIndex: currentIndex,
+        }),
+      ];
+    }
+
+    saveAssignedTrainingGameResults('attention', resultHistoryRef.current);
+    setSelectedOptionId(null);
+    setPhase('done');
+  }, [currentIndex, currentLevel, phase]);
+
+  useTotalTimeLimit({
+    durationMs: totalTimeLimitMs,
+    isRunning: phase !== 'intro' && phase !== 'done',
+    onExpire: finishSessionDueToTime,
+    resetKey: 'shadow-match-session',
+  });
 
   useEffect(() => {
     if (phase !== 'playing' || roundSettledRef.current) {
@@ -240,11 +277,13 @@ function toShadowOption(
 }
 
 function toShadowProblemResult({
+  gameStartedAt,
   level,
   option,
   questionStartedAt,
   trialIndex,
 }: {
+  gameStartedAt: number | null;
   level: ShadowMatchLevel;
   option: ShadowMatchOption | null;
   questionStartedAt: number | null;
@@ -277,5 +316,10 @@ function toShadowProblemResult({
     },
     resultType: 'TRIAL',
     selectedAnswer: option?.id ?? 'NONE',
+    ...createResultTiming({
+      gameStartedAt,
+      submittedAt,
+      trialStartedAt: questionStartedAt,
+    }),
   };
 }

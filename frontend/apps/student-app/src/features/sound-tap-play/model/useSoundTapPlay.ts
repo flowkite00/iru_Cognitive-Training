@@ -3,6 +3,8 @@ import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
+import nonTargetBeepSource from '@/assets/sounds/sound-tap/non-target-beep.wav';
+import targetBeepSource from '@/assets/sounds/sound-tap/target-beep.wav';
 import {
   getPayloadLevels,
   optionalNumber,
@@ -11,10 +13,12 @@ import {
   requirePositiveNumber,
   requireRecord,
 } from '@/src/features/session-flow/model/backendPayload';
+import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
+import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -26,8 +30,6 @@ const TRANSITION_MS = 450;
 const SIGNAL_BEEP_MS = 500;
 const TARGET_POSITION_MIN = 12;
 const TARGET_POSITION_MAX = 68;
-const TARGET_BEEP_SOURCE = require('../../../../assets/sounds/sound-tap/target-beep.wav');
-const NON_TARGET_BEEP_SOURCE = require('../../../../assets/sounds/sound-tap/non-target-beep.wav');
 
 type TargetPosition = {
   left: `${number}%`;
@@ -43,6 +45,11 @@ type SoundTapSession = {
   responseTimeMs: number;
   totalTimeLimitMs: number;
   trials: SoundTapTrial[];
+};
+
+type TimedSoundTapTrialResult = SoundTapTrialResult & {
+  submittedAt: number;
+  trialStartedAt: number | null;
 };
 
 export type SoundTapSummary = {
@@ -90,8 +97,8 @@ const createNativeBeepPlayers = (): NativeBeepPlayers | null => {
   }
 
   return {
-    target: createAudioPlayer(TARGET_BEEP_SOURCE, { downloadFirst: true, keepAudioSessionActive: true }),
-    nonTarget: createAudioPlayer(NON_TARGET_BEEP_SOURCE, { downloadFirst: true, keepAudioSessionActive: true }),
+    target: createAudioPlayer(targetBeepSource, { downloadFirst: true, keepAudioSessionActive: true }),
+    nonTarget: createAudioPlayer(nonTargetBeepSource, { downloadFirst: true, keepAudioSessionActive: true }),
   };
 };
 
@@ -158,9 +165,11 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
   const [trials, setTrials] = useState<SoundTapTrial[]>(session.trials);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [targetPosition, setTargetPosition] = useState<TargetPosition>(() => createTargetPosition());
-  const [results, setResults] = useState<SoundTapTrialResult[]>([]);
+  const [results, setResults] = useState<TimedSoundTapTrialResult[]>([]);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const signalStartedAtRef = useRef<number | null>(null);
+  const trialStartedAtRef = useRef<number | null>(null);
+  const gameStartedAtRef = useRef<number | null>(null);
   const hasRespondedRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const nativeBeepPlayersRef = useRef<NativeBeepPlayers | null>(null);
@@ -176,7 +185,14 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
   };
 
   const appendResult = (result: SoundTapTrialResult) => {
-    setResults((prevResults) => [...prevResults, result]);
+    setResults((prevResults) => [
+      ...prevResults,
+      {
+        ...result,
+        submittedAt: Date.now(),
+        trialStartedAt: trialStartedAtRef.current,
+      },
+    ]);
   };
 
   const moveToNextTrial = () => {
@@ -189,6 +205,7 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
       }
 
       setTargetPosition(createTargetPosition());
+      trialStartedAtRef.current = Date.now();
       setPhase('waiting');
       return nextIndex;
     });
@@ -227,6 +244,9 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     setTargetPosition(createTargetPosition());
     hasRespondedRef.current = false;
     signalStartedAtRef.current = null;
+    const startedAt = Date.now();
+    gameStartedAtRef.current = startedAt;
+    trialStartedAtRef.current = startedAt;
     setPhase('waiting');
   };
 
@@ -264,19 +284,59 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     });
   };
 
+  const finishSessionDueToTime = () => {
+    if (phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    clearScheduledStep();
+
+    if (currentTrial && phase === 'signal' && !hasRespondedRef.current) {
+      hasRespondedRef.current = true;
+      appendResult({
+        correct: !currentTrial.go,
+        difficultyLevel: currentTrial.difficultyLevel,
+        errorType: currentTrial.go ? 'omission' : 'none',
+        go: currentTrial.go,
+        jitterMs: currentTrial.jitterMs,
+        order: currentTrial.order,
+        reactionTimeMs: null,
+        responseTimeMs: currentTrial.responseTimeMs,
+      });
+    }
+
+    setPhase('done');
+  };
+
+  useTotalTimeLimit({
+    durationMs: session.totalTimeLimitMs,
+    isRunning: phase !== 'intro' && phase !== 'done',
+    onExpire: finishSessionDueToTime,
+    resetKey: 'sound-tap-session',
+  });
+
   useEffect(() => {
     clearScheduledStep();
 
     if (!currentTrial) {
       if (phase !== 'intro') {
-        setPhase('done');
+        const doneTimer = setTimeout(() => {
+          setPhase('done');
+        }, 0);
+
+        return () => {
+          clearTimeout(doneTimer);
+          clearScheduledStep();
+        };
       }
+
       return clearScheduledStep;
     }
 
     if (phase === 'waiting') {
       hasRespondedRef.current = false;
       signalStartedAtRef.current = null;
+      trialStartedAtRef.current = Date.now();
       timeoutRef.current = setTimeout(() => {
         signalStartedAtRef.current = performance.now();
         setPhase('signal');
@@ -318,7 +378,7 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     if (phase === 'done') {
       saveAssignedTrainingGameResults(
         'attention',
-        results.map((result, index) => toSoundTapProblemResult(result, index)),
+        results.map((result, index) => toSoundTapProblemResult(result, index, gameStartedAtRef.current)),
       );
     }
   }, [phase, results]);
@@ -402,8 +462,9 @@ function toSoundTapTrial(
 }
 
 function toSoundTapProblemResult(
-  result: SoundTapTrialResult,
+  result: TimedSoundTapTrialResult,
   index: number,
+  gameStartedAt: number | null,
 ): GameProblemResult {
   const response = result.errorType === 'premature' || result.reactionTimeMs !== null;
 
@@ -426,6 +487,11 @@ function toSoundTapProblemResult(
     },
     resultType: 'TRIAL',
     selectedAnswer: response ? 'TAP' : 'NONE',
+    ...createResultTiming({
+      gameStartedAt,
+      submittedAt: result.submittedAt,
+      trialStartedAt: result.trialStartedAt,
+    }),
   };
 }
 

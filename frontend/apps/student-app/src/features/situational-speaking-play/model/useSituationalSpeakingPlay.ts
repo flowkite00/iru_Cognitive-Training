@@ -15,10 +15,12 @@ import {
   toImageSource,
   toNullableProblemId,
 } from '@/src/features/session-flow/model/backendPayload';
+import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
+import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -64,6 +66,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   const roundTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectedHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const roundStartedAtRef = useRef<number | null>(null);
+  const gameStartedAtRef = useRef<number | null>(null);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const completeRoundRef = useRef<(choice?: SituationalSpeakingChoice) => void>(() => undefined);
 
@@ -111,6 +114,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
         ...resultHistoryRef.current,
         toSituationalProblemResult({
           choice: choice ?? null,
+          gameStartedAt: gameStartedAtRef.current,
           problem: currentProblem,
           questionStartedAt: roundStartedAtRef.current,
           trialIndex: resultHistoryRef.current.length,
@@ -128,7 +132,9 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     [advanceRound, clearTimers, currentProblem, hasStarted, sessionEnded],
   );
 
-  completeRoundRef.current = completeRound;
+  useEffect(() => {
+    completeRoundRef.current = completeRound;
+  }, [completeRound]);
 
   const startGame = useCallback(() => {
     clearTimers();
@@ -139,11 +145,46 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     setSessionEnded(false);
     setHasStarted(true);
     roundSettledRef.current = false;
-    roundStartedAtRef.current = Date.now();
+    const startedAt = Date.now();
+    gameStartedAtRef.current = startedAt;
+    roundStartedAtRef.current = startedAt;
     roundTimeoutRef.current = setTimeout(() => {
       completeRoundRef.current();
     }, sessionProblems[0].answerTimeMs);
   }, [clearTimers, sessionProblems]);
+
+  const finishSessionDueToTime = useCallback(() => {
+    if (!hasStarted || sessionEnded) {
+      return;
+    }
+
+    clearTimers();
+
+    if (!roundSettledRef.current) {
+      roundSettledRef.current = true;
+      resultHistoryRef.current = [
+        ...resultHistoryRef.current,
+        toSituationalProblemResult({
+          choice: null,
+          gameStartedAt: gameStartedAtRef.current,
+          problem: currentProblem,
+          questionStartedAt: roundStartedAtRef.current,
+          trialIndex: resultHistoryRef.current.length,
+        }),
+      ];
+    }
+
+    saveAssignedTrainingGameResults('language', resultHistoryRef.current);
+    setSelectedChoiceId(null);
+    setSessionEnded(true);
+  }, [clearTimers, currentProblem, hasStarted, sessionEnded]);
+
+  useTotalTimeLimit({
+    durationMs: session.totalTimeLimitMs,
+    isRunning: hasStarted && !sessionEnded,
+    onExpire: finishSessionDueToTime,
+    resetKey: 'situational-speaking-session',
+  });
 
   useEffect(() => clearTimers, [clearTimers]);
 
@@ -301,11 +342,13 @@ function toChoiceKind(value: string): SituationalChoiceKind {
 
 function toSituationalProblemResult({
   choice,
+  gameStartedAt,
   problem,
   questionStartedAt,
   trialIndex,
 }: {
   choice: SituationalSpeakingChoice | null;
+  gameStartedAt: number | null;
   problem: SituationalSpeakingProblem;
   questionStartedAt: number | null;
   trialIndex: number;
@@ -335,6 +378,11 @@ function toSituationalProblemResult({
     },
     resultType: 'TRIAL',
     selectedAnswer: choice?.id ?? 'NONE',
+    ...createResultTiming({
+      gameStartedAt,
+      submittedAt,
+      trialStartedAt: questionStartedAt,
+    }),
   };
 }
 

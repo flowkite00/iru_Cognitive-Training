@@ -6,7 +6,6 @@ import {
   type TrainingGameId,
 } from '@/src/entities/training-game';
 
-import { completeTrainingSession, saveGameResults } from '../api';
 import type { AttentionInferenceSource } from '../../attention-monitoring/model/attentionInference';
 import type { AttentionRuntimeLabel } from '../../attention-monitoring/model/attentionRuntimeModel';
 import {
@@ -19,6 +18,7 @@ import type {
   AttentionSummaryPayload,
   AttentionWindowPayload,
 } from '../../attention-monitoring/model/types';
+import { completeTrainingSession, saveGameResults } from '../api';
 import type {
   AgeSession,
   BackendGameType,
@@ -649,7 +649,6 @@ function normalizeGameResults(results: GameProblemResult[]) {
     .map((result, index) => ({
       ...result,
       orderNo: index + 1,
-      presentedPayload: null,
     }));
 }
 

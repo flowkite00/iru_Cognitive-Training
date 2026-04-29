@@ -14,10 +14,12 @@ import {
   requirePositiveNumber,
   requireRecord,
 } from '@/src/features/session-flow/model/backendPayload';
+import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
+import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -74,6 +76,7 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
   const nextRoundTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const roundSettledRef = useRef(false);
   const roundStartedAtRef = useRef(0);
+  const gameStartedAtRef = useRef<number | null>(null);
   const selectedSlotIndicesRef = useRef<number[]>([]);
   const mistakeCountRef = useRef(0);
   const sessionRemainingRef = useRef(session.totalSessionMs);
@@ -150,6 +153,7 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
   const resetSession = useCallback(() => {
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('memory', []);
+    gameStartedAtRef.current = Date.now();
     setSessionRemainingMs(session.totalSessionMs);
     setRoundIndex(0);
     prepareRound(0);
@@ -163,14 +167,18 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
 
       roundSettledRef.current = true;
       setRoundOutcome(outcome);
+      const submittedAt = Date.now();
       resultHistoryRef.current = [
         ...resultHistoryRef.current,
         toStarPositionProblemResult({
-          durationMs: Date.now() - roundStartedAtRef.current,
+          durationMs: submittedAt - roundStartedAtRef.current,
+          gameStartedAt: gameStartedAtRef.current,
           mistakeCount: mistakeCountRef.current,
           outcome,
           round,
           selectedSlotIndices: selectedSlotIndicesRef.current,
+          submittedAt,
+          trialStartedAt: roundStartedAtRef.current,
           trialIndex: resultHistoryRef.current.length,
         }),
       ];
@@ -194,6 +202,44 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
     },
     [prepareRound, round, roundIndex, session.rounds.length],
   );
+
+  const finishSessionDueToTime = useCallback(() => {
+    if (phase === 'intro' || sessionEnded) {
+      return;
+    }
+
+    clearTimers();
+
+    if (!roundSettledRef.current) {
+      roundSettledRef.current = true;
+      const submittedAt = Date.now();
+      resultHistoryRef.current = [
+        ...resultHistoryRef.current,
+        toStarPositionProblemResult({
+          durationMs: submittedAt - roundStartedAtRef.current,
+          gameStartedAt: gameStartedAtRef.current,
+          mistakeCount: mistakeCountRef.current,
+          outcome: 'failed',
+          round,
+          selectedSlotIndices: selectedSlotIndicesRef.current,
+          submittedAt,
+          trialStartedAt: roundStartedAtRef.current,
+          trialIndex: resultHistoryRef.current.length,
+        }),
+      ];
+      setRoundOutcome('failed');
+    }
+
+    saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+    setSessionRemainingMs(0);
+  }, [clearTimers, phase, round, sessionEnded]);
+
+  useTotalTimeLimit({
+    durationMs: session.totalSessionMs,
+    isRunning: phase !== 'intro' && !sessionEnded,
+    onExpire: finishSessionDueToTime,
+    resetKey: 'star-position-session',
+  });
 
   const handleRestart = () => {
     resetSession();
@@ -282,9 +328,29 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
 
   useEffect(() => {
     if (sessionEnded) {
+      if (phase !== 'intro' && !roundSettledRef.current) {
+        roundSettledRef.current = true;
+        const submittedAt = Date.now();
+        resultHistoryRef.current = [
+          ...resultHistoryRef.current,
+          toStarPositionProblemResult({
+            durationMs: submittedAt - roundStartedAtRef.current,
+            gameStartedAt: gameStartedAtRef.current,
+            mistakeCount: mistakeCountRef.current,
+            outcome: 'failed',
+            round,
+            selectedSlotIndices: selectedSlotIndicesRef.current,
+            submittedAt,
+            trialStartedAt: roundStartedAtRef.current,
+            trialIndex: resultHistoryRef.current.length,
+          }),
+        ];
+        setRoundOutcome('failed');
+      }
+
       saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
     }
-  }, [sessionEnded]);
+  }, [phase, round, sessionEnded]);
 
   return {
     guideText,
@@ -406,17 +472,23 @@ function toRoundCue(position: unknown, context: string, order: number): RoundCue
 
 function toStarPositionProblemResult({
   durationMs,
+  gameStartedAt,
   mistakeCount,
   outcome,
   round,
   selectedSlotIndices,
+  submittedAt,
+  trialStartedAt,
   trialIndex,
 }: {
   durationMs: number;
+  gameStartedAt: number | null;
   mistakeCount: number;
   outcome: 'failed' | 'success';
   round: RoundState;
   selectedSlotIndices: number[];
+  submittedAt: number;
+  trialStartedAt: number | null;
   trialIndex: number;
 }): GameProblemResult {
   return {
@@ -443,5 +515,10 @@ function toStarPositionProblemResult({
     },
     resultType: 'TRIAL',
     selectedAnswer: selectedSlotIndices.length > 0 ? selectedSlotIndices.join(',') : 'NONE',
+    ...createResultTiming({
+      gameStartedAt,
+      submittedAt,
+      trialStartedAt,
+    }),
   };
 }

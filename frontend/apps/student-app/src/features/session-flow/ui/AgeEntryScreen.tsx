@@ -1,7 +1,14 @@
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import {
+  Keyboard,
+  Pressable,
+  Text,
+  TextInput,
+  TouchableWithoutFeedback,
+  View,
+} from 'react-native';
 
 import { authenticateAge, createChild, sanitizeAgeInput } from '../api';
 import { saveAgeSession } from '../model/store';
@@ -69,73 +76,75 @@ export function AgeEntryScreen() {
   };
 
   return (
-    <View style={styles.screen}>
-      <View style={styles.stage}>
-        <View style={styles.sparkleLarge} />
-        <View style={styles.sparkleSmall} />
-        <View style={styles.leafTop} />
-        <View style={styles.leafBottom} />
+    <TouchableWithoutFeedback accessible={false} onPress={Keyboard.dismiss}>
+      <View style={styles.screen}>
+        <View style={styles.stage}>
+          <View style={styles.sparkleLarge} />
+          <View style={styles.sparkleSmall} />
+          <View style={styles.leafTop} />
+          <View style={styles.leafBottom} />
 
-        <View style={styles.header}>
-          <Text style={styles.title}>{SCREEN_TEXT.title}</Text>
-          <Text style={styles.subtitle}>{SCREEN_TEXT.subtitle}</Text>
-        </View>
-
-        <View style={styles.formRow}>
-          <View style={styles.inputCard}>
-            <View pointerEvents="none" style={styles.mascotAnchor}>
-              <View style={styles.mascotGlow} />
-              <View style={styles.mascotBody} />
-              <View style={styles.mascotFace} />
-              <View style={styles.mascotEarLeft} />
-              <View style={styles.mascotEarRight} />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <View style={[styles.inputShell, errorMessage && styles.inputError]}>
-                {!ageInput && !isAgeInputFocused ? (
-                  <Text pointerEvents="none" style={styles.inputPlaceholder}>
-                    {SCREEN_TEXT.placeholder}
-                  </Text>
-                ) : null}
-                <TextInput
-                  accessibilityLabel={SCREEN_TEXT.accessibilityAge}
-                  inputMode="numeric"
-                  keyboardType="number-pad"
-                  maxLength={2}
-                  onBlur={() => setIsAgeInputFocused(false)}
-                  onChangeText={handleAgeChange}
-                  onFocus={() => setIsAgeInputFocused(true)}
-                  onSubmitEditing={handleSubmit}
-                  returnKeyType="done"
-                  style={styles.input}
-                  textContentType="none"
-                  value={ageInput}
-                />
-              </View>
-
-              <Text style={[styles.feedbackText, !errorMessage && styles.feedbackTextHidden]}>
-                {errorMessage ?? ' '}
-              </Text>
-            </View>
+          <View style={styles.header}>
+            <Text style={styles.title}>{SCREEN_TEXT.title}</Text>
+            <Text style={styles.subtitle}>{SCREEN_TEXT.subtitle}</Text>
           </View>
 
-          <Pressable
-            accessibilityLabel={SCREEN_TEXT.accessibilityStart}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canSubmit }}
-            disabled={!canSubmit}
-            onPress={handleSubmit}
-            style={({ pressed }) => [
-              styles.startButton,
-              !canSubmit && styles.startButtonDisabled,
-              pressed && canSubmit && styles.buttonPressed,
-            ]}
-          >
-            <Text style={styles.startButtonText}>{SCREEN_TEXT.startButton}</Text>
-          </Pressable>
+          <View style={styles.formRow}>
+            <View style={styles.inputCard}>
+              <View pointerEvents="none" style={styles.mascotAnchor}>
+                <View style={styles.mascotGlow} />
+                <View style={styles.mascotBody} />
+                <View style={styles.mascotFace} />
+                <View style={styles.mascotEarLeft} />
+                <View style={styles.mascotEarRight} />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <View style={[styles.inputShell, errorMessage && styles.inputError]}>
+                  {!ageInput && !isAgeInputFocused ? (
+                    <Text pointerEvents="none" style={styles.inputPlaceholder}>
+                      {SCREEN_TEXT.placeholder}
+                    </Text>
+                  ) : null}
+                  <TextInput
+                    accessibilityLabel={SCREEN_TEXT.accessibilityAge}
+                    inputMode="numeric"
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    onBlur={() => setIsAgeInputFocused(false)}
+                    onChangeText={handleAgeChange}
+                    onFocus={() => setIsAgeInputFocused(true)}
+                    onSubmitEditing={handleSubmit}
+                    returnKeyType="done"
+                    style={styles.input}
+                    textContentType="none"
+                    value={ageInput}
+                  />
+                </View>
+
+                <Text style={[styles.feedbackText, !errorMessage && styles.feedbackTextHidden]}>
+                  {errorMessage ?? ' '}
+                </Text>
+              </View>
+            </View>
+
+            <Pressable
+              accessibilityLabel={SCREEN_TEXT.accessibilityStart}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canSubmit }}
+              disabled={!canSubmit}
+              onPress={handleSubmit}
+              style={({ pressed }) => [
+                styles.startButton,
+                !canSubmit && styles.startButtonDisabled,
+                pressed && canSubmit && styles.buttonPressed,
+              ]}
+            >
+              <Text style={styles.startButtonText}>{SCREEN_TEXT.startButton}</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
-    </View>
+    </TouchableWithoutFeedback>
   );
 }
