@@ -3,10 +3,12 @@ import type { ReactNode } from 'react'
 
 import { getArea, type AreaId, type GameId } from '../../entities/training'
 import {
+  completeBackendTrainingSession,
   completeTrainingArea,
   getAssignedTrainingGame,
   getTrainingFlowState,
   isTrainingAreaPlayable,
+  submitAssignedTrainingGameResults,
 } from '../../features/session-flow/model/store'
 import { router } from '../../router'
 
@@ -55,8 +57,13 @@ export function GameShell({
     }
   }, [activeGame, activeGameId, assignedGame, flowState?.completedAt, isPlayableArea])
 
-  const handleCompletionClick = () => {
+  const handleCompletionClick = async () => {
+    await submitAssignedTrainingGameResults(areaId)
     const target = completeTrainingArea(areaId)
+
+    if (target.status === 'all-complete') {
+      await completeBackendTrainingSession()
+    }
 
     router.navigate({ replace: true, to: target.status === 'all-complete' ? '/complete' : '/main' })
   }

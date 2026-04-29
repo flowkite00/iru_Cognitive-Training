@@ -1,0 +1,343 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import type { GameProblemResult } from '../../../../shared/api/trainingSession'
+import {
+  getPayloadLevels,
+  optionalNumber,
+  requireArray,
+  requireBoolean,
+  requireNumber,
+  requirePositiveNumber,
+  requireRecord,
+} from '../../../session-flow/model/backendPayload'
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '../../../session-flow/model/store'
+import type {
+  StarPositionCue,
+  StarPositionOutcome,
+  StarPositionPhase,
+  StarPositionRound,
+} from './types'
+
+const CUE_GAP_MS = 260
+const RESULT_DELAY_MS = 900
+const SLOT_COUNT = 5
+
+type StarPositionSession = {
+  rounds: StarPositionRound[]
+  totalSessionMs: number
+}
+
+export function useStarPositionMemoryPlay() {
+  const session = useMemo(() => readStarPositionSession(), [])
+  const [phase, setPhase] = useState<StarPositionPhase>('intro')
+  const [roundIndex, setRoundIndex] = useState(0)
+  const [round, setRound] = useState<StarPositionRound>(() => session.rounds[0])
+  const [memorizeStep, setMemorizeStep] = useState(0)
+  const [selectedSlotIndices, setSelectedSlotIndices] = useState<number[]>([])
+  const [mistakeCount, setMistakeCount] = useState(0)
+  const [outcome, setOutcome] = useState<StarPositionOutcome>(null)
+  const [highlightedSlotIndex, setHighlightedSlotIndex] = useState<number | null>(null)
+  const selectedSlotIndicesRef = useRef<number[]>([])
+  const mistakeCountRef = useRef(0)
+  const roundStartedAtRef = useRef(0)
+  const roundSettledRef = useRef(false)
+  const resultHistoryRef = useRef<GameProblemResult[]>([])
+
+  const slotIndices = useMemo(
+    () => Array.from({ length: round.slotCount }, (_, index) => index),
+    [round.slotCount],
+  )
+  const remainingCount = phase === 'finished' ? 0 : Math.max(session.rounds.length - roundIndex, 0)
+  const visibleCue = useMemo(() => {
+    if (phase !== 'memorize' || memorizeStep % 2 === 1) return null
+
+    return round.cues[Math.floor(memorizeStep / 2)] ?? null
+  }, [memorizeStep, phase, round.cues])
+
+  useEffect(() => {
+    selectedSlotIndicesRef.current = selectedSlotIndices
+  }, [selectedSlotIndices])
+
+  useEffect(() => {
+    mistakeCountRef.current = mistakeCount
+  }, [mistakeCount])
+
+  const prepareRound = (nextRoundIndex: number) => {
+    const nextRound = session.rounds[nextRoundIndex]
+
+    if (!nextRound) {
+      setPhase('finished')
+      return
+    }
+
+    roundSettledRef.current = false
+    roundStartedAtRef.current = performance.now()
+    selectedSlotIndicesRef.current = []
+    mistakeCountRef.current = 0
+    setRound(nextRound)
+    setMemorizeStep(0)
+    setSelectedSlotIndices([])
+    setMistakeCount(0)
+    setOutcome(null)
+    setHighlightedSlotIndex(null)
+    setPhase('memorize')
+  }
+
+  const startGame = () => {
+    resultHistoryRef.current = []
+    saveAssignedTrainingGameResults('memory', [])
+    setRoundIndex(0)
+    prepareRound(0)
+  }
+
+  const completeRound = (nextOutcome: Exclude<StarPositionOutcome, null>) => {
+    if (roundSettledRef.current) return
+
+    roundSettledRef.current = true
+    setOutcome(nextOutcome)
+    resultHistoryRef.current = [
+      ...resultHistoryRef.current,
+      toStarPositionProblemResult({
+        durationMs: Math.round(performance.now() - roundStartedAtRef.current),
+        mistakeCount: mistakeCountRef.current,
+        outcome: nextOutcome,
+        round,
+        selectedSlotIndices: selectedSlotIndicesRef.current,
+        trialIndex: resultHistoryRef.current.length,
+      }),
+    ]
+
+    window.setTimeout(() => {
+      if (roundIndex >= session.rounds.length - 1) {
+        setPhase('finished')
+        return
+      }
+
+      const nextRoundIndex = roundIndex + 1
+      setRoundIndex(nextRoundIndex)
+      prepareRound(nextRoundIndex)
+    }, RESULT_DELAY_MS)
+  }
+
+  const handleSlotPress = (slotIndex: number) => {
+    if (phase !== 'recall' || outcome) return
+
+    setHighlightedSlotIndex(slotIndex)
+    window.setTimeout(() => setHighlightedSlotIndex(null), 300)
+
+    const nextIndex = selectedSlotIndicesRef.current.length
+    const expectedSlotIndex = round.targetSlotIndices[nextIndex]
+    const nextSelections = [...selectedSlotIndicesRef.current, slotIndex]
+    selectedSlotIndicesRef.current = nextSelections
+
+    if (slotIndex === expectedSlotIndex) {
+      setSelectedSlotIndices(nextSelections)
+
+      if (nextSelections.length === round.targetSlotIndices.length) {
+        completeRound(mistakeCountRef.current === 0 ? 'success' : 'failed')
+      }
+      return
+    }
+
+    setMistakeCount((value) => value + 1)
+  }
+
+  useEffect(() => {
+    if (phase !== 'memorize') return
+
+    const totalCueSteps = round.cues.length * 2
+
+    if (memorizeStep >= totalCueSteps) {
+      const transitionTimer = window.setTimeout(() => setPhase('recall'), CUE_GAP_MS)
+      return () => window.clearTimeout(transitionTimer)
+    }
+
+    const stepDuration = memorizeStep % 2 === 0 ? round.displayTimeMs : CUE_GAP_MS
+    const stepTimer = window.setTimeout(() => {
+      setMemorizeStep((value) => value + 1)
+    }, stepDuration)
+
+    return () => window.clearTimeout(stepTimer)
+  }, [memorizeStep, phase, round.cues.length, round.displayTimeMs])
+
+  useEffect(() => {
+    if (phase !== 'recall' || outcome) return
+
+    const recallTimer = window.setTimeout(() => {
+      completeRound('failed')
+    }, round.responseTimeMs)
+
+    return () => window.clearTimeout(recallTimer)
+  }, [outcome, phase, round.responseTimeMs])
+
+  useEffect(() => {
+    if (phase === 'finished') {
+      saveAssignedTrainingGameResults('memory', resultHistoryRef.current)
+    }
+  }, [phase])
+
+  return {
+    handleSlotPress,
+    highlightedSlotIndex,
+    outcome,
+    phase,
+    remainingCount,
+    round,
+    selectedSlotIndices,
+    slotIndices,
+    startGame,
+    visibleCue,
+  }
+}
+
+function readStarPositionSession(): StarPositionSession {
+  try {
+    const payloadLevels = getPayloadLevels(
+      getBackendTrainingGameLevels('memory'),
+      'STAR_POSITION_MEMORY',
+    )
+    let totalSessionSeconds = 0
+    const rounds = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
+      const context = `STAR_POSITION_MEMORY.levels[${levelIndex}].payload`
+      const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel
+      const displayTimeMs = requirePositiveNumber(payload, 'displayTimeMs', context)
+      const responseTimeMs = requirePositiveNumber(payload, 'responseTimeMs', context)
+      const levelTotalSessionTime = optionalNumber(payload, 'totalSessionTime')
+      const questions = requireArray(payload.questions, `${context}.questions`)
+
+      totalSessionSeconds = Math.max(totalSessionSeconds, levelTotalSessionTime ?? 0)
+
+      return questions.map((question, index) =>
+        toRoundState(
+          question,
+          { difficultyLevel, displayTimeMs, levelIndex, responseTimeMs },
+          `${context}.questions[${index}]`,
+        ),
+      )
+    })
+
+    if (rounds.length > 0) {
+      return {
+        rounds,
+        totalSessionMs: Math.max(totalSessionSeconds * 1000, rounds.length * 1000),
+      }
+    }
+  } catch (error) {
+    console.warn('[student-web] falling back to local STAR_POSITION_MEMORY rounds', error)
+  }
+
+  return {
+    rounds: [
+      {
+        cues: [1, 4, 2].map((slotIndex) => ({
+          id: `local-${slotIndex}`,
+          slotIndex,
+          type: 'target',
+        })),
+        difficultyLevel: 1,
+        displayTimeMs: 700,
+        id: 'local-star-position-1',
+        order: 1,
+        responseTimeMs: 7000,
+        slotCount: SLOT_COUNT,
+        starIndex: 0,
+        targetSlotIndices: [1, 4, 2],
+      },
+    ],
+    totalSessionMs: 7000,
+  }
+}
+
+function toRoundState(
+  question: unknown,
+  config: {
+    difficultyLevel: number
+    displayTimeMs: number
+    levelIndex: number
+    responseTimeMs: number
+  },
+  context: string,
+): StarPositionRound {
+  const backendQuestion = requireRecord(question, context)
+  const positions = requireArray(backendQuestion.positions, `${context}.positions`)
+  const answerSequence = requireArray(backendQuestion.answerSequence, `${context}.answerSequence`).map((slotIndex, index) => {
+    if (typeof slotIndex !== 'number') {
+      throw new Error(`${context}.answerSequence[${index}]: expected number.`)
+    }
+
+    return slotIndex
+  })
+  const order = requireNumber(backendQuestion, 'order', context)
+  const cues = positions.map((position, index) =>
+    toRoundCue(position, `${context}.positions[${index}]`, order),
+  )
+
+  return {
+    cues,
+    difficultyLevel: config.difficultyLevel,
+    displayTimeMs: config.displayTimeMs,
+    id: `backend-star-${config.levelIndex}-${order}`,
+    order,
+    responseTimeMs: config.responseTimeMs,
+    slotCount: SLOT_COUNT,
+    starIndex: (order + config.levelIndex) % 5,
+    targetSlotIndices: answerSequence,
+  }
+}
+
+function toRoundCue(position: unknown, context: string, order: number): StarPositionCue {
+  const backendPosition = requireRecord(position, context)
+  const slotIndex = requireNumber(backendPosition, 'index', context)
+  const target = requireBoolean(backendPosition, 'target', context)
+
+  return {
+    id: `${order}-${slotIndex}-${target ? 'target' : 'distractor'}`,
+    slotIndex,
+    type: target ? 'target' : 'distractor',
+  }
+}
+
+function toStarPositionProblemResult({
+  durationMs,
+  mistakeCount,
+  outcome,
+  round,
+  selectedSlotIndices,
+  trialIndex,
+}: {
+  durationMs: number
+  mistakeCount: number
+  outcome: Exclude<StarPositionOutcome, null>
+  round: StarPositionRound
+  selectedSlotIndices: number[]
+  trialIndex: number
+}): GameProblemResult {
+  return {
+    answerChangeCount: mistakeCount,
+    durationMs,
+    isCorrect: outcome === 'success',
+    orderNo: trialIndex + 1,
+    presentedPayload: JSON.stringify({
+      cues: round.cues,
+      order: round.order,
+      targetSlotIndices: round.targetSlotIndices,
+    }),
+    problemId: null,
+    resultPayload: {
+      difficultyLevel: round.difficultyLevel,
+      displayTimeMs: round.displayTimeMs,
+      mistakeCount,
+      order: round.order,
+      outcome,
+      responseTimeMs: round.responseTimeMs,
+      selectedSlotIndices,
+      targetSlotIndices: round.targetSlotIndices,
+      trialIndex: trialIndex + 1,
+    },
+    resultType: 'TRIAL',
+    selectedAnswer: selectedSlotIndices.length > 0 ? selectedSlotIndices.join(',') : 'NONE',
+  }
+}

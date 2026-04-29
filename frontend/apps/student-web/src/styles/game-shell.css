@@ -30,22 +30,14 @@
 }
 
 .app-shell:has(.area-screen) {
-  padding: 16px;
-  background: #ffffff;
 }
 
 .area-screen,
 .game-screen {
-  width: min(calc((100svh - 32px) * 1.6 * 0.92), calc((100svw - 32px) * 0.94), 1180px);
-  max-height: calc((100svh - 32px) * 0.92);
-  aspect-ratio: 16 / 10;
   justify-content: flex-start;
   align-items: stretch;
   gap: 0;
-  border: 2px solid #242424;
-  border-radius: 24px;
   padding: 4% 5.5% 3%;
-  background: #fffdf6;
 }
 
 .game-screen {
@@ -54,17 +46,14 @@
 
 .area-screen.memory,
 .game-screen.memory {
-  background: #f7fbff;
 }
 
 .area-screen.language,
 .game-screen.language {
-  background: #fffaf8;
 }
 
 .area-screen.problem-solving,
 .game-screen.problem-solving {
-  background: #fbfaf5;
 }
 
 .area-nav-row {

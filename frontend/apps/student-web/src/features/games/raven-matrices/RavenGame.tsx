@@ -1,107 +1,104 @@
-import { useState } from 'react'
+import { useMemo } from 'react'
 
 import { problemSolvingAssets } from '../../../assets'
-import { GameShell, ResultPanel } from '../../../shared/ui'
+import { GameShell } from '../../../shared/ui'
+import type { BackendImageChoiceProblem } from '../../session-flow/model/imageChoicePayload'
+import { readBackendImageChoiceProblems } from '../../session-flow/model/imageChoicePayload'
+import { getBackendTrainingGameLevels } from '../../session-flow/model/store'
+import { useBackendImageChoiceGame } from '../../session-flow/model/useBackendImageChoiceGame'
 import './RavenGame.css'
 
 export function RavenGame() {
+  const problems = useMemo(() => readRavenProblems(), [])
+  const {
+    boardImage,
+    currentProblem,
+    handleOptionSelect,
+    introOptionImages,
+    isSessionComplete,
+    phase,
+    remainingQuestionCount,
+    selectedChoiceId,
+    startGame,
+  } = useBackendImageChoiceGame({
+    areaId: 'problem-solving',
+    problems,
+  })
+
   return (
-    <PatternChoiceGame
+    <GameShell
       activeGameId="raven-matrices"
-      answer={problemSolvingAssets.raven.answer}
-      boardImage={problemSolvingAssets.raven.board}
-      description="규칙을 보고 빈칸에 들어갈 도형을 찾아요."
-      options={problemSolvingAssets.raven.options}
-      title="도형 추론"
-    />
-  )
-}
-
-function PatternChoiceGame({
-  activeGameId,
-  answer,
-  boardImage,
-  description,
-  options,
-  title,
-}: {
-  activeGameId: 'raven-matrices' | 'puzzle-match'
-  answer: string
-  boardImage: string
-  description: string
-  options: readonly string[]
-  title: string
-}) {
-  const [phase, setPhase] = useState<'intro' | 'play' | 'done'>('intro')
-  const [selected, setSelected] = useState<string | null>(null)
-  const isCorrect = selected === answer
-
-  const start = () => {
-    setSelected(null)
-    setPhase('play')
-  }
-
-  return (
-    <GameShell activeGameId={activeGameId} areaId="problem-solving" isAreaComplete={phase === 'done'} title={title}>
+      areaId="problem-solving"
+      isAreaComplete={isSessionComplete}
+      remainingCount={remainingQuestionCount}
+      title="레이븐 추론"
+    >
       {phase === 'intro' ? (
         <div className="problem-intro">
           <span>문제해결</span>
-          <h2>{title}</h2>
-          <p>{description}</p>
+          <h2>레이븐 추론</h2>
+          <p>그림의 빈칸에 들어갈 알맞은 조각을 골라주세요.</p>
           <div className="pattern-preview">
             <img alt="" src={boardImage} />
             <div>
-              {options.slice(0, 2).map((option) => (
+              {introOptionImages.map((option) => (
                 <img alt="" key={option} src={option} />
               ))}
             </div>
           </div>
-          <button className="dark-start-button" onClick={start} type="button">
+          <button className="dark-start-button" onClick={startGame} type="button">
             시작하기
           </button>
         </div>
       ) : null}
 
-      {phase === 'play' ? (
+      {phase === 'play' && currentProblem ? (
         <div className="pattern-play-panel">
-          <h2>빈칸에 들어갈 알맞은 그림을 고르세요.</h2>
+          <h2>빈칸에 들어갈 그림을 선택해 주세요.</h2>
           <div className="pattern-board-frame">
-            <img alt="" src={boardImage} />
+            <img alt="" src={currentProblem.boardImage} />
           </div>
           <div className="pattern-options">
-            {options.map((option, index) => (
+            {currentProblem.options.map((option) => (
               <button
-                className={selected === option ? 'selected' : ''}
-                key={option}
-                onClick={() => setSelected(option)}
+                className={selectedChoiceId === option.choiceId ? 'selected' : ''}
+                key={option.choiceId}
+                onClick={() => handleOptionSelect(option)}
                 type="button"
               >
-                <span>{index + 1}</span>
-                <img alt="" src={option} />
+                <span>{option.optionIndex}</span>
+                <img alt="" src={option.image} />
               </button>
             ))}
           </div>
-          {selected ? (
-            <div className="pattern-feedback">
-              <ResultPanel score={isCorrect ? 1 : 0} total={1} onRetry={start} />
-              <button className="dark-start-button" onClick={() => setPhase('done')} type="button">
-                계속하기
-              </button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {phase === 'done' ? (
-        <div className="problem-intro">
-          <span>문제해결</span>
-          <h2>끝났어요!</h2>
-          <p>{title} 놀이를 마쳤어요.</p>
-          <button className="dark-start-button" onClick={start} type="button">
-            다시하기
-          </button>
         </div>
       ) : null}
     </GameShell>
   )
+}
+
+function readRavenProblems(): BackendImageChoiceProblem[] {
+  try {
+    return readBackendImageChoiceProblems(
+      getBackendTrainingGameLevels('problem-solving'),
+      'RAVEN_MATRIX',
+    )
+  } catch (error) {
+    console.warn('[student-web] falling back to local RAVEN_MATRIX questions', error)
+  }
+
+  return [
+    {
+      answerTimeMs: 10000,
+      boardImage: problemSolvingAssets.raven.board,
+      difficultyLevel: 1,
+      options: problemSolvingAssets.raven.options.map((image, index) => ({
+        choiceId: index + 1,
+        image,
+        isAnswer: image === problemSolvingAssets.raven.answer,
+        optionIndex: index + 1,
+      })),
+      questionId: 'local-raven-1',
+    },
+  ]
 }

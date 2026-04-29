@@ -3,7 +3,9 @@ import { Outlet } from '@tanstack/react-router'
 export function RootLayout() {
   return (
     <main className="app-shell">
-      <Outlet />
+      <div className="tablet-frame">
+        <Outlet />
+      </div>
     </main>
   )
 }

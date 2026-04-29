@@ -1,5 +1,8 @@
 :root {
   --bg: #f4e9c9;
+  --app-outside-bg: #efe6d1;
+  --frame-outer-gap: 16px;
+  --screen-max-width: 1280px;
   --panel: #fff8dc;
   --surface: #fffdf7;
   --ink: #19213a;
@@ -30,6 +33,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background: var(--app-outside-bg);
   overflow: hidden;
 }
 

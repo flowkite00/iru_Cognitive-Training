@@ -1,35 +1,49 @@
 import { useState } from 'react'
 
 import { router } from '../../router'
+import { createChild } from '../../shared/api/children'
 import { Decorations, Mascot } from '../../shared/ui'
 
-const AGE_PLACEHOLDER = '나이를 입력해주세요'
+const AGE_PLACEHOLDER = '나이를 입력해 주세요'
 
 export function AgeEntryPage() {
   const [age, setAge] = useState('')
   const [error, setError] = useState('')
   const [isFocused, setIsFocused] = useState(false)
-  const canSubmit = age.length > 0
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const canSubmit = age.length > 0 && !isSubmitting
 
-  const submit = (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const parsedAge = Number(age)
 
-    if (!Number.isInteger(parsedAge) || parsedAge < 5 || parsedAge > 15) {
-      setError('5세부터 15세까지 입력할 수 있어요.')
+    if (!Number.isInteger(parsedAge) || parsedAge < 1 || parsedAge > 18) {
+      setError('1세부터 18세까지 입력할 수 있어요.')
       return
     }
 
-    sessionStorage.setItem('studentAge', String(parsedAge))
-    router.navigate({ to: '/session' })
+    try {
+      setIsSubmitting(true)
+      const child = await createChild(parsedAge)
+
+      sessionStorage.setItem('studentAge', String(child.age))
+      sessionStorage.setItem('childId', String(child.childId))
+      sessionStorage.setItem('childSessionStatus', child.status)
+      router.navigate({ to: '/session' })
+    } catch (createChildError) {
+      console.error(createChildError)
+      setError('학생 정보를 저장하지 못했어요. 백엔드 실행 상태를 확인해 주세요.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
     <section className="screen age-screen">
       <Decorations />
       <div className="screen-heading">
-        <h1>나이 입력</h1>
-        <p>학습을 시작할 나이를 입력해주세요</p>
+        <h1>학생 나이 입력</h1>
+        <p>훈련을 시작하기 전에 학생의 나이를 입력해 주세요.</p>
       </div>
       <form className="age-form" onSubmit={submit}>
         <Mascot />
@@ -50,7 +64,7 @@ export function AgeEntryPage() {
           <small>{error || ' '}</small>
         </label>
         <button className="primary-button" disabled={!canSubmit} type="submit">
-          시작하기
+          {isSubmitting ? '저장 중...' : '시작하기'}
         </button>
       </form>
     </section>

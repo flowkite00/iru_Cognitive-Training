@@ -1,7 +1,21 @@
 import { useMemo, useState } from 'react'
 
 import { problemSolvingAssets } from '../../../assets'
+import type { GameProblemResult } from '../../../shared/api/trainingSession'
 import { GameShell } from '../../../shared/ui'
+import {
+  requireArray,
+  requireBoolean,
+  requireDifficultyLevel,
+  requireNumber,
+  requirePositiveNumber,
+  requireRecord,
+  requireString,
+} from '../../session-flow/model/backendPayload'
+import {
+  getBackendTrainingGamePayload,
+  saveAssignedTrainingGameResults,
+} from '../../session-flow/model/store'
 import './TowerOfHanoiGame.css'
 
 type PoleId = 'a' | 'b' | 'c'
@@ -16,9 +30,18 @@ type PuzzleState = {
   sourcePole: PoleId
   targetPole: PoleId
 }
+type HanoiConfig = {
+  difficultyLevel: 1 | 2 | 3
+  diskCount: number
+  disks: Disk[]
+  minMoves: number
+  mode: 'forward' | 'reverse'
+  startPeg: PoleId
+  targetPeg: PoleId
+  timeLimitMs: number
+}
 
 const POLE_IDS: PoleId[] = ['a', 'b', 'c']
-const LEVEL = { diskCount: 2, minMoves: 3 }
 const DISK_COLORS = ['#f28c7c', '#f4c36a', '#7db7a5', '#7f95d1']
 const TEXT = {
   area: '\uBB38\uC81C\uD574\uACB0',
@@ -37,19 +60,25 @@ const TEXT = {
 } as const
 
 export function TowerOfHanoiGame() {
+  const config = useMemo(() => readHanoiConfig(), [])
   const [phase, setPhase] = useState<Phase>('intro')
-  const [puzzle, setPuzzle] = useState<PuzzleState>(() => createPuzzle())
+  const [puzzle, setPuzzle] = useState<PuzzleState>(() => createPuzzle(config))
   const [moveCount, setMoveCount] = useState(0)
+  const [invalidMoveCount, setInvalidMoveCount] = useState(0)
   const [selectedPole, setSelectedPole] = useState<PoleId | null>(null)
   const [warningMessage, setWarningMessage] = useState<string | null>(null)
+  const [startedAt, setStartedAt] = useState<number | null>(null)
 
   const remainingCount = phase === 'cleared' ? 0 : 1
 
   const startGame = () => {
-    setPuzzle(createPuzzle())
+    setPuzzle(createPuzzle(config))
     setMoveCount(0)
+    setInvalidMoveCount(0)
     setSelectedPole(null)
     setWarningMessage(null)
+    setStartedAt(Date.now())
+    saveAssignedTrainingGameResults('problem-solving', [])
     setPhase('playing')
   }
 
@@ -63,7 +92,8 @@ export function TowerOfHanoiGame() {
 
     if (!movingDisk) return
 
-    if (targetTop && movingDisk.size > targetTop.size) {
+    if (!isValidMove(config.mode, movingDisk, targetTop)) {
+      setInvalidMoveCount((current) => current + 1)
       setWarningMessage(TEXT.warning)
       return
     }
@@ -81,7 +111,15 @@ export function TowerOfHanoiGame() {
     setMoveCount((current) => current + 1)
     setWarningMessage(null)
 
-    if (nextPoles.c.length === LEVEL.diskCount) {
+    if (nextPoles[config.targetPeg].length === config.diskCount) {
+      saveAssignedTrainingGameResults('problem-solving', [
+        toHanoiProblemResult({
+          config,
+          durationMs: Date.now() - (startedAt ?? Date.now()),
+          invalidMoveCount,
+          moveCount: moveCount + 1,
+        }),
+      ])
       setPhase('cleared')
     }
   }
@@ -132,7 +170,7 @@ export function TowerOfHanoiGame() {
             <div className="hanoi-top-row">
               <div className="hanoi-info">
                 <span>{TEXT.move} {moveCount}</span>
-                <span>{TEXT.minMoves} {LEVEL.minMoves}</span>
+                <span>{TEXT.minMoves} {config.minMoves}</span>
               </div>
             </div>
 
@@ -196,21 +234,129 @@ export function TowerOfHanoiGame() {
   )
 }
 
-function createPuzzle(): PuzzleState {
-  const sourcePole: PoleId = Math.random() > 0.5 ? 'a' : 'b'
-  const disks = Array.from({ length: LEVEL.diskCount }, (_, index) => ({
+function createPuzzle(config: HanoiConfig): PuzzleState {
+  const disks = config.disks.length > 0 ? config.disks : Array.from({ length: config.diskCount }, (_, index) => ({
     id: `forward-${index + 1}`,
     size: index + 1,
     color: DISK_COLORS[index],
-  })).sort((a, b) => b.size - a.size)
+  }))
+  const orderedDisks =
+    config.mode === 'forward'
+      ? [...disks].sort((a, b) => b.size - a.size)
+      : [...disks].sort((a, b) => a.size - b.size)
 
   return {
-    sourcePole,
-    targetPole: 'c',
+    sourcePole: config.startPeg,
+    targetPole: config.targetPeg,
     poles: {
-      a: sourcePole === 'a' ? disks : [],
-      b: sourcePole === 'b' ? disks : [],
-      c: [],
+      a: config.startPeg === 'a' ? orderedDisks : [],
+      b: config.startPeg === 'b' ? orderedDisks : [],
+      c: config.startPeg === 'c' ? orderedDisks : [],
     },
+  }
+}
+
+function readHanoiConfig(): HanoiConfig {
+  try {
+    const payload = getBackendTrainingGamePayload('problem-solving')
+    const data = requireRecord(payload, 'HANOI.payload')
+    const context = 'HANOI.payload'
+    const disks = requireArray(data.disks, `${context}.disks`).map((disk, index) =>
+      toHanoiDisk(disk, `${context}.disks[${index}]`),
+    )
+    const diskCount = requirePositiveNumber(data, 'diskCount', context)
+
+    if (disks.length < diskCount) {
+      throw new Error(`${context}.disks: expected at least ${diskCount} disks.`)
+    }
+
+    return {
+      difficultyLevel: requireDifficultyLevel(data.difficultyLevel, [1, 2, 3] as const, 'HANOI.payload.difficultyLevel'),
+      diskCount,
+      disks: disks.slice(0, diskCount),
+      minMoves: requirePositiveNumber(data, 'minMoves', context),
+      mode: requireBoolean(data, 'reverseMode', context) ? 'reverse' : 'forward',
+      startPeg: readPeg(requireNumber(data, 'startPeg', context), `${context}.startPeg`),
+      targetPeg: readPeg(requireNumber(data, 'targetPeg', context), `${context}.targetPeg`),
+      timeLimitMs: requirePositiveNumber(data, 'timeLimitMs', context),
+    }
+  } catch (error) {
+    console.warn('[student-web] falling back to local HANOI config', error)
+  }
+
+  const disks = Array.from({ length: 2 }, (_, index) => ({
+    id: `local-${index + 1}`,
+    size: index + 1,
+    color: DISK_COLORS[index],
+  }))
+
+  return {
+    difficultyLevel: 1,
+    diskCount: 2,
+    disks,
+    minMoves: 3,
+    mode: 'forward',
+    startPeg: Math.random() > 0.5 ? 'a' : 'b',
+    targetPeg: 'c',
+    timeLimitMs: 60000,
+  }
+}
+
+function toHanoiDisk(disk: unknown, context: string): Disk {
+  const backendDisk = requireRecord(disk, context)
+
+  return {
+    color: requireString(backendDisk, 'colorCode', context),
+    id: String(requireNumber(backendDisk, 'diskId', context)),
+    size: requireNumber(backendDisk, 'sizeOrder', context),
+  }
+}
+
+function readPeg(value: number, context: string): PoleId {
+  if (value === 0) return 'a'
+  if (value === 1) return 'b'
+  if (value === 2) return 'c'
+
+  throw new Error(`${context}: expected 0, 1, or 2.`)
+}
+
+function isValidMove(mode: HanoiConfig['mode'], movingDisk: Disk, targetTop?: Disk) {
+  if (!targetTop) return true
+
+  return mode === 'forward' ? movingDisk.size < targetTop.size : movingDisk.size > targetTop.size
+}
+
+function toHanoiProblemResult({
+  config,
+  durationMs,
+  invalidMoveCount,
+  moveCount,
+}: {
+  config: HanoiConfig
+  durationMs: number
+  invalidMoveCount: number
+  moveCount: number
+}): GameProblemResult {
+  return {
+    answerChangeCount: invalidMoveCount,
+    durationMs,
+    isCorrect: true,
+    orderNo: 1,
+    presentedPayload: JSON.stringify(config),
+    problemId: null,
+    resultPayload: {
+      difficultyLevel: config.difficultyLevel,
+      diskCount: config.diskCount,
+      invalidMoveCount,
+      isSuccess: true,
+      minMoves: config.minMoves,
+      moveCount,
+      reverseMode: config.mode === 'reverse',
+      startPeg: config.startPeg,
+      targetPeg: config.targetPeg,
+      timeLimitMs: config.timeLimitMs,
+    },
+    resultType: 'SUMMARY',
+    selectedAnswer: 'CLEARED',
   }
 }

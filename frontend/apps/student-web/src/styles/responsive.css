@@ -1,11 +1,5 @@
 @media (max-width: 860px) {
-  .app-shell {
-    padding: 16px;
-  }
-
   .screen {
-    width: min(calc((100svh - 32px) * 1.6), calc(100svw - 32px));
-    aspect-ratio: 16 / 10;
     min-height: 0;
     padding: 28px 18px;
   }
