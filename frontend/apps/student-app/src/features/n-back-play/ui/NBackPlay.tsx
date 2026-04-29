@@ -17,11 +17,8 @@ const KOREAN_TEXT = {
     '\uAC04\uC2DD\uC774 \uD558\uB098\uC529 \uB098\uC640\uC694. \uC9C0\uAE08 \uAC04\uC2DD\uC774 \uC774\uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD074\uB9AD!',
   currentSnackLabel: '\uC9C0\uAE08 \uAC04\uC2DD(\uD074\uB9AD)',
   focusCue: '\uC774\uBC88 \uAC8C\uC784\uC740 \uB9E4\uC6B0 \uBE68\uB77C\uC694! \uC815\uC2E0\uC9D1\uC911!',
-  previousSnackLabel: '\uD55C\uBC88 \uC804',
   skippedSnackLabel: '\uD55C\uBC88 \uC804',
   twoBackSnackLabel: '\uB450\uBC88 \uC804',
-  oneBackTitle: '1-BACK',
-  oneBackDescription: '\uC9C0\uAE08 \uAC04\uC2DD\uC774 \uD55C\uBC88 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD074\uB9AD!',
   twoBackTitle: '2-BACK',
   twoBackDescription: '\uC9C0\uAE08 \uAC04\uC2DD\uC774 \uB450\uBC88 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD074\uB9AD!',
   instructionFallback: '\uBC88 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD074\uB9AD!',
@@ -125,14 +122,6 @@ function NBackIntroSection({ introSnackImages, onStart }: NBackIntroSectionProps
       <Text style={styles.introDescription}>{KOREAN_TEXT.description}</Text>
 
       <View style={styles.ruleCardRow}>
-        <NBackRuleCard
-          description={KOREAN_TEXT.oneBackDescription}
-          items={[
-            { image: introSnackImages[0], isTarget: true, label: KOREAN_TEXT.previousSnackLabel },
-            { image: introSnackImages[0], isCurrent: true, label: KOREAN_TEXT.currentSnackLabel },
-          ]}
-          title={KOREAN_TEXT.oneBackTitle}
-        />
         <NBackRuleCard
           description={KOREAN_TEXT.twoBackDescription}
           items={[
@@ -311,11 +300,11 @@ const styles = StyleSheet.create({
     borderColor: '#242424',
     borderRadius: 20,
     borderWidth: 2,
-    height: 214,
+    height: 224,
     justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 14,
-    width: 330,
+    width: 420,
   },
   ruleCardDescription: {
     color: '#4d4d4d',
@@ -365,7 +354,7 @@ const styles = StyleSheet.create({
   ruleSnackRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 6,
+    gap: 14,
     justifyContent: 'center',
   },
   ruleSnackTarget: {

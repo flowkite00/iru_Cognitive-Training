@@ -15,7 +15,7 @@ export type NBackSession = {
   difficultyLevel: NBackDifficultyLevel;
   problemCount: number;
   answerTimeMs: number;
-  assetList: string[];
+  totalTimeLimitMs: number;
   checkPer: number;
   node_types: number;
   problems: NBackTrial[];

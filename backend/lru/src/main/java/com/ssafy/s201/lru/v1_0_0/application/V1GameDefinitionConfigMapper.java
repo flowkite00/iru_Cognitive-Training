@@ -25,8 +25,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class V1GameDefinitionConfigMapper {
 
+    private static final int V1_N_BACK_LEVEL = 2;
+
     private static final Map<GameType, List<Integer>> TEMP_ASSET_IDS_BY_GAME_TYPE = Map.of(
-            GameType.N_BACK, List.of(1, 2, 3),
+            GameType.N_BACK, List.of(0, 1, 2),
             GameType.SHADOW, List.of(11, 12, 13, 14, 15, 16),
             GameType.RAVEN_MATRIX, List.of(21, 22, 23, 24, 25, 26),
             GameType.RAVEN_PUZZLE, List.of(31, 32, 33, 34, 35, 36),
@@ -103,8 +105,8 @@ public class V1GameDefinitionConfigMapper {
                     getRequiredInt(levelConfig, "answer_time_ms"),
                     getRequiredInt(levelConfig.path("checkPer"), "min"),
                     getRequiredInt(levelConfig.path("checkPer"), "max"),
-                    getBackLevelMin(levelConfig),
-                    getBackLevelMax(levelConfig)
+                    V1_N_BACK_LEVEL,
+                    V1_N_BACK_LEVEL
             );
             case SHADOW -> new ShadowGameConfig(
                     null,
@@ -255,44 +257,6 @@ public class V1GameDefinitionConfigMapper {
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "V1_INVALID_GAME_CONFIG",
                 "Missing boolean field in game_config: " + fieldName,
-                List.of()
-        );
-    }
-
-    private int getBackLevelMin(JsonNode levelConfig) {
-        JsonNode backCount = levelConfig.path("backCount");
-        if (backCount.isInt()) {
-            return backCount.asInt();
-        }
-
-        JsonNode minNode = backCount.path("min");
-        if (minNode.isInt()) {
-            return minNode.asInt();
-        }
-
-        throw new BusinessException(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "V1_INVALID_GAME_CONFIG",
-                "Missing integer field in game_config: backCount.min",
-                List.of()
-        );
-    }
-
-    private int getBackLevelMax(JsonNode levelConfig) {
-        JsonNode backCount = levelConfig.path("backCount");
-        if (backCount.isInt()) {
-            return backCount.asInt();
-        }
-
-        JsonNode maxNode = backCount.path("max");
-        if (maxNode.isInt()) {
-            return maxNode.asInt();
-        }
-
-        throw new BusinessException(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "V1_INVALID_GAME_CONFIG",
-                "Missing integer field in game_config: backCount.max",
                 List.of()
         );
     }

@@ -16,8 +16,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
 
-    private static final String TEMP_ASSET_URL = "https://picsum.photos/id/237/200/300";
-
     @Override
     public GameType supports() {
         return GameType.N_BACK;
@@ -54,7 +52,6 @@ public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
                 problemCount,
                 clickRate,
                 config.answerTimeMs(),
-                createAssetList(config.assetIds().size()),
                 problems
         );
     }
@@ -141,11 +138,4 @@ public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
         return source.get(randomIndex);
     }
 
-    private List<String> createAssetList(int assetCount) {
-        List<String> assetList = new ArrayList<>(assetCount);
-        for (int index = 0; index < assetCount; index++) {
-            assetList.add(TEMP_ASSET_URL);
-        }
-        return assetList;
-    }
 }

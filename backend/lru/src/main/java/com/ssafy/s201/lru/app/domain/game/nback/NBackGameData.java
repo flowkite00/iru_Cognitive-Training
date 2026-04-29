@@ -8,7 +8,6 @@ public record NBackGameData(
         int problemCount,
         int checkPer,
         int answerTimeMs,
-        List<String> assetList,
         List<NBackProblem> questions
 ) {
 }
