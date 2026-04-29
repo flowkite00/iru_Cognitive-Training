@@ -71,7 +71,12 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
                                         .toList()
                         ).stream()
                         .collect(Collectors.groupingBy(SocialSkillProblemRepository.SocialSkillChoiceRecord::problemId));
-        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId = findProblemAssets(selectedProblems);
+        Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> problemAssetsByRole =
+                findProblemAssetsByRole(selectedProblems, List.of("source", "audio"));
+        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("source", Map.of());
+        Map<Long, GameAssetRepository.ProblemAssetRecord> audioAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("audio", Map.of());
 
         List<SocialSkillProblem> questions = new ArrayList<>(config.problemCount());
         for (int order = 0; order < selectedProblems.size(); order++) {
@@ -79,7 +84,8 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
             questions.add(toProblem(
                     problem,
                     choicesByProblemId.get(problem.problemId()),
-                    sourceAssetsByProblemId.get(problem.problemId())
+                    sourceAssetsByProblemId.get(problem.problemId()),
+                    audioAssetsByProblemId.get(problem.problemId())
             ));
         }
 
@@ -106,6 +112,7 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
                     String.valueOf(source.scenarioId()),
                     source.contextImageUrl(),
                     source.audioUrl(),
+                    source.characterASpeech(),
                     source.characterASpeech(),
                     choices
             ));
@@ -216,7 +223,8 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
     private SocialSkillProblem toProblem(
             SocialSkillProblemRepository.SocialSkillProblemRecord problem,
             List<SocialSkillProblemRepository.SocialSkillChoiceRecord> choiceRecords,
-            GameAssetRepository.ProblemAssetRecord sourceAsset
+            GameAssetRepository.ProblemAssetRecord sourceAsset,
+            GameAssetRepository.ProblemAssetRecord audioAsset
     ) {
         if (choiceRecords == null || choiceRecords.size() != CHOICE_COUNT) {
             throw new IllegalArgumentException("Social skill problem choices do not match the expected choice count");
@@ -253,29 +261,38 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
                         "character_a_image_url",
                         "characterAImageUrl"
                 )),
-                readText(problem.contentConfig(), "audio_url", "audioUrl"),
+                assetUrl(audioAsset).orElseGet(() -> readText(problem.contentConfig(), "audio_url", "audioUrl")),
+                readSituation(problem),
                 readQuestion(problem),
                 choices
         );
     }
 
-    private Map<Long, GameAssetRepository.ProblemAssetRecord> findProblemAssets(
-            List<SocialSkillProblemRepository.SocialSkillProblemRecord> problems
+    private Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> findProblemAssetsByRole(
+            List<SocialSkillProblemRepository.SocialSkillProblemRecord> problems,
+            List<String> roles
     ) {
         return gameAssetRepository.findProblemAssets(
                         problems.stream()
                                 .map(SocialSkillProblemRepository.SocialSkillProblemRecord::problemId)
                                 .toList(),
-                        List.of("source")
+                        roles
                 ).stream()
-                .collect(Collectors.toMap(
-                        GameAssetRepository.ProblemAssetRecord::problemId,
-                        asset -> asset,
-                        (left, right) -> left
+                .collect(Collectors.groupingBy(
+                        GameAssetRepository.ProblemAssetRecord::assetRole,
+                        Collectors.toMap(
+                                GameAssetRepository.ProblemAssetRecord::problemId,
+                                asset -> asset,
+                                (left, right) -> left
+                        )
                 ));
     }
 
     private Optional<String> imageUrl(GameAssetRepository.ProblemAssetRecord asset) {
+        return assetUrl(asset);
+    }
+
+    private Optional<String> assetUrl(GameAssetRepository.ProblemAssetRecord asset) {
         if (asset == null) {
             return Optional.empty();
         }
@@ -327,6 +344,15 @@ public class SocialSkillGameService implements GamePayloadGenerator<SocialSkillG
             return problem.stemText();
         }
         return "";
+    }
+
+    private String readSituation(SocialSkillProblemRepository.SocialSkillProblemRecord problem) {
+        return readText(
+                problem.contentConfig(),
+                "situation",
+                "situation_text",
+                "situationText"
+        );
     }
 
     private String readText(JsonNode node, String... fieldNames) {

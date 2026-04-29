@@ -6,6 +6,7 @@ public record SocialSkillProblem(
         String questionId,
         String contextImageUrl,
         String audioUrl,
+        String situation,
         String question,
         List<SocialChoice> options
 ) {
