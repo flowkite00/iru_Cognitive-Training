@@ -8,12 +8,17 @@ import starElephantImage from '@/assets/images/star-elephant.png';
 
 import { styles } from './CompleteScreen.styles';
 import { uploadAttentionSession } from '../model/attentionUploadClient';
-import { clearSessionFlow, getAttentionUploadPayload } from '../model/store';
+import {
+  clearLearningSessionSelection,
+  clearSessionFlow,
+  getAttentionUploadPayload,
+} from '../model/store';
 
 const COMPLETE_TEXT = {
   backToStart: '처음으로',
   description: '오늘의 네 가지 게임을 모두 마쳤어요.',
   retryAttentionUpload: '다시 저장',
+  sessionSelect: '세션 선택으로',
   title: '정말 멋져요!',
   uploadFailed: '주의력 결과 저장에 실패했어요.',
   uploadRetryGuide: '네트워크를 확인한 뒤 다시 저장해 주세요.',
@@ -180,6 +185,11 @@ export function CompleteScreen() {
 
   const handleRestartPress = () => {
     clearSessionFlow();
+    router.replace('/');
+  };
+
+  const handleSessionSelectPress = () => {
+    clearLearningSessionSelection();
     router.replace('/session');
   };
 
@@ -339,14 +349,24 @@ export function CompleteScreen() {
             </View>
           ) : null}
 
-          <Pressable
-            accessibilityLabel={COMPLETE_TEXT.backToStart}
-            accessibilityRole="button"
-            onPress={handleRestartPress}
-            style={({ pressed }) => [styles.restartButton, pressed && styles.buttonPressed]}
-          >
-            <Text style={styles.restartButtonText}>{COMPLETE_TEXT.backToStart}</Text>
-          </Pressable>
+          <View style={styles.actionButtonRow}>
+            <Pressable
+              accessibilityLabel={COMPLETE_TEXT.backToStart}
+              accessibilityRole="button"
+              onPress={handleRestartPress}
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.secondaryButtonText}>{COMPLETE_TEXT.backToStart}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityLabel={COMPLETE_TEXT.sessionSelect}
+              accessibilityRole="button"
+              onPress={handleSessionSelectPress}
+              style={({ pressed }) => [styles.restartButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.restartButtonText}>{COMPLETE_TEXT.sessionSelect}</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     </View>
