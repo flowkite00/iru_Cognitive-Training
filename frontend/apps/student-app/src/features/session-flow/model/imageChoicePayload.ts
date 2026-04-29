@@ -13,6 +13,7 @@ import {
   toImageSource,
   toNullableProblemId,
 } from './backendPayload';
+import { createResultTiming } from './resultTiming';
 
 export type BackendImageChoiceOption = {
   choiceId: number;
@@ -63,12 +64,18 @@ export function readBackendImageChoiceProblems(
 export function toImageChoiceProblemResult({
   option,
   problem,
+  gameStartedAt,
   responseTimeMs,
+  submittedAt,
+  trialStartedAt,
   trialIndex,
 }: {
   option: BackendImageChoiceOption;
   problem: BackendImageChoiceProblem;
+  gameStartedAt: number | null;
   responseTimeMs: number;
+  submittedAt: number;
+  trialStartedAt: number | null;
   trialIndex: number;
 }): GameProblemResult {
   return {
@@ -95,19 +102,32 @@ export function toImageChoiceProblemResult({
     },
     resultType: 'TRIAL',
     selectedAnswer: String(option.choiceId),
+    ...createResultTiming({
+      gameStartedAt,
+      submittedAt,
+      trialStartedAt,
+    }),
   };
 }
 
 export function toImageChoiceTimeoutResult({
   problem,
+  gameStartedAt,
+  responseTimeMs = problem.answerTimeMs,
+  submittedAt,
+  trialStartedAt,
   trialIndex,
 }: {
   problem: BackendImageChoiceProblem;
+  gameStartedAt: number | null;
+  responseTimeMs?: number;
+  submittedAt: number;
+  trialStartedAt: number | null;
   trialIndex: number;
 }): GameProblemResult {
   return {
     answerChangeCount: 0,
-    durationMs: problem.answerTimeMs,
+    durationMs: responseTimeMs,
     isCorrect: false,
     orderNo: trialIndex + 1,
     presentedPayload: JSON.stringify({
@@ -123,13 +143,18 @@ export function toImageChoiceTimeoutResult({
       answerTimeMs: problem.answerTimeMs,
       difficultyLevel: problem.difficultyLevel,
       questionId: problem.questionId,
-      responseTimeMs: problem.answerTimeMs,
+      responseTimeMs,
       selectedOptionId: null,
       timeout: true,
       trialIndex: trialIndex + 1,
     },
     resultType: 'TRIAL',
     selectedAnswer: 'NONE',
+    ...createResultTiming({
+      gameStartedAt,
+      submittedAt,
+      trialStartedAt,
+    }),
   };
 }
 

@@ -36,21 +36,33 @@ export const uploadAttentionSession = async (
   }
 
   const summaries = payload.sessionSummary == null ? [] : [payload.sessionSummary];
-  const response = await fetch(
-    `${API_BASE_URL}/app/training-sessions/${encodeURIComponent(payload.trainingSessionId)}/attention/batch`,
-    {
-      body: JSON.stringify({
-        samples: payload.samples,
-        summaries,
-        windows: payload.windows,
-      }),
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      method: 'POST',
+  const url = `${API_BASE_URL}/app/training-sessions/${encodeURIComponent(payload.trainingSessionId)}/attention/batch`;
+  const requestBody = {
+    summaries,
+    windows: payload.windows,
+  };
+
+  logAttentionApiDebug('[student-app attention api] request', {
+    method: 'POST',
+    requestBody,
+    url,
+  });
+
+  const response = await fetch(url, {
+    body: JSON.stringify(requestBody),
+    headers: {
+      'Content-Type': 'application/json',
     },
-  );
+    method: 'POST',
+  });
   const uploadedAtMs = Date.now();
+  const responseText = await response.text().catch(() => '');
+
+  logAttentionApiDebug('[student-app attention api] response', {
+    responseBody: parseJsonOrText(responseText),
+    status: response.status,
+    url,
+  });
 
   if (!response.ok) {
     return {
@@ -72,3 +84,23 @@ export const uploadAttentionSession = async (
     uploadedWindows: payload.windows.length,
   };
 };
+
+function logAttentionApiDebug(label: string, payload: object) {
+  if (!__DEV__) {
+    return;
+  }
+
+  console.warn(label, JSON.stringify(payload, null, 2));
+}
+
+function parseJsonOrText(text: string) {
+  if (!text) {
+    return '';
+  }
+
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+}

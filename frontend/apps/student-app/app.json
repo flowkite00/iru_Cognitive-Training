@@ -35,6 +35,7 @@
           "initialOrientation": "LANDSCAPE"
         }
       ],
+      "./plugins/withRestrictedLandscapeAndroid",
       [
         "react-native-vision-camera",
         {

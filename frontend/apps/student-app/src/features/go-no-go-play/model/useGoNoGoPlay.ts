@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  getBackendTrainingGameLevels,
-  saveAssignedTrainingGameResults,
-} from '@/src/features/session-flow/model/store';
-import {
   getPayloadLevels,
   optionalNumber,
   requireArray,
@@ -12,6 +8,12 @@ import {
   requirePositiveNumber,
   requireRecord,
 } from '@/src/features/session-flow/model/backendPayload';
+import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -36,6 +38,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const recordedTrialIndexesRef = useRef<Set<number>>(new Set());
   const stimulusStartedAtRef = useRef<number | null>(null);
+  const gameStartedAtRef = useRef<number | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentTrial = session.trials[currentIndex] ?? null;
@@ -97,6 +100,11 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
       },
       resultType: 'TRIAL',
       selectedAnswer: response ? 'TAP' : 'NONE',
+      ...createResultTiming({
+        gameStartedAt: gameStartedAtRef.current,
+        submittedAt,
+        trialStartedAt: startedAt,
+      }),
     };
 
     resultHistoryRef.current = [...resultHistoryRef.current, result];
@@ -108,6 +116,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     resultHistoryRef.current = [];
     recordedTrialIndexesRef.current = new Set();
     stimulusStartedAtRef.current = null;
+    gameStartedAtRef.current = Date.now();
     saveAssignedTrainingGameResults('attention', []);
     setPhase('fixation');
   };
@@ -121,6 +130,25 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     recordTrialResult(true);
     moveToNextTrial();
   };
+
+  const finishSessionDueToTime = () => {
+    if (phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    clearScheduledStep();
+    if (phase === 'stimulus') {
+      recordTrialResult(false);
+    }
+    setPhase('done');
+  };
+
+  useTotalTimeLimit({
+    durationMs: session.totalTimeLimitMs,
+    isRunning: phase !== 'intro' && phase !== 'done',
+    onExpire: finishSessionDueToTime,
+    resetKey: 'go-no-go-session',
+  });
 
   useEffect(() => {
     clearScheduledStep();

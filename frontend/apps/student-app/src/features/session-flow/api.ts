@@ -1,3 +1,4 @@
+import { normalizeStudentApiBaseUrl } from './model/apiBaseUrl';
 import type {
   AgeAuthResult,
   BackendGameType,
@@ -8,17 +9,12 @@ import type {
   TrainingSessionNo,
   TrainingSessionStartResponse,
 } from './types';
-import {
-  DEFAULT_STUDENT_API_BASE_URL,
-  normalizeStudentApiBaseUrl,
-} from './model/apiBaseUrl';
 
-const MIN_SESSION_AGE = 1;
-const MAX_SESSION_AGE = 18;
+const MIN_SESSION_AGE = 6;
+const MAX_SESSION_AGE = 15;
 
-const API_BASE_URL = normalizeStudentApiBaseUrl(
-  process.env.EXPO_PUBLIC_API_BASE_URL ?? DEFAULT_STUDENT_API_BASE_URL,
-);
+const API_BASE_URL = normalizeApiBaseUrl(requirePublicEnv('EXPO_PUBLIC_API_BASE_URL'));
+const API_VERSION_PATH = normalizeApiPath(requirePublicEnv('EXPO_PUBLIC_API_VERSION_PATH'));
 const BACKEND_GAME_TYPES = new Set<BackendGameType>([
   'DIGIT_SPAN',
   'GO_NOGO',
@@ -73,7 +69,7 @@ export function sanitizeAgeInput(ageInput: string) {
 }
 
 export async function createChild(age: number): Promise<ChildCreationResponse> {
-  const data = await postJson<ChildCreationResponse>('/v1.0.0/children', { age });
+  const data = await postJson<ChildCreationResponse>('/children', { age });
   assertNumber(data.childId, 'childId');
   assertNumber(data.age, 'age');
   return data;
@@ -83,10 +79,9 @@ export async function startTrainingSession(
   sessionNo: TrainingSessionNo,
   childId: number,
 ): Promise<TrainingSessionStartResponse> {
-  const data = await postJson<TrainingSessionStartResponse>(
-    `/v1.0.0/training-sessions/${sessionNo}`,
-    { childId },
-  );
+  const data = await postJson<TrainingSessionStartResponse>(`/training-sessions/${sessionNo}`, {
+    childId,
+  });
   assertNumber(data.trainingSessionId, 'trainingSessionId');
   assertNumber(data.childId, 'childId');
   assertNumber(data.sessionNo, 'sessionNo');
@@ -104,10 +99,7 @@ export async function startTrainingSession(
       throw new Error(`training session response is missing games[${index}].levels`);
     }
     game.levels.forEach((level, levelIndex) => {
-      assertNumber(
-        level.difficultyLevel,
-        `games[${index}].levels[${levelIndex}].difficultyLevel`,
-      );
+      assertNumber(level.difficultyLevel, `games[${index}].levels[${levelIndex}].difficultyLevel`);
       assertNumber(level.problemCount, `games[${index}].levels[${levelIndex}].problemCount`);
     });
   });
@@ -126,7 +118,7 @@ export async function saveGameResults({
   trainingSessionId: number;
 }): Promise<GameResultsSaveResponse> {
   const data = await postJson<GameResultsSaveResponse>(
-    `/v1.0.0/training-sessions/${trainingSessionId}/games/${sessionGameId}/results`,
+    `/training-sessions/${trainingSessionId}/games/${sessionGameId}/results`,
     {
       gameId,
       results,
@@ -144,7 +136,7 @@ export async function completeTrainingSession(
   totalDurationSeconds?: number | null,
 ): Promise<TrainingSessionCompleteResponse> {
   const data = await postJson<TrainingSessionCompleteResponse>(
-    `/v1.0.0/training-sessions/${trainingSessionId}/complete`,
+    `/training-sessions/${trainingSessionId}/complete`,
     totalDurationSeconds == null ? {} : { totalDurationSeconds },
   );
   assertNumber(data.trainingSessionId, 'trainingSessionId');
@@ -164,32 +156,71 @@ function parseAge(ageInput: string) {
 }
 
 async function postJson<T>(path: string, body: object): Promise<T> {
-  const url = `${API_BASE_URL}${path}`;
-  const response = await fetch(url, {
-    body: JSON.stringify(body),
-    headers: {
-      'Content-Type': 'application/json',
-    },
+  const url = `${API_BASE_URL}${API_VERSION_PATH}${normalizeApiPath(path)}`;
+  let response: Response;
+
+  logApiDebug('[student-app api] request', {
     method: 'POST',
+    requestBody: body,
+    url,
   });
+
+  try {
+    response = await fetch(url, {
+      body: JSON.stringify(body),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      method: 'POST',
+    });
+  } catch (error) {
+    console.error('[student-app api] request error', {
+      baseUrl: API_BASE_URL,
+      error,
+      requestBody: body,
+      versionPath: API_VERSION_PATH,
+      url,
+    });
+    throw error;
+  }
+
   const responseText = await response.text().catch(() => '');
   const payload = parseApiResponse<T>(responseText);
 
+  logApiDebug('[student-app api] response', {
+    responseBody: payload ?? responseText,
+    status: response.status,
+    url,
+  });
+
   if (!response.ok || !payload || payload.success === false) {
     const errorMessage =
-      payload && payload.success === false
-        ? payload.error?.message || payload.error?.code
-        : null;
-    console.error('[student-app api] request failed', JSON.stringify({
-      requestBody: body,
-      responseBody: payload ?? responseText,
-      status: response.status,
-      url,
-    }, null, 2));
+      payload && payload.success === false ? payload.error?.message || payload.error?.code : null;
+    console.error(
+      '[student-app api] request failed',
+      JSON.stringify(
+        {
+          requestBody: body,
+          responseBody: payload ?? responseText,
+          status: response.status,
+          url,
+        },
+        null,
+        2,
+      ),
+    );
     throw new Error(errorMessage || `API request failed: ${response.status}`);
   }
 
   return payload.data;
+}
+
+function logApiDebug(label: string, payload: object) {
+  if (!__DEV__) {
+    return;
+  }
+
+  console.warn(label, JSON.stringify(payload, null, 2));
 }
 
 function parseApiResponse<T>(responseText: string): ApiResponse<T> | null {
@@ -202,6 +233,38 @@ function parseApiResponse<T>(responseText: string): ApiResponse<T> | null {
   } catch {
     return null;
   }
+}
+
+function requirePublicEnv(name: 'EXPO_PUBLIC_API_BASE_URL' | 'EXPO_PUBLIC_API_VERSION_PATH') {
+  const value = process.env[name];
+
+  if (!value) {
+    throw new Error(`${name} is required. Add it to apps/student-app/.env.`);
+  }
+
+  return value;
+}
+
+function normalizeApiBaseUrl(value: string) {
+  const trimmedValue = value.trim();
+
+  if (!/^https?:\/\//.test(trimmedValue)) {
+    throw new Error('EXPO_PUBLIC_API_BASE_URL must start with http:// or https://.');
+  }
+
+  return normalizeStudentApiBaseUrl(trimmedValue);
+}
+
+function normalizeApiPath(value: string) {
+  const trimmedValue = value.trim();
+
+  if (!trimmedValue) {
+    return '';
+  }
+
+  const path = trimmedValue.startsWith('/') ? trimmedValue : `/${trimmedValue}`;
+
+  return path.replace(/\/+$/, '');
 }
 
 function assertNumber(value: unknown, fieldName: string) {

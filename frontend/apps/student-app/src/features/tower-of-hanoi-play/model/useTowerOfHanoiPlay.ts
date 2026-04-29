@@ -1,10 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Animated, View, type LayoutChangeEvent } from 'react-native';
 
-import {
-  getBackendTrainingGamePayload,
-  saveAssignedTrainingGameResults,
-} from '@/src/features/session-flow/model/store';
 import {
   requireArray,
   requireBoolean,
@@ -14,6 +10,12 @@ import {
   requireRecord,
   requireString,
 } from '@/src/features/session-flow/model/backendPayload';
+import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
+import {
+  getBackendTrainingGamePayload,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -45,7 +47,7 @@ export type UseTowerOfHanoiPlayResult = {
   level: Level;
   minMoves: number;
   moveCount: number;
-  phase: 'intro' | 'playing' | 'cleared';
+  phase: 'intro' | 'playing' | 'cleared' | 'timed-out';
   phaseCleared: boolean;
   puzzle: PuzzleState;
   remainingCount: number;
@@ -60,10 +62,11 @@ const INVALID_REVERSE_MOVE =
   '\uD070 \uC6D0\uBC18 \uC704\uC5D0\uB294 \uC791\uC740 \uC6D0\uBC18\uC744 \uC62C\uB9B4 \uC218 \uC5C6\uC5B4\uC694.';
 
 export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
-  const config = useRef(readBackendHanoiConfig()).current;
+  const config = useMemo(() => readBackendHanoiConfig(), []);
   const [hasStarted, setHasStarted] = useState(false);
   const [moveCount, setMoveCount] = useState(0);
   const [phaseCleared, setPhaseCleared] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
   const [warningMessage, setWarningMessage] = useState<string | null>(null);
   const [puzzle, setPuzzle] = useState<PuzzleState>(() => createPuzzleFromConfig(config));
   const [boardBounds, setBoardBounds] = useState<BoardBounds | null>(null);
@@ -159,6 +162,7 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
   const startGame = useCallback(() => {
     setMoveCount(0);
     setPhaseCleared(false);
+    setTimedOut(false);
     setWarningMessage(null);
     invalidMoveCountRef.current = 0;
     startedAtRef.current = Date.now();
@@ -183,7 +187,46 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
     [dragPosition, hasStarted, phaseCleared],
   );
 
-  const phase = !hasStarted ? 'intro' : phaseCleared ? 'cleared' : 'playing';
+  const phase = !hasStarted
+    ? 'intro'
+    : phaseCleared
+      ? 'cleared'
+      : timedOut
+        ? 'timed-out'
+        : 'playing';
+
+  const finishSessionDueToTime = useCallback(() => {
+    if (phase !== 'playing') {
+      return;
+    }
+
+    dragPosition.stopAnimation();
+    dragPosition.setValue({ x: 0, y: 0 });
+    setDraggingDiskId(null);
+    setDragSourcePole(null);
+    setWarningMessage(null);
+    const submittedAt = Date.now();
+    saveAssignedTrainingGameResults('problem-solving', [
+      toHanoiProblemResult({
+        config,
+        durationMs: config.timeLimitMs,
+        gameStartedAt: startedAtRef.current,
+        invalidMoveCount: invalidMoveCountRef.current,
+        isSuccess: false,
+        moveCount,
+        submittedAt,
+        trialStartedAt: startedAtRef.current,
+      }),
+    ]);
+    setTimedOut(true);
+  }, [config, dragPosition, moveCount, phase]);
+
+  useTotalTimeLimit({
+    durationMs: config.timeLimitMs,
+    isRunning: phase === 'playing',
+    onExpire: finishSessionDueToTime,
+    resetKey: 'hanoi-session',
+  });
 
   useEffect(() => {
     if (!phaseCleared) {
@@ -195,8 +238,12 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
       toHanoiProblemResult({
         config,
         durationMs: submittedAt - (startedAtRef.current ?? submittedAt),
+        gameStartedAt: startedAtRef.current,
         invalidMoveCount: invalidMoveCountRef.current,
+        isSuccess: true,
         moveCount,
+        submittedAt,
+        trialStartedAt: startedAtRef.current,
       }),
     ]);
   }, [config, moveCount, phaseCleared]);
@@ -225,9 +272,9 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
     minMoves: config.minMoves,
     moveCount,
     phase,
-    phaseCleared,
+    phaseCleared: phaseCleared || timedOut,
     puzzle,
-    remainingCount: phaseCleared ? 0 : 1,
+    remainingCount: phaseCleared || timedOut ? 0 : 1,
     startGame,
     startDiskDrag,
     warningMessage,
@@ -237,18 +284,26 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
 function toHanoiProblemResult({
   config,
   durationMs,
+  gameStartedAt,
   invalidMoveCount,
+  isSuccess,
   moveCount,
+  submittedAt,
+  trialStartedAt,
 }: {
   config: HanoiPuzzleConfig;
   durationMs: number;
+  gameStartedAt: number | null;
   invalidMoveCount: number;
+  isSuccess: boolean;
   moveCount: number;
+  submittedAt: number;
+  trialStartedAt: number | null;
 }): GameProblemResult {
   return {
     answerChangeCount: invalidMoveCount,
     durationMs,
-    isCorrect: true,
+    isCorrect: isSuccess,
     orderNo: 1,
     presentedPayload: JSON.stringify(config),
     problemId: null,
@@ -256,7 +311,7 @@ function toHanoiProblemResult({
       difficultyLevel: config.difficultyLevel,
       diskCount: config.diskCount,
       invalidMoveCount,
-      isSuccess: true,
+      isSuccess,
       minMoves: config.minMoves,
       moveCount,
       reverseMode: config.mode === 'reverse',
@@ -265,7 +320,12 @@ function toHanoiProblemResult({
       timeLimitMs: config.timeLimitMs,
     },
     resultType: 'SUMMARY',
-    selectedAnswer: 'CLEARED',
+    selectedAnswer: isSuccess ? 'CLEARED' : 'TIMEOUT',
+    ...createResultTiming({
+      gameStartedAt,
+      submittedAt,
+      trialStartedAt,
+    }),
   };
 }
 

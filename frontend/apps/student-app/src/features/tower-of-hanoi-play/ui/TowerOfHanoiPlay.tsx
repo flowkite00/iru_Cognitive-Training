@@ -1,6 +1,14 @@
 import { Image } from 'expo-image';
 import { useMemo } from 'react';
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import hanoiBoardImage from '@/assets/images/hanoi/hanoi.png';
 
@@ -21,7 +29,6 @@ type DraggableDiskProps = {
   positionIndex: number;
   responsiveStyles: ResponsiveStyles;
   sharedDragPosition: Animated.ValueXY;
-  style: Array<object | false>;
 };
 
 const RESPONSIVE_BASE_BOARD_WIDTH = 1000;
@@ -36,7 +43,6 @@ const INTRO_TEXT = {
 } as const;
 
 export function TowerOfHanoiPlay({
-  boardBounds,
   boardRef,
   draggingDiskId,
   dragPosition,
@@ -52,9 +58,10 @@ export function TowerOfHanoiPlay({
   startDiskDrag,
   warningMessage,
 }: UseTowerOfHanoiPlayResult) {
+  const { width: windowWidth } = useWindowDimensions();
   const responsiveStyles = useMemo(
-    () => createResponsiveStyles(boardBounds?.width ?? 0),
-    [boardBounds?.width],
+    () => createResponsiveStyles(windowWidth),
+    [windowWidth],
   );
 
   if (phase === 'intro') {
@@ -106,6 +113,7 @@ export function TowerOfHanoiPlay({
         <Image
           contentFit="contain"
           contentPosition="bottom center"
+          pointerEvents="none"
           source={hanoiBoardImage}
           style={styles.boardImage}
         />
@@ -142,7 +150,6 @@ export function TowerOfHanoiPlay({
               <View style={styles.diskStack}>
                 {stack.map((disk, index) => {
                   const isTop = disk.id === topDiskId;
-                  const isDragging = draggingDiskId === disk.id;
 
                   return (
                     <DraggableDisk
@@ -157,12 +164,6 @@ export function TowerOfHanoiPlay({
                       positionIndex={index}
                       responsiveStyles={responsiveStyles}
                       sharedDragPosition={dragPosition}
-                      style={[
-                        isDragging && {
-                          transform: dragPosition.getTranslateTransform(),
-                          zIndex: 20,
-                        },
-                      ]}
                     />
                   );
                 })}
@@ -187,15 +188,16 @@ function DraggableDisk({
   positionIndex,
   responsiveStyles,
   sharedDragPosition,
-  style,
 }: DraggableDiskProps) {
   const responder = useMemo(
     () =>
       PanResponder.create({
+        onStartShouldSetPanResponder: () => canDrag && !phaseCleared,
         onMoveShouldSetPanResponder: (_event, gestureState) =>
           canDrag &&
           !phaseCleared &&
           (Math.abs(gestureState.dx) > 4 || Math.abs(gestureState.dy) > 4),
+        onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           onDragStart();
         },
@@ -230,7 +232,6 @@ function DraggableDisk({
           transform: sharedDragPosition.getTranslateTransform(),
           zIndex: 20,
         },
-        ...style,
       ]}
     >
       <View style={[styles.diskShade, responsiveStyles.diskShade]} />
@@ -463,6 +464,7 @@ const styles = StyleSheet.create({
   },
   boardImage: {
     ...StyleSheet.absoluteFillObject,
+    zIndex: 0,
   },
   poleLane: {
     alignItems: 'center',
@@ -471,6 +473,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: '31%',
     width: '7%',
+    zIndex: 10,
   },
   poleHeader: {
     alignItems: 'center',
@@ -517,6 +520,7 @@ const styles = StyleSheet.create({
     left: 0,
     position: 'absolute',
     right: 0,
+    top: 0,
   },
   disk: {
     alignItems: 'center',

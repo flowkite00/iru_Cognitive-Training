@@ -14,12 +14,14 @@ import {
   requirePositiveNumber,
   requireRecord,
 } from '@/src/features/session-flow/model/backendPayload';
+import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
 import {
   getAssignedBackendTrainingGame,
   getBackendTrainingGameLevels,
   getTrainingFlowState,
   saveAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
+import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -57,6 +59,7 @@ export function useNBackPlay(): UseNBackPlayResult {
   const backendResultHistoryRef = useRef<GameProblemResult[]>([]);
   const currentResultRef = useRef<NBackTrialResult | null>(null);
   const shownAtRef = useRef<number | null>(null);
+  const gameStartedAtRef = useRef<number | null>(null);
   const [snackScale] = useState(() => new Animated.Value(2));
 
   const currentTrial = session.problems[currentIndex] ?? null;
@@ -73,11 +76,20 @@ export function useNBackPlay(): UseNBackPlayResult {
 
   const commitTrialResult = useCallback(
     (trialResult: NBackTrialResult, trial: NBackTrial, trialIndex: number) => {
+      const submittedAt = Date.now();
       currentResultRef.current = trialResult;
       setCurrentResult(trialResult);
       resultHistoryRef.current.push(trialResult);
       backendResultHistoryRef.current.push(
-        toNBackProblemResult(session, trial, trialResult, trialIndex),
+        toNBackProblemResult({
+          gameStartedAt: gameStartedAtRef.current,
+          session,
+          submittedAt,
+          trial,
+          trialIndex,
+          trialResult,
+          trialStartedAt: shownAtRef.current,
+        }),
       );
     },
     [session],
@@ -170,6 +182,33 @@ export function useNBackPlay(): UseNBackPlayResult {
     commitTrialResult(trialResult, currentTrial, currentIndex);
   };
 
+  const finishSessionDueToTime = () => {
+    if (phase === 'intro' || phase === 'finished') {
+      return;
+    }
+
+    if (phase === 'show' && currentTrial && !currentResultRef.current) {
+      const trialResult = buildNBackTrialResult({
+        reactionTimeMs: null,
+        response: false,
+        sessionId: session.session_id,
+        trial: currentTrial,
+        trialIndex: currentIndex,
+      });
+
+      commitTrialResult(trialResult, currentTrial, currentIndex);
+    }
+
+    setPhase('finished');
+  };
+
+  useTotalTimeLimit({
+    durationMs: session.problemCount * (session.answerTimeMs + BLANK_DURATION_MS),
+    isRunning: phase !== 'intro' && phase !== 'finished',
+    onExpire: finishSessionDueToTime,
+    resetKey: 'n-back-session',
+  });
+
   const startGame = () => {
     setCurrentIndex(0);
     setCurrentResult(null);
@@ -178,6 +217,7 @@ export function useNBackPlay(): UseNBackPlayResult {
     backendResultHistoryRef.current = [];
     saveAssignedTrainingGameResults('memory', []);
     shownAtRef.current = null;
+    gameStartedAtRef.current = Date.now();
     setPhase('show');
   };
 
@@ -207,12 +247,23 @@ export function useNBackPlay(): UseNBackPlayResult {
   };
 }
 
-function toNBackProblemResult(
-  session: NBackSession,
-  trial: NBackTrial,
-  trialResult: NBackTrialResult,
-  trialIndex: number,
-): GameProblemResult {
+function toNBackProblemResult({
+  gameStartedAt,
+  session,
+  submittedAt,
+  trial,
+  trialIndex,
+  trialResult,
+  trialStartedAt,
+}: {
+  gameStartedAt: number | null;
+  session: NBackSession;
+  submittedAt: number;
+  trial: NBackTrial;
+  trialIndex: number;
+  trialResult: NBackTrialResult;
+  trialStartedAt: number | null;
+}): GameProblemResult {
   return {
     answerChangeCount: 0,
     durationMs: trialResult.reaction_time_ms ?? trial.answerTimeMs ?? session.answerTimeMs,
@@ -233,6 +284,11 @@ function toNBackProblemResult(
     },
     resultType: 'TRIAL',
     selectedAnswer: trialResult.response ? 'TAP' : 'NONE',
+    ...createResultTiming({
+      gameStartedAt,
+      submittedAt,
+      trialStartedAt,
+    }),
   };
 }
 
