@@ -20,6 +20,7 @@ export type UsePuzzleMatchPlayResult = {
   handleOptionSelect: (option: PuzzleMatchOption) => void;
   introOptionImages: readonly ImageSourcePropType[];
   isInteractionLocked: boolean;
+  isPreparingAssets: boolean;
   isSessionComplete: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   phase: PuzzleMatchPhase;

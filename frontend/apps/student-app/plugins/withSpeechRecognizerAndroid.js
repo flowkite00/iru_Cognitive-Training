@@ -59,6 +59,9 @@ class StudentSpeechRecognizerModule(
           putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale?.takeIf { it.isNotBlank() } ?: DEFAULT_LOCALE)
           putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
           putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+          putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, SPEECH_INPUT_MINIMUM_LENGTH_MS)
+          putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SPEECH_COMPLETE_SILENCE_MS)
+          putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, SPEECH_POSSIBLY_COMPLETE_SILENCE_MS)
           putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, reactContext.packageName)
         }
 
@@ -197,6 +200,9 @@ class StudentSpeechRecognizerModule(
   companion object {
     private const val MODULE_NAME = "StudentSpeechRecognizer"
     private const val DEFAULT_LOCALE = "ko-KR"
+    private const val SPEECH_INPUT_MINIMUM_LENGTH_MS = 10_000
+    private const val SPEECH_COMPLETE_SILENCE_MS = 10_000
+    private const val SPEECH_POSSIBLY_COMPLETE_SILENCE_MS = 8_000
     private const val EVENT_START = "StudentSpeechRecognizerStart"
     private const val EVENT_END = "StudentSpeechRecognizerEnd"
     private const val EVENT_ERROR = "StudentSpeechRecognizerError"

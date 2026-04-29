@@ -65,8 +65,8 @@ const SESSION_OPTIONS: SessionOption[] = [
       },
       {
         area: '언어 인지',
-        game: '범주화 & 유사도 찾기',
-        hint: '비슷한 것끼리 찾아요',
+        game: '추론 질문 답하기',
+        hint: '상황의 이유를 생각해요',
       },
       {
         area: '문제 해결',
