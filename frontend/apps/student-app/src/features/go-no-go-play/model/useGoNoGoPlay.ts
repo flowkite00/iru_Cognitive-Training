@@ -156,7 +156,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     if (phase === 'fixation') {
       timeoutRef.current = setTimeout(() => {
         setPhase('stimulus');
-      }, currentTrial?.fixationMs ?? session.fixationMs);
+      }, currentTrial?.isiMs ?? session.isiMs);
     }
 
     if (phase === 'stimulus') {
@@ -179,7 +179,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     moveToNextTrial,
     phase,
     recordTrialResult,
-    session.fixationMs,
+    session.isiMs,
     session.stimulusMs,
   ]);
 
@@ -201,9 +201,9 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     currentTrial,
     layoutTimer: {
       question: {
-        durationMs: currentTrial?.stimulusMs ?? session.stimulusMs,
-        isRunning: phase === 'stimulus',
-        resetKey: `${currentIndex}-stimulus`,
+        durationMs: session.totalTimeLimitMs,
+        isRunning: phase !== 'intro' && phase !== 'done',
+        resetKey: 'go-no-go-session',
       },
       total: {
         durationMs: session.totalTimeLimitMs,
@@ -225,7 +225,7 @@ function readBackendGoNoGoSession() {
     const context = `GO_NOGO.levels[${levelIndex}].payload`;
     const questions = requireArray(payload.questions, `${context}.questions`);
     const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
-    const fixationMs = requirePositiveNumber(payload, 'fixationMs', context);
+    const isiMs = requirePositiveNumber(payload, 'isiMs', context);
     const stimulusMs = requirePositiveNumber(payload, 'sdMs', context);
 
     return questions.map((question, index) =>
@@ -233,7 +233,7 @@ function readBackendGoNoGoSession() {
         question,
         index,
         difficultyLevel,
-        fixationMs,
+        isiMs,
         stimulusMs,
         `${context}.questions[${index}]`,
       ),
@@ -245,10 +245,10 @@ function readBackendGoNoGoSession() {
   }
 
   return {
-    fixationMs: trials[0].fixationMs ?? 0,
+    isiMs: trials[0].isiMs ?? 0,
     stimulusMs: trials[0].stimulusMs ?? 0,
     totalTimeLimitMs: trials.reduce(
-      (sum, trial) => sum + (trial.fixationMs ?? 0) + (trial.stimulusMs ?? 0),
+      (sum, trial) => sum + (trial.isiMs ?? 0) + (trial.stimulusMs ?? 0),
       0,
     ),
     trials,
@@ -259,7 +259,7 @@ function toGoNoGoTrial(
   question: unknown,
   index: number,
   difficultyLevel: number,
-  fixationMs: number,
+  isiMs: number,
   stimulusMs: number,
   context: string,
 ): GoNoGoTrial {
@@ -267,7 +267,7 @@ function toGoNoGoTrial(
 
   return {
     difficultyLevel,
-    fixationMs,
+    isiMs,
     order: optionalNumber(backendQuestion, 'order') ?? index + 1,
     stimulusMs,
     stimulusType: requireBoolean(backendQuestion, 'go', context) ? 'GO' : 'NOGO',

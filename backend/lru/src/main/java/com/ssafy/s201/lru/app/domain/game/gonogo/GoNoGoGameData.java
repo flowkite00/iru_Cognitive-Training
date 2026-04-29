@@ -9,7 +9,6 @@ public record GoNoGoGameData(
         int goRate,
         int sdMs,
         int isiMs,
-        int fixationMs,
         List<GoNoGoProblem> questions
 ) {
 }

@@ -2,7 +2,7 @@ export type GoNoGoStimulusType = 'GO' | 'NOGO';
 
 export type GoNoGoTrial = {
   difficultyLevel?: number;
-  fixationMs?: number;
+  isiMs?: number;
   order: number;
   stimulusMs?: number;
   stimulusType: GoNoGoStimulusType;
