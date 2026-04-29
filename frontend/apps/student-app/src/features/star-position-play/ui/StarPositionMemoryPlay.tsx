@@ -33,7 +33,6 @@ const MAX_UI_SCALE = 1.18;
 const INTRO_TEXT = {
   area: '기억력',
   title: '별 위치 기억하기',
-  description: '반짝이는 별의 위치와 순서를 기억했다가 같은 순서로 눌러요.',
   start: '시작하기',
 } as const;
 
@@ -73,7 +72,11 @@ export function StarPositionMemoryPlay({
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>{INTRO_TEXT.title}</Text>
-          <Text style={styles.description}>{INTRO_TEXT.description}</Text>
+          <Text style={styles.description}>
+            <Text>반짝이는 별의 위치와 순서를 기억했다가 같은 순서로 눌러요.{'\n'}</Text>
+            <Text style={styles.distractorText}>X</Text>
+            <Text>가 나오면 누르지 말고 지나가요.</Text>
+          </Text>
 
           <View style={styles.demoRow}>
             {[0, 1, 2].map((slotIndex) => (
@@ -149,70 +152,71 @@ export function StarPositionMemoryPlay({
           <Text style={[styles.guideText, responsiveStyles.guideText]}>{guideText}</Text>
         ) : null}
 
-        <View
-          style={[
-            styles.slotRow,
-            responsiveStyles.slotRow,
-            slotIndices.length >= 5 && styles.slotRowWide,
-          ]}
-        >
-          {slotIndices.map((slotIndex) => {
-            const isSelected = highlightedSlotIndex === slotIndex;
-            const isVisibleCue = visibleCue?.slotIndex === slotIndex;
-            const isDistractorCue = visibleCue?.type === 'distractor' && isVisibleCue;
+        {!sessionEnded ? (
+          <View
+            style={[
+              styles.slotRow,
+              responsiveStyles.slotRow,
+              slotIndices.length >= 5 && styles.slotRowWide,
+            ]}
+          >
+            {slotIndices.map((slotIndex) => {
+              const isSelected = highlightedSlotIndex === slotIndex;
+              const isVisibleCue = visibleCue?.slotIndex === slotIndex;
+              const isDistractorCue = visibleCue?.type === 'distractor' && isVisibleCue;
 
-            return (
-              <Pressable
-                accessibilityLabel={`star slot ${slotIndex + 1}`}
-                accessibilityRole="button"
-                disabled={phase !== 'recall' || !!roundOutcome || sessionEnded}
-                key={slotIndex}
-                onPress={() => handleSlotPress(slotIndex)}
-                style={({ pressed }) => [
-                  styles.slotButton,
-                  responsiveStyles.slotButton,
-                  pressed &&
-                    phase === 'recall' &&
-                    !roundOutcome &&
-                    !sessionEnded &&
-                    styles.buttonPressed,
-                ]}
-              >
-                <View
-                  style={[
-                    styles.slotDiamond,
-                    responsiveStyles.slotDiamond,
-                    phase === 'recall' && styles.slotDiamondRecall,
-                    isVisibleCue && isDistractorCue && styles.slotDiamondDistractor,
+              return (
+                <Pressable
+                  accessibilityLabel={`star slot ${slotIndex + 1}`}
+                  accessibilityRole="button"
+                  disabled={phase !== 'recall' || !!roundOutcome}
+                  key={slotIndex}
+                  onPress={() => handleSlotPress(slotIndex)}
+                  style={({ pressed }) => [
+                    styles.slotButton,
+                    responsiveStyles.slotButton,
+                    pressed &&
+                      phase === 'recall' &&
+                      !roundOutcome &&
+                      styles.buttonPressed,
                   ]}
                 >
-                  <View style={styles.slotDiamondInner}>
-                    <View
-                      style={[
-                        styles.slotImageAligner,
-                        ((isVisibleCue && !isDistractorCue) || isSelected) && styles.slotImageGlow,
-                        ((isVisibleCue && !isDistractorCue) || isSelected) &&
-                          responsiveStyles.slotImageGlow,
-                      ]}
-                    >
-                      <Image
-                        contentFit="contain"
-                        source={isDistractorCue ? xImage : round.starImage}
+                  <View
+                    style={[
+                      styles.slotDiamond,
+                      responsiveStyles.slotDiamond,
+                      phase === 'recall' && styles.slotDiamondRecall,
+                      isVisibleCue && isDistractorCue && styles.slotDiamondDistractor,
+                    ]}
+                  >
+                    <View style={styles.slotDiamondInner}>
+                      <View
                         style={[
-                          styles.slotImage,
-                          responsiveStyles.slotImage,
-                          isVisibleCue && !isDistractorCue && styles.slotImageActive,
-                          isDistractorCue && styles.slotImageDistractor,
-                          isSelected && styles.slotImageSelected,
+                          styles.slotImageAligner,
+                          ((isVisibleCue && !isDistractorCue) || isSelected) && styles.slotImageGlow,
+                          ((isVisibleCue && !isDistractorCue) || isSelected) &&
+                            responsiveStyles.slotImageGlow,
                         ]}
-                      />
+                      >
+                        <Image
+                          contentFit="contain"
+                          source={isDistractorCue ? xImage : round.starImage}
+                          style={[
+                            styles.slotImage,
+                            responsiveStyles.slotImage,
+                            isVisibleCue && !isDistractorCue && styles.slotImageActive,
+                            isDistractorCue && styles.slotImageDistractor,
+                            isSelected && styles.slotImageSelected,
+                          ]}
+                        />
+                      </View>
                     </View>
                   </View>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
 
       </View>
     </View>
@@ -243,7 +247,7 @@ function createResponsiveStyles(size: GameSize) {
       padding: scaleValue(10, scale),
     },
     guideText: {
-      fontSize: scaleValue(20, scale),
+      fontSize: scaleValue(24, scale),
       marginTop: scaleValue(44, scale),
     },
     introArea: {
@@ -279,7 +283,7 @@ function createResponsiveStyles(size: GameSize) {
       shadowRadius: scaleValue(28, scale),
     },
     slotRow: {
-      marginTop: scaleValue(42, scale),
+      marginTop: scaleValue(78, scale),
     },
     startButton: {
       borderRadius: scaleValue(14, scale),
@@ -351,6 +355,10 @@ const styles = StyleSheet.create({
     maxWidth: 620,
     textAlign: 'center',
   },
+  distractorText: {
+    color: '#d92d20',
+    fontWeight: '900',
+  },
   gameShell: {
     flex: 1,
     overflow: 'hidden',
@@ -359,7 +367,7 @@ const styles = StyleSheet.create({
   guideText: {
     alignSelf: 'center',
     color: '#335b7d',
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: '900',
     marginTop: 44,
     textAlign: 'center',
@@ -463,7 +471,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     flexDirection: 'row',
     justifyContent: 'space-evenly',
-    marginTop: 42,
+    marginTop: 78,
     width: '96%',
   },
   slotRowWide: {

@@ -28,21 +28,23 @@ export function InferenceSpeakingPlay({
 
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
-          <View style={styles.promptCard}>
-            <Text style={styles.passage}>{currentQuestion.passage}</Text>
-            <Text style={styles.question}>{currentQuestion.question}</Text>
-          </View>
+          <View style={styles.contentColumn}>
+            <View style={styles.promptCard}>
+              <Text style={styles.passage}>{currentQuestion.passage}</Text>
+              <Text style={styles.question}>{currentQuestion.question}</Text>
+            </View>
 
-          <View style={styles.optionGrid}>
-            {currentQuestion.options.map((option) => (
-              <Pressable
-                key={option.id}
-                onPress={() => selectOption(option.id)}
-                style={({ pressed }) => [styles.optionButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.optionText}>{option.text}</Text>
-              </Pressable>
-            ))}
+            <View style={styles.optionGrid}>
+              {currentQuestion.options.map((option) => (
+                <Pressable
+                  key={option.id}
+                  onPress={() => selectOption(option.id)}
+                  style={({ pressed }) => [styles.optionButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.optionText}>{option.text}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
         </View>
       ) : null}
@@ -95,6 +97,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 48,
   },
+  contentColumn: {
+    maxWidth: 920,
+    width: '92%',
+  },
   promptCard: {
     alignItems: 'center',
     backgroundColor: '#ffffff',
@@ -102,10 +108,9 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 2,
     marginBottom: 18,
-    maxWidth: 860,
     paddingHorizontal: 24,
     paddingVertical: 20,
-    width: '92%',
+    width: '100%',
   },
   passage: {
     color: '#242424',
@@ -127,8 +132,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 18,
     justifyContent: 'space-between',
-    maxWidth: 920,
-    width: '92%',
+    width: '100%',
   },
   optionButton: {
     alignItems: 'center',
