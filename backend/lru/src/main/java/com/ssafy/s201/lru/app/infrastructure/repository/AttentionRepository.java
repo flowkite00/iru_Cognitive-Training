@@ -49,6 +49,10 @@ public class AttentionRepository {
     }
 
     private int saveSamples(String trainingSessionId, List<Map<String, Object>> samples) {
+        if (samples.isEmpty()) {
+            return 0;
+        }
+
         String sql = """
                 INSERT INTO public.training_session_attention_samples (
                     training_session_id, session_game_id, problem_result_id, child_id,
@@ -83,10 +87,14 @@ public class AttentionRepository {
                 )
                 """;
 
+        MapSqlParameterSource[] batchParameters = samples.stream()
+                .map(sample -> sampleParameters(trainingSessionId, sample))
+                .toArray(MapSqlParameterSource[]::new);
+        int[] updatedRows = jdbcTemplate.batchUpdate(sql, batchParameters);
+
         int saved = 0;
-        for (Map<String, Object> sample : samples) {
-            jdbcTemplate.update(sql, sampleParameters(trainingSessionId, sample));
-            saved += 1;
+        for (int updatedRowCount : updatedRows) {
+            saved += updatedRowCount;
         }
         return saved;
     }

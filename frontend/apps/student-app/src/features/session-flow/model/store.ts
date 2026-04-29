@@ -123,7 +123,7 @@ let currentAttentionSamples: SessionAttentionSample[] = [];
 let currentAttentionUploadPayload: SessionAttentionUploadPayload | null =
   persistedState.attentionUploadPayload;
 
-const ATTENTION_SAMPLE_UPLOAD_INTERVAL_MS = 1000;
+const ATTENTION_SAMPLE_UPLOAD_INTERVAL_MS = 500;
 
 export type TrainingFlowCompletionTarget =
   | {
