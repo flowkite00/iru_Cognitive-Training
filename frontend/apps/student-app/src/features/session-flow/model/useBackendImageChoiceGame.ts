@@ -12,10 +12,11 @@ import {
   toImageChoiceProblemResult,
   toImageChoiceTimeoutResult,
 } from './imageChoicePayload';
-import { saveAssignedTrainingGameResults } from './store';
+import { saveAssignedTrainingGameResults, waitForBackendSessionImages } from './store';
 import type { GameLayoutTimerStatePair, GameProblemResult } from '../types';
 
 const ADVANCE_DELAY_MS = 450;
+const IMAGE_CHOICE_PREFETCH_TIMEOUT_MS = 5000;
 
 type ImageChoiceProblem<TOption extends BackendImageChoiceOption> =
   Omit<BackendImageChoiceProblem, 'options'> & {
@@ -31,6 +32,7 @@ export type UseBackendImageChoiceGameResult<
   handleOptionSelect: (option: TOption) => void;
   introOptionImages: readonly ImageSourcePropType[];
   isInteractionLocked: boolean;
+  isPreparingAssets: boolean;
   isSessionComplete: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   phase: 'intro' | 'play';
@@ -54,12 +56,14 @@ export function useBackendImageChoiceGame<
   const [selectedChoiceId, setSelectedChoiceId] = useState<number | null>(null);
   const [completedCount, setCompletedCount] = useState(0);
   const [isInteractionLocked, setIsInteractionLocked] = useState(false);
+  const [isPreparingAssets, setIsPreparingAssets] = useState(false);
   const questionStartedAtRef = useRef(0);
   const gameStartedAtRef = useRef<number | null>(null);
   const advanceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const questionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const totalTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const backendResultsRef = useRef<GameProblemResult[]>([]);
+  const preloadedRef = useRef(false);
 
   const currentProblem = problems[currentProblemIndex] ?? null;
   const isSessionComplete = completedCount >= problems.length;
@@ -87,17 +91,38 @@ export function useBackendImageChoiceGame<
     };
   }, []);
 
-  useEffect(() => {
-    const imageUrls = getPreloadImageUrls(problems);
-
-    if (imageUrls.length === 0) {
+  const preloadProblemImages = useCallback(async () => {
+    if (preloadedRef.current) {
       return;
     }
 
-    Image.prefetch(imageUrls, 'memory-disk').catch((error: unknown) => {
-      console.warn('[student-app] failed to preload image choice assets', error);
-    });
+    const imageUrls = getPreloadImageUrls(problems);
+
+    if (imageUrls.length === 0) {
+      preloadedRef.current = true;
+      return;
+    }
+
+    await Promise.race([
+      Promise.all([
+        waitForBackendSessionImages(),
+        Image.prefetch(imageUrls, 'memory-disk')
+          .then(() => undefined)
+          .catch((error: unknown) => {
+            console.warn('[student-app] failed to preload image choice assets', error);
+          }),
+      ]),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, IMAGE_CHOICE_PREFETCH_TIMEOUT_MS);
+      }),
+    ]);
+
+    preloadedRef.current = true;
   }, [problems]);
+
+  useEffect(() => {
+    void preloadProblemImages();
+  }, [preloadProblemImages]);
 
   const clearQuestionTimeout = useCallback(() => {
     if (questionTimeoutRef.current) {
@@ -236,10 +261,12 @@ export function useBackendImageChoiceGame<
     [completeCurrentProblem],
   );
 
-  const startGame = useCallback(() => {
+  const startGameAfterPreload = useCallback(async () => {
     clearAdvanceTimeout();
     clearQuestionTimeout();
     clearTotalTimeout();
+    setIsPreparingAssets(true);
+    await preloadProblemImages();
 
     setCurrentProblemIndex(0);
     setSelectedChoiceId(null);
@@ -251,7 +278,22 @@ export function useBackendImageChoiceGame<
     gameStartedAtRef.current = startedAt;
     questionStartedAtRef.current = startedAt;
     setPhase('play');
-  }, [areaId, clearAdvanceTimeout, clearQuestionTimeout, clearTotalTimeout]);
+    setIsPreparingAssets(false);
+  }, [
+    areaId,
+    clearAdvanceTimeout,
+    clearQuestionTimeout,
+    clearTotalTimeout,
+    preloadProblemImages,
+  ]);
+
+  const startGame = useCallback(() => {
+    if (isPreparingAssets) {
+      return;
+    }
+
+    void startGameAfterPreload();
+  }, [isPreparingAssets, startGameAfterPreload]);
 
   useEffect(() => {
     clearQuestionTimeout();
@@ -306,6 +348,7 @@ export function useBackendImageChoiceGame<
     handleOptionSelect,
     introOptionImages,
     isInteractionLocked,
+    isPreparingAssets,
     isSessionComplete,
     layoutTimer: {
       question: {

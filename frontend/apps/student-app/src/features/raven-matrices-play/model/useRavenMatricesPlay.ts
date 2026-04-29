@@ -28,6 +28,7 @@ export type UseRavenMatricesPlayResult = {
   handleOptionSelect: (option: RavenMatricesOption) => void;
   introOptionImages: readonly ImageSourcePropType[];
   isInteractionLocked: boolean;
+  isPreparingAssets: boolean;
   isSessionComplete: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   phase: RavenMatricesPhase;

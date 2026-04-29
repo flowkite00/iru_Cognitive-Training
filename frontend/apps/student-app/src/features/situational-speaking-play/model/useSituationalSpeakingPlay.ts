@@ -1,4 +1,10 @@
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioStatus,
+} from 'expo-audio';
+import { Image as ExpoImage } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 
@@ -20,6 +26,7 @@ import { createResultTiming } from '@/src/features/session-flow/model/resultTimi
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  waitForBackendSessionImages,
 } from '@/src/features/session-flow/model/store';
 import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
@@ -35,6 +42,8 @@ import type {
 } from './types';
 
 const SELECTED_HOLD_MS = 900;
+const SITUATIONAL_ASSET_PREFETCH_TIMEOUT_MS = 5000;
+const AUDIO_PLAYBACK_START_TIMEOUT_MS = 8000;
 
 type SituationalSpeakingSession = {
   problems: SituationalSpeakingProblem[];
@@ -45,8 +54,10 @@ export type UseSituationalSpeakingPlayResult = {
   choices: SituationalSpeakingChoice[];
   completeRound: (choice?: SituationalSpeakingChoice) => void;
   currentProblem: SituationalSpeakingProblem;
+  isQuestionReady: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   phase: 'intro' | 'playing' | 'done';
+  isPreparingAssets: boolean;
   remainingCount: number;
   resetSession: () => void;
   selectedChoice: SituationalSpeakingChoice | null;
@@ -62,19 +73,53 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
   const [sessionEnded, setSessionEnded] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
+  const [isPreparingAssets, setIsPreparingAssets] = useState(false);
+  const [isQuestionReady, setIsQuestionReady] = useState(false);
 
   const roundSettledRef = useRef(false);
   const roundTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectedHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const audioPlaybackStartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const roundStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
   const audioPlayerRef = useRef<AudioPlayer | null>(null);
+  const audioStatusSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const completeRoundRef = useRef<(choice?: SituationalSpeakingChoice) => void>(() => undefined);
+  const preloadedRef = useRef(false);
+  const isQuestionReadyRef = useRef(false);
+  const sessionEndedRef = useRef(false);
 
   const currentProblem = sessionProblems[Math.min(roundIndex, sessionProblems.length - 1)];
   const choices = currentProblem.choices;
   const selectedChoice = choices.find((choice) => choice.id === selectedChoiceId) ?? null;
+
+  useEffect(() => {
+    sessionEndedRef.current = sessionEnded;
+  }, [sessionEnded]);
+
+  const preloadProblemAssets = useCallback(async () => {
+    if (preloadedRef.current) {
+      return;
+    }
+
+    await Promise.race([
+      Promise.all([
+        waitForBackendSessionImages(),
+        preloadSituationalImages(sessionProblems),
+      ]),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, SITUATIONAL_ASSET_PREFETCH_TIMEOUT_MS);
+      }),
+    ]);
+
+    preloadedRef.current = true;
+  }, [sessionProblems]);
+
+  const updateQuestionReady = useCallback((nextValue: boolean) => {
+    isQuestionReadyRef.current = nextValue;
+    setIsQuestionReady(nextValue);
+  }, []);
 
   const clearTimers = useCallback(() => {
     if (roundTimeoutRef.current) {
@@ -88,7 +133,24 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     }
   }, []);
 
+  const clearAudioPlaybackStartTimeout = useCallback(() => {
+    if (audioPlaybackStartTimeoutRef.current) {
+      clearTimeout(audioPlaybackStartTimeoutRef.current);
+      audioPlaybackStartTimeoutRef.current = null;
+    }
+  }, []);
+
+  const clearAudioStatusSubscription = useCallback(() => {
+    if (audioStatusSubscriptionRef.current) {
+      audioStatusSubscriptionRef.current.remove();
+      audioStatusSubscriptionRef.current = null;
+    }
+  }, []);
+
   const stopProblemAudio = useCallback(() => {
+    clearAudioPlaybackStartTimeout();
+    clearAudioStatusSubscription();
+
     if (!audioPlayerRef.current) {
       return;
     }
@@ -96,7 +158,27 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     audioPlayerRef.current.pause();
     audioPlayerRef.current.remove();
     audioPlayerRef.current = null;
-  }, []);
+  }, [clearAudioPlaybackStartTimeout, clearAudioStatusSubscription]);
+
+  const startQuestionTimer = useCallback(
+    (problem: SituationalSpeakingProblem) => {
+      if (roundSettledRef.current || sessionEndedRef.current) {
+        return;
+      }
+
+      if (roundTimeoutRef.current) {
+        clearTimeout(roundTimeoutRef.current);
+        roundTimeoutRef.current = null;
+      }
+
+      roundStartedAtRef.current = Date.now();
+      updateQuestionReady(true);
+      roundTimeoutRef.current = setTimeout(() => {
+        completeRoundRef.current();
+      }, problem.answerTimeMs);
+    },
+    [updateQuestionReady],
+  );
 
   const playProblemAudio = useCallback(
     (problem: SituationalSpeakingProblem) => {
@@ -108,6 +190,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
             questionId: problem.id,
           });
         }
+        startQuestionTimer(problem);
         return;
       }
 
@@ -126,7 +209,58 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
         const player = createAudioPlayer(problem.audioUrl, {
           keepAudioSessionActive: true,
+          updateInterval: 100,
         });
+        let hasStartedTimer = false;
+        let hasObservedPlayback = false;
+
+        const startTimerAfterAudio = () => {
+          if (hasStartedTimer) {
+            return;
+          }
+
+          hasStartedTimer = true;
+          clearAudioPlaybackStartTimeout();
+          clearAudioStatusSubscription();
+
+          if (audioPlayerRef.current === player) {
+            player.remove();
+            audioPlayerRef.current = null;
+          }
+
+          startQuestionTimer(problem);
+        };
+
+        audioStatusSubscriptionRef.current = player.addListener(
+          'playbackStatusUpdate',
+          (status: AudioStatus) => {
+            hasObservedPlayback =
+              hasObservedPlayback || status.playing || status.currentTime > 0 || status.duration > 0;
+
+            if (hasObservedPlayback) {
+              clearAudioPlaybackStartTimeout();
+            }
+
+            if (
+              status.didJustFinish ||
+              (status.duration > 0 && status.currentTime >= status.duration)
+            ) {
+              startTimerAfterAudio();
+            }
+          },
+        );
+
+        audioPlaybackStartTimeoutRef.current = setTimeout(() => {
+          if (hasObservedPlayback) {
+            return;
+          }
+
+          console.warn('[student-app] situational speaking audio did not start in time', {
+            questionId: problem.id,
+            url: problem.audioUrl,
+          });
+          startTimerAfterAudio();
+        }, AUDIO_PLAYBACK_START_TIMEOUT_MS);
 
         audioPlayerRef.current = player;
         player.play();
@@ -135,9 +269,15 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
           error,
           questionId: problem.id,
         });
+        startQuestionTimer(problem);
       }
     },
-    [stopProblemAudio],
+    [
+      clearAudioPlaybackStartTimeout,
+      clearAudioStatusSubscription,
+      startQuestionTimer,
+      stopProblemAudio,
+    ],
   );
 
   const advanceRound = useCallback(() => {
@@ -152,22 +292,21 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
     setSelectedChoiceId(null);
     setRoundIndex((current) => current + 1);
+    updateQuestionReady(false);
     roundSettledRef.current = false;
-    roundStartedAtRef.current = Date.now();
-    roundTimeoutRef.current = setTimeout(() => {
-      completeRoundRef.current();
-    }, nextProblem.answerTimeMs);
+    roundStartedAtRef.current = null;
     playProblemAudio(nextProblem);
-  }, [playProblemAudio, roundIndex, sessionProblems, stopProblemAudio]);
+  }, [playProblemAudio, roundIndex, sessionProblems, stopProblemAudio, updateQuestionReady]);
 
   const completeRound = useCallback(
     (choice?: SituationalSpeakingChoice) => {
-      if (!hasStarted || roundSettledRef.current || sessionEnded) {
+      if (!hasStarted || !isQuestionReadyRef.current || roundSettledRef.current || sessionEnded) {
         return;
       }
 
       roundSettledRef.current = true;
       clearTimers();
+      updateQuestionReady(false);
       stopProblemAudio();
       resultHistoryRef.current = [
         ...resultHistoryRef.current,
@@ -188,30 +327,51 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
       advanceRound();
     },
-    [advanceRound, clearTimers, currentProblem, hasStarted, sessionEnded, stopProblemAudio],
+    [
+      advanceRound,
+      clearTimers,
+      currentProblem,
+      hasStarted,
+      sessionEnded,
+      stopProblemAudio,
+      updateQuestionReady,
+    ],
   );
 
   useEffect(() => {
     completeRoundRef.current = completeRound;
   }, [completeRound]);
 
-  const startGame = useCallback(() => {
+  useEffect(() => {
+    void preloadProblemAssets();
+  }, [preloadProblemAssets]);
+
+  const startGameAfterPreload = useCallback(async () => {
     clearTimers();
+    setIsPreparingAssets(true);
+    await preloadProblemAssets();
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('language', []);
     setRoundIndex(0);
     setSelectedChoiceId(null);
     setSessionEnded(false);
     setHasStarted(true);
+    updateQuestionReady(false);
     roundSettledRef.current = false;
     const startedAt = Date.now();
     gameStartedAtRef.current = startedAt;
-    roundStartedAtRef.current = startedAt;
-    roundTimeoutRef.current = setTimeout(() => {
-      completeRoundRef.current();
-    }, sessionProblems[0].answerTimeMs);
+    roundStartedAtRef.current = null;
     playProblemAudio(sessionProblems[0]);
-  }, [clearTimers, playProblemAudio, sessionProblems]);
+    setIsPreparingAssets(false);
+  }, [clearTimers, playProblemAudio, preloadProblemAssets, sessionProblems, updateQuestionReady]);
+
+  const startGame = useCallback(() => {
+    if (isPreparingAssets) {
+      return;
+    }
+
+    void startGameAfterPreload();
+  }, [isPreparingAssets, startGameAfterPreload]);
 
   const finishSessionDueToTime = useCallback(() => {
     if (!hasStarted || sessionEnded) {
@@ -219,6 +379,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     }
 
     clearTimers();
+    updateQuestionReady(false);
     stopProblemAudio();
 
     if (!roundSettledRef.current) {
@@ -238,7 +399,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     saveAssignedTrainingGameResults('language', resultHistoryRef.current);
     setSelectedChoiceId(null);
     setSessionEnded(true);
-  }, [clearTimers, currentProblem, hasStarted, sessionEnded, stopProblemAudio]);
+  }, [clearTimers, currentProblem, hasStarted, sessionEnded, stopProblemAudio, updateQuestionReady]);
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
@@ -262,10 +423,11 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     choices,
     completeRound,
     currentProblem,
+    isQuestionReady,
     layoutTimer: {
       question: {
         durationMs: currentProblem.answerTimeMs,
-        isRunning: phase === 'playing' && selectedChoiceId === null,
+        isRunning: phase === 'playing' && isQuestionReady && selectedChoiceId === null,
         resetKey: currentProblem.id,
       },
       total: {
@@ -275,6 +437,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
       },
     },
     phase,
+    isPreparingAssets,
     remainingCount,
     resetSession: startGame,
     selectedChoice,
@@ -338,8 +501,11 @@ function toSituationalProblem(
     optionalString(backendQuestion, 'speechAudioUrl') ??
     optionalString(backendQuestion, 'questionAudioUrl') ??
     '';
-  const questionText =
-    optionalString(backendQuestion, 'question') ?? 'Choose the right response.';
+  const speakerALine = requireString(backendQuestion, 'question', context);
+  const situation =
+    optionalString(backendQuestion, 'situation') ??
+    optionalString(backendQuestion, 'situationText') ??
+    speakerALine;
   const options = requireArray(backendQuestion.options, `${context}.options`)
     .map((option, index) => toSituationalChoice(option, `${context}.options[${index}]`, index));
   const answer = options.find((choice) => choice.kind === 'correct');
@@ -360,9 +526,9 @@ function toSituationalProblem(
     illustrationPrompt: contextImageUrl ?? '',
     level: readDifficultyLevel(config.difficultyLevel),
     sceneId: questionId,
-    situation: questionText,
+    situation,
     speakerA: 'A',
-    speakerALine: questionText,
+    speakerALine,
   };
 }
 
@@ -435,6 +601,7 @@ function toSituationalProblemResult({
       choices: problem.choices,
       questionId: problem.id,
       speakerALine: problem.speakerALine,
+      situation: problem.situation,
     }),
     problemId: toNullableProblemId(problem.id),
     resultPayload: {
@@ -445,6 +612,7 @@ function toSituationalProblemResult({
       difficultyLevel: problem.level,
       questionId: problem.id,
       selectedChoiceId: choice?.id ?? null,
+      situation: problem.situation,
       trialIndex: trialIndex + 1,
     },
     resultType: 'TRIAL',
@@ -463,4 +631,43 @@ function readDifficultyLevel(value: number): SituationalSpeakingLevel {
     [1, 2, 3, 4, 5] as const,
     'SOCIAL_SKILL.difficultyLevel',
   );
+}
+
+async function preloadSituationalImages(problems: readonly SituationalSpeakingProblem[]) {
+  const imageUrls = getSituationalImageUrls(problems);
+
+  if (imageUrls.length === 0) {
+    return;
+  }
+
+  await ExpoImage.prefetch(imageUrls, 'memory-disk')
+    .then(() => undefined)
+    .catch((error: unknown) => {
+      console.warn('[student-app] failed to preload situational assets', error);
+    });
+}
+
+function getSituationalImageUrls(problems: readonly SituationalSpeakingProblem[]) {
+  const imageUrls = new Set<string>();
+
+  problems.forEach((problem) => {
+    addImageSourceUri(imageUrls, problem.contextImage);
+  });
+
+  return [...imageUrls];
+}
+
+function addImageSourceUri(imageUrls: Set<string>, source: ImageSourcePropType) {
+  if (typeof source === 'number') {
+    return;
+  }
+
+  if (Array.isArray(source)) {
+    source.forEach((item) => addImageSourceUri(imageUrls, item));
+    return;
+  }
+
+  if (typeof source.uri === 'string' && source.uri.length > 0) {
+    imageUrls.add(source.uri);
+  }
 }

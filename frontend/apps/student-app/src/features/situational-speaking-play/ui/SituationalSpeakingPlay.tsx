@@ -55,6 +55,8 @@ export function SituationalSpeakingPlay({
   choices,
   completeRound,
   currentProblem,
+  isPreparingAssets,
+  isQuestionReady,
   phase,
   selectedChoice,
   selectedChoiceId,
@@ -68,6 +70,9 @@ export function SituationalSpeakingPlay({
   const dropTargetRectRef = useRef<DropTargetRect | null>(null);
   const dropTargetRef = useRef<View>(null);
   const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
+  const situationText = currentProblem.situation.trim();
+  const shouldShowSituation =
+    situationText.length > 0 && situationText !== currentProblem.speakerALine.trim();
 
   const updateDropTargetActive = useCallback((nextValue: boolean) => {
     if (isDropTargetActiveRef.current === nextValue) {
@@ -88,7 +93,7 @@ export function SituationalSpeakingPlay({
     (choice: SituationalSpeakingChoice, gestureState: PanResponderGestureState) => {
       const dropTargetRect = dropTargetRectRef.current;
 
-      if (!dropTargetRect || selectedChoiceId || sessionEnded) {
+      if (!dropTargetRect || !isQuestionReady || selectedChoiceId || sessionEnded) {
         measureDropTarget();
         return;
       }
@@ -97,12 +102,12 @@ export function SituationalSpeakingPlay({
         completeRound(choice);
       }
     },
-    [completeRound, measureDropTarget, selectedChoiceId, sessionEnded],
+    [completeRound, isQuestionReady, measureDropTarget, selectedChoiceId, sessionEnded],
   );
 
   const handleDragStateChange = useCallback(
     (isActive: boolean, gestureState?: PanResponderGestureState) => {
-      if (!isActive || !gestureState || selectedChoiceId || sessionEnded) {
+      if (!isActive || !gestureState || !isQuestionReady || selectedChoiceId || sessionEnded) {
         updateDropTargetActive(false);
         return;
       }
@@ -118,7 +123,7 @@ export function SituationalSpeakingPlay({
         isPointInsideDropTarget(gestureState.moveX, gestureState.moveY, dropTargetRect),
       );
     },
-    [selectedChoiceId, sessionEnded, updateDropTargetActive],
+    [isQuestionReady, selectedChoiceId, sessionEnded, updateDropTargetActive],
   );
 
   const handleGameLayout = useCallback((event: LayoutChangeEvent) => {
@@ -147,10 +152,18 @@ export function SituationalSpeakingPlay({
           <Pressable
             accessibilityLabel="start situational speaking session"
             accessibilityRole="button"
+            accessibilityState={{ disabled: isPreparingAssets }}
+            disabled={isPreparingAssets}
             onPress={startGame}
-            style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+            style={({ pressed }) => [
+              styles.startButton,
+              isPreparingAssets && styles.startButtonDisabled,
+              pressed && !isPreparingAssets && styles.buttonPressed,
+            ]}
           >
-            <Text style={styles.startButtonText}>{INTRO_TEXT.start}</Text>
+            <Text style={styles.startButtonText}>
+              {isPreparingAssets ? '준비 중...' : INTRO_TEXT.start}
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -173,6 +186,19 @@ export function SituationalSpeakingPlay({
                 {currentProblem.speakerALine}
               </Text>
             </View>
+
+            {shouldShowSituation ? (
+              <View style={[styles.situationPanel, responsiveStyles.situationPanel]}>
+                <Text
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.86}
+                  numberOfLines={2}
+                  style={[styles.situationText, responsiveStyles.situationText]}
+                >
+                  {situationText}
+                </Text>
+              </View>
+            ) : null}
 
             <View style={styles.scenePanel}>
               <Image
@@ -214,7 +240,7 @@ export function SituationalSpeakingPlay({
               {choices.map((choice, index) => (
                 <DraggableChoice
                   choice={choice}
-                  disabled={!!selectedChoiceId || sessionEnded}
+                  disabled={!isQuestionReady || !!selectedChoiceId || sessionEnded}
                   index={index}
                   isSelected={selectedChoiceId === choice.id}
                   key={choice.id}
@@ -391,6 +417,17 @@ function createResponsiveStyles(size: GameSize) {
     speechText: {
       fontSize: scaleValue(20, scale),
       lineHeight: scaleValue(28, scale),
+    },
+    situationPanel: {
+      borderRadius: scaleValue(16, scale),
+      borderWidth: Math.max(1, scaleValue(2, scale)),
+      minHeight: scaleValue(58, scale),
+      paddingHorizontal: scaleValue(16, scale),
+      paddingVertical: scaleValue(10, scale),
+    },
+    situationText: {
+      fontSize: scaleValue(17, scale),
+      lineHeight: scaleValue(24, scale),
     },
     startButton: {
       borderRadius: scaleValue(14, scale),
@@ -635,6 +672,24 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     lineHeight: 28,
   },
+  situationPanel: {
+    alignItems: 'center',
+    backgroundColor: '#fff8e8',
+    borderColor: '#ead7a0',
+    borderRadius: 16,
+    borderWidth: 2,
+    justifyContent: 'center',
+    minHeight: 58,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  situationText: {
+    color: '#3f3324',
+    fontSize: 17,
+    fontWeight: '900',
+    lineHeight: 24,
+    textAlign: 'center',
+  },
   startButton: {
     alignItems: 'center',
     backgroundColor: '#242424',
@@ -643,6 +698,9 @@ const styles = StyleSheet.create({
     minWidth: 180,
     paddingHorizontal: 28,
     paddingVertical: 15,
+  },
+  startButtonDisabled: {
+    opacity: 0.58,
   },
   startButtonText: {
     color: '#ffffff',

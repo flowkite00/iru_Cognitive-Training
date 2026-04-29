@@ -87,6 +87,8 @@ type PersistedSessionFlowState = {
 };
 
 const STORAGE_FILE_NAME = 'student-session-flow.json';
+const BACKEND_IMAGE_PRELOAD_TIMEOUT_MS = 5000;
+const IMAGE_FIELD_NAME_PATTERN = /(?:^|_|\b)(?:image|thumbnail|sprite|icon)(?:url)?(?:$|_|\b)|imageUrl$/i;
 const persistedState = readPersistedSessionFlowState();
 
 let currentAgeSession: AgeSession | null = persistedState.ageSession;
@@ -95,6 +97,7 @@ let currentLearningSessionSelection: LearningSessionSelection | null =
 let currentFaceRecognitionResult: FaceRecognitionResult | null =
   persistedState.faceRecognitionResult;
 let currentTrainingFlow: TrainingFlowState | null = persistedState.trainingFlow;
+let currentBackendImagePreloadPromise: Promise<void> | null = null;
 
 export type SessionAttentionSample = AttentionFrameSample & {
   areaId: TrainingAreaId;
@@ -188,6 +191,21 @@ export function saveLearningSessionSelection(
   clearAttentionMonitoring();
   persistSessionFlowState();
   preloadBackendSessionImages(backendSession.games);
+}
+
+export async function waitForBackendSessionImages(
+  timeoutMs = BACKEND_IMAGE_PRELOAD_TIMEOUT_MS,
+) {
+  if (!currentBackendImagePreloadPromise) {
+    return;
+  }
+
+  await Promise.race([
+    currentBackendImagePreloadPromise,
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, timeoutMs);
+    }),
+  ]);
 }
 
 export function getLearningSessionSelection() {
@@ -824,40 +842,53 @@ function preloadBackendSessionImages(games: BackendTrainingGame[]) {
   const imageUrls = collectBackendImageUrls(games);
 
   if (imageUrls.length === 0) {
+    currentBackendImagePreloadPromise = null;
     return;
   }
 
-  ExpoImage.prefetch(imageUrls, 'memory-disk').catch((error: unknown) => {
-    console.warn('[student-app] failed to preload backend session images', {
-      error,
-      imageCount: imageUrls.length,
+  currentBackendImagePreloadPromise = ExpoImage.prefetch(imageUrls, 'memory-disk')
+    .then(() => undefined)
+    .catch((error: unknown) => {
+      console.warn('[student-app] failed to preload backend session images', {
+        error,
+        imageCount: imageUrls.length,
+      });
     });
-  });
 }
 
-function collectBackendImageUrls(value: unknown, imageUrls = new Set<string>()) {
+function collectBackendImageUrls(
+  value: unknown,
+  imageUrls = new Set<string>(),
+  fieldName = '',
+) {
   if (typeof value === 'string') {
-    if (isLikelyImageUrl(value)) {
+    if (isLikelyImageUrl(value, fieldName)) {
       imageUrls.add(value);
     }
     return [...imageUrls];
   }
 
   if (Array.isArray(value)) {
-    value.forEach((item) => collectBackendImageUrls(item, imageUrls));
+    value.forEach((item) => collectBackendImageUrls(item, imageUrls, fieldName));
     return [...imageUrls];
   }
 
   if (value && typeof value === 'object') {
-    Object.values(value).forEach((item) => collectBackendImageUrls(item, imageUrls));
+    Object.entries(value).forEach(([key, item]) => {
+      collectBackendImageUrls(item, imageUrls, key);
+    });
   }
 
   return [...imageUrls];
 }
 
-function isLikelyImageUrl(value: string) {
+function isLikelyImageUrl(value: string, fieldName: string) {
+  if (!/^https?:\/\//.test(value)) {
+    return false;
+  }
+
   return (
-    /^https?:\/\//.test(value) &&
-    /\.(png|jpe?g|webp|gif|bmp|svg)(?:[?#]|$)/i.test(value)
+    /\.(png|jpe?g|webp|gif|bmp|svg)(?:[?#]|$)/i.test(value) ||
+    IMAGE_FIELD_NAME_PATTERN.test(fieldName)
   );
 }
