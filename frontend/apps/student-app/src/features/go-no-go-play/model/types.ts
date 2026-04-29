@@ -8,4 +8,4 @@ export type GoNoGoTrial = {
   stimulusType: GoNoGoStimulusType;
 };
 
-export type GoNoGoPhase = 'intro' | 'fixation' | 'stimulus' | 'done';
+export type GoNoGoPhase = 'intro' | 'fixation' | 'stimulus' | 'feedback' | 'done';

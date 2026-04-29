@@ -1,9 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import {
-  getBackendTrainingGameLevels,
-  saveAssignedTrainingGameResults,
-} from '@/src/features/session-flow/model/store';
 import {
   getPayloadLevels,
   optionalNumber,
@@ -12,12 +8,18 @@ import {
   requirePositiveNumber,
   requireRecord,
 } from '@/src/features/session-flow/model/backendPayload';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
 } from '@/src/features/session-flow/types';
 
 import type { GoNoGoPhase, GoNoGoTrial } from './types';
+
+const FEEDBACK_DURATION_MS = 240;
 
 export type UseGoNoGoPlayResult = {
   currentTrial: GoNoGoTrial | null;
@@ -42,14 +44,14 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
   const remainingCount =
     phase === 'done' ? 0 : Math.max(session.trials.length - currentIndex, 0);
 
-  const clearScheduledStep = () => {
+  const clearScheduledStep = useCallback(() => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
-  };
+  }, []);
 
-  const moveToNextTrial = () => {
+  const moveToNextTrial = useCallback(() => {
     setCurrentIndex((prevIndex) => {
       const nextIndex = prevIndex + 1;
 
@@ -61,9 +63,9 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
       setPhase('fixation');
       return nextIndex;
     });
-  };
+  }, [session.trials.length]);
 
-  const recordTrialResult = (response: boolean) => {
+  const recordTrialResult = useCallback((response: boolean) => {
     if (!currentTrial) {
       return;
     }
@@ -100,9 +102,9 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     };
 
     resultHistoryRef.current = [...resultHistoryRef.current, result];
-  };
+  }, [currentIndex, currentTrial, session.stimulusMs]);
 
-  const startGame = () => {
+  const startGame = useCallback(() => {
     clearScheduledStep();
     setCurrentIndex(0);
     resultHistoryRef.current = [];
@@ -110,17 +112,17 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     stimulusStartedAtRef.current = null;
     saveAssignedTrainingGameResults('attention', []);
     setPhase('fixation');
-  };
+  }, [clearScheduledStep]);
 
-  const handleStimulusPress = () => {
+  const handleStimulusPress = useCallback(() => {
     if (phase !== 'stimulus' || !currentTrial) {
       return;
     }
 
     clearScheduledStep();
     recordTrialResult(true);
-    moveToNextTrial();
-  };
+    setPhase('feedback');
+  }, [clearScheduledStep, currentTrial, phase, recordTrialResult]);
 
   useEffect(() => {
     clearScheduledStep();
@@ -144,8 +146,22 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
       }, currentTrial.stimulusMs ?? session.stimulusMs);
     }
 
+    if (phase === 'feedback') {
+      timeoutRef.current = setTimeout(() => {
+        moveToNextTrial();
+      }, FEEDBACK_DURATION_MS);
+    }
+
     return clearScheduledStep;
-  }, [currentTrial, phase, session.fixationMs, session.stimulusMs]);
+  }, [
+    clearScheduledStep,
+    currentTrial,
+    moveToNextTrial,
+    phase,
+    recordTrialResult,
+    session.fixationMs,
+    session.stimulusMs,
+  ]);
 
   useEffect(() => {
     if (phase === 'done') {
