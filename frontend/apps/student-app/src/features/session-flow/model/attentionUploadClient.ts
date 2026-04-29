@@ -38,6 +38,7 @@ export const uploadAttentionSession = async (
   const summaries = payload.sessionSummary == null ? [] : [payload.sessionSummary];
   const url = `${API_BASE_URL}/app/training-sessions/${encodeURIComponent(payload.trainingSessionId)}/attention/batch`;
   const requestBody = {
+    samples: payload.samples,
     summaries,
     windows: payload.windows,
   };
