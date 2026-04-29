@@ -66,7 +66,12 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
                 ).stream()
                 .collect(Collectors.groupingBy(ShadowProblemRepository.ShadowChoiceRecord::problemId));
 
-        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId = findProblemAssets(problems, "source");
+        Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> problemAssetsByRole =
+                findProblemAssetsByRole(problems, List.of("source", "angle"));
+        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("source", Map.of());
+        Map<Long, GameAssetRepository.ProblemAssetRecord> angleAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("angle", Map.of());
         Map<Long, String> choiceImageUrlsByChoiceId = findChoiceImageUrls(choicesByProblemId);
 
         List<ShadowQuestion> questions = problems.stream()
@@ -75,6 +80,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
                         choicesByProblemId.get(problem.problemId()),
                         config.choiceCount(),
                         sourceAssetsByProblemId.get(problem.problemId()),
+                        angleAssetsByProblemId.get(problem.problemId()),
                         choiceImageUrlsByChoiceId
                 ))
                 .toList();
@@ -102,6 +108,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
             questions.add(new ShadowQuestion(
                     (long) answerAssetId,
                     TEMP_IMAGE_URL,
+                    null,
                     toFallbackOptions(choiceAssetIds, answerAssetId)
             ));
         }
@@ -170,6 +177,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
             List<ShadowProblemRepository.ShadowChoiceRecord> choiceRecords,
             int expectedChoiceCount,
             GameAssetRepository.ProblemAssetRecord sourceAsset,
+            GameAssetRepository.ProblemAssetRecord angleAsset,
             Map<Long, String> choiceImageUrlsByChoiceId
     ) {
         if (choiceRecords == null || choiceRecords.size() != expectedChoiceCount) {
@@ -195,24 +203,28 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
         return new ShadowQuestion(
                 problem.problemId(),
                 imageUrl(sourceAsset).orElse(TEMP_IMAGE_URL),
+                imageUrl(angleAsset).orElse(null),
                 options
         );
     }
 
-    private Map<Long, GameAssetRepository.ProblemAssetRecord> findProblemAssets(
+    private Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> findProblemAssetsByRole(
             List<ShadowProblemRepository.ShadowProblemRecord> problems,
-            String role
+            List<String> roles
     ) {
         return gameAssetRepository.findProblemAssets(
                         problems.stream()
                                 .map(ShadowProblemRepository.ShadowProblemRecord::problemId)
                                 .toList(),
-                        List.of(role)
+                        roles
                 ).stream()
-                .collect(Collectors.toMap(
-                        GameAssetRepository.ProblemAssetRecord::problemId,
-                        asset -> asset,
-                        (left, right) -> left
+                .collect(Collectors.groupingBy(
+                        GameAssetRepository.ProblemAssetRecord::assetRole,
+                        Collectors.toMap(
+                                GameAssetRepository.ProblemAssetRecord::problemId,
+                                asset -> asset,
+                                (left, right) -> left
+                        )
                 ));
     }
 
