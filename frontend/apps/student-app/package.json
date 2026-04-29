@@ -5,7 +5,8 @@
   "scripts": {
     "start": "expo start",
     "start:stable": "expo start --dev-client --max-workers 1 --clear",
-    "android": "set \"GRADLE_USER_HOME=%LOCALAPPDATA%\\GradleStudentApp\" && expo run:android",
+    "android": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-android.ps1",
+    "android:expo": "set \"GRADLE_USER_HOME=%LOCALAPPDATA%\\GradleStudentApp\" && expo run:android",
     "android:build": "set \"GRADLE_USER_HOME=%LOCALAPPDATA%\\GradleStudentApp\" && cd android && gradlew.bat app:assembleDebug -x lint -x test --configure-on-demand --build-cache -PreactNativeDevServerPort=8081 \"-PreactNativeArchitectures=arm64-v8a,armeabi-v7a\"",
     "android:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-android.ps1",
     "ios": "expo run:ios",

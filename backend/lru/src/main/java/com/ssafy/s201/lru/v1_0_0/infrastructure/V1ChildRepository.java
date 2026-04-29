@@ -32,4 +32,21 @@ public class V1ChildRepository {
         }
         return keyHolder.getKey().longValue();
     }
+
+    public boolean existsById(long childId) {
+        String sql = """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM public.children
+                    WHERE child_id = :childId
+                )
+                """;
+
+        Boolean exists = jdbcTemplate.queryForObject(
+                sql,
+                new MapSqlParameterSource("childId", childId),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
+    }
 }

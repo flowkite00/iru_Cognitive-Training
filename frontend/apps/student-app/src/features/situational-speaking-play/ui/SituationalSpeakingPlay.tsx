@@ -71,8 +71,8 @@ export function SituationalSpeakingPlay({
   const dropTargetRef = useRef<View>(null);
   const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
   const situationText = currentProblem.situation.trim();
-  const shouldShowSituation =
-    situationText.length > 0 && situationText !== currentProblem.speakerALine.trim();
+  const speakerBubbleText =
+    situationText.length > 0 ? situationText : currentProblem.speakerALine.trim();
 
   const updateDropTargetActive = useCallback((nextValue: boolean) => {
     if (isDropTargetActiveRef.current === nextValue) {
@@ -183,22 +183,9 @@ export function SituationalSpeakingPlay({
                 <Text style={[styles.speechBadgeText, responsiveStyles.speechBadgeText]}>A</Text>
               </View>
               <Text style={[styles.speechText, responsiveStyles.speechText]}>
-                {currentProblem.speakerALine}
+                {speakerBubbleText}
               </Text>
             </View>
-
-            {shouldShowSituation ? (
-              <View style={[styles.situationPanel, responsiveStyles.situationPanel]}>
-                <Text
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.86}
-                  numberOfLines={2}
-                  style={[styles.situationText, responsiveStyles.situationText]}
-                >
-                  {situationText}
-                </Text>
-              </View>
-            ) : null}
 
             <View style={styles.scenePanel}>
               <Image
@@ -417,17 +404,6 @@ function createResponsiveStyles(size: GameSize) {
     speechText: {
       fontSize: scaleValue(20, scale),
       lineHeight: scaleValue(28, scale),
-    },
-    situationPanel: {
-      borderRadius: scaleValue(16, scale),
-      borderWidth: Math.max(1, scaleValue(2, scale)),
-      minHeight: scaleValue(58, scale),
-      paddingHorizontal: scaleValue(16, scale),
-      paddingVertical: scaleValue(10, scale),
-    },
-    situationText: {
-      fontSize: scaleValue(17, scale),
-      lineHeight: scaleValue(24, scale),
     },
     startButton: {
       borderRadius: scaleValue(14, scale),
@@ -671,24 +647,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '900',
     lineHeight: 28,
-  },
-  situationPanel: {
-    alignItems: 'center',
-    backgroundColor: '#fff8e8',
-    borderColor: '#ead7a0',
-    borderRadius: 16,
-    borderWidth: 2,
-    justifyContent: 'center',
-    minHeight: 58,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  situationText: {
-    color: '#3f3324',
-    fontSize: 17,
-    fontWeight: '900',
-    lineHeight: 24,
-    textAlign: 'center',
   },
   startButton: {
     alignItems: 'center',

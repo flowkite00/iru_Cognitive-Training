@@ -200,6 +200,15 @@ export const createAttentionWindowPayload = (
   const avgLandmarkJitterScore = average(
     sortedSamples.map(sample => sample.landmarkJitterScore).filter((value): value is number => value != null),
   );
+  const avgBrightnessMean = average(
+    sortedSamples.map(sample => sample.brightnessMean).filter((value): value is number => value != null),
+  );
+  const avgBrightnessStd = average(
+    sortedSamples.map(sample => sample.brightnessStd).filter((value): value is number => value != null),
+  );
+  const avgOcclusionScore = average(
+    sortedSamples.map(sample => sample.occlusionScore).filter((value): value is number => value != null),
+  );
   const reasonCodes = Array.from(
     new Set(sortedSamples.flatMap(sample => sample.reasonCodes)),
   );
@@ -229,6 +238,9 @@ export const createAttentionWindowPayload = (
       avgOpticalFlowMean == null ? null : round(avgOpticalFlowMean, 4),
     avg_landmark_jitter_score:
       avgLandmarkJitterScore == null ? null : round(avgLandmarkJitterScore, 4),
+    avg_brightness_mean: avgBrightnessMean == null ? null : round(avgBrightnessMean, 4),
+    avg_brightness_std: avgBrightnessStd == null ? null : round(avgBrightnessStd, 4),
+    avg_occlusion_score: avgOcclusionScore == null ? null : round(avgOcclusionScore, 4),
     eye_open_score: eyeOpenScore,
     gaze_center_score: gazeCenterScore,
     face_present_score: facePresentScore,

@@ -42,21 +42,12 @@ export type AttentionWindowAggregatorState = {
 const WINDOW_MS = 1000;
 const AUTO_FLUSH_WINDOW_COUNT = 5;
 
-export const DEV_ATTENTION_CONTEXT: AttentionWindowContext = {
-  trainingSessionId: '1',
-  sessionGameId: '1',
-  problemResultId: null,
-  childId: '1',
-  domainId: '1',
-  gameId: '1',
-};
-
 export const useAttentionWindowAggregator = (
-  context: AttentionWindowContext = DEV_ATTENTION_CONTEXT,
+  context?: AttentionWindowContext | null,
   uploadClientOverride?: AttentionUploadClient,
   options: { windowsEnabled?: boolean } = {},
 ): AttentionWindowAggregatorState => {
-  const windowsEnabled = options.windowsEnabled ?? true;
+  const windowsEnabled = (options.windowsEnabled ?? true) && context != null;
   const defaultUploadClient = useMemo(() => createMockAttentionUploadClient(), []);
   const uploadClient = uploadClientOverride ?? defaultUploadClient;
   const [latestSample, setLatestSample] = useState<AttentionFrameSample | null>(null);
@@ -107,6 +98,13 @@ export const useAttentionWindowAggregator = (
       windowStartedAtRef.current = windowStartedAt;
 
       if (sample.timestampMs - windowStartedAt < WINDOW_MS) {
+        return;
+      }
+
+      if (context == null) {
+        currentWindowSamplesRef.current = [];
+        windowStartedAtRef.current = sample.timestampMs;
+        syncBufferStatus();
         return;
       }
 

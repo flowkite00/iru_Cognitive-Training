@@ -107,6 +107,9 @@ public class AttentionRepository {
                     avg_ear, smoothed_ear, baseline_ear, ear_ratio,
                     avg_gaze_deviation, gaze_center_ratio, face_detected_ratio,
                     low_ear_duration_ms, head_pose_away_duration_ms,
+                    avg_input_quality_score, avg_blur_score, avg_optical_flow_mean,
+                    avg_landmark_jitter_score, avg_brightness_mean, avg_brightness_std,
+                    avg_occlusion_score, sample_count,
                     eye_open_score, gaze_center_score, face_present_score,
                     engagement_score, attention_state, scoring_version, model_version,
                     created_at, training_session_id2
@@ -118,6 +121,9 @@ public class AttentionRepository {
                     :avgEar, :smoothedEar, :baselineEar, :earRatio,
                     :avgGazeDeviation, :gazeCenterRatio, :faceDetectedRatio,
                     :lowEarDurationMs, :headPoseAwayDurationMs,
+                    :avgInputQualityScore, :avgBlurScore, :avgOpticalFlowMean,
+                    :avgLandmarkJitterScore, :avgBrightnessMean, :avgBrightnessStd,
+                    :avgOcclusionScore, :sampleCount,
                     :eyeOpenScore, :gazeCenterScore, :facePresentScore,
                     :engagementScore, :attentionState, :scoringVersion, :modelVersion,
                     CAST(:createdAt AS timestamp), :trainingSessionId
@@ -180,6 +186,14 @@ public class AttentionRepository {
                 .addValue("faceDetectedRatio", decimal(window, "face_detected_ratio"))
                 .addValue("lowEarDurationMs", integer(window, "low_ear_duration_ms"))
                 .addValue("headPoseAwayDurationMs", integer(window, "head_pose_away_duration_ms"))
+                .addValue("avgInputQualityScore", decimal(window, "avg_input_quality_score"))
+                .addValue("avgBlurScore", decimal(window, "avg_blur_score"))
+                .addValue("avgOpticalFlowMean", decimal(window, "avg_optical_flow_mean"))
+                .addValue("avgLandmarkJitterScore", decimal(window, "avg_landmark_jitter_score"))
+                .addValue("avgBrightnessMean", decimal(window, "avg_brightness_mean"))
+                .addValue("avgBrightnessStd", decimal(window, "avg_brightness_std"))
+                .addValue("avgOcclusionScore", decimal(window, "avg_occlusion_score"))
+                .addValue("sampleCount", integer(window, "sample_count"))
                 .addValue("eyeOpenScore", decimal(window, "eye_open_score"))
                 .addValue("gazeCenterScore", decimal(window, "gaze_center_score"))
                 .addValue("facePresentScore", decimal(window, "face_present_score"))

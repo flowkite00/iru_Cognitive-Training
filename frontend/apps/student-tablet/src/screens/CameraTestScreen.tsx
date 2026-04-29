@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Linking,
   Pressable,
@@ -17,7 +17,6 @@ import { CameraPreview } from '../features/camera/components/CameraPreview';
 import { useMediaPipeFaceLandmarkerOutput } from '../features/camera/frame-processors/useMediaPipeFaceLandmarkerOutput';
 import { useCameraAccess } from '../features/camera/hooks/useCameraAccess';
 import { useAttentionWindowAggregator } from '../features/camera/model/useAttentionWindowAggregator';
-import { createHttpAttentionUploadClient } from '../features/camera/services/attentionUploadClient';
 import type {
   CameraDebugSnapshot,
   CameraDebugStats,
@@ -64,10 +63,9 @@ export function CameraTestScreen(): React.JSX.Element {
   const [mediaPipeResult, setMediaPipeResult] = useState<MediaPipeFaceResult>(
     initialMediaPipeResult,
   );
-  const attentionUploadClient = useMemo(() => createHttpAttentionUploadClient(), []);
   const attentionAggregator = useAttentionWindowAggregator(
+    null,
     undefined,
-    attentionUploadClient,
     { windowsEnabled: flowPhase === 'playing' },
   );
   const frameCounterRef = useRef(0);

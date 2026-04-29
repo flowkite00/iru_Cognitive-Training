@@ -48,6 +48,24 @@ type ApiErrorResponse = {
 
 type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
 
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    public readonly code: string | null,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
+export function isChildNotFoundError(error: unknown) {
+  return (
+    error instanceof ApiRequestError &&
+    (error.code === 'V1_CHILD_NOT_FOUND' || error.message === 'childId does not exist')
+  );
+}
+
 export function authenticateAge(ageInput: string): AgeAuthResult {
   const age = parseAge(ageInput);
 
@@ -194,6 +212,7 @@ async function postJson<T>(path: string, body: object): Promise<T> {
   });
 
   if (!response.ok || !payload || payload.success === false) {
+    const errorCode = payload && payload.success === false ? payload.error?.code ?? null : null;
     const errorMessage =
       payload && payload.success === false ? payload.error?.message || payload.error?.code : null;
     console.error(
@@ -209,7 +228,11 @@ async function postJson<T>(path: string, body: object): Promise<T> {
         2,
       ),
     );
-    throw new Error(errorMessage || `API request failed: ${response.status}`);
+    throw new ApiRequestError(
+      errorMessage || `API request failed: ${response.status}`,
+      errorCode,
+      response.status,
+    );
   }
 
   return payload.data;
