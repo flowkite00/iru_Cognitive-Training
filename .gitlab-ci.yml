@@ -28,9 +28,11 @@ backend:deploy:
     - JAR_PATH="$(find target -maxdepth 1 -name '*.jar' | head -n 1)"
     - test -n "$JAR_PATH"
     - sudo cp "$CI_PROJECT_DIR/deploy/backend/docker-compose.prod.yml" "$DEPLOY_DIR/docker-compose.prod.yml"
+    - sudo cp "$CI_PROJECT_DIR/deploy/backend/Dockerfile.prod" "$DEPLOY_DIR/Dockerfile.prod"
     - sudo cp "$JAR_PATH" "$DEPLOY_DIR/app.jar"
-    - sudo chown ubuntu:ubuntu "$DEPLOY_DIR/docker-compose.prod.yml" "$DEPLOY_DIR/app.jar"
+    - sudo chown ubuntu:ubuntu "$DEPLOY_DIR/docker-compose.prod.yml" "$DEPLOY_DIR/Dockerfile.prod" "$DEPLOY_DIR/app.jar"
     - cd "$DEPLOY_DIR"
+    - docker compose --env-file .env -f docker-compose.prod.yml build app
     - docker rm -f lru-app || true
     - docker compose --env-file .env -f docker-compose.prod.yml up -d app
     - docker ps --filter name=lru-app

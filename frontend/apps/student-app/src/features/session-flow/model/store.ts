@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system';
+import { Image as ExpoImage } from 'expo-image';
 
 import {
   getTrainingArea,
@@ -6,19 +7,22 @@ import {
   type TrainingGameId,
 } from '@/src/entities/training-game';
 
-import { completeTrainingSession, saveGameResults } from '../api';
 import type { AttentionInferenceSource } from '../../attention-monitoring/model/attentionInference';
 import type { AttentionRuntimeLabel } from '../../attention-monitoring/model/attentionRuntimeModel';
 import {
+  ATTENTION_MODEL_VERSION,
+  ATTENTION_SCORING_VERSION,
   createAttentionSummaryPayload,
   createAttentionWindowPayload,
 } from '../../attention-monitoring/model/attentionWindow';
 import type {
   AttentionDisplayStatus,
+  AttentionSamplePayload,
   AttentionFrameSample,
   AttentionSummaryPayload,
   AttentionWindowPayload,
 } from '../../attention-monitoring/model/types';
+import { completeTrainingSession, saveGameResults } from '../api';
 import type {
   AgeSession,
   BackendGameType,
@@ -109,7 +113,7 @@ export type SessionAttentionUploadPayload = {
   completedAt: string | null;
   createdAt: string;
   learningSessionId: LearningSessionId;
-  samples: SessionAttentionSample[];
+  samples: AttentionSamplePayload[];
   sessionSummary: AttentionSummaryPayload | null;
   startedAt: string;
   trainingSessionId: string;
@@ -119,6 +123,8 @@ export type SessionAttentionUploadPayload = {
 let currentAttentionSamples: SessionAttentionSample[] = [];
 let currentAttentionUploadPayload: SessionAttentionUploadPayload | null =
   persistedState.attentionUploadPayload;
+
+const ATTENTION_SAMPLE_UPLOAD_INTERVAL_MS = 500;
 
 export type TrainingFlowCompletionTarget =
   | {
@@ -181,6 +187,7 @@ export function saveLearningSessionSelection(
   };
   clearAttentionMonitoring();
   persistSessionFlowState();
+  preloadBackendSessionImages(backendSession.games);
 }
 
 export function getLearningSessionSelection() {
@@ -288,6 +295,101 @@ const createAttentionWindows = (
   return windows;
 };
 
+const createAttentionSamplePayloads = (
+  samples: SessionAttentionSample[],
+  minIntervalMs = ATTENTION_SAMPLE_UPLOAD_INTERVAL_MS,
+): AttentionSamplePayload[] => {
+  const payloads: AttentionSamplePayload[] = [];
+  const sortedSamples = [...samples].sort((a, b) => a.timestampMs - b.timestampMs);
+  let previousUploadedSample: SessionAttentionSample | null = null;
+
+  sortedSamples.forEach((sample) => {
+    const previousSample = previousUploadedSample;
+    const isSameUploadSeries =
+      previousSample != null &&
+      sample.areaId === previousSample.areaId &&
+      sample.gameId === previousSample.gameId;
+
+    if (
+      isSameUploadSeries &&
+      previousSample != null &&
+      sample.timestampMs - previousSample.timestampMs < minIntervalMs
+    ) {
+      return;
+    }
+
+    const context = createAttentionContext(sample);
+    const createdAt = new Date().toISOString();
+    const sampledAt = new Date(sample.timestampMs).toISOString();
+
+    payloads.push({
+      training_session_id: context.trainingSessionId,
+      session_game_id: context.sessionGameId,
+      problem_result_id: context.problemResultId,
+      child_id: context.childId,
+      domain_id: context.domainId,
+      game_id: context.gameId,
+      sampled_at: sampledAt,
+      timestamp_ms: sample.timestampMs,
+      attention_state: sample.attentionState,
+      runtime_status: sample.runtimeStatus,
+      display_status: sample.displayStatus,
+      inference_source: sample.inferenceSource ?? null,
+      face_present: sample.facePresent,
+      face_count: sample.faceCount,
+      selected_face_area: sample.selectedFaceArea,
+      face_centered_score: sample.faceCenteredScore,
+      confidence: sample.confidence,
+      landmarks_count: sample.landmarksCount,
+      avg_ear: sample.avgEAR,
+      smoothed_ear: sample.smoothedEAR,
+      baseline_ear: sample.baselineEAR,
+      ear_ratio: sample.earRatio,
+      gaze_deviation: sample.gazeDeviation,
+      gaze_center_score: sample.gazeCenterScore,
+      gaze_centered: sample.gazeCentered,
+      head_yaw: sample.headPose.yaw ?? null,
+      head_pitch: sample.headPose.pitch ?? null,
+      head_roll: sample.headPose.roll ?? null,
+      head_delta_yaw: sample.headDelta.yaw ?? null,
+      head_delta_pitch: sample.headDelta.pitch ?? null,
+      head_delta_roll: sample.headDelta.roll ?? null,
+      head_away: sample.headAway,
+      head_stable_score: sample.headStableScore,
+      brightness_mean: sample.brightnessMean,
+      brightness_std: sample.brightnessStd,
+      frame_motion: sample.opticalFlowMean ?? sample.landmarkJitterScore,
+      blur_score: sample.blurScore,
+      optical_flow_mean: sample.opticalFlowMean,
+      optical_flow_std: sample.opticalFlowStd,
+      landmark_jitter_score: sample.landmarkJitterScore,
+      occlusion_score: sample.occlusionScore,
+      input_quality_score: sample.inputQualityScore,
+      eye_open_score: sample.eyeOpenScore,
+      motion_stable_score: sample.motionStableScore,
+      engagement_score: sample.engagementScore,
+      reason_codes: sample.reasonCodes,
+      extra_payload: {
+        areaId: sample.areaId,
+        frameHeight: sample.frameHeight,
+        frameWidth: sample.frameWidth,
+        gameId: sample.gameId,
+        learningSessionId: sample.sessionId,
+        lowEAR: sample.lowEAR,
+        modelPredictionLabel: sample.modelPredictionLabel ?? null,
+        modelUsedFeatureCount: sample.modelUsedFeatureCount ?? null,
+        pluginStatus: sample.pluginStatus,
+      },
+      scoring_version: ATTENTION_SCORING_VERSION,
+      model_version: ATTENTION_MODEL_VERSION,
+      created_at: createdAt,
+    });
+    previousUploadedSample = sample;
+  });
+
+  return payloads;
+};
+
 const buildAttentionPayloadFromSamples = ({
   completedAt,
   samples,
@@ -327,7 +429,7 @@ const buildAttentionPayloadFromSamples = ({
     completedAt,
     createdAt: new Date().toISOString(),
     learningSessionId,
-    samples: [...samples],
+    samples: createAttentionSamplePayloads(samples),
     sessionSummary,
     startedAt,
     trainingSessionId: getTrainingSessionId(),
@@ -391,6 +493,7 @@ export function finalizeAttentionSession() {
     ? null
     : {
         ...sessionPayload,
+        samples: [],
         windows: [],
       };
   console.warn('student-app attention upload payload', {
@@ -649,7 +752,6 @@ function normalizeGameResults(results: GameProblemResult[]) {
     .map((result, index) => ({
       ...result,
       orderNo: index + 1,
-      presentedPayload: null,
     }));
 }
 
@@ -716,4 +818,46 @@ function createEmptyPersistedSessionFlowState(): PersistedSessionFlowState {
     learningSessionSelection: null,
     trainingFlow: null,
   };
+}
+
+function preloadBackendSessionImages(games: BackendTrainingGame[]) {
+  const imageUrls = collectBackendImageUrls(games);
+
+  if (imageUrls.length === 0) {
+    return;
+  }
+
+  ExpoImage.prefetch(imageUrls, 'memory-disk').catch((error: unknown) => {
+    console.warn('[student-app] failed to preload backend session images', {
+      error,
+      imageCount: imageUrls.length,
+    });
+  });
+}
+
+function collectBackendImageUrls(value: unknown, imageUrls = new Set<string>()) {
+  if (typeof value === 'string') {
+    if (isLikelyImageUrl(value)) {
+      imageUrls.add(value);
+    }
+    return [...imageUrls];
+  }
+
+  if (Array.isArray(value)) {
+    value.forEach((item) => collectBackendImageUrls(item, imageUrls));
+    return [...imageUrls];
+  }
+
+  if (value && typeof value === 'object') {
+    Object.values(value).forEach((item) => collectBackendImageUrls(item, imageUrls));
+  }
+
+  return [...imageUrls];
+}
+
+function isLikelyImageUrl(value: string) {
+  return (
+    /^https?:\/\//.test(value) &&
+    /\.(png|jpe?g|webp|gif|bmp|svg)(?:[?#]|$)/i.test(value)
+  );
 }

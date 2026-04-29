@@ -1,9 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import {
-  getBackendTrainingGameLevels,
-  saveAssignedTrainingGameResults,
-} from '@/src/features/session-flow/model/store';
 import {
   getPayloadLevels,
   optionalNumber,
@@ -12,6 +8,12 @@ import {
   requirePositiveNumber,
   requireRecord,
 } from '@/src/features/session-flow/model/backendPayload';
+import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
+import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -36,20 +38,21 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const recordedTrialIndexesRef = useRef<Set<number>>(new Set());
   const stimulusStartedAtRef = useRef<number | null>(null);
+  const gameStartedAtRef = useRef<number | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentTrial = session.trials[currentIndex] ?? null;
   const remainingCount =
     phase === 'done' ? 0 : Math.max(session.trials.length - currentIndex, 0);
 
-  const clearScheduledStep = () => {
+  const clearScheduledStep = useCallback(() => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
-  };
+  }, []);
 
-  const moveToNextTrial = () => {
+  const moveToNextTrial = useCallback(() => {
     setCurrentIndex((prevIndex) => {
       const nextIndex = prevIndex + 1;
 
@@ -61,9 +64,9 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
       setPhase('fixation');
       return nextIndex;
     });
-  };
+  }, [session.trials.length]);
 
-  const recordTrialResult = (response: boolean) => {
+  const recordTrialResult = useCallback((response: boolean) => {
     if (!currentTrial) {
       return;
     }
@@ -97,22 +100,28 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
       },
       resultType: 'TRIAL',
       selectedAnswer: response ? 'TAP' : 'NONE',
+      ...createResultTiming({
+        gameStartedAt: gameStartedAtRef.current,
+        submittedAt,
+        trialStartedAt: startedAt,
+      }),
     };
 
     resultHistoryRef.current = [...resultHistoryRef.current, result];
-  };
+  }, [currentIndex, currentTrial, session.stimulusMs]);
 
-  const startGame = () => {
+  const startGame = useCallback(() => {
     clearScheduledStep();
     setCurrentIndex(0);
     resultHistoryRef.current = [];
     recordedTrialIndexesRef.current = new Set();
     stimulusStartedAtRef.current = null;
+    gameStartedAtRef.current = Date.now();
     saveAssignedTrainingGameResults('attention', []);
     setPhase('fixation');
-  };
+  }, [clearScheduledStep]);
 
-  const handleStimulusPress = () => {
+  const handleStimulusPress = useCallback(() => {
     if (phase !== 'stimulus' || !currentTrial) {
       return;
     }
@@ -120,7 +129,26 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     clearScheduledStep();
     recordTrialResult(true);
     moveToNextTrial();
-  };
+  }, [clearScheduledStep, currentTrial, moveToNextTrial, phase, recordTrialResult]);
+
+  const finishSessionDueToTime = useCallback(() => {
+    if (phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    clearScheduledStep();
+    if (phase === 'stimulus') {
+      recordTrialResult(false);
+    }
+    setPhase('done');
+  }, [clearScheduledStep, phase, recordTrialResult]);
+
+  useTotalTimeLimit({
+    durationMs: session.totalTimeLimitMs,
+    isRunning: phase !== 'intro' && phase !== 'done',
+    onExpire: finishSessionDueToTime,
+    resetKey: 'go-no-go-session',
+  });
 
   useEffect(() => {
     clearScheduledStep();
@@ -145,7 +173,15 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     }
 
     return clearScheduledStep;
-  }, [currentTrial, phase, session.fixationMs, session.stimulusMs]);
+  }, [
+    clearScheduledStep,
+    currentTrial,
+    moveToNextTrial,
+    phase,
+    recordTrialResult,
+    session.fixationMs,
+    session.stimulusMs,
+  ]);
 
   useEffect(() => {
     if (phase === 'done') {

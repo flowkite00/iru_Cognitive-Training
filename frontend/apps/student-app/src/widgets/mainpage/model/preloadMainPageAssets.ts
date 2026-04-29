@@ -1,11 +1,13 @@
+import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
-import { Image as NativeImage, ImageSourcePropType } from 'react-native';
+import { ImageSourcePropType } from 'react-native';
 
 import backgroundImage from '@/assets/images/background.png';
 import focusSectionImage from '@/assets/images/mainpage/focus-section.png';
 import languageSectionImage from '@/assets/images/mainpage/language-section.png';
 import memorySectionImage from '@/assets/images/mainpage/memory-section.png';
 import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving-section.png';
+import sunImage from '@/assets/images/mainpage/sun.png';
 
 const MAIN_PAGE_ASSETS: ImageSourcePropType[] = [
   backgroundImage,
@@ -13,13 +15,14 @@ const MAIN_PAGE_ASSETS: ImageSourcePropType[] = [
   memorySectionImage,
   languageSectionImage,
   problemSolvingSectionImage,
+  sunImage,
 ];
 
 let preloadPromise: Promise<boolean> | null = null;
 
 export function preloadMainPageAssets() {
   if (!preloadPromise) {
-    const imageUris = MAIN_PAGE_ASSETS.map((asset) => NativeImage.resolveAssetSource(asset)?.uri)
+    const imageUris = MAIN_PAGE_ASSETS.map((asset) => Asset.fromModule(asset as number).uri)
       .filter((uri): uri is string => Boolean(uri));
 
     preloadPromise =

@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 
@@ -54,8 +55,10 @@ export function useBackendImageChoiceGame<
   const [completedCount, setCompletedCount] = useState(0);
   const [isInteractionLocked, setIsInteractionLocked] = useState(false);
   const questionStartedAtRef = useRef(0);
+  const gameStartedAtRef = useRef<number | null>(null);
   const advanceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const questionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const totalTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const backendResultsRef = useRef<GameProblemResult[]>([]);
 
   const currentProblem = problems[currentProblemIndex] ?? null;
@@ -77,13 +80,43 @@ export function useBackendImageChoiceGame<
       if (questionTimeoutRef.current) {
         clearTimeout(questionTimeoutRef.current);
       }
+
+      if (totalTimeoutRef.current) {
+        clearTimeout(totalTimeoutRef.current);
+      }
     };
   }, []);
+
+  useEffect(() => {
+    const imageUrls = getPreloadImageUrls(problems);
+
+    if (imageUrls.length === 0) {
+      return;
+    }
+
+    Image.prefetch(imageUrls, 'memory-disk').catch((error: unknown) => {
+      console.warn('[student-app] failed to preload image choice assets', error);
+    });
+  }, [problems]);
 
   const clearQuestionTimeout = useCallback(() => {
     if (questionTimeoutRef.current) {
       clearTimeout(questionTimeoutRef.current);
       questionTimeoutRef.current = null;
+    }
+  }, []);
+
+  const clearAdvanceTimeout = useCallback(() => {
+    if (advanceTimeoutRef.current) {
+      clearTimeout(advanceTimeoutRef.current);
+      advanceTimeoutRef.current = null;
+    }
+  }, []);
+
+  const clearTotalTimeout = useCallback(() => {
+    if (totalTimeoutRef.current) {
+      clearTimeout(totalTimeoutRef.current);
+      totalTimeoutRef.current = null;
     }
   }, []);
 
@@ -109,7 +142,9 @@ export function useBackendImageChoiceGame<
       }
 
       clearQuestionTimeout();
-      const responseTimeMs = Date.now() - questionStartedAtRef.current;
+      const submittedAt = Date.now();
+      const trialStartedAt = questionStartedAtRef.current;
+      const responseTimeMs = submittedAt - trialStartedAt;
 
       setIsInteractionLocked(true);
       setSelectedChoiceId(option?.choiceId ?? null);
@@ -118,13 +153,20 @@ export function useBackendImageChoiceGame<
         ...backendResultsRef.current,
         option
           ? toImageChoiceProblemResult({
+              gameStartedAt: gameStartedAtRef.current,
               option,
               problem: currentProblem,
               responseTimeMs,
+              submittedAt,
+              trialStartedAt,
               trialIndex: currentProblemIndex,
             })
           : toImageChoiceTimeoutResult({
+              gameStartedAt: gameStartedAtRef.current,
               problem: currentProblem,
+              responseTimeMs,
+              submittedAt,
+              trialStartedAt,
               trialIndex: currentProblemIndex,
             }),
       ];
@@ -141,6 +183,52 @@ export function useBackendImageChoiceGame<
     ],
   );
 
+  const completeSessionByTotalTimeout = useCallback(() => {
+    if (phase !== 'play' || isSessionComplete) {
+      return;
+    }
+
+    clearQuestionTimeout();
+    clearAdvanceTimeout();
+    clearTotalTimeout();
+
+    const submittedAt = Date.now();
+    const nextResults = [...backendResultsRef.current];
+    for (let index = nextResults.length; index < problems.length; index++) {
+      const problem = problems[index];
+
+      if (problem) {
+        const trialStartedAt = index === currentProblemIndex ? questionStartedAtRef.current : submittedAt;
+        nextResults.push(
+          toImageChoiceTimeoutResult({
+            gameStartedAt: gameStartedAtRef.current,
+            problem,
+            responseTimeMs: Math.max(0, submittedAt - trialStartedAt),
+            submittedAt,
+            trialStartedAt,
+            trialIndex: index,
+          }),
+        );
+      }
+    }
+
+    backendResultsRef.current = nextResults;
+    saveAssignedTrainingGameResults(areaId, nextResults);
+    setSelectedChoiceId(null);
+    setIsInteractionLocked(false);
+    setCurrentProblemIndex(Math.max(0, problems.length - 1));
+    setCompletedCount(problems.length);
+  }, [
+    areaId,
+    clearAdvanceTimeout,
+    clearQuestionTimeout,
+    clearTotalTimeout,
+    currentProblemIndex,
+    isSessionComplete,
+    phase,
+    problems,
+  ]);
+
   const handleOptionSelect = useCallback(
     (option: TOption) => {
       completeCurrentProblem(option);
@@ -149,11 +237,9 @@ export function useBackendImageChoiceGame<
   );
 
   const startGame = useCallback(() => {
-    if (advanceTimeoutRef.current) {
-      clearTimeout(advanceTimeoutRef.current);
-      advanceTimeoutRef.current = null;
-    }
+    clearAdvanceTimeout();
     clearQuestionTimeout();
+    clearTotalTimeout();
 
     setCurrentProblemIndex(0);
     setSelectedChoiceId(null);
@@ -161,9 +247,11 @@ export function useBackendImageChoiceGame<
     backendResultsRef.current = [];
     saveAssignedTrainingGameResults(areaId, []);
     setIsInteractionLocked(false);
-    questionStartedAtRef.current = Date.now();
+    const startedAt = Date.now();
+    gameStartedAtRef.current = startedAt;
+    questionStartedAtRef.current = startedAt;
     setPhase('play');
-  }, [areaId, clearQuestionTimeout]);
+  }, [areaId, clearAdvanceTimeout, clearQuestionTimeout, clearTotalTimeout]);
 
   useEffect(() => {
     clearQuestionTimeout();
@@ -184,6 +272,26 @@ export function useBackendImageChoiceGame<
     isInteractionLocked,
     isSessionComplete,
     phase,
+  ]);
+
+  useEffect(() => {
+    clearTotalTimeout();
+
+    if (phase !== 'play' || isSessionComplete || totalTimeLimitMs <= 0) {
+      return;
+    }
+
+    totalTimeoutRef.current = setTimeout(() => {
+      completeSessionByTotalTimeout();
+    }, totalTimeLimitMs);
+
+    return clearTotalTimeout;
+  }, [
+    clearTotalTimeout,
+    completeSessionByTotalTimeout,
+    isSessionComplete,
+    phase,
+    totalTimeLimitMs,
   ]);
 
   useEffect(() => {
@@ -216,4 +324,32 @@ export function useBackendImageChoiceGame<
     selectedChoiceId,
     startGame,
   };
+}
+
+function getPreloadImageUrls<TOption extends BackendImageChoiceOption>(
+  problems: readonly ImageChoiceProblem<TOption>[],
+) {
+  const imageUrls = new Set<string>();
+
+  problems.forEach((problem) => {
+    addImageSourceUri(imageUrls, problem.boardImage);
+    problem.options.forEach((option) => addImageSourceUri(imageUrls, option.image));
+  });
+
+  return [...imageUrls];
+}
+
+function addImageSourceUri(imageUrls: Set<string>, source: ImageSourcePropType) {
+  if (typeof source === 'number') {
+    return;
+  }
+
+  if (Array.isArray(source)) {
+    source.forEach((item) => addImageSourceUri(imageUrls, item));
+    return;
+  }
+
+  if (typeof source.uri === 'string' && source.uri.length > 0) {
+    imageUrls.add(source.uri);
+  }
 }

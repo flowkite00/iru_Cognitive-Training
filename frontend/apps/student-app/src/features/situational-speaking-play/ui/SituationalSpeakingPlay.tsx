@@ -65,9 +65,19 @@ export function SituationalSpeakingPlay({
   const [isDropTargetActive, setIsDropTargetActive] = useState(false);
   const [gameSize, setGameSize] = useState<GameSize>({ height: 0, width: 0 });
 
+  const isDropTargetActiveRef = useRef(false);
   const dropTargetRectRef = useRef<DropTargetRect | null>(null);
   const dropTargetRef = useRef<View>(null);
   const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
+
+  const updateDropTargetActive = useCallback((nextValue: boolean) => {
+    if (isDropTargetActiveRef.current === nextValue) {
+      return;
+    }
+
+    isDropTargetActiveRef.current = nextValue;
+    setIsDropTargetActive(nextValue);
+  }, []);
 
   const measureDropTarget = useCallback(() => {
     dropTargetRef.current?.measureInWindow((x, y, width, height) => {
@@ -94,22 +104,22 @@ export function SituationalSpeakingPlay({
   const handleDragStateChange = useCallback(
     (isActive: boolean, gestureState?: PanResponderGestureState) => {
       if (!isActive || !gestureState || selectedChoiceId || sessionEnded) {
-        setIsDropTargetActive(false);
+        updateDropTargetActive(false);
         return;
       }
 
       const dropTargetRect = dropTargetRectRef.current;
 
       if (!dropTargetRect) {
-        setIsDropTargetActive(false);
+        updateDropTargetActive(false);
         return;
       }
 
-      setIsDropTargetActive(
+      updateDropTargetActive(
         isPointInsideDropTarget(gestureState.moveX, gestureState.moveY, dropTargetRect),
       );
     },
-    [selectedChoiceId, sessionEnded],
+    [selectedChoiceId, sessionEnded, updateDropTargetActive],
   );
 
   const handleGameLayout = useCallback((event: LayoutChangeEvent) => {
@@ -167,6 +177,7 @@ export function SituationalSpeakingPlay({
 
             <View style={styles.scenePanel}>
               <Image
+                cachePolicy="memory-disk"
                 contentFit="contain"
                 source={currentProblem.contextImage}
                 style={styles.sceneImage}

@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import blueBalloonImage from '@/assets/images/games/attention/go_nogo_blue_balloon.png';
 import redBalloonImage from '@/assets/images/games/attention/go_nogo_red_balloon.png';
@@ -13,8 +14,6 @@ const KOREAN_TEXT = {
     'GO\uAC00 \uB098\uC624\uBA74 \uBE68\uAC04 \uD48D\uC120\uC744 \uB204\uB974\uACE0, NO GO\uAC00 \uB098\uC624\uBA74 \uD30C\uB780 \uD48D\uC120\uC744 \uBCF4\uACE0 \uAE30\uB2E4\uB824\uC694.',
   start: '\uC2DC\uC791\uD558\uAE30',
   fixationGuide: '\uAC00\uC6B4\uB370\uB97C \uC798 \uBCF4\uACE0 \uC900\uBE44\uD574\uC694.',
-  goLabel: 'GO',
-  noGoLabel: 'NO GO',
   doneTitle: '\uB05D\uB0AC\uC5B4\uC694!',
   doneDescription: 'GO / NO GO \uB180\uC774\uB97C \uBAA8\uB450 \uB9C8\uCCE4\uC5B4\uC694.',
   restart: '\uB2E4\uC2DC\uD558\uAE30',
@@ -28,6 +27,30 @@ export function GoNoGoPlay({
 }: UseGoNoGoPlayResult) {
   const isGoTrial = currentTrial?.stimulusType === 'GO';
   const balloonImage = isGoTrial ? redBalloonImage : blueBalloonImage;
+  const feedbackProgress = useMemo(() => new Animated.Value(0), []);
+
+  useEffect(() => {
+    if (phase !== 'feedback') {
+      feedbackProgress.setValue(0);
+      return;
+    }
+
+    Animated.timing(feedbackProgress, {
+      duration: 240,
+      easing: Easing.out(Easing.cubic),
+      toValue: 1,
+      useNativeDriver: true,
+    }).start();
+  }, [feedbackProgress, phase]);
+
+  const balloonScale = feedbackProgress.interpolate({
+    inputRange: [0, 0.32, 1],
+    outputRange: [1, 0.96, 1],
+  });
+  const balloonOpacity = feedbackProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.92],
+  });
 
   return (
     <View style={styles.container}>
@@ -63,6 +86,21 @@ export function GoNoGoPlay({
           >
             <Image contentFit="contain" source={balloonImage} style={styles.stimulusImage} />
           </Pressable>
+        </View>
+      ) : null}
+
+      {phase === 'feedback' && currentTrial ? (
+        <View style={styles.centerContent}>
+          <View style={styles.feedbackStage}>
+            <Animated.View
+              style={{
+                opacity: balloonOpacity,
+                transform: [{ scale: balloonScale }],
+              }}
+            >
+              <Image contentFit="contain" source={balloonImage} style={styles.stimulusImage} />
+            </Animated.View>
+          </View>
         </View>
       ) : null}
 
@@ -157,12 +195,18 @@ const styles = StyleSheet.create({
   stimulusButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 320,
-    minWidth: 240,
+    minHeight: 340,
+    minWidth: 256,
   },
   stimulusImage: {
-    height: 300,
-    width: 210,
+    height: 318,
+    width: 223,
+  },
+  feedbackStage: {
+    alignItems: 'center',
+    height: 374,
+    justifyContent: 'center',
+    width: 330,
   },
   pressed: {
     opacity: 0.85,

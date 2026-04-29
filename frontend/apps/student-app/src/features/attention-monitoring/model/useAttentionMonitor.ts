@@ -40,7 +40,6 @@ import type {
 } from './types';
 import {
   appendAttentionSample,
-  getAttentionBufferDebugSnapshot,
   type SessionAttentionSample,
 } from '../../session-flow/model/store';
 
@@ -191,7 +190,7 @@ export const useAttentionMonitor = (
     useState<number | null>(null);
   const [sampleCount, setSampleCount] = useState(0);
   const [sessionBufferSampleCount, setSessionBufferSampleCount] = useState(0);
-  const [sessionWindowCount, setSessionWindowCount] = useState(0);
+  const [sessionWindowCount] = useState(0);
   const [lowEarDurationMs, setLowEarDurationMs] = useState(0);
   const [windowAttentionState, setWindowAttentionState] =
     useState<AttentionState | null>(null);
@@ -318,7 +317,6 @@ export const useAttentionMonitor = (
       }
 
       appendAttentionSample(sessionSample);
-      const bufferSnapshot = getAttentionBufferDebugSnapshot();
       setLatestSample(sessionSample);
       setCalibrationState(calibrationRef.current);
       setIsCalibrationReadyState(
@@ -328,8 +326,7 @@ export const useAttentionMonitor = (
       setDisplayStatus(nextDisplayStatus);
       setInferenceSource(canUseMlInference ? 'ml' : latestInferenceRef.current?.source ?? 'rule');
       setSampleCount(count => count + 1);
-      setSessionBufferSampleCount(bufferSnapshot.sampleCount);
-      setSessionWindowCount(bufferSnapshot.windowCount);
+      setSessionBufferSampleCount(count => count + 1);
       setLowEarDurationMs(nextLowEarDurationMs);
       setWindowAttentionState(nextWindowState);
 

@@ -35,6 +35,8 @@ yarn-error.*
 .env
 .env.*
 !.env.example
+env
+env.download
 
 # typescript
 *.tsbuildinfo

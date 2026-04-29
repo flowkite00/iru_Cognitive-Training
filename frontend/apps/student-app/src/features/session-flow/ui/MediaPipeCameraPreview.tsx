@@ -80,7 +80,17 @@ type FrameProcessorPluginInitializer = {
 
 type MediaPipeCameraPreviewProps = {
   isRecognized: boolean;
+  onFaceGuideChange?: (state: {
+    centerX: number;
+    centerY: number;
+    facePresent: boolean;
+    progress: number;
+    remainingSeconds: number;
+    size: number;
+  }) => void;
   onRecognized: (result: { confidence: number; source: 'mediapipe' }) => void;
+  onStatusTextChange?: (statusText: string) => void;
+  showStatus?: boolean;
 };
 
 const RECOGNITION_CONFIDENCE_THRESHOLD = 0.65;
@@ -657,11 +667,14 @@ const toMediaPipeFaceResult = (
 
 export function MediaPipeCameraPreview({
   isRecognized,
+  onFaceGuideChange,
   onRecognized,
+  onStatusTextChange,
+  showStatus = true,
 }: MediaPipeCameraPreviewProps) {
   const device = useCameraDevice('front');
   const { hasPermission, requestPermission } = useCameraPermission();
-  const [statusText, setStatusText] = useState('Initializing camera');
+  const [statusText, setStatusText] = useState('카메라를 준비하고 있어요');
   const acceptedSamplesRef = useRef(0);
   const calibrationStartedAtRef = useRef<number | null>(null);
   const lastAcceptedSampleAtRef = useRef<number | null>(null);
@@ -689,6 +702,50 @@ export function MediaPipeCameraPreview({
     [],
   );
 
+  const updateStatusText = useCallback(
+    (nextStatusText: string) => {
+      setStatusText(nextStatusText);
+      onStatusTextChange?.(nextStatusText);
+    },
+    [onStatusTextChange],
+  );
+
+  const updateFaceGuide = useCallback(
+    ({
+      box,
+      facePresent,
+      progress = 0,
+      remainingSeconds = Math.ceil(CALIBRATION_MS / 1000),
+    }: {
+      box: ReturnType<typeof boundingBoxFromLandmarks>;
+      facePresent: boolean;
+      progress?: number;
+      remainingSeconds?: number;
+    }) => {
+      if (!box || !facePresent) {
+        onFaceGuideChange?.({
+          centerX: 0.5,
+          centerY: 0.48,
+          facePresent: false,
+          progress: 0,
+          remainingSeconds: Math.ceil(CALIBRATION_MS / 1000),
+          size: 370,
+        });
+        return;
+      }
+
+      onFaceGuideChange?.({
+        centerX: 0.5,
+        centerY: 0.48,
+        facePresent,
+        progress: clamp01(progress),
+        remainingSeconds: Math.max(0, Math.min(Math.ceil(CALIBRATION_MS / 1000), remainingSeconds)),
+        size: 370,
+      });
+    },
+    [onFaceGuideChange],
+  );
+
   const handleResult = useCallback(
     (result: MediaPipeFaceResult) => {
       if (isRecognized) {
@@ -703,7 +760,8 @@ export function MediaPipeCameraPreview({
         previousMotionSnapshotRef.current = null;
         attentionCalibrationRef.current = createInitialAttentionCalibration();
         previousAttentionSampleRef.current = undefined;
-        setStatusText(result.error ?? `MediaPipe status: ${result.pluginStatus}`);
+        updateFaceGuide({ box: null, facePresent: false });
+        updateStatusText(result.error ?? `MediaPipe status: ${result.pluginStatus}`);
         return;
       }
 
@@ -763,6 +821,10 @@ export function MediaPipeCameraPreview({
           : evaluateMotionState(calibrationAnchorSnapshotRef.current, motionSnapshot);
       const motionState = stricterMotionState(frameMotionState, anchorMotionState);
       previousMotionSnapshotRef.current = motionSnapshot;
+      updateFaceGuide({
+        box: faceBox,
+        facePresent: result.facePresent,
+      });
       const sampleAccepted =
         attentionCalibrationRef.current.acceptedSamples > previousAcceptedSamples &&
         result.landmarksCount >= MIN_RECOGNITION_LANDMARKS &&
@@ -782,11 +844,22 @@ export function MediaPipeCameraPreview({
           calibrationStartedAtRef.current = result.timestampMs;
           calibrationAnchorSnapshotRef.current = motionSnapshot;
         }
-        calibrationStartedAtRef.current ??= attentionCalibrationRef.current.startedAtMs ?? result.timestampMs;
+        const calibrationStartedAt =
+          calibrationStartedAtRef.current ??
+          attentionCalibrationRef.current.startedAtMs ??
+          result.timestampMs;
+        calibrationStartedAtRef.current = calibrationStartedAt;
         calibrationAnchorSnapshotRef.current ??= motionSnapshot;
         lastAcceptedSampleAtRef.current = result.timestampMs;
         acceptedSamplesRef.current = attentionCalibrationRef.current.acceptedSamples;
-        setStatusText(
+        const elapsedMs = result.timestampMs - calibrationStartedAt;
+        updateFaceGuide({
+          box: faceBox,
+          facePresent: result.facePresent,
+          progress: elapsedMs / CALIBRATION_MS,
+          remainingSeconds: Math.ceil((CALIBRATION_MS - elapsedMs) / 1000),
+        });
+        updateStatusText(
           collectingStatusText({
             acceptedSamples: acceptedSamplesRef.current,
             distanceState,
@@ -818,7 +891,7 @@ export function MediaPipeCameraPreview({
         previousAttentionSampleRef.current = undefined;
       }
 
-      setStatusText(
+      updateStatusText(
         result.facePresent
           ? `${firstBlockingReason({
               avgEAR,
@@ -831,7 +904,7 @@ export function MediaPipeCameraPreview({
           : '얼굴이 보이지 않아요. 화면 안으로 들어와 주세요.',
       );
     },
-    [isRecognized, onRecognized],
+    [isRecognized, onRecognized, updateFaceGuide, updateStatusText],
   );
 
   const emitResult = useRunOnJS((result: MediaPipeFaceResult) => {
@@ -883,7 +956,7 @@ export function MediaPipeCameraPreview({
     return (
       <View style={styles.fallback}>
         <Pressable onPress={handleRequestPermission} style={styles.permissionButton}>
-          <Text style={styles.permissionButtonText}>Camera Permission</Text>
+          <Text style={styles.permissionButtonText}>카메라 허용하기</Text>
         </Pressable>
       </View>
     );
@@ -892,7 +965,7 @@ export function MediaPipeCameraPreview({
   if (device == null) {
     return (
       <View style={styles.fallback}>
-        <Text style={styles.statusText}>No front camera</Text>
+        <Text style={styles.statusText}>앞 카메라를 찾을 수 없어요</Text>
       </View>
     );
   }
@@ -909,11 +982,13 @@ export function MediaPipeCameraPreview({
         resizeMode="cover"
         style={styles.camera}
       />
-      <View style={styles.statusPill}>
-        <Text style={styles.statusText}>
-          {isRecognized ? 'Face recognized' : statusText}
-        </Text>
-      </View>
+      {showStatus ? (
+        <View style={styles.statusPill}>
+          <Text style={styles.statusText}>
+            {isRecognized ? '얼굴 확인이 끝났어요' : statusText}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }

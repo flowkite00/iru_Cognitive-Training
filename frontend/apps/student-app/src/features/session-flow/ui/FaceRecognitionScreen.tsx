@@ -1,21 +1,105 @@
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { Text, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Image, Modal, Pressable, Text, View } from 'react-native';
+import type { ViewStyle } from 'react-native';
+
+import leftEarImage from '@/assets/images/ear_l.png';
+import rightEarImage from '@/assets/images/ear_r.png';
+import noseImage from '@/assets/images/nose.png';
 
 import { styles } from './FaceRecognitionScreen.styles';
 import { MediaPipeCameraPreview } from './MediaPipeCameraPreview';
+import { saveFaceRecognitionResult } from '../model/store';
 import { useFaceRecognitionGate } from '../model/useFaceRecognitionGate';
 
 const NEXT_ROUTE = '/main' as Href;
+const DEFAULT_REMAINING_SECONDS = 6;
+const DEFAULT_STATUS_TEXT = '얼굴을 화면에 맞춰주세요.';
+
+type FaceGuideState = {
+  centerX: number;
+  centerY: number;
+  facePresent: boolean;
+  progress: number;
+  remainingSeconds: number;
+  size: number;
+};
 
 export function FaceRecognitionScreen() {
-  const { recognizeFace, status } = useFaceRecognitionGate({
-    onCompleted: () => {
-      router.replace(NEXT_ROUTE);
-    },
+  const [cameraStatusText, setCameraStatusText] = useState(DEFAULT_STATUS_TEXT);
+  const [faceGuide, setFaceGuide] = useState<FaceGuideState>({
+    centerX: 0.5,
+    centerY: 0.48,
+    facePresent: false,
+    progress: 0,
+    remainingSeconds: DEFAULT_REMAINING_SECONDS,
+    size: 370,
   });
+  const { recognizeFace, status } = useFaceRecognitionGate({
+    onCompleted: () => undefined,
+  });
+  const handleConfirm = useCallback(() => {
+    router.replace(NEXT_ROUTE);
+  }, []);
+  const handleSkip = useCallback(() => {
+    saveFaceRecognitionResult({
+      recognizedAt: Date.now(),
+      source: 'manual',
+    });
+    router.replace(NEXT_ROUTE);
+  }, []);
 
   const isRecognized = status === 'recognized';
+  const guideLayout = useMemo(() => {
+    const size = faceGuide.size;
+    const width = size * 2.15;
+    const height = size * 1.52;
+    const guideOvalWidth = size * 1.08;
+    const guideOvalHeight = size * 1.22;
+    const circleLeft = (width - guideOvalWidth) / 2;
+    const circleTop = -size * 0.04;
+
+    return {
+      circle: {
+        height: guideOvalHeight,
+        left: circleLeft,
+        top: circleTop,
+        width: guideOvalWidth,
+      },
+      guide: {
+        height,
+        left: '50%',
+        opacity: faceGuide.facePresent ? 1 : 0.72,
+        top: '48%',
+        transform: [
+          { translateX: -width / 2 },
+          { translateY: -size / 2 },
+        ],
+        width,
+      },
+      leftEar: {
+        height: size * 0.82,
+        left: -size * 0.02,
+        top: size * 0.16,
+        width: size * 0.82,
+      },
+      nose: {
+        height: size * 0.74,
+        left: circleLeft + guideOvalWidth / 2 - size * 0.37 + 25,
+        top: circleTop + guideOvalHeight / 2 - size * 0.37 + 85,
+        width: size * 0.74,
+      },
+      rightEar: {
+        height: size * 0.82,
+        right: -size * 0.02,
+        top: size * 0.16,
+        width: size * 0.82,
+      },
+    };
+  }, [faceGuide.facePresent, faceGuide.size]);
+  const timerScale = Math.max(0.18, 1 - faceGuide.progress * 0.82);
+  const remainingSeconds = isRecognized ? 0 : faceGuide.remainingSeconds;
 
   return (
     <View style={styles.screen}>
@@ -23,23 +107,105 @@ export function FaceRecognitionScreen() {
         <View style={styles.cameraPreview}>
           <MediaPipeCameraPreview
             isRecognized={isRecognized}
+            onFaceGuideChange={setFaceGuide}
             onRecognized={recognizeFace}
+            onStatusTextChange={setCameraStatusText}
+            showStatus={false}
           />
         </View>
 
-        <View style={styles.overlay}>
-          <View style={[styles.promptBox, isRecognized && styles.promptBoxComplete]}>
+        <View style={styles.overlay} pointerEvents="box-none">
+          <View style={styles.starLeft}>
+            <Text style={styles.starText}>★</Text>
+          </View>
+          <View style={styles.starRight}>
+            <Text style={styles.starText}>★</Text>
+          </View>
+
+          <View style={styles.headerPanel}>
+            <Text style={styles.title}>
+              <Text style={styles.titleAccent}>코끼리</Text>
+              {' 얼굴에 맞춰볼까?'}
+            </Text>
+          </View>
+
+          <View style={styles.timerBadge}>
+            <View
+              style={[
+                styles.timerProgress,
+                {
+                  transform: [{ scale: timerScale }],
+                },
+              ]}
+            />
+            <View style={styles.timerRing}>
+              <Text style={styles.timerText}>{remainingSeconds}초</Text>
+            </View>
+          </View>
+
+          <Pressable
+            accessibilityLabel="카메라 인식 건너뛰기"
+            accessibilityRole="button"
+            onPress={handleSkip}
+            style={({ pressed }) => [
+              styles.skipButton,
+              pressed && styles.skipButtonPressed,
+            ]}
+          >
+            <Text style={styles.skipButtonText}>건너뛰기(삭제예정)</Text>
+          </Pressable>
+
+          <View style={[styles.faceGuide, guideLayout.guide as ViewStyle]}>
+            <Image
+              accessibilityIgnoresInvertColors
+              source={rightEarImage}
+              style={[styles.leftEar, guideLayout.leftEar]}
+            />
+            <Image
+              accessibilityIgnoresInvertColors
+              source={leftEarImage}
+              style={[styles.rightEar, guideLayout.rightEar]}
+            />
+            <View style={[styles.faceCircle, guideLayout.circle]} />
+            <Image
+              accessibilityIgnoresInvertColors
+              source={noseImage}
+              style={[styles.trunkGuide, guideLayout.nose]}
+            />
+          </View>
+
+          <View style={styles.statusHintBox}>
+            <Text style={styles.statusHintText}>
+              {isRecognized ? '얼굴 인식이 완료됐어요!' : cameraStatusText}
+            </Text>
+          </View>
+
+          <View style={styles.promptBox}>
             <Text style={styles.promptText}>
               {isRecognized ? '얼굴 인식이 완료됐어요!' : '얼굴을 화면에 맞춰주세요!'}
             </Text>
           </View>
 
-          {isRecognized ? (
-            <View style={styles.completeBadge}>
-              <Text style={styles.completeBadgeText}>완료</Text>
-            </View>
-          ) : null}
         </View>
+
+        <Modal animationType="fade" transparent visible={isRecognized}>
+          <View style={styles.modalBackdrop}>
+            <View style={styles.completeModal}>
+              <Text style={styles.modalTitle}>얼굴 인식 완료!</Text>
+              <Text style={styles.modalDescription}>준비가 끝났어요. 이제 놀이를 시작해볼까요?</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={handleConfirm}
+                style={({ pressed }) => [
+                  styles.modalButton,
+                  pressed && styles.modalButtonPressed,
+                ]}
+              >
+                <Text style={styles.modalButtonText}>시작하기</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
       </View>
     </View>
   );
