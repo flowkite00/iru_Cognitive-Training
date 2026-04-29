@@ -1,10 +1,10 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 
 import { router } from '../../router'
 import { createChild } from '../../shared/api/children'
 import { Decorations, Mascot } from '../../shared/ui'
 
-const AGE_PLACEHOLDER = '나이를 입력해 주세요'
+const AGE_PLACEHOLDER = '나이'
 
 export function AgeEntryPage() {
   const [age, setAge] = useState('')
@@ -17,8 +17,8 @@ export function AgeEntryPage() {
     event.preventDefault()
     const parsedAge = Number(age)
 
-    if (!Number.isInteger(parsedAge) || parsedAge < 1 || parsedAge > 18) {
-      setError('1세부터 18세까지 입력할 수 있어요.')
+    if (!Number.isInteger(parsedAge) || parsedAge < 6 || parsedAge > 15) {
+      setError('6세부터 15세까지 입력할 수 있어요.')
       return
     }
 
@@ -43,7 +43,7 @@ export function AgeEntryPage() {
       <Decorations />
       <div className="screen-heading">
         <h1>학생 나이 입력</h1>
-        <p>훈련을 시작하기 전에 학생의 나이를 입력해 주세요.</p>
+        <p>학습을 시작하기 전에 학생의 나이를 입력해 주세요.</p>
       </div>
       <form className="age-form" onSubmit={submit}>
         <Mascot />

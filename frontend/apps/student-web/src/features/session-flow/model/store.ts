@@ -304,6 +304,5 @@ function normalizeGameResults(results: GameProblemResult[]) {
     .map((result, index) => ({
       ...result,
       orderNo: index + 1,
-      presentedPayload: null,
     }))
 }

@@ -74,10 +74,48 @@ export const TRAINING_SESSION_NO_BY_ID: Record<LearningSessionId, TrainingSessio
   C: 3,
 }
 
+const BACKEND_GAME_TYPES = new Set<BackendGameType>([
+  'DIGIT_SPAN',
+  'GO_NOGO',
+  'HANOI',
+  'N_BACK',
+  'RAVEN_MATRIX',
+  'RAVEN_PUZZLE',
+  'REASONING_SPEECH',
+  'SHADOW',
+  'SOCIAL_SKILL',
+  'STAR_POSITION_MEMORY',
+  'TAP_ON_SOUND',
+  'VOCABULARY_COMPREHENSION',
+])
+
 export function startTrainingSession(sessionNo: TrainingSessionNo, childId: number) {
   return apiRequest<TrainingSessionStartResponse>(`/v1.0.0/training-sessions/${sessionNo}`, {
     method: 'POST',
     body: { childId },
+  }).then((data) => {
+    assertNumber(data.trainingSessionId, 'trainingSessionId')
+    assertNumber(data.childId, 'childId')
+    assertNumber(data.sessionNo, 'sessionNo')
+    if (!Array.isArray(data.games)) {
+      throw new Error('training session response is missing games')
+    }
+    data.games.forEach((game, index) => {
+      assertNumber(game.sessionGameId, `games[${index}].sessionGameId`)
+      assertNumber(game.gameId, `games[${index}].gameId`)
+      assertNumber(game.gameOrder, `games[${index}].gameOrder`)
+      if (!BACKEND_GAME_TYPES.has(game.gameType)) {
+        throw new Error(`training session response has an invalid games[${index}].gameType`)
+      }
+      if (!Array.isArray(game.levels)) {
+        throw new Error(`training session response is missing games[${index}].levels`)
+      }
+      game.levels.forEach((level, levelIndex) => {
+        assertNumber(level.difficultyLevel, `games[${index}].levels[${levelIndex}].difficultyLevel`)
+        assertNumber(level.problemCount, `games[${index}].levels[${levelIndex}].problemCount`)
+      })
+    })
+    return data
   })
 }
 
@@ -101,7 +139,13 @@ export function saveGameResults({
         results,
       },
     },
-  )
+  ).then((data) => {
+    assertNumber(data.trainingSessionId, 'trainingSessionId')
+    assertNumber(data.sessionGameId, 'sessionGameId')
+    assertNumber(data.gameId, 'gameId')
+    assertNumber(data.receivedCount, 'receivedCount')
+    return data
+  })
 }
 
 export function completeTrainingSession(
@@ -111,8 +155,17 @@ export function completeTrainingSession(
   return apiRequest<TrainingSessionCompleteResponse>(
     `/v1.0.0/training-sessions/${trainingSessionId}/complete`,
     {
-    method: 'POST',
+      method: 'POST',
       body: totalDurationSeconds == null ? {} : { totalDurationSeconds },
     },
-  )
+  ).then((data) => {
+    assertNumber(data.trainingSessionId, 'trainingSessionId')
+    return data
+  })
+}
+
+function assertNumber(value: unknown, fieldName: string) {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    throw new Error(`API response field must be a number: ${fieldName}`)
+  }
 }

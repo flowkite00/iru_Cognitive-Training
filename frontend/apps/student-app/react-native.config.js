@@ -3,8 +3,8 @@ module.exports = {
     'react-native-worklets-core': {
       platforms: {
         android: {
-          packageImportPath: 'import com.worklets.WorkletsCorePackage;',
-          packageInstance: 'new WorkletsCorePackage()',
+          packageImportPath: '// react-native-worklets-core uses a fully qualified package instance.',
+          packageInstance: 'new com.worklets.WorkletsPackage()',
         },
       },
     },
