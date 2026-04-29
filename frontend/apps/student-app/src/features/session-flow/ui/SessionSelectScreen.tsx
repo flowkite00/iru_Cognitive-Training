@@ -6,7 +6,7 @@ import { Image, Pressable, Text, View } from 'react-native';
 import elephantImage from '@/assets/images/session_elephant.png';
 
 import { styles } from './SessionSelectScreen.styles';
-import { startTrainingSession } from '../api';
+import { isChildNotFoundError, startTrainingSession } from '../api';
 import {
   clearSessionFlow,
   getAgeSession,
@@ -142,7 +142,12 @@ export function SessionSelectScreen() {
       );
       saveLearningSessionSelection(selectedSession.id, backendSession);
       router.replace(NEXT_ROUTE);
-    } catch {
+    } catch (error) {
+      if (isChildNotFoundError(error)) {
+        clearSessionFlow();
+        router.replace('/');
+        return;
+      }
       setErrorMessage(SCREEN_TEXT.errorStartSession);
     } finally {
       setPendingSessionId(null);

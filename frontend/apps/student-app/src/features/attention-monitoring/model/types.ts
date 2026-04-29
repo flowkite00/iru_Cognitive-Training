@@ -210,6 +210,9 @@ export type AttentionWindowPayload = {
   avg_blur_score: number | null;
   avg_optical_flow_mean: number | null;
   avg_landmark_jitter_score: number | null;
+  avg_brightness_mean: number | null;
+  avg_brightness_std: number | null;
+  avg_occlusion_score: number | null;
   eye_open_score: number;
   gaze_center_score: number;
   face_present_score: number;

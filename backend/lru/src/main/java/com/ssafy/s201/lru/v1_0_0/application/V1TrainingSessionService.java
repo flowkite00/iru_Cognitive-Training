@@ -7,6 +7,7 @@ import com.ssafy.s201.lru.app.domain.GameDefinition;
 import com.ssafy.s201.lru.app.domain.GameType;
 import com.ssafy.s201.lru.app.presentation.dto.SelectedGame;
 import com.ssafy.s201.lru.global.exception.BusinessException;
+import com.ssafy.s201.lru.v1_0_0.infrastructure.V1ChildRepository;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository.V1SessionGameRecord;
 import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1CompleteTrainingSessionRequest;
@@ -55,17 +56,20 @@ public class V1TrainingSessionService {
 
     private final GameDefinitionService gameDefinitionService;
     private final V1GameDefinitionConfigMapper v1GameDefinitionConfigMapper;
+    private final V1ChildRepository childRepository;
     private final TrainingGameAssembler trainingGameAssembler;
     private final V1TrainingSessionRepository v1TrainingSessionRepository;
 
     public V1TrainingSessionService(
             GameDefinitionService gameDefinitionService,
             V1GameDefinitionConfigMapper v1GameDefinitionConfigMapper,
+            V1ChildRepository childRepository,
             TrainingGameAssembler trainingGameAssembler,
             V1TrainingSessionRepository v1TrainingSessionRepository
     ) {
         this.gameDefinitionService = gameDefinitionService;
         this.v1GameDefinitionConfigMapper = v1GameDefinitionConfigMapper;
+        this.childRepository = childRepository;
         this.trainingGameAssembler = trainingGameAssembler;
         this.v1TrainingSessionRepository = v1TrainingSessionRepository;
     }
@@ -178,6 +182,14 @@ public class V1TrainingSessionService {
                     HttpStatus.BAD_REQUEST,
                     "V1_INVALID_CHILD_ID",
                     "childId must be positive",
+                    List.of(request.childId())
+            );
+        }
+        if (!childRepository.existsById(request.childId())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "V1_CHILD_NOT_FOUND",
+                    "childId does not exist",
                     List.of(request.childId())
             );
         }
