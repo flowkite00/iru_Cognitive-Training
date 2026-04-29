@@ -30,6 +30,7 @@ import org.springframework.stereotype.Service;
 public class V1TrainingSessionService {
 
     private static final int TEMP_DISABLED_SHADOW_DIFFICULTY_LEVEL = 3;
+    private static final int TEMP_HANOI_DIFFICULTY_LEVEL = 3;
 
     private static final Map<Integer, List<GameType>> SESSION_GAME_TYPES = Map.of(
             1, List.of(
@@ -264,6 +265,11 @@ public class V1TrainingSessionService {
 
     private List<Integer> readEnabledDifficultyLevels(GameDefinition definition) {
         List<Integer> levels = readDifficultyLevels(definition);
+        if (definition.gameType() == GameType.HANOI) {
+            return levels.stream()
+                    .filter(level -> level == TEMP_HANOI_DIFFICULTY_LEVEL)
+                    .toList();
+        }
         if (definition.gameType() != GameType.SHADOW) {
             return levels;
         }
