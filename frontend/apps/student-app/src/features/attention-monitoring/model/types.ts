@@ -56,6 +56,12 @@ export type HeadPose = {
   roll?: number;
 };
 
+export type HeadDelta = {
+  pitch: number | null;
+  yaw: number | null;
+  roll: number | null;
+};
+
 export type FrameQualityMetrics = {
   blurScore?: number;
   brightnessMean?: number;
@@ -152,6 +158,7 @@ export type AttentionFrameSample = {
   faceDetectedScore: number;
   eyeOpenScore: number;
   headPose: HeadPose;
+  headDelta: HeadDelta;
   headAway: boolean;
   headStableScore: number;
   motionStableScore: number;
@@ -209,6 +216,59 @@ export type AttentionWindowPayload = {
   engagement_score: number;
   attention_state: AttentionState;
   reason_codes: AttentionFrameReasonCode[];
+  scoring_version: string;
+  model_version: string;
+  created_at: string;
+};
+
+export type AttentionSamplePayload = {
+  training_session_id: string;
+  session_game_id: string | null;
+  problem_result_id: string | null;
+  child_id: string;
+  domain_id: string | null;
+  game_id: string | null;
+  sampled_at: string;
+  timestamp_ms: number;
+  attention_state: AttentionState;
+  runtime_status: string | null;
+  display_status: AttentionDisplayStatus | null;
+  inference_source: string | null;
+  face_present: boolean;
+  face_count: number;
+  selected_face_area: number;
+  face_centered_score: number;
+  confidence: number;
+  landmarks_count: number;
+  avg_ear: number | null;
+  smoothed_ear: number | null;
+  baseline_ear: number | null;
+  ear_ratio: number | null;
+  gaze_deviation: number | null;
+  gaze_center_score: number;
+  gaze_centered: boolean;
+  head_yaw: number | null;
+  head_pitch: number | null;
+  head_roll: number | null;
+  head_delta_yaw: number | null;
+  head_delta_pitch: number | null;
+  head_delta_roll: number | null;
+  head_away: boolean;
+  head_stable_score: number;
+  brightness_mean: number | null;
+  brightness_std: number | null;
+  frame_motion: number | null;
+  blur_score: number | null;
+  optical_flow_mean: number | null;
+  optical_flow_std: number | null;
+  landmark_jitter_score: number | null;
+  occlusion_score: number | null;
+  input_quality_score: number;
+  eye_open_score: number;
+  motion_stable_score: number;
+  engagement_score: number;
+  reason_codes: AttentionFrameReasonCode[];
+  extra_payload: Record<string, unknown>;
   scoring_version: string;
   model_version: string;
   created_at: string;

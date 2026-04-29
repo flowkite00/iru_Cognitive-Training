@@ -1,10 +1,12 @@
 services:
   app:
-    image: eclipse-temurin:17-jre
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    image: lru-app:latest
     container_name: lru-app
     restart: unless-stopped
     working_dir: /app
-    command: ["java", "-jar", "/app/app.jar"]
     env_file:
       - .env
     environment:
