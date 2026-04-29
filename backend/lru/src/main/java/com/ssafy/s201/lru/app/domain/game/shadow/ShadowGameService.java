@@ -67,6 +67,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
                 .collect(Collectors.groupingBy(ShadowProblemRepository.ShadowChoiceRecord::problemId));
 
         Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId = findProblemAssets(problems, "source");
+        Map<Long, GameAssetRepository.ProblemAssetRecord> angleAssetsByProblemId = findProblemAssets(problems, "angle");
         Map<Long, String> choiceImageUrlsByChoiceId = findChoiceImageUrls(choicesByProblemId);
 
         List<ShadowQuestion> questions = problems.stream()
@@ -75,6 +76,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
                         choicesByProblemId.get(problem.problemId()),
                         config.choiceCount(),
                         sourceAssetsByProblemId.get(problem.problemId()),
+                        angleAssetsByProblemId.get(problem.problemId()),
                         choiceImageUrlsByChoiceId
                 ))
                 .toList();
@@ -102,6 +104,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
             questions.add(new ShadowQuestion(
                     (long) answerAssetId,
                     TEMP_IMAGE_URL,
+                    null,
                     toFallbackOptions(choiceAssetIds, answerAssetId)
             ));
         }
@@ -170,6 +173,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
             List<ShadowProblemRepository.ShadowChoiceRecord> choiceRecords,
             int expectedChoiceCount,
             GameAssetRepository.ProblemAssetRecord sourceAsset,
+            GameAssetRepository.ProblemAssetRecord angleAsset,
             Map<Long, String> choiceImageUrlsByChoiceId
     ) {
         if (choiceRecords == null || choiceRecords.size() != expectedChoiceCount) {
@@ -195,6 +199,7 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
         return new ShadowQuestion(
                 problem.problemId(),
                 imageUrl(sourceAsset).orElse(TEMP_IMAGE_URL),
+                imageUrl(angleAsset).orElse(null),
                 options
         );
     }
