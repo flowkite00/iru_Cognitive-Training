@@ -42,7 +42,7 @@ public class V1TrainingSessionResultRepository {
                     :problemId,
                     :resultType,
                     :orderNo,
-                    :presentedPayload,
+                    CAST(:presentedPayload AS jsonb),
                     :selectedAnswer,
                     :isCorrect,
                     :startedAt,
