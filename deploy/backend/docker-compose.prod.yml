@@ -8,6 +8,8 @@ services:
     env_file:
       - .env
     environment:
+      TZ: Asia/Seoul
+      JAVA_TOOL_OPTIONS: -Duser.timezone=Asia/Seoul
       DB_URL: jdbc:postgresql://lru-postgres:5432/${POSTGRES_DB}
       DB_USERNAME: ${DB_USERNAME:-lru}
       DB_PASSWORD: ${DB_PASSWORD:-change-me}
