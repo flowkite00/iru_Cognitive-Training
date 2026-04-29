@@ -1,15 +1,23 @@
 package com.ssafy.s201.lru.app.infrastructure.repository;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.s201.lru.app.presentation.dto.AttentionBatchRequest;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class AttentionRepository {
+
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
+    private static final Logger LOGGER = LoggerFactory.getLogger(AttentionRepository.class);
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
@@ -21,8 +29,66 @@ public class AttentionRepository {
     public SaveResult saveBatch(String trainingSessionId, AttentionBatchRequest request) {
         int savedWindows = saveWindows(trainingSessionId, safeList(request.windows()));
         int savedSummaries = saveSummaries(trainingSessionId, safeList(request.summaries()));
+        int savedSamples = saveSamplesSafely(trainingSessionId, safeList(request.samples()));
 
-        return new SaveResult(savedWindows, savedSummaries);
+        return new SaveResult(savedSamples, savedWindows, savedSummaries);
+    }
+
+    private int saveSamplesSafely(String trainingSessionId, List<Map<String, Object>> samples) {
+        try {
+            return saveSamples(trainingSessionId, samples);
+        } catch (RuntimeException exception) {
+            LOGGER.warn(
+                    "failed to save attention samples; windows and summaries were saved. trainingSessionId={}, sampleCount={}",
+                    trainingSessionId,
+                    samples.size(),
+                    exception
+            );
+            return 0;
+        }
+    }
+
+    private int saveSamples(String trainingSessionId, List<Map<String, Object>> samples) {
+        String sql = """
+                INSERT INTO public.training_session_attention_samples (
+                    training_session_id, session_game_id, problem_result_id, child_id,
+                    domain_id, game_id, sampled_at, timestamp_ms,
+                    attention_state, runtime_status, display_status, inference_source,
+                    face_present, face_count, selected_face_area, face_centered_score,
+                    confidence, landmarks_count, avg_ear, smoothed_ear, baseline_ear,
+                    ear_ratio, gaze_deviation, gaze_center_score, gaze_centered,
+                    head_yaw, head_pitch, head_roll, head_delta_yaw, head_delta_pitch,
+                    head_delta_roll, head_away, head_stable_score, brightness_mean,
+                    brightness_std, frame_motion, blur_score, optical_flow_mean,
+                    optical_flow_std, landmark_jitter_score, occlusion_score,
+                    input_quality_score, eye_open_score, motion_stable_score,
+                    engagement_score, reason_codes, extra_payload, scoring_version,
+                    model_version, created_at
+                )
+                VALUES (
+                    :trainingSessionId, :sessionGameId, :problemResultId, :childId,
+                    :domainId, :gameId, CAST(:sampledAt AS timestamp),
+                    :timestampMs, :attentionState, :runtimeStatus, :displayStatus,
+                    :inferenceSource, :facePresent, :faceCount, :selectedFaceArea,
+                    :faceCenteredScore, :confidence, :landmarksCount, :avgEar,
+                    :smoothedEar, :baselineEar, :earRatio, :gazeDeviation,
+                    :gazeCenterScore, :gazeCentered, :headYaw, :headPitch, :headRoll,
+                    :headDeltaYaw, :headDeltaPitch, :headDeltaRoll, :headAway,
+                    :headStableScore, :brightnessMean, :brightnessStd, :frameMotion,
+                    :blurScore, :opticalFlowMean, :opticalFlowStd,
+                    :landmarkJitterScore, :occlusionScore, :inputQualityScore,
+                    :eyeOpenScore, :motionStableScore, :engagementScore,
+                    CAST(:reasonCodes AS jsonb), CAST(:extraPayload AS jsonb),
+                    :scoringVersion, :modelVersion, CAST(:createdAt AS timestamp)
+                )
+                """;
+
+        int saved = 0;
+        for (Map<String, Object> sample : samples) {
+            jdbcTemplate.update(sql, sampleParameters(trainingSessionId, sample));
+            saved += 1;
+        }
+        return saved;
     }
 
     private int saveWindows(String trainingSessionId, List<Map<String, Object>> windows) {
@@ -116,6 +182,59 @@ public class AttentionRepository {
                 .addValue("createdAt", text(window, "created_at"));
     }
 
+    private MapSqlParameterSource sampleParameters(
+            String trainingSessionId,
+            Map<String, Object> sample
+    ) {
+        return baseParameters(trainingSessionId, sample)
+                .addValue("domainId", integer(sample, "domain_id"))
+                .addValue("gameId", integer(sample, "game_id"))
+                .addValue("sampledAt", text(sample, "sampled_at"))
+                .addValue("timestampMs", longNumber(sample, "timestamp_ms"))
+                .addValue("attentionState", text(sample, "attention_state"))
+                .addValue("runtimeStatus", text(sample, "runtime_status"))
+                .addValue("displayStatus", text(sample, "display_status"))
+                .addValue("inferenceSource", text(sample, "inference_source"))
+                .addValue("facePresent", bool(sample, "face_present"))
+                .addValue("faceCount", integer(sample, "face_count"))
+                .addValue("selectedFaceArea", decimal(sample, "selected_face_area"))
+                .addValue("faceCenteredScore", decimal(sample, "face_centered_score"))
+                .addValue("confidence", decimal(sample, "confidence"))
+                .addValue("landmarksCount", integer(sample, "landmarks_count"))
+                .addValue("avgEar", decimal(sample, "avg_ear"))
+                .addValue("smoothedEar", decimal(sample, "smoothed_ear"))
+                .addValue("baselineEar", decimal(sample, "baseline_ear"))
+                .addValue("earRatio", decimal(sample, "ear_ratio"))
+                .addValue("gazeDeviation", decimal(sample, "gaze_deviation"))
+                .addValue("gazeCenterScore", decimal(sample, "gaze_center_score"))
+                .addValue("gazeCentered", bool(sample, "gaze_centered"))
+                .addValue("headYaw", decimal(sample, "head_yaw"))
+                .addValue("headPitch", decimal(sample, "head_pitch"))
+                .addValue("headRoll", decimal(sample, "head_roll"))
+                .addValue("headDeltaYaw", decimal(sample, "head_delta_yaw"))
+                .addValue("headDeltaPitch", decimal(sample, "head_delta_pitch"))
+                .addValue("headDeltaRoll", decimal(sample, "head_delta_roll"))
+                .addValue("headAway", bool(sample, "head_away"))
+                .addValue("headStableScore", decimal(sample, "head_stable_score"))
+                .addValue("brightnessMean", decimal(sample, "brightness_mean"))
+                .addValue("brightnessStd", decimal(sample, "brightness_std"))
+                .addValue("frameMotion", decimal(sample, "frame_motion"))
+                .addValue("blurScore", decimal(sample, "blur_score"))
+                .addValue("opticalFlowMean", decimal(sample, "optical_flow_mean"))
+                .addValue("opticalFlowStd", decimal(sample, "optical_flow_std"))
+                .addValue("landmarkJitterScore", decimal(sample, "landmark_jitter_score"))
+                .addValue("occlusionScore", decimal(sample, "occlusion_score"))
+                .addValue("inputQualityScore", decimal(sample, "input_quality_score"))
+                .addValue("eyeOpenScore", decimal(sample, "eye_open_score"))
+                .addValue("motionStableScore", decimal(sample, "motion_stable_score"))
+                .addValue("engagementScore", integer(sample, "engagement_score"))
+                .addValue("reasonCodes", jsonText(sample, "reason_codes"))
+                .addValue("extraPayload", jsonText(sample, "extra_payload"))
+                .addValue("scoringVersion", text(sample, "scoring_version"))
+                .addValue("modelVersion", text(sample, "model_version"))
+                .addValue("createdAt", text(sample, "created_at"));
+    }
+
     private MapSqlParameterSource summaryParameters(
             String trainingSessionId,
             Map<String, Object> summary
@@ -151,7 +270,9 @@ public class AttentionRepository {
     }
 
     private List<Map<String, Object>> safeList(List<Map<String, Object>> payloads) {
-        return payloads == null ? List.of() : payloads;
+        return payloads == null
+                ? List.of()
+                : payloads.stream().filter(Objects::nonNull).toList();
     }
 
     private String text(Map<String, Object> payload, String key) {
@@ -177,6 +298,17 @@ public class AttentionRepository {
         return null;
     }
 
+    private Long longNumber(Map<String, Object> payload, String key) {
+        Object value = payload.get(key);
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value instanceof String text && !text.isBlank()) {
+            return Long.valueOf(text);
+        }
+        return null;
+    }
+
     private Double decimal(Map<String, Object> payload, String key) {
         Object value = payload.get(key);
         if (value instanceof Number number) {
@@ -188,6 +320,35 @@ public class AttentionRepository {
         return null;
     }
 
-    public record SaveResult(int savedWindows, int savedSummaries) {
+    private Boolean bool(Map<String, Object> payload, String key) {
+        Object value = payload.get(key);
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+        if (value instanceof Number number) {
+            return number.intValue() != 0;
+        }
+        if (value instanceof String text && !text.isBlank()) {
+            return Boolean.valueOf(text);
+        }
+        return null;
+    }
+
+    private String jsonText(Map<String, Object> payload, String key) {
+        Object value = payload.get(key);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof String text) {
+            return text;
+        }
+        try {
+            return JSON_MAPPER.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalArgumentException("Invalid JSON payload field: " + key, exception);
+        }
+    }
+
+    public record SaveResult(int savedSamples, int savedWindows, int savedSummaries) {
     }
 }

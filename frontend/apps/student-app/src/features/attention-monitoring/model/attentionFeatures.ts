@@ -393,6 +393,20 @@ export const createAttentionFrameSample = ({
   );
   const gazeCenterScore = score100(gazeDeviation == null ? 0 : 1 - gazeDeviation);
   const headPose = getHeadPose(result);
+  const headDelta = {
+    pitch:
+      headPose.pitch == null || previousSample?.headPose.pitch == null
+        ? null
+        : round(headPose.pitch - previousSample.headPose.pitch, 3),
+    roll:
+      headPose.roll == null || previousSample?.headPose.roll == null
+        ? null
+        : round(headPose.roll - previousSample.headPose.roll, 3),
+    yaw:
+      headPose.yaw == null || previousSample?.headPose.yaw == null
+        ? null
+        : round(headPose.yaw - previousSample.headPose.yaw, 3),
+  };
   const headAway = isHeadAway(headPose);
   const headStableScore = score100(
     1 -
@@ -457,6 +471,7 @@ export const createAttentionFrameSample = ({
     faceDetectedScore,
     eyeOpenScore,
     headPose,
+    headDelta,
     headAway,
     headStableScore,
     motionStableScore,
