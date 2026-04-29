@@ -172,7 +172,7 @@ export function useNBackPlay(): UseNBackPlayResult {
       return;
     }
 
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     const startedAt = shownAtRef.current ?? Date.now();
     const reactionTimeMs = Date.now() - startedAt;
     const trialResult = buildNBackTrialResult({

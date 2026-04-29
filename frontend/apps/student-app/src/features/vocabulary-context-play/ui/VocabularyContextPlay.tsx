@@ -3,13 +3,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { UseVocabularyContextPlayResult } from '../model/useVocabularyContextPlay';
 
 const KOREAN_TEXT = {
-  title: '어휘 맥락 이해',
+  title: '어휘 맥락 이해 - 무슨 뜻일까요',
   intro:
-    '문장을 읽고 밑줄 친 말의 뜻을 골라요. 답을 고른 뒤에는 왜 그렇게 생각했는지 10초 동안 말해요.',
+    '문장 속 힌트를 찾아 밑줄 친 말의 뜻을 골라요.\n이번 문제는 왜 그렇게 생각했는지 말로 설명해줘야 해요!',
   start: '시작하기',
   sttTime: '말하기',
   sttPrompt: '왜 그렇게 생각했나요?',
-  sttGuide: '생각한 이유를 말하면 자동으로 글자로 바뀌어요.',
+  sttGuide: '답을 고른 이유를 지금 말해주세요!',
   skipStt: '말하기 끝내기',
 } as const;
 
@@ -18,7 +18,6 @@ export function VocabularyContextPlay({
   finishSttStep,
   phase,
   selectOption,
-  selectedOptionId,
   startGame,
   sttDebugText,
   sttSecondsLeft,
@@ -76,9 +75,6 @@ export function VocabularyContextPlay({
                 </Text>
               </View>
             ) : null}
-            <Text style={styles.selectedText}>
-              선택한 답: {selectedOptionId ? selectedOptionId.toUpperCase() : '시간 초과'}
-            </Text>
           </View>
 
           <Pressable onPress={finishSttStep} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
@@ -126,11 +122,11 @@ const styles = StyleSheet.create({
   },
   description: {
     color: '#4d4d4d',
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '600',
-    lineHeight: 31,
+    lineHeight: 28,
     marginBottom: 26,
-    maxWidth: 640,
+    maxWidth: 620,
     textAlign: 'center',
   },
   primaryButton: {
@@ -273,11 +269,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     lineHeight: 24,
     textAlign: 'center',
-  },
-  selectedText: {
-    color: '#777777',
-    fontSize: 16,
-    fontWeight: '700',
   },
   pressed: {
     opacity: 0.82,
