@@ -18,7 +18,8 @@ This deployment setup assumes the following production topology:
 3. Runner runs backend tests.
 4. Runner builds the Spring Boot jar.
 5. Runner copies the jar to `/home/ubuntu/lru/app.jar`.
-6. Runner recreates only the `lru-app` container with Docker Compose.
+6. Runner builds the backend runtime image with FFmpeg installed.
+7. Runner recreates only the `lru-app` container with Docker Compose.
 
 ## EC2 bootstrap
 
@@ -33,6 +34,7 @@ cd /home/ubuntu/lru
 Copy these files into the directory:
 
 - `docker-compose.prod.yml`
+- `Dockerfile.prod`
 - `.env`
 
 Start the backend stack:
@@ -45,6 +47,7 @@ Restart only the Spring Boot app without touching PostgreSQL or Redis data:
 
 ```bash
 docker rm -f lru-app
+docker compose --env-file .env -f docker-compose.prod.yml build app
 docker compose --env-file .env -f docker-compose.prod.yml up -d app
 ```
 
