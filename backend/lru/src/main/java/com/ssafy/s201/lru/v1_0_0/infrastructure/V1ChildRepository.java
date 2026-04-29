@@ -16,8 +16,8 @@ public class V1ChildRepository {
 
     public long insertChildAge(int age) {
         String sql = """
-                INSERT INTO public.children (age)
-                VALUES (:age)
+                INSERT INTO public.children (age, created_at)
+                VALUES (:age, now())
                 """;
 
         GeneratedKeyHolder keyHolder = new GeneratedKeyHolder();
