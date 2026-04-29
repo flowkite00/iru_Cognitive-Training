@@ -12,7 +12,7 @@ import type {
   PuzzleMatchProblem,
 } from './types';
 
-const OPTION_SCALE = 0.78;
+const OPTION_SCALE = 1;
 
 export type UsePuzzleMatchPlayResult = {
   boardImage: ImageSourcePropType;

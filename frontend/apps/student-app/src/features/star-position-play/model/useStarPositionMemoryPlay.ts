@@ -250,6 +250,13 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
       return;
     }
 
+    const currentSelectionCount = selectedSlotIndicesRef.current.length;
+    const targetSelectionCount = round.targetSlotIndices.length;
+
+    if (currentSelectionCount >= targetSelectionCount) {
+      return;
+    }
+
     if (highlightTimeoutRef.current) {
       clearTimeout(highlightTimeoutRef.current);
     }
@@ -259,23 +266,19 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
       setHighlightedSlotIndex(null);
     }, 1000);
 
-    const nextIndex = selectedSlotIndicesRef.current.length;
-    const expectedSlotIndex = round.targetSlotIndices[nextIndex];
+    const expectedSlotIndex = round.targetSlotIndices[currentSelectionCount];
     const nextSelections = [...selectedSlotIndicesRef.current, slotIndex];
+    const isCorrectSelection = slotIndex === expectedSlotIndex;
+    const nextMistakeCount = mistakeCountRef.current + (isCorrectSelection ? 0 : 1);
 
     selectedSlotIndicesRef.current = nextSelections;
+    mistakeCountRef.current = nextMistakeCount;
+    setSelectedSlotIndices(nextSelections);
+    setMistakeCount(nextMistakeCount);
 
-    if (slotIndex === expectedSlotIndex) {
-      setSelectedSlotIndices(nextSelections);
-
-      if (nextSelections.length === round.targetSlotIndices.length) {
-        completeRound(mistakeCountRef.current === 0 ? 'success' : 'failed');
-      }
-
-      return;
+    if (nextSelections.length >= targetSelectionCount) {
+      completeRound(nextMistakeCount === 0 ? 'success' : 'failed');
     }
-
-    setMistakeCount((current) => current + 1);
   };
 
   useEffect(() => {

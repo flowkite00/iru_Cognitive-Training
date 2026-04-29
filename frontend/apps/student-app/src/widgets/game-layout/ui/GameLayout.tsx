@@ -45,6 +45,9 @@ const KOREAN_TEXT = {
   completeButton: '\uB2E4\uC74C\uC73C\uB85C',
   completeButtonPending: '\uC800\uC7A5 \uC911...',
   completeTitle: '\uC88B\uC544\uC694!',
+  debugSkipDescription: '저장 없이 다음으로',
+  debugSkipLabel: 'DEBUG SKIP',
+  debugSkipNotice: '삭제 예정',
   resultSaveError:
     '\uACB0\uACFC\uC640 \uC9D1\uC911\uB3C4 \uB370\uC774\uD130\uB97C \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.',
   selectGuideTitle: '\uBC30\uC815\uB41C \uAC8C\uC784\uC744 \uC900\uBE44\uD558\uACE0 \uC788\uC5B4\uC694.',
@@ -100,6 +103,8 @@ export function GameLayout({
     isGamePlayActive &&
     isPlayableArea &&
     !shouldShowCompletionOverlay;
+  const shouldShowDebugSkipButton =
+    __DEV__ && isPlayableArea && activeGame != null && !shouldShowCompletionOverlay;
 
   useFocusEffect(
     useCallback(() => {
@@ -169,6 +174,18 @@ export function GameLayout({
     }
   };
 
+  const handleDebugSkipPress = () => {
+    setCompletionError(null);
+    console.warn('[student-app debug] skip current game without submitting results', {
+      activeGameId: activeGame?.id ?? activeGameId ?? null,
+      areaId,
+    });
+
+    const target = completeTrainingArea(areaId);
+
+    router.replace(target.status === 'all-complete' ? COMPLETE_ROUTE : MAIN_ROUTE);
+  };
+
   if ((activeGameId && !activeGame) || flowState?.completedAt || !isPlayableArea) {
     return null;
   }
@@ -228,6 +245,19 @@ export function GameLayout({
               ) : null}
             </View>
           ) : null}
+
+          {shouldShowDebugSkipButton ? (
+            <Pressable
+              accessibilityLabel="debug skip current game without saving results"
+              accessibilityRole="button"
+              onPress={handleDebugSkipPress}
+              style={({ pressed }) => [styles.debugSkipButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.debugSkipLabel}>{KOREAN_TEXT.debugSkipLabel}</Text>
+              <Text style={styles.debugSkipDescription}>{KOREAN_TEXT.debugSkipDescription}</Text>
+              <Text style={styles.debugSkipNotice}>{KOREAN_TEXT.debugSkipNotice}</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {shouldMonitorAttention ? (
@@ -286,10 +316,10 @@ const styles = StyleSheet.create({
   stage: {
     aspectRatio: 16 / 10,
     borderColor: '#242424',
-    borderRadius: 24,
+    borderRadius: 0,
     borderWidth: 2,
-    maxHeight: '92%',
-    maxWidth: '94%',
+    maxHeight: '100%',
+    maxWidth: '100%',
     paddingBottom: '3%',
     paddingHorizontal: '5.5%',
     paddingTop: '4%',
@@ -335,7 +365,6 @@ const styles = StyleSheet.create({
   playArea: {
     borderColor: '#242424',
     borderRadius: 18,
-    borderStyle: 'dashed',
     borderWidth: 2,
     flex: 1,
     marginTop: '3%',
@@ -454,6 +483,45 @@ const styles = StyleSheet.create({
     marginTop: 12,
     textAlign: 'center',
   },
+  debugSkipButton: {
+    alignItems: 'center',
+    backgroundColor: '#fff000',
+    borderColor: '#e11919',
+    borderRadius: 10,
+    borderStyle: 'dashed',
+    borderWidth: 3,
+    bottom: '3.5%',
+    justifyContent: 'center',
+    left: '2.5%',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    position: 'absolute',
+    zIndex: 80,
+  },
+  debugSkipDescription: {
+    color: '#242424',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 15,
+    textAlign: 'center',
+  },
+  debugSkipLabel: {
+    color: '#d10000',
+    fontSize: 14,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  debugSkipNotice: {
+    color: '#d10000',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 15,
+    textAlign: 'center',
+  },
 });
 
 const skinStyles: Record<TrainingLayoutSkin, { stage: { backgroundColor: string } }> = {
@@ -475,32 +543,44 @@ function useCountdownTimer(timer?: GameLayoutTimerConfig) {
   const durationMs = normalizeTimerDuration(timer?.durationMs);
   const isRunning = timer?.isRunning === true && durationMs > 0;
   const resetKey = timer?.resetKey ?? null;
-  const [remainingMs, setRemainingMs] = useState<number | null>(
-    durationMs > 0 ? durationMs : null,
-  );
+  const countdownKey = `${durationMs}:${String(resetKey)}`;
+  const [timerState, setTimerState] = useState<{
+    key: string;
+    remainingMs: number | null;
+  }>({
+    key: countdownKey,
+    remainingMs: durationMs > 0 ? durationMs : null,
+  });
 
   useEffect(() => {
-    if (durationMs <= 0) {
-      setRemainingMs(null);
-      return;
-    }
-
     if (!isRunning) {
-      setRemainingMs(durationMs);
-      return;
+      return undefined;
     }
 
     const startedAt = Date.now();
-    setRemainingMs(durationMs);
-
     const interval = setInterval(() => {
-      setRemainingMs(Math.max(durationMs - (Date.now() - startedAt), 0));
+      setTimerState({
+        key: countdownKey,
+        remainingMs: Math.max(durationMs - (Date.now() - startedAt), 0),
+      });
     }, 100);
 
     return () => clearInterval(interval);
-  }, [durationMs, isRunning, resetKey]);
+  }, [countdownKey, durationMs, isRunning]);
 
-  return remainingMs;
+  if (durationMs <= 0) {
+    return null;
+  }
+
+  if (!isRunning) {
+    return durationMs;
+  }
+
+  if (timerState.key !== countdownKey || timerState.remainingMs == null) {
+    return durationMs;
+  }
+
+  return timerState.remainingMs;
 }
 
 function normalizeTimerDuration(value: number | null | undefined) {

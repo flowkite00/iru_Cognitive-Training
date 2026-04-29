@@ -56,7 +56,6 @@ export function SituationalSpeakingPlay({
   completeRound,
   currentProblem,
   phase,
-  resetSession,
   selectedChoice,
   selectedChoiceId,
   sessionEnded,
@@ -228,25 +227,6 @@ export function SituationalSpeakingPlay({
           </View>
         </View>
 
-        {sessionEnded ? (
-          <View style={[styles.finishedOverlay, responsiveStyles.finishedOverlay]}>
-            <Text style={[styles.finishedTitle, responsiveStyles.finishedTitle]}>세션 종료</Text>
-            <Pressable
-              accessibilityLabel="restart situational speaking session"
-              accessibilityRole="button"
-              onPress={resetSession}
-              style={({ pressed }) => [
-                styles.restartButton,
-                responsiveStyles.restartButton,
-                pressed && styles.buttonPressed,
-              ]}
-            >
-              <Text style={[styles.restartButtonText, responsiveStyles.restartButtonText]}>
-                다시 시작
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
       </View>
     </View>
   );
@@ -372,16 +352,6 @@ function createResponsiveStyles(size: GameSize) {
       fontSize: scaleValue(40, scale),
       lineHeight: scaleValue(46, scale),
     },
-    finishedOverlay: {
-      borderRadius: scaleValue(22, scale),
-      borderWidth: Math.max(1, scaleValue(2, scale)),
-      paddingHorizontal: scaleValue(30, scale),
-      paddingVertical: scaleValue(24, scale),
-    },
-    finishedTitle: {
-      fontSize: scaleValue(24, scale),
-      marginBottom: scaleValue(14, scale),
-    },
     gameShell: {
       padding: scaleValue(10, scale),
     },
@@ -401,15 +371,6 @@ function createResponsiveStyles(size: GameSize) {
     introTitle: {
       fontSize: scaleValue(32, scale),
       marginBottom: scaleValue(12, scale),
-    },
-    restartButton: {
-      borderRadius: scaleValue(14, scale),
-      minWidth: scaleValue(120, scale),
-      paddingHorizontal: scaleValue(16, scale),
-      paddingVertical: scaleValue(10, scale),
-    },
-    restartButtonText: {
-      fontSize: scaleValue(15, scale),
     },
     speechBadge: {
       height: scaleValue(42, scale),
@@ -585,26 +546,6 @@ const styles = StyleSheet.create({
     lineHeight: 46,
     textAlign: 'center',
   },
-  finishedOverlay: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderColor: '#242424',
-    borderRadius: 22,
-    borderWidth: 2,
-    justifyContent: 'center',
-    paddingHorizontal: 30,
-    paddingVertical: 24,
-    position: 'absolute',
-    top: '28%',
-    zIndex: 20,
-  },
-  finishedTitle: {
-    color: '#242424',
-    fontSize: 24,
-    fontWeight: '900',
-    marginBottom: 14,
-  },
   gameShell: {
     flex: 1,
     overflow: 'hidden',
@@ -646,20 +587,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     marginBottom: 12,
     textAlign: 'center',
-  },
-  restartButton: {
-    alignItems: 'center',
-    backgroundColor: '#9a8b68',
-    borderRadius: 14,
-    justifyContent: 'center',
-    minWidth: 120,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  restartButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '900',
   },
   sceneImage: {
     height: '100%',

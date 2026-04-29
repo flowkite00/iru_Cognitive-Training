@@ -39,7 +39,6 @@ const INTRO_TEXT = {
 
 export function StarPositionMemoryPlay({
   guideText,
-  handleRestart,
   handleSlotPress,
   highlightedSlotIndex,
   phase,
@@ -215,26 +214,6 @@ export function StarPositionMemoryPlay({
           })}
         </View>
 
-        {sessionEnded ? (
-          <View style={[styles.finishedCard, responsiveStyles.finishedCard]}>
-            <Text style={[styles.finishedTitle, responsiveStyles.finishedTitle]}>세션 종료</Text>
-
-            <Pressable
-              accessibilityLabel="restart memory session"
-              accessibilityRole="button"
-              onPress={handleRestart}
-              style={({ pressed }) => [
-                styles.restartButton,
-                responsiveStyles.restartButton,
-                pressed && styles.buttonPressed,
-              ]}
-            >
-              <Text style={[styles.restartButtonText, responsiveStyles.restartButtonText]}>
-                다시 시작
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
       </View>
     </View>
   );
@@ -260,15 +239,6 @@ function createResponsiveStyles(size: GameSize) {
       height: scaleValue(320, scale),
       width: scaleValue(320, scale),
     },
-    finishedCard: {
-      borderRadius: scaleValue(24, scale),
-      paddingHorizontal: scaleValue(28, scale),
-      paddingVertical: scaleValue(24, scale),
-    },
-    finishedTitle: {
-      fontSize: scaleValue(24, scale),
-      marginBottom: scaleValue(16, scale),
-    },
     gameShell: {
       padding: scaleValue(10, scale),
     },
@@ -292,16 +262,6 @@ function createResponsiveStyles(size: GameSize) {
     introTitle: {
       fontSize: scaleValue(32, scale),
       marginBottom: scaleValue(12, scale),
-    },
-    restartButton: {
-      borderRadius: scaleValue(14, scale),
-      marginTop: scaleValue(4, scale),
-      minWidth: scaleValue(128, scale),
-      paddingHorizontal: scaleValue(16, scale),
-      paddingVertical: scaleValue(10, scale),
-    },
-    restartButtonText: {
-      fontSize: scaleValue(15, scale),
     },
     slotButton: {
       height: scaleValue(154, scale),
@@ -391,26 +351,6 @@ const styles = StyleSheet.create({
     maxWidth: 620,
     textAlign: 'center',
   },
-  finishedCard: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderColor: '#8aa7c4',
-    borderRadius: 24,
-    borderWidth: 2,
-    justifyContent: 'center',
-    paddingHorizontal: 28,
-    paddingVertical: 24,
-    position: 'absolute',
-    top: '28%',
-    zIndex: 15,
-  },
-  finishedTitle: {
-    color: '#203448',
-    fontSize: 24,
-    fontWeight: '900',
-    marginBottom: 16,
-  },
   gameShell: {
     flex: 1,
     overflow: 'hidden',
@@ -461,21 +401,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     marginBottom: 12,
     textAlign: 'center',
-  },
-  restartButton: {
-    alignItems: 'center',
-    backgroundColor: '#6e98b8',
-    borderRadius: 14,
-    justifyContent: 'center',
-    marginTop: 4,
-    minWidth: 128,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  restartButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '800',
   },
   slotButton: {
     alignItems: 'center',

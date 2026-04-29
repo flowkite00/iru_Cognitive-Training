@@ -16,7 +16,7 @@ import type {
 } from './types';
 
 const OPTION_DISPLAY: RavenMatricesOptionDisplay = {
-  optionScale: 0.78,
+  optionScale: 1,
   placedOffsetX: 0,
   placedOffsetY: 0,
   placedScale: 1.36,
