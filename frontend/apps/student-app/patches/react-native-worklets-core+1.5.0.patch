@@ -37,14 +37,17 @@ index f2268a5..dd05516 100644
    compileSdkVersion getExtOrIntegerDefault("compileSdkVersion")
 +  ndkVersion getExtOrDefault("ndkVersion")
  
-  defaultConfig {
-    minSdkVersion getExtOrIntegerDefault("minSdkVersion")
-diff --git a/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
-new file mode 100644
-index 0000000..76c92d5
---- /dev/null
+   defaultConfig {
+     minSdkVersion getExtOrIntegerDefault("minSdkVersion")
+diff --git a/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsPackage.java b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
+similarity index 96%
+rename from node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsPackage.java
+rename to node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
+index 8c6393c..4103be0 100644
+--- a/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsPackage.java
 +++ b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
-@@ -12,7 +12,7 @@ import java.util.HashMap;
+@@ -13,7 +13,7 @@ import com.facebook.react.turbomodule.core.interfaces.TurboModule;
+ import java.util.HashMap;
  import java.util.Map;
  
 -public class WorkletsPackage extends TurboReactPackage {
@@ -53,7 +56,7 @@ index 0000000..76c92d5
    @Nullable
    @Override
 diff --git a/node_modules/react-native-worklets-core/lib/commonjs/plugin/index.js b/node_modules/react-native-worklets-core/lib/commonjs/plugin/index.js
-index 71afd5d..620c3e8 100644
+index 71afd5d..28cb633 100644
 --- a/node_modules/react-native-worklets-core/lib/commonjs/plugin/index.js
 +++ b/node_modules/react-native-worklets-core/lib/commonjs/plugin/index.js
 @@ -221,7 +221,7 @@ function makeWorklet(t, fun, state) {
@@ -65,18 +68,8 @@ index 71afd5d..620c3e8 100644
        loose: true
      }]],
      ast: true,
-diff --git a/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
-new file mode 100644
-index 0000000..e1c0210
---- /dev/null
-+++ b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
-@@ -0,0 +1,4 @@
-+package com.worklets;
-+
-+public class WorkletsCorePackage extends WorkletsPackage {
-+}
 diff --git a/node_modules/react-native-worklets-core/lib/module/plugin/index.js b/node_modules/react-native-worklets-core/lib/module/plugin/index.js
-index 71afd5d..620c3e8 100644
+index 71afd5d..28cb633 100644
 --- a/node_modules/react-native-worklets-core/lib/module/plugin/index.js
 +++ b/node_modules/react-native-worklets-core/lib/module/plugin/index.js
 @@ -221,7 +221,7 @@ function makeWorklet(t, fun, state) {

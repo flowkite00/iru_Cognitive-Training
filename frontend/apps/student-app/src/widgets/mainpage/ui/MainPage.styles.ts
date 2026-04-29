@@ -122,8 +122,8 @@ export const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 2,
     justifyContent: 'center',
-    minWidth: 96,
-    paddingHorizontal: 18,
+    minWidth: 178,
+    paddingHorizontal: 16,
     paddingVertical: 10,
     position: 'absolute',
     right: 18,
@@ -157,13 +157,13 @@ export const styles = StyleSheet.create({
   },
   sunMascot: {
     borderRadius: 999,
-    height: 100,
+    height: 112,
     overflow: 'hidden',
-    width: 100,
+    width: 112,
   },
   sunMascotCompact: {
-    height: 72,
-    width: 72,
+    height: 80,
+    width: 80,
   },
   sunSpeechBubble: {
     alignItems: 'center',

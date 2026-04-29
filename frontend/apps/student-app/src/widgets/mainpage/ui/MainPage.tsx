@@ -47,7 +47,7 @@ const LOGIN_ROUTE = '/' as const;
 const COMPLETE_ROUTE = '/complete' as const;
 const MAIN_PAGE_TEXT = {
   attention: '\uC8FC\uC758\uB825',
-  backToLogin: '\uCC98\uC74C\uC73C\uB85C',
+  backToLogin: '\uCC98\uC74C\uC73C\uB85C(\uC0AD\uC81C\uC608\uC815)',
   gameStart: '\uAC8C\uC784 \uC2DC\uC791\uD558\uAE30',
   language: '\uC5B8\uC5B4',
   memory: '\uAE30\uC5B5\uB825',

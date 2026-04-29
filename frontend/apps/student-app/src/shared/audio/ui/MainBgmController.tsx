@@ -1,17 +1,25 @@
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { usePathname } from 'expo-router';
-import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 
-const MAIN_BGM_SOURCE = require('../../../../assets/sounds/bgm/paper-moon-garden.mp3');
+import mainBgmSource from '@/assets/sounds/bgm/paper-moon-garden.mp3';
+
 const MAIN_BGM_VOLUME = 0.35;
 const PLAYBACK_START_DELAY_MS = 150;
 
 export function MainBgmController() {
   const pathname = usePathname();
-  const player = useAudioPlayer(MAIN_BGM_SOURCE, {
-    downloadFirst: true,
-    keepAudioSessionActive: true,
-  });
+  const player = useMemo(() => {
+    const audioPlayer = createAudioPlayer(mainBgmSource, {
+      downloadFirst: true,
+      keepAudioSessionActive: true,
+    });
+
+    audioPlayer.loop = true;
+    audioPlayer.volume = MAIN_BGM_VOLUME;
+
+    return audioPlayer;
+  }, []);
   const shouldPlayBgm = pathname === '/main';
 
   useEffect(() => {
@@ -20,11 +28,6 @@ export function MainBgmController() {
       playsInSilentMode: true,
     });
   }, []);
-
-  useEffect(() => {
-    player.loop = true;
-    player.volume = MAIN_BGM_VOLUME;
-  }, [player]);
 
   useEffect(() => {
     if (shouldPlayBgm) {
@@ -41,6 +44,12 @@ export function MainBgmController() {
       player.pause();
     }
   }, [player, shouldPlayBgm]);
+
+  useEffect(() => {
+    return () => {
+      player.remove();
+    };
+  }, [player]);
 
   return null;
 }

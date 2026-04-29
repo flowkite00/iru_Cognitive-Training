@@ -21,8 +21,6 @@ import type {
 
 import type { GoNoGoPhase, GoNoGoTrial } from './types';
 
-const FEEDBACK_DURATION_MS = 240;
-
 export type UseGoNoGoPlayResult = {
   currentTrial: GoNoGoTrial | null;
   layoutTimer: GameLayoutTimerStatePair;
@@ -131,9 +129,9 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     clearScheduledStep();
     recordTrialResult(true);
     moveToNextTrial();
-  };
+  }, [clearScheduledStep, currentTrial, moveToNextTrial, phase, recordTrialResult]);
 
-  const finishSessionDueToTime = () => {
+  const finishSessionDueToTime = useCallback(() => {
     if (phase === 'intro' || phase === 'done') {
       return;
     }
@@ -143,7 +141,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
       recordTrialResult(false);
     }
     setPhase('done');
-  };
+  }, [clearScheduledStep, phase, recordTrialResult]);
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
@@ -172,12 +170,6 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
         recordTrialResult(false);
         moveToNextTrial();
       }, currentTrial.stimulusMs ?? session.stimulusMs);
-    }
-
-    if (phase === 'feedback') {
-      timeoutRef.current = setTimeout(() => {
-        moveToNextTrial();
-      }, FEEDBACK_DURATION_MS);
     }
 
     return clearScheduledStep;
