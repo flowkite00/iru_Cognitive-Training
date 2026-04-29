@@ -36,7 +36,7 @@ const STAR_IMAGES = [
 ] as const;
 
 const CUE_GAP_MS = 260;
-const RESULT_DELAY_MS = 1500;
+const RESULT_DELAY_MS = 2500;
 const SLOT_COUNT = 5;
 
 type StarPositionSession = {
@@ -88,8 +88,15 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
   );
   const sessionEnded = sessionRemainingMs <= 0;
   const remainingCount = sessionEnded ? 0 : Math.max(session.rounds.length - roundIndex, 0);
+  const hasNextRound = roundIndex < session.rounds.length - 1;
   const guideText =
-    phase === 'memorize' ? '별 위치를 기억해보세요' : '이제 별이 반짝인 순서대로 눌러보세요';
+    phase === 'memorize'
+      ? '별 위치를 기억해보세요'
+      : phase === 'transition'
+        ? hasNextRound
+          ? '새로운 별이 곧 반짝여요'
+          : '잠시만 기다려요'
+        : '이제 별이 반짝인 순서대로 눌러보세요';
   const visibleCue = useMemo(() => {
     if (phase !== 'memorize' || sessionEnded || memorizeStep % 2 === 1) {
       return null;
@@ -167,6 +174,7 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
 
       roundSettledRef.current = true;
       setRoundOutcome(outcome);
+      setPhase('transition');
       const submittedAt = Date.now();
       resultHistoryRef.current = [
         ...resultHistoryRef.current,

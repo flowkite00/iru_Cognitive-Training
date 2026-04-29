@@ -8,8 +8,6 @@ import type { UseSoundTapPlayResult } from '../model/useSoundTapPlay';
 const KOREAN_TEXT = {
   area: '주의력',
   title: '소리 나면 탭하기',
-  description:
-    '소리가 들리면 동그라미를 톡 눌러요. 낮고 다른 소리가 나거나, 소리가 나기 전에 누르면 기다리는 연습이에요.',
   start: '시작하기',
   waiting: '소리를 기다려요',
   target: '표적',
@@ -39,7 +37,17 @@ export function SoundTapPlay({
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
-          <Text style={styles.description}>{KOREAN_TEXT.description}</Text>
+          <Text style={styles.description}>
+            <Text>소리가 들리면 </Text>
+            <Text style={styles.targetObjectText}>사탕</Text>
+            <Text>을 톡 </Text>
+            <Text style={styles.targetText}>눌러요</Text>
+            <Text>. </Text>
+            <Text style={styles.nonTargetObjectText}>아이스크림</Text>
+            <Text>이 나오면 </Text>
+            <Text style={styles.nonTargetText}>누르지 말고</Text>
+            <Text> 기다려요.{'\n'}소리가 나기 전에 먼저 누르지 않도록 해요.</Text>
+          </Text>
 
           <View style={styles.demoRow}>
             <Image source={TARGET_IMAGE} style={styles.demoImage} resizeMode="contain" />
@@ -110,14 +118,28 @@ const styles = StyleSheet.create({
     maxWidth: 620,
     textAlign: 'center',
   },
+  targetText: {
+    color: '#1d5fd7',
+  },
+  targetObjectText: {
+    color: '#1d5fd7',
+    fontWeight: '900',
+  },
+  nonTargetText: {
+    color: '#d92d20',
+  },
+  nonTargetObjectText: {
+    color: '#d92d20',
+    fontWeight: '900',
+  },
   demoRow: {
     flexDirection: 'row',
     gap: 24,
     marginBottom: 28,
   },
   demoImage: {
-    height: 152,
-    width: 152,
+    height: 180,
+    width: 180,
   },
   startButton: {
     alignItems: 'center',
@@ -160,9 +182,9 @@ const styles = StyleSheet.create({
     width: 18,
   },
   signalImage: {
-    height: '32%',
+    height: '48%',
     position: 'absolute',
-    width: '32%',
+    width: '48%',
   },
   buttonPressed: {
     opacity: 0.82,
