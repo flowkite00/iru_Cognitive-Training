@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import {
   Camera,
   runAsync,
+  runAtTargetFps,
   useCameraDevice,
   useCameraPermission,
   useFrameProcessor,
@@ -57,6 +58,9 @@ type AttentionCameraLayerProps = {
   isActive: boolean;
   sessionId: LearningSessionId;
 };
+
+const ATTENTION_MONITORING_FPS = 4;
+const SHOW_ATTENTION_DEBUG_BADGE = false;
 
 const pluginStatusFromNative = (status: string | undefined): MediaPipePluginStatus => {
   'worklet';
@@ -217,18 +221,22 @@ export function AttentionCameraLayer({
         return;
       }
 
-      runAsync(frame, () => {
+      runAtTargetFps(ATTENTION_MONITORING_FPS, () => {
         'worklet';
 
-        const nativeResult = nativePlugin.call(frame) as NativeFaceLandmarksResult | null;
-        emitResult(
-          toMediaPipeFaceResult({
-            ...nativeResult,
-            timestampMs: Date.now(),
-            frameWidth: nativeResult?.frameWidth ?? frame.width,
-            frameHeight: nativeResult?.frameHeight ?? frame.height,
-          }),
-        );
+        runAsync(frame, () => {
+          'worklet';
+
+          const nativeResult = nativePlugin.call(frame) as NativeFaceLandmarksResult | null;
+          emitResult(
+            toMediaPipeFaceResult({
+              ...nativeResult,
+              timestampMs: Date.now(),
+              frameWidth: nativeResult?.frameWidth ?? frame.width,
+              frameHeight: nativeResult?.frameHeight ?? frame.height,
+            }),
+          );
+        });
       });
     },
     [emitResult, emitUnavailable, isActive, nativePlugin],
@@ -252,6 +260,7 @@ export function AttentionCameraLayer({
         resizeMode="cover"
         style={styles.camera}
       />
+      {SHOW_ATTENTION_DEBUG_BADGE ? (
       <View style={styles.badge}>
         <Text style={styles.badgeTitle}>ATTENTION {displayStatus}</Text>
         <Text style={styles.badgeText}>
@@ -275,6 +284,7 @@ export function AttentionCameraLayer({
           {isCalibrationReady ? 'ready' : 'collecting'}
         </Text>
       </View>
+      ) : null}
     </View>
   );
 }

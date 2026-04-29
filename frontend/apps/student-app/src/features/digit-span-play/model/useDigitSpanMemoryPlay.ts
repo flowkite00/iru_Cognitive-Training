@@ -76,6 +76,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   const [transitionRemainingSeconds, setTransitionRemainingSeconds] = useState(TRANSITION_SECONDS);
   const [outcome, setOutcome] = useState<RoundOutcome>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isInputReady, setIsInputReady] = useState(false);
   const [pressedDigit, setPressedDigit] = useState<number | null>(null);
 
   const roundTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -94,7 +95,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   const currentProblem =
     sessionProblems[mode][Math.min(problemIndex, sessionProblems[mode].length - 1)];
   const expectedDigits = currentProblem.answerSequence;
-  const inputLocked = stage !== 'playing' || isSpeaking || !!outcome;
+  const inputLocked = stage !== 'playing' || !isInputReady || !!outcome;
   const remainingCount = getRemainingDigitSpanProblemCount(
     sessionProblems,
     mode,
@@ -140,6 +141,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   const clearSpeech = useCallback(() => {
     stopSpeechPlayback();
     setIsSpeaking(false);
+    setIsInputReady(false);
   }, [stopSpeechPlayback]);
 
   const clearPressedTimer = useCallback(() => {
@@ -164,6 +166,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     setProblemIndex(0);
     enteredDigitsRef.current = [];
     setEnteredDigits([]);
+    setIsInputReady(false);
     setTransitionRemainingSeconds(TRANSITION_SECONDS);
     setOutcome(null);
     setPressedDigit(null);
@@ -180,8 +183,9 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   ]);
 
   const playSequence = useCallback(
-    (problem: Problem) => {
+    (problem: Problem, onComplete: () => void) => {
       stopSpeechPlayback();
+      setIsInputReady(false);
       setIsSpeaking(true);
 
       const sequence = problem.sequence;
@@ -217,6 +221,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
       const doneTimer = setTimeout(
         () => {
           setIsSpeaking(false);
+          onComplete();
         },
         problem.audioUrl && Platform.OS !== 'web'
           ? sequence.length * DIGIT_AUDIO_PLAYBACK_GAP_MS + 500
@@ -233,6 +238,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
       clearAdvanceTimer();
       clearPressedTimer();
       setIsSpeaking(false);
+      setIsInputReady(false);
       enteredDigitsRef.current = [];
       setEnteredDigits([]);
       setOutcome(null);
@@ -397,6 +403,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
       setProblemIndex(0);
       enteredDigitsRef.current = [];
       setEnteredDigits([]);
+      setIsInputReady(false);
       setOutcome(null);
       setStage('playing');
     }, TRANSITION_SECONDS * 1000);
@@ -414,20 +421,30 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
 
     clearRoundTimer();
     roundSettledRef.current = false;
-    roundStartedAtRef.current = Date.now();
-    const speechStartTimer = setTimeout(() => {
-      playSequence(currentProblem);
-    }, 0);
+    roundStartedAtRef.current = null;
 
-    roundTimerRef.current = setTimeout(() => {
-      if (!roundSettledRef.current) {
-        roundSettledRef.current = true;
-        recordRoundResult(enteredDigitsRef.current, 'failed');
-        setOutcome('failed');
+    const startAnswerWindow = () => {
+      if (roundSettledRef.current) {
+        return;
       }
 
-      advanceAfterProblem(currentProblem.mode, problemIndex);
-    }, currentProblem.dwellMs);
+      clearRoundTimer();
+      roundStartedAtRef.current = Date.now();
+      setIsInputReady(true);
+      roundTimerRef.current = setTimeout(() => {
+        if (!roundSettledRef.current) {
+          roundSettledRef.current = true;
+          recordRoundResult(enteredDigitsRef.current, 'failed');
+          setOutcome('failed');
+        }
+
+        advanceAfterProblem(currentProblem.mode, problemIndex);
+      }, currentProblem.dwellMs);
+    };
+
+    const speechStartTimer = setTimeout(() => {
+      playSequence(currentProblem, startAnswerWindow);
+    }, 0);
 
     return () => {
       clearTimeout(speechStartTimer);

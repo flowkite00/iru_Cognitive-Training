@@ -1,4 +1,6 @@
+import { Image as ExpoImage } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ImageSourcePropType } from 'react-native';
 
 import {
   getPayloadLevels,
@@ -25,10 +27,14 @@ import type {
 
 import type { ShadowMatchLevel, ShadowMatchOption, ShadowMatchPhase } from './types';
 
+const MIN_SHADOW_ANSWER_TIME_MS = 8000;
+const SHADOW_ASSET_PREFETCH_TIMEOUT_MS = 5000;
+
 export type UseShadowMatchPlayResult = {
   currentLevel: ShadowMatchLevel;
   currentProblemNumber: number;
   handleOptionPress: (optionId: ShadowMatchOption['id']) => void;
+  isPreparingAssets: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   phase: ShadowMatchPhase;
   remainingCount: number;
@@ -47,6 +53,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   );
   const [phase, setPhase] = useState<ShadowMatchPhase>('intro');
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [isPreparingAssets, setIsPreparingAssets] = useState(false);
   const [selectedOptionId, setSelectedOptionId] = useState<ShadowMatchOption['id'] | null>(null);
   const questionStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
@@ -56,7 +63,17 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const currentLevel = sequence[currentIndex];
   const remainingCount = phase === 'done' ? 0 : totalProblemCount - currentIndex;
 
-  const startGame = () => {
+  useEffect(() => {
+    void preloadShadowImages(sequence);
+  }, [sequence]);
+
+  const startGame = async () => {
+    if (isPreparingAssets) {
+      return;
+    }
+
+    setIsPreparingAssets(true);
+    await preloadShadowImages(sequence);
     setCurrentIndex(0);
     setSelectedOptionId(null);
     roundSettledRef.current = false;
@@ -66,6 +83,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     gameStartedAtRef.current = startedAt;
     questionStartedAtRef.current = startedAt;
     setPhase('playing');
+    setIsPreparingAssets(false);
   };
 
   const restart = () => {
@@ -171,6 +189,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     currentLevel,
     currentProblemNumber: currentIndex + 1,
     handleOptionPress,
+    isPreparingAssets,
     layoutTimer: {
       question: {
         durationMs: currentLevel.answerTimeMs,
@@ -242,7 +261,7 @@ function toShadowLevel(
 
   return {
     answerId: answer.id,
-    answerTimeMs: config.answerTimeMs,
+    answerTimeMs: Math.max(config.answerTimeMs, MIN_SHADOW_ANSWER_TIME_MS),
     difficultyLevel: config.difficultyLevel,
     guideText: '같은 그림자를 찾아보세요',
     id: `backend-shadow-${config.levelIndex}-${questionId}`,
@@ -322,4 +341,52 @@ function toShadowProblemResult({
       trialStartedAt: questionStartedAt,
     }),
   };
+}
+
+async function preloadShadowImages(levels: readonly ShadowMatchLevel[]) {
+  const urls = getShadowImageUrls(levels);
+
+  if (urls.length === 0) {
+    return;
+  }
+
+  const preloadPromise = ExpoImage.prefetch(urls, 'memory-disk').catch((error: unknown) => {
+    console.warn('[student-app] failed to preload shadow assets', error);
+  });
+
+  await Promise.race([
+    preloadPromise,
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, SHADOW_ASSET_PREFETCH_TIMEOUT_MS);
+    }),
+  ]);
+}
+
+function getShadowImageUrls(levels: readonly ShadowMatchLevel[]) {
+  const urls = new Set<string>();
+
+  levels.forEach((level) => {
+    addImageSourceUri(urls, level.problemImage);
+    if (level.helperImage) {
+      addImageSourceUri(urls, level.helperImage);
+    }
+    level.options.forEach((option) => addImageSourceUri(urls, option.image));
+  });
+
+  return [...urls];
+}
+
+function addImageSourceUri(urls: Set<string>, source: ImageSourcePropType) {
+  if (typeof source === 'number') {
+    return;
+  }
+
+  if (Array.isArray(source)) {
+    source.forEach((item) => addImageSourceUri(urls, item));
+    return;
+  }
+
+  if (typeof source.uri === 'string' && source.uri.length > 0) {
+    urls.add(source.uri);
+  }
 }

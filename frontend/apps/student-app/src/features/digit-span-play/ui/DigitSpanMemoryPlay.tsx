@@ -133,8 +133,6 @@ export function DigitSpanMemoryPlay({
                   styles.answerSlot,
                   responsiveStyles.answerSlot,
                   digit !== undefined && styles.answerSlotFilled,
-                  outcome === 'success' && styles.answerSlotSuccess,
-                  outcome === 'failed' && styles.answerSlotFailed,
                 ]}
               >
                 <Text style={[styles.answerSlotText, responsiveStyles.answerSlotText]}>

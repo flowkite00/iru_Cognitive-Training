@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system';
+import { Image as ExpoImage } from 'expo-image';
 
 import {
   getTrainingArea,
@@ -181,6 +182,7 @@ export function saveLearningSessionSelection(
   };
   clearAttentionMonitoring();
   persistSessionFlowState();
+  preloadBackendSessionImages(backendSession.games);
 }
 
 export function getLearningSessionSelection() {
@@ -715,4 +717,46 @@ function createEmptyPersistedSessionFlowState(): PersistedSessionFlowState {
     learningSessionSelection: null,
     trainingFlow: null,
   };
+}
+
+function preloadBackendSessionImages(games: BackendTrainingGame[]) {
+  const imageUrls = collectBackendImageUrls(games);
+
+  if (imageUrls.length === 0) {
+    return;
+  }
+
+  ExpoImage.prefetch(imageUrls, 'memory-disk').catch((error: unknown) => {
+    console.warn('[student-app] failed to preload backend session images', {
+      error,
+      imageCount: imageUrls.length,
+    });
+  });
+}
+
+function collectBackendImageUrls(value: unknown, imageUrls = new Set<string>()) {
+  if (typeof value === 'string') {
+    if (isLikelyImageUrl(value)) {
+      imageUrls.add(value);
+    }
+    return [...imageUrls];
+  }
+
+  if (Array.isArray(value)) {
+    value.forEach((item) => collectBackendImageUrls(item, imageUrls));
+    return [...imageUrls];
+  }
+
+  if (value && typeof value === 'object') {
+    Object.values(value).forEach((item) => collectBackendImageUrls(item, imageUrls));
+  }
+
+  return [...imageUrls];
+}
+
+function isLikelyImageUrl(value: string) {
+  return (
+    /^https?:\/\//.test(value) &&
+    /\.(png|jpe?g|webp|gif|bmp|svg)(?:[?#]|$)/i.test(value)
+  );
 }

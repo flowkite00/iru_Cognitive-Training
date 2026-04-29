@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
+  Image,
   Keyboard,
   Pressable,
   Text,
@@ -10,16 +11,18 @@ import {
   View,
 } from 'react-native';
 
+import elephantImage from '@/assets/images/elephant.png';
+
+import { styles } from './AgeEntryScreen.styles';
 import { authenticateAge, createChild, sanitizeAgeInput } from '../api';
 import { saveAgeSession } from '../model/store';
-import { styles } from './AgeEntryScreen.styles';
 
 const POST_LOGIN_ROUTE = '/session' as Href;
 const SCREEN_TEXT = {
   accessibilityAge: '\uB098\uC774',
   accessibilityStart: '\uC2DC\uC791\uD558\uAE30',
   errorInvalidAge:
-    '1\uC138\uBD80\uD130 18\uC138\uAE4C\uC9C0 \uC785\uB825\uD560 \uC218 \uC788\uC5B4\uC694.',
+    '6\uC138\uBD80\uD130 15\uC138\uAE4C\uC9C0 \uC785\uB825\uD560 \uC218 \uC788\uC5B4\uC694.',
   errorMissingAge: '\uB098\uC774\uB97C \uC785\uB825\uD574\uC8FC\uC138\uC694.',
   errorSaveChild:
     '\uC544\uB3D9 \uC815\uBCF4\uB97C \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.',
@@ -84,6 +87,14 @@ export function AgeEntryScreen() {
           <View style={styles.leafTop} />
           <View style={styles.leafBottom} />
 
+          <View pointerEvents="none" style={styles.mascotAnchor}>
+            <Image
+              accessibilityIgnoresInvertColors
+              source={elephantImage}
+              style={styles.mascotImage}
+            />
+          </View>
+
           <View style={styles.header}>
             <Text style={styles.title}>{SCREEN_TEXT.title}</Text>
             <Text style={styles.subtitle}>{SCREEN_TEXT.subtitle}</Text>
@@ -91,14 +102,6 @@ export function AgeEntryScreen() {
 
           <View style={styles.formRow}>
             <View style={styles.inputCard}>
-              <View pointerEvents="none" style={styles.mascotAnchor}>
-                <View style={styles.mascotGlow} />
-                <View style={styles.mascotBody} />
-                <View style={styles.mascotFace} />
-                <View style={styles.mascotEarLeft} />
-                <View style={styles.mascotEarRight} />
-              </View>
-
               <View style={styles.inputGroup}>
                 <View style={[styles.inputShell, errorMessage && styles.inputError]}>
                   {!ageInput && !isAgeInputFocused ? (

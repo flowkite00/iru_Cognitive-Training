@@ -37,8 +37,8 @@ index f2268a5..dd05516 100644
    compileSdkVersion getExtOrIntegerDefault("compileSdkVersion")
 +  ndkVersion getExtOrDefault("ndkVersion")
  
-   defaultConfig {
-     minSdkVersion getExtOrIntegerDefault("minSdkVersion")
+  defaultConfig {
+    minSdkVersion getExtOrIntegerDefault("minSdkVersion")
 diff --git a/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
 new file mode 100644
 index 0000000..76c92d5
@@ -63,6 +63,16 @@ index 71afd5d..620c3e8 100644
        loose: true
      }]],
      ast: true,
+diff --git a/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
+new file mode 100644
+index 0000000..e1c0210
+--- /dev/null
++++ b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
+@@ -0,0 +1,4 @@
++package com.worklets;
++
++public class WorkletsCorePackage extends WorkletsPackage {
++}
 diff --git a/node_modules/react-native-worklets-core/lib/module/plugin/index.js b/node_modules/react-native-worklets-core/lib/module/plugin/index.js
 index 71afd5d..620c3e8 100644
 --- a/node_modules/react-native-worklets-core/lib/module/plugin/index.js

@@ -1,4 +1,5 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { UseShadowMatchPlayResult } from '../model/useShadowMatchPlay';
 
@@ -16,6 +17,7 @@ export function ShadowMatchPlay({
   currentLevel,
   currentProblemNumber,
   handleOptionPress,
+  isPreparingAssets,
   phase,
   restart,
   selectedOptionId,
@@ -38,19 +40,22 @@ export function ShadowMatchPlay({
               {showSideHelper ? (
                 <View style={styles.introSidePreviewRow}>
                   <Image
-                    resizeMode="contain"
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
                     source={currentLevel.problemImage}
                     style={styles.introSideProblemImage}
                   />
                   <Image
-                    resizeMode="contain"
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
                     source={currentLevel.helperImage}
                     style={styles.introSideHelperImage}
                   />
                 </View>
               ) : (
                 <Image
-                  resizeMode="contain"
+                  cachePolicy="memory-disk"
+                  contentFit="contain"
                   source={currentLevel.problemImage}
                   style={styles.introProblemImage}
                 />
@@ -59,13 +64,18 @@ export function ShadowMatchPlay({
 
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ disabled: isPreparingAssets }}
+              disabled={isPreparingAssets}
               onPress={startGame}
               style={({ pressed }) => [
                 styles.startButton,
-                pressed && styles.buttonPressed,
+                isPreparingAssets && styles.startButtonDisabled,
+                pressed && !isPreparingAssets && styles.buttonPressed,
               ]}
             >
-              <Text style={styles.startButtonText}>{KOREAN_TEXT.start}</Text>
+              <Text style={styles.startButtonText}>
+                {isPreparingAssets ? '\uC900\uBE44 \uC911...' : KOREAN_TEXT.start}
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -83,14 +93,16 @@ export function ShadowMatchPlay({
               <View style={styles.sideBySideProblemRow}>
                 <View style={styles.sideProblemPanel}>
                   <Image
-                    resizeMode="contain"
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
                     source={currentLevel.problemImage}
                     style={styles.sideProblemImage}
                   />
                 </View>
                 <View style={styles.sideHelperPanel}>
                   <Image
-                    resizeMode="contain"
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
                     source={currentLevel.helperImage}
                     style={styles.sideHelperImage}
                   />
@@ -100,15 +112,17 @@ export function ShadowMatchPlay({
               <>
                 {currentLevel.helperImage ? (
                   <Image
-                    resizeMode="contain"
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
                     source={currentLevel.helperImage}
                     style={styles.helperImage}
                   />
                 ) : null}
               <Image
-                resizeMode="contain"
+                cachePolicy="memory-disk"
+                contentFit="contain"
                 source={currentLevel.problemImage}
-                    style={styles.problemImage}
+                style={styles.problemImage}
               />
               </>
             )}
@@ -131,7 +145,12 @@ export function ShadowMatchPlay({
                   ]}
                 >
                   <View style={styles.optionImageWrap}>
-                    <Image resizeMode="contain" source={option.image} style={styles.optionImage} />
+                    <Image
+                      cachePolicy="memory-disk"
+                      contentFit="contain"
+                      source={option.image}
+                      style={styles.optionImage}
+                    />
                   </View>
                   <View
                     style={[styles.optionLabelPill, isSelected && styles.optionLabelPillSelected]}
@@ -266,6 +285,9 @@ const styles = StyleSheet.create({
     minWidth: 180,
     paddingHorizontal: 28,
     paddingVertical: 15,
+  },
+  startButtonDisabled: {
+    opacity: 0.58,
   },
   startButtonText: {
     color: '#ffffff',

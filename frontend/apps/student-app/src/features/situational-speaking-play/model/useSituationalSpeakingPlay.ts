@@ -1,3 +1,4 @@
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 
@@ -67,6 +68,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   const selectedHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const roundStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
+  const audioPlayerRef = useRef<AudioPlayer | null>(null);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const completeRoundRef = useRef<(choice?: SituationalSpeakingChoice) => void>(() => undefined);
 
@@ -86,12 +88,56 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     }
   }, []);
 
+  const stopProblemAudio = useCallback(() => {
+    if (!audioPlayerRef.current) {
+      return;
+    }
+
+    audioPlayerRef.current.pause();
+    audioPlayerRef.current.remove();
+    audioPlayerRef.current = null;
+  }, []);
+
+  const playProblemAudio = useCallback(
+    (problem: SituationalSpeakingProblem) => {
+      stopProblemAudio();
+
+      if (!problem.audioUrl) {
+        return;
+      }
+
+      void setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: false,
+      });
+
+      try {
+        const player = createAudioPlayer(problem.audioUrl, {
+          downloadFirst: true,
+          keepAudioSessionActive: true,
+        });
+
+        audioPlayerRef.current = player;
+        player.play();
+      } catch (error) {
+        console.warn('[student-app] failed to play situational speaking audio', {
+          error,
+          questionId: problem.id,
+        });
+      }
+    },
+    [stopProblemAudio],
+  );
+
   const advanceRound = useCallback(() => {
     if (roundIndex >= sessionProblems.length - 1) {
+      stopProblemAudio();
       saveAssignedTrainingGameResults('language', resultHistoryRef.current);
       setSessionEnded(true);
       return;
     }
+
+    const nextProblem = sessionProblems[roundIndex + 1];
 
     setSelectedChoiceId(null);
     setRoundIndex((current) => current + 1);
@@ -99,8 +145,9 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     roundStartedAtRef.current = Date.now();
     roundTimeoutRef.current = setTimeout(() => {
       completeRoundRef.current();
-    }, sessionProblems[roundIndex + 1].answerTimeMs);
-  }, [roundIndex, sessionProblems]);
+    }, nextProblem.answerTimeMs);
+    playProblemAudio(nextProblem);
+  }, [playProblemAudio, roundIndex, sessionProblems, stopProblemAudio]);
 
   const completeRound = useCallback(
     (choice?: SituationalSpeakingChoice) => {
@@ -110,6 +157,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
       roundSettledRef.current = true;
       clearTimers();
+      stopProblemAudio();
       resultHistoryRef.current = [
         ...resultHistoryRef.current,
         toSituationalProblemResult({
@@ -129,7 +177,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
       advanceRound();
     },
-    [advanceRound, clearTimers, currentProblem, hasStarted, sessionEnded],
+    [advanceRound, clearTimers, currentProblem, hasStarted, sessionEnded, stopProblemAudio],
   );
 
   useEffect(() => {
@@ -151,7 +199,8 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     roundTimeoutRef.current = setTimeout(() => {
       completeRoundRef.current();
     }, sessionProblems[0].answerTimeMs);
-  }, [clearTimers, sessionProblems]);
+    playProblemAudio(sessionProblems[0]);
+  }, [clearTimers, playProblemAudio, sessionProblems]);
 
   const finishSessionDueToTime = useCallback(() => {
     if (!hasStarted || sessionEnded) {
@@ -159,6 +208,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     }
 
     clearTimers();
+    stopProblemAudio();
 
     if (!roundSettledRef.current) {
       roundSettledRef.current = true;
@@ -177,7 +227,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     saveAssignedTrainingGameResults('language', resultHistoryRef.current);
     setSelectedChoiceId(null);
     setSessionEnded(true);
-  }, [clearTimers, currentProblem, hasStarted, sessionEnded]);
+  }, [clearTimers, currentProblem, hasStarted, sessionEnded, stopProblemAudio]);
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
@@ -186,7 +236,13 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     resetKey: 'situational-speaking-session',
   });
 
-  useEffect(() => clearTimers, [clearTimers]);
+  useEffect(
+    () => () => {
+      clearTimers();
+      stopProblemAudio();
+    },
+    [clearTimers, stopProblemAudio],
+  );
 
   const phase = !hasStarted ? 'intro' : sessionEnded ? 'done' : 'playing';
   const remainingCount = sessionEnded ? 0 : Math.max(sessionProblems.length - roundIndex, 0);
