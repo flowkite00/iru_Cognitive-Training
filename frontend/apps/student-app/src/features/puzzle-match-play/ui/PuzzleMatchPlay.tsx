@@ -297,8 +297,8 @@ const styles = StyleSheet.create({
     width: 128,
   },
   introPreviewOptionImage: {
-    height: '80%',
-    width: '80%',
+    height: '100%',
+    width: '100%',
   },
   introPreviewOptions: {
     flexDirection: 'row',
@@ -379,9 +379,9 @@ const styles = StyleSheet.create({
     width: OPTION_FRAME_WIDTH,
   },
   optionImage: {
-    height: '78%',
+    height: '100%',
     position: 'absolute',
-    width: '78%',
+    width: '100%',
   },
   optionImageSelected: {
     opacity: 0.98,

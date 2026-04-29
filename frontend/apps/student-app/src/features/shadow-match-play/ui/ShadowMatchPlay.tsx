@@ -8,9 +8,6 @@ const KOREAN_TEXT = {
   title: '그림자 찾기',
   introDescription: '문제를 보고 알맞은 모양을 찾아보세요.',
   start: '시작하기',
-  doneTitle: '끝났어요!',
-  doneDescription: '모든 모양 문제를 다 풀어봤어요.',
-  restart: '다시하기',
 } as const;
 
 export function ShadowMatchPlay({
@@ -19,7 +16,6 @@ export function ShadowMatchPlay({
   handleOptionPress,
   isPreparingAssets,
   phase,
-  restart,
   selectedOptionId,
   startGame,
   totalProblemCount,
@@ -164,27 +160,6 @@ export function ShadowMatchPlay({
             })}
           </View>
         </>
-      ) : null}
-
-      {phase === 'done' ? (
-        <View style={styles.introArea}>
-          <View style={styles.introContent}>
-            <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
-            <Text style={styles.title}>{KOREAN_TEXT.doneTitle}</Text>
-            <Text style={styles.introDescription}>{KOREAN_TEXT.doneDescription}</Text>
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={restart}
-              style={({ pressed }) => [
-                styles.startButton,
-                pressed && styles.buttonPressed,
-              ]}
-            >
-              <Text style={styles.startButtonText}>{KOREAN_TEXT.restart}</Text>
-            </Pressable>
-          </View>
-        </View>
       ) : null}
     </View>
   );

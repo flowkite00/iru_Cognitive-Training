@@ -58,7 +58,6 @@ export function DigitSpanMemoryPlay({
   mode,
   outcome,
   pressedDigit,
-  resetSession,
   startGame,
   stage,
   transitionRemainingSeconds,
@@ -216,25 +215,6 @@ export function DigitSpanMemoryPlay({
           </View>
         ) : null}
 
-        {stage === 'finished' ? (
-          <View style={[styles.overlay, responsiveStyles.overlay]}>
-            <Text style={[styles.overlayTitle, responsiveStyles.overlayTitle]}>세션 종료</Text>
-            <Pressable
-              accessibilityLabel="restart digit span session"
-              accessibilityRole="button"
-              onPress={resetSession}
-              style={({ pressed }) => [
-                styles.restartButton,
-                responsiveStyles.restartButton,
-                pressed && styles.buttonPressed,
-              ]}
-            >
-              <Text style={[styles.restartButtonText, responsiveStyles.restartButtonText]}>
-                다시 시작
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
       </View>
     </View>
   );
@@ -351,16 +331,6 @@ function createResponsiveStyles(size: GameSize) {
     },
     overlayTitle: {
       fontSize: scaleValue(24, scale),
-    },
-    restartButton: {
-      borderRadius: scaleValue(8, scale),
-      marginTop: scaleValue(16, scale),
-      minWidth: scaleValue(120, scale),
-      paddingHorizontal: scaleValue(16, scale),
-      paddingVertical: scaleValue(10, scale),
-    },
-    restartButtonText: {
-      fontSize: scaleValue(15, scale),
     },
     startButton: {
       borderRadius: scaleValue(12, scale),
@@ -644,21 +614,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '900',
     textAlign: 'center',
-  },
-  restartButton: {
-    alignItems: 'center',
-    backgroundColor: '#6d91ad',
-    borderRadius: 8,
-    justifyContent: 'center',
-    marginTop: 16,
-    minWidth: 120,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  restartButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '900',
   },
   startButton: {
     alignItems: 'center',

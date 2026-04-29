@@ -36,6 +36,7 @@
         }
       ],
       "./plugins/withRestrictedLandscapeAndroid",
+      "./plugins/withSpeechRecognizerAndroid",
       [
         "react-native-vision-camera",
         {

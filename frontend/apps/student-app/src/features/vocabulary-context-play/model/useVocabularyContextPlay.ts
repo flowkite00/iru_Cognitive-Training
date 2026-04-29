@@ -25,12 +25,23 @@ import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
 } from '@/src/features/session-flow/types';
+import {
+  cancelSpeechRecognition,
+  startSpeechRecognition,
+  stopSpeechRecognition,
+  subscribeSpeechRecognition,
+  type SpeechRecognitionError,
+} from '@/src/shared/speech';
 
 import type { VocabularyContextPhase, VocabularyQuestion, VocabularyResponse } from './types';
 
 const EMPTY_STT_TRANSCRIPT = '';
 const STT_LISTENING_TEXT = '\uC74C\uC131\uC744 \uB4E3\uB294 \uC911\uC774\uC5D0\uC694...';
 const STT_DONE_TEXT = '\uC0DD\uAC01\uC744 \uC800\uC7A5\uD588\uC5B4\uC694.';
+const STT_EMPTY_TEXT = '\uB9D0\uC744 \uC778\uC2DD\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.';
+const STT_PERMISSION_TEXT = '\uB9C8\uC774\uD06C \uAD8C\uD55C\uC774 \uD544\uC694\uD574\uC694.';
+const STT_UNAVAILABLE_TEXT = '\uC774 \uAE30\uAE30\uC5D0\uC11C \uC74C\uC131 \uC778\uC2DD\uC744 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC5B4\uC694.';
+const STT_ERROR_TEXT = '\uC74C\uC131 \uC778\uC2DD\uC744 \uC2E4\uD328\uD588\uC5B4\uC694.';
 
 type VocabularySession = {
   answerSeconds: number;
@@ -48,6 +59,7 @@ export type UseVocabularyContextPlayResult = {
   phase: VocabularyContextPhase;
   remainingCount: number;
   selectedOptionId: string | null;
+  sttDebugText: string;
   sttSecondsLeft: number;
   sttText: string;
   totalCount: number;
@@ -62,12 +74,15 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answerSecondsLeft, setAnswerSecondsLeft] = useState(session.answerSeconds);
   const [sttSecondsLeft, setSttSecondsLeft] = useState(session.sttSeconds);
+  const [sttTranscript, setSttTranscript] = useState(EMPTY_STT_TRANSCRIPT);
+  const [sttStatusText, setSttStatusText] = useState(STT_LISTENING_TEXT);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [, setResponses] = useState<VocabularyResponse[]>([]);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const questionStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const sttTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
@@ -83,6 +98,9 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const goToStt = useCallback(
     (optionId: string | null) => {
       clearTimer();
+      sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      setSttTranscript(EMPTY_STT_TRANSCRIPT);
+      setSttStatusText(STT_LISTENING_TEXT);
       setSelectedOptionId(optionId);
       setSttSecondsLeft(session.sttSeconds);
       setPhase('stt');
@@ -148,6 +166,9 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     setSelectedOptionId(null);
     setAnswerSecondsLeft(session.answerSeconds);
     setSttSecondsLeft(session.sttSeconds);
+    sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+    setSttTranscript(EMPTY_STT_TRANSCRIPT);
+    setSttStatusText(STT_LISTENING_TEXT);
     const startedAt = Date.now();
     gameStartedAtRef.current = startedAt;
     questionStartedAtRef.current = startedAt;
@@ -162,14 +183,15 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     goToStt(optionId);
   };
 
-  const finishSttStep = () => {
+  const finishSttStep = useCallback(() => {
     if (phase !== 'stt') {
       return;
     }
 
-    appendResponse(EMPTY_STT_TRANSCRIPT);
+    void stopSpeechRecognition().catch(() => undefined);
+    appendResponse(sttTranscriptRef.current);
     moveToNextQuestion();
-  };
+  }, [appendResponse, moveToNextQuestion, phase]);
 
   const finishSessionDueToTime = useCallback(() => {
     if (phase === 'intro' || phase === 'done') {
@@ -177,7 +199,8 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     }
 
     clearTimer();
-    appendResponse(EMPTY_STT_TRANSCRIPT);
+    void cancelSpeechRecognition().catch(() => undefined);
+    appendResponse(phase === 'stt' ? sttTranscriptRef.current : EMPTY_STT_TRANSCRIPT);
     setPhase('done');
   }, [appendResponse, clearTimer, phase]);
 
@@ -220,7 +243,8 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     if (phase === 'stt' && sttSecondsLeft === 0) {
       const timeout = setTimeout(() => {
         clearTimer();
-        appendResponse(EMPTY_STT_TRANSCRIPT);
+        void stopSpeechRecognition().catch(() => undefined);
+        appendResponse(sttTranscriptRef.current);
         moveToNextQuestion();
       }, 0);
 
@@ -234,13 +258,64 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     }
   }, [phase]);
 
+  useEffect(() => {
+    if (phase !== 'stt') {
+      void cancelSpeechRecognition().catch(() => undefined);
+      return undefined;
+    }
+
+    let isActive = true;
+    const updateTranscript = (text: string) => {
+      if (!isActive) {
+        return;
+      }
+
+      sttTranscriptRef.current = text;
+      setSttTranscript(text);
+      setSttStatusText(STT_DONE_TEXT);
+    };
+    const unsubscribe = subscribeSpeechRecognition({
+      onEnd: () => {
+        if (isActive && sttTranscriptRef.current.length === 0) {
+          setSttStatusText(STT_EMPTY_TEXT);
+        }
+      },
+      onError: (error) => {
+        if (isActive && sttTranscriptRef.current.length === 0) {
+          setSttStatusText(toSttErrorText(error));
+        }
+      },
+      onPartialResult: updateTranscript,
+      onResult: updateTranscript,
+      onStart: () => {
+        if (isActive && sttTranscriptRef.current.length === 0) {
+          setSttStatusText(STT_LISTENING_TEXT);
+        }
+      },
+    });
+
+    void startSpeechRecognition('ko-KR').catch((error) => {
+      if (!isActive || sttTranscriptRef.current.length > 0) {
+        return;
+      }
+
+      setSttStatusText(toSttStartErrorText(error));
+    });
+
+    return () => {
+      isActive = false;
+      unsubscribe();
+      void cancelSpeechRecognition().catch(() => undefined);
+    };
+  }, [currentIndex, phase]);
+
   const sttText = useMemo(() => {
     if (phase !== 'stt') {
       return '';
     }
 
-    return sttSecondsLeft > 0 ? STT_LISTENING_TEXT : STT_DONE_TEXT;
-  }, [phase, sttSecondsLeft]);
+    return sttTranscript || sttStatusText;
+  }, [phase, sttStatusText, sttTranscript]);
 
   return {
     answerSecondsLeft,
@@ -260,6 +335,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     phase,
     remainingCount,
     selectedOptionId,
+    sttDebugText: sttTranscript,
     sttSecondsLeft,
     sttText,
     totalCount,
@@ -313,6 +389,40 @@ function toVocabularyProblemResult({
       trialStartedAt: questionStartedAt,
     }),
   };
+}
+
+function toSttErrorText(error: SpeechRecognitionError) {
+  if (error.code === 'INSUFFICIENT_PERMISSIONS') {
+    return STT_PERMISSION_TEXT;
+  }
+
+  if (error.code === 'NO_MATCH' || error.code === 'SPEECH_TIMEOUT') {
+    return STT_EMPTY_TEXT;
+  }
+
+  if (
+    error.code === 'NETWORK' ||
+    error.code === 'NETWORK_TIMEOUT' ||
+    error.code === 'SERVER'
+  ) {
+    return STT_UNAVAILABLE_TEXT;
+  }
+
+  return STT_ERROR_TEXT;
+}
+
+function toSttStartErrorText(error: unknown) {
+  const message = error instanceof Error ? error.message : '';
+
+  if (message.includes('permission')) {
+    return STT_PERMISSION_TEXT;
+  }
+
+  if (message.includes('not available')) {
+    return STT_UNAVAILABLE_TEXT;
+  }
+
+  return STT_ERROR_TEXT;
 }
 
 function readBackendVocabularySession(): VocabularySession {

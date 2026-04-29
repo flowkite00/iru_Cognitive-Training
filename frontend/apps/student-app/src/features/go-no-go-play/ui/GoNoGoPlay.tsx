@@ -14,9 +14,6 @@ const KOREAN_TEXT = {
     'GO\uAC00 \uB098\uC624\uBA74 \uBE68\uAC04 \uD48D\uC120\uC744 \uB204\uB974\uACE0, NO GO\uAC00 \uB098\uC624\uBA74 \uD30C\uB780 \uD48D\uC120\uC744 \uBCF4\uACE0 \uAE30\uB2E4\uB824\uC694.',
   start: '\uC2DC\uC791\uD558\uAE30',
   fixationGuide: '\uAC00\uC6B4\uB370\uB97C \uC798 \uBCF4\uACE0 \uC900\uBE44\uD574\uC694.',
-  doneTitle: '\uB05D\uB0AC\uC5B4\uC694!',
-  doneDescription: 'GO / NO GO \uB180\uC774\uB97C \uBAA8\uB450 \uB9C8\uCCE4\uC5B4\uC694.',
-  restart: '\uB2E4\uC2DC\uD558\uAE30',
 } as const;
 
 export function GoNoGoPlay({
@@ -101,18 +98,6 @@ export function GoNoGoPlay({
               <Image contentFit="contain" source={balloonImage} style={styles.stimulusImage} />
             </Animated.View>
           </View>
-        </View>
-      ) : null}
-
-      {phase === 'done' ? (
-        <View style={styles.centerContent}>
-          <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
-          <Text style={styles.title}>{KOREAN_TEXT.doneTitle}</Text>
-          <Text style={styles.description}>{KOREAN_TEXT.doneDescription}</Text>
-
-          <Pressable onPress={startGame} style={({ pressed }) => [styles.startButton, pressed && styles.pressed]}>
-            <Text style={styles.startButtonText}>{KOREAN_TEXT.restart}</Text>
-          </Pressable>
         </View>
       ) : null}
     </View>
