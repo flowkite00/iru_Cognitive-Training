@@ -7,7 +7,12 @@ import elephantImage from '@/assets/images/session_elephant.png';
 
 import { styles } from './SessionSelectScreen.styles';
 import { startTrainingSession } from '../api';
-import { getAgeSession, getTrainingSessionNo, saveLearningSessionSelection } from '../model/store';
+import {
+  clearSessionFlow,
+  getAgeSession,
+  getTrainingSessionNo,
+  saveLearningSessionSelection,
+} from '../model/store';
 import type { LearningSessionId } from '../types';
 
 type SessionOption = {
@@ -101,6 +106,7 @@ const NEXT_ROUTE = '/face-check' as Href;
 const SCREEN_TEXT = {
   errorMissingChild: '아동 정보가 없어요.',
   errorStartSession: '세션을 시작하지 못했어요.',
+  backToAgeEntry: '나이 입력으로',
   session: '세션',
   start: '시작하기',
   subtitle: '하고 싶은 놀이 묶음을 골라주세요',
@@ -141,6 +147,11 @@ export function SessionSelectScreen() {
     } finally {
       setPendingSessionId(null);
     }
+  };
+
+  const handleAgeEntryPress = () => {
+    clearSessionFlow();
+    router.replace('/');
   };
 
   return (
@@ -235,6 +246,21 @@ export function SessionSelectScreen() {
             <Text style={styles.startButtonText}>
               {SCREEN_TEXT.session} {selectedSession.id} {SCREEN_TEXT.start}
             </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityLabel={SCREEN_TEXT.backToAgeEntry}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isSubmitting }}
+            disabled={isSubmitting}
+            onPress={handleAgeEntryPress}
+            style={({ pressed }) => [
+              styles.ageEntryButton,
+              isSubmitting && styles.sessionButtonDisabled,
+              pressed && !isSubmitting && styles.sessionButtonPressed,
+            ]}
+          >
+            <Text style={styles.ageEntryButtonText}>{SCREEN_TEXT.backToAgeEntry}</Text>
           </Pressable>
 
           <Text style={[styles.feedbackText, !errorMessage && styles.feedbackTextHidden]}>
