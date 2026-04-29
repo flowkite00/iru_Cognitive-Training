@@ -66,8 +66,12 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
                 ).stream()
                 .collect(Collectors.groupingBy(ShadowProblemRepository.ShadowChoiceRecord::problemId));
 
-        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId = findProblemAssets(problems, "source");
-        Map<Long, GameAssetRepository.ProblemAssetRecord> angleAssetsByProblemId = findProblemAssets(problems, "angle");
+        Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> problemAssetsByRole =
+                findProblemAssetsByRole(problems, List.of("source", "angle"));
+        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("source", Map.of());
+        Map<Long, GameAssetRepository.ProblemAssetRecord> angleAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("angle", Map.of());
         Map<Long, String> choiceImageUrlsByChoiceId = findChoiceImageUrls(choicesByProblemId);
 
         List<ShadowQuestion> questions = problems.stream()
@@ -204,20 +208,23 @@ public class ShadowGameService implements GamePayloadGenerator<ShadowGameConfig>
         );
     }
 
-    private Map<Long, GameAssetRepository.ProblemAssetRecord> findProblemAssets(
+    private Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> findProblemAssetsByRole(
             List<ShadowProblemRepository.ShadowProblemRecord> problems,
-            String role
+            List<String> roles
     ) {
         return gameAssetRepository.findProblemAssets(
                         problems.stream()
                                 .map(ShadowProblemRepository.ShadowProblemRecord::problemId)
                                 .toList(),
-                        List.of(role)
+                        roles
                 ).stream()
-                .collect(Collectors.toMap(
-                        GameAssetRepository.ProblemAssetRecord::problemId,
-                        asset -> asset,
-                        (left, right) -> left
+                .collect(Collectors.groupingBy(
+                        GameAssetRepository.ProblemAssetRecord::assetRole,
+                        Collectors.toMap(
+                                GameAssetRepository.ProblemAssetRecord::problemId,
+                                asset -> asset,
+                                (left, right) -> left
+                        )
                 ));
     }
 
