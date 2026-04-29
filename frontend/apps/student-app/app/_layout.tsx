@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { BackHandler } from 'react-native';
 import 'react-native-reanimated';
 
+import { MainBgmController } from '@/src/shared/audio';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage';
 
 export default function RootLayout() {
@@ -26,6 +27,7 @@ export default function RootLayout() {
 
   return (
     <>
+      <MainBgmController />
       <Stack screenOptions={{ gestureEnabled: false, headerShown: false }} />
       <StatusBar hidden />
     </>

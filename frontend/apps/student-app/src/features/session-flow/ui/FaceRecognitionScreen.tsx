@@ -4,13 +4,15 @@ import { useCallback, useMemo, useState } from 'react';
 import { Image, Modal, Pressable, Text, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 
+import leftEarImage from '@/assets/images/ear_l.png';
+import rightEarImage from '@/assets/images/ear_r.png';
+import noseImage from '@/assets/images/nose.png';
+
 import { styles } from './FaceRecognitionScreen.styles';
 import { MediaPipeCameraPreview } from './MediaPipeCameraPreview';
+import { saveFaceRecognitionResult } from '../model/store';
 import { useFaceRecognitionGate } from '../model/useFaceRecognitionGate';
 
-const leftEarImage = require('../../../../assets/images/ear_l.png');
-const rightEarImage = require('../../../../assets/images/ear_r.png');
-const noseImage = require('../../../../assets/images/nose.png');
 const NEXT_ROUTE = '/main' as Href;
 const DEFAULT_REMAINING_SECONDS = 6;
 const DEFAULT_STATUS_TEXT = '얼굴을 화면에 맞춰주세요.';
@@ -38,6 +40,13 @@ export function FaceRecognitionScreen() {
     onCompleted: () => undefined,
   });
   const handleConfirm = useCallback(() => {
+    router.replace(NEXT_ROUTE);
+  }, []);
+  const handleSkip = useCallback(() => {
+    saveFaceRecognitionResult({
+      recognizedAt: Date.now(),
+      source: 'manual',
+    });
     router.replace(NEXT_ROUTE);
   }, []);
 
@@ -133,6 +142,18 @@ export function FaceRecognitionScreen() {
               <Text style={styles.timerText}>{remainingSeconds}초</Text>
             </View>
           </View>
+
+          <Pressable
+            accessibilityLabel="카메라 인식 건너뛰기"
+            accessibilityRole="button"
+            onPress={handleSkip}
+            style={({ pressed }) => [
+              styles.skipButton,
+              pressed && styles.skipButtonPressed,
+            ]}
+          >
+            <Text style={styles.skipButtonText}>건너뛰기(삭제예정)</Text>
+          </Pressable>
 
           <View style={[styles.faceGuide, guideLayout.guide as ViewStyle]}>
             <Image
