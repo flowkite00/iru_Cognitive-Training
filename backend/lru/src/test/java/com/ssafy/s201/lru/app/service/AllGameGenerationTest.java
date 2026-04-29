@@ -408,7 +408,6 @@ class AllGameGenerationTest {
         assertEquals(80, result.goRate());
         assertEquals(800, result.sdMs());
         assertEquals(1200, result.isiMs());
-        assertEquals(300, result.fixationMs());
         assertEquals(40, result.questions().size());
 
         long goCount = result.questions().stream()

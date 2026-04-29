@@ -14,8 +14,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class GoNoGoGameService implements GamePayloadGenerator<GoNoGoGameConfig> {
 
-    private static final int FIXATION_MS = 300;
-
     @Override
     public GameType supports() {
         return GameType.GO_NOGO;
@@ -50,7 +48,6 @@ public class GoNoGoGameService implements GamePayloadGenerator<GoNoGoGameConfig>
                 goRate,
                 sdMs,
                 isiMs,
-                FIXATION_MS,
                 questions
         );
     }
