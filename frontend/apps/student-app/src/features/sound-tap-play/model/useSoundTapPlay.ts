@@ -48,6 +48,7 @@ type SoundTapSession = {
 };
 
 type TimedSoundTapTrialResult = SoundTapTrialResult & {
+  signalStartedAt: number | null;
   submittedAt: number;
   trialStartedAt: number | null;
 };
@@ -97,8 +98,8 @@ const createNativeBeepPlayers = (): NativeBeepPlayers | null => {
   }
 
   return {
-    target: createAudioPlayer(targetBeepSource, { downloadFirst: true, keepAudioSessionActive: true }),
-    nonTarget: createAudioPlayer(nonTargetBeepSource, { downloadFirst: true, keepAudioSessionActive: true }),
+    target: createAudioPlayer(targetBeepSource, { keepAudioSessionActive: true }),
+    nonTarget: createAudioPlayer(nonTargetBeepSource, { keepAudioSessionActive: true }),
   };
 };
 
@@ -185,11 +186,14 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
   };
 
   const appendResult = (result: SoundTapTrialResult) => {
+    const submittedAt = Date.now();
+
     setResults((prevResults) => [
       ...prevResults,
       {
         ...result,
-        submittedAt: Date.now(),
+        signalStartedAt: signalStartedAtRef.current,
+        submittedAt,
         trialStartedAt: trialStartedAtRef.current,
       },
     ]);
@@ -270,7 +274,7 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     }
 
     const reactionTimeMs =
-      signalStartedAtRef.current === null ? null : Math.max(0, Math.round(performance.now() - signalStartedAtRef.current));
+      signalStartedAtRef.current === null ? null : Math.max(0, Date.now() - signalStartedAtRef.current);
 
     completeTrial({
       correct: currentTrial.go,
@@ -338,7 +342,7 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
       signalStartedAtRef.current = null;
       trialStartedAtRef.current = Date.now();
       timeoutRef.current = setTimeout(() => {
-        signalStartedAtRef.current = performance.now();
+        signalStartedAtRef.current = Date.now();
         setPhase('signal');
         playSignal(currentTrial.go, audioContextRef.current, nativeBeepPlayersRef.current);
       }, currentTrial.jitterMs);
@@ -467,16 +471,21 @@ function toSoundTapProblemResult(
   gameStartedAt: number | null,
 ): GameProblemResult {
   const response = result.errorType === 'premature' || result.reactionTimeMs !== null;
+  const durationMs = Math.max(
+    0,
+    result.submittedAt - (result.signalStartedAt ?? result.trialStartedAt ?? result.submittedAt),
+  );
 
   return {
     answerChangeCount: 0,
-    durationMs: result.reactionTimeMs ?? result.responseTimeMs,
+    durationMs,
     isCorrect: result.correct,
     orderNo: index + 1,
     presentedPayload: JSON.stringify(result),
     problemId: null,
     resultPayload: {
       difficultyLevel: result.difficultyLevel,
+      durationMs,
       errorType: result.errorType,
       go: result.go,
       jitterMs: result.jitterMs,

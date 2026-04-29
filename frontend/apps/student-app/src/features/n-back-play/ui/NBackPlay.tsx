@@ -17,13 +17,14 @@ const KOREAN_TEXT = {
     '\uD654\uBA74\uC5D0 \uB098\uC628 \uAC04\uC2DD\uC774 \uBA87 \uC7A5\uBA74 \uC804\uC5D0 \uB098\uC654\uB358 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD0ED\uD574\uC8FC\uC138\uC694.',
   hint1: '\uAC04\uC2DD\uC774 \uB098\uC624\uBA74 \uBA3C\uC800 \uAE30\uC5B5\uD574\uC694.',
   hint2: '\uC774\uC804 \uAC04\uC2DD\uACFC \uAC19\uB2E4\uACE0 \uC0DD\uAC01\uD558\uBA74 \uD654\uBA74\uC744 \uD0ED\uD574\uC694.',
-  instruction: '\uAC19\uC740 \uAC04\uC2DD\uC774\uBA74 \uD0ED\uD574\uC8FC\uC138\uC694',
+  instruction: '\uC7A5\uBA74 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD0ED\uD574\uC8FC\uC138\uC694',
   start: '\uC2DC\uC791\uD558\uAE30',
   tapHint: '\uAC19\uC73C\uBA74 \uD0ED\uD558\uAE30',
   title: 'N-BACK',
 } as const;
 
 export function NBackPlay({
+  currentBackLevel,
   currentSnack,
   hasSubmittedResponse,
   introSnackImages,
@@ -50,7 +51,11 @@ export function NBackPlay({
     >
       <View style={[styles.overlay, SHOW_DEBUG_BORDERS && styles.debugOverlay]}>
         <View style={styles.instructionWrap}>
+          <View style={styles.backLevelBadge}>
+            <Text style={styles.backLevelText}>{currentBackLevel}-BACK</Text>
+          </View>
           <Animated.Text style={styles.instructionText}>
+            {currentBackLevel}
             {KOREAN_TEXT.instruction}
           </Animated.Text>
         </View>
@@ -69,6 +74,7 @@ export function NBackPlay({
                 hasSubmittedResponse && styles.snackPressed,
               ]}
             >
+              {hasSubmittedResponse ? <View style={styles.tapFeedbackRing} /> : null}
               <Animated.Image
                 source={currentSnack}
                 style={[
@@ -155,15 +161,33 @@ const styles = StyleSheet.create({
   },
   instructionText: {
     color: '#7a4a1d',
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: '800',
     textAlign: 'center',
   },
   instructionWrap: {
     alignSelf: 'center',
+    alignItems: 'center',
     position: 'absolute',
     top: '4%',
     zIndex: 2,
+  },
+  backLevelBadge: {
+    alignItems: 'center',
+    backgroundColor: '#fff2a8',
+    borderColor: '#7a4a1d',
+    borderRadius: 999,
+    borderWidth: 2,
+    justifyContent: 'center',
+    marginBottom: 8,
+    minWidth: 112,
+    paddingHorizontal: 18,
+    paddingVertical: 7,
+  },
+  backLevelText: {
+    color: '#7a4a1d',
+    fontSize: 20,
+    fontWeight: '900',
   },
   introAreaText: {
     color: '#8a7f53',
@@ -255,7 +279,7 @@ const styles = StyleSheet.create({
     transform: [{ translateX: 6 }],
   },
   snackPressed: {
-    opacity: 0.92,
+    opacity: 1,
   },
   snackStage: {
     alignItems: 'center',
@@ -266,6 +290,15 @@ const styles = StyleSheet.create({
   },
   snackTouchPressed: {
     opacity: 0.82,
+  },
+  tapFeedbackRing: {
+    backgroundColor: 'rgba(255, 232, 102, 0.38)',
+    borderColor: '#f0b429',
+    borderRadius: 160,
+    borderWidth: 8,
+    height: 300,
+    position: 'absolute',
+    width: 300,
   },
   startButton: {
     alignItems: 'center',

@@ -161,8 +161,8 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   previewImage: {
-    height: 142,
-    width: 100,
+    height: 180,
+    width: 128,
   },
   startButton: {
     alignItems: 'center',
@@ -195,18 +195,18 @@ const styles = StyleSheet.create({
   stimulusButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 340,
-    minWidth: 256,
+    minHeight: 420,
+    minWidth: 300,
   },
   stimulusImage: {
-    height: 318,
-    width: 223,
+    height: 390,
+    width: 274,
   },
   feedbackStage: {
     alignItems: 'center',
-    height: 374,
+    height: 440,
     justifyContent: 'center',
-    width: 330,
+    width: 340,
   },
   pressed: {
     opacity: 0.85,

@@ -19,7 +19,7 @@ const DIGIT_BUTTON_HEIGHT = 88;
 const KEYPAD_GAP = 16;
 const KEYPAD_GRID_WIDTH = DIGIT_BUTTON_WIDTH * 3 + KEYPAD_GAP * 2;
 const RESPONSIVE_BASE_WIDTH = 560;
-const RESPONSIVE_BASE_HEIGHT = 520;
+const RESPONSIVE_BASE_HEIGHT = 620;
 const MIN_UI_SCALE = 0.72;
 const MAX_UI_SCALE = 1.22;
 
@@ -51,6 +51,7 @@ export function DigitSpanMemoryPlay({
   currentProblem,
   enteredDigits,
   expectedDigits,
+  handleDeletePress,
   handleDigitPress,
   inputLocked,
   isSpeaking,
@@ -182,6 +183,22 @@ export function DigitSpanMemoryPlay({
                 })}
               </View>
             ))}
+            <Pressable
+              accessibilityLabel="delete last digit"
+              accessibilityRole="button"
+              disabled={inputLocked || enteredDigits.length === 0}
+              onPress={handleDeletePress}
+              style={({ pressed }) => [
+                styles.deleteButton,
+                responsiveStyles.deleteButton,
+                (inputLocked || enteredDigits.length === 0) && styles.digitButtonDisabled,
+                pressed && !inputLocked && enteredDigits.length > 0 && styles.buttonPressed,
+              ]}
+            >
+              <Text style={[styles.deleteButtonText, responsiveStyles.deleteButtonText]}>
+                지우기
+              </Text>
+            </Pressable>
           </View>
         </View>
 
@@ -272,6 +289,16 @@ function createResponsiveStyles(size: GameSize) {
     },
     digitText: {
       fontSize: scaleValue(40, scale),
+    },
+    deleteButton: {
+      borderRadius: scaleValue(12, scale),
+      borderWidth: Math.max(2, scaleValue(2, scale)),
+      height: scaleValue(66, scale),
+      shadowRadius: scaleValue(7, scale),
+      width: keypadGridWidth,
+    },
+    deleteButtonText: {
+      fontSize: scaleValue(24, scale),
     },
     gameShell: {
       padding: scaleValue(10, scale),
@@ -498,6 +525,26 @@ const styles = StyleSheet.create({
   },
   digitTextActive: {
     color: '#51300e',
+  },
+  deleteButton: {
+    alignItems: 'center',
+    backgroundColor: '#f7fbff',
+    borderColor: '#8eb1cf',
+    borderRadius: 12,
+    borderWidth: 2,
+    elevation: 4,
+    height: 66,
+    justifyContent: 'center',
+    shadowColor: '#6e93b1',
+    shadowOffset: { height: 4, width: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 7,
+    width: KEYPAD_GRID_WIDTH,
+  },
+  deleteButtonText: {
+    color: '#31536d',
+    fontSize: 24,
+    fontWeight: '900',
   },
   gameShell: {
     flex: 1,

@@ -1,5 +1,8 @@
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import targetImage from '@/assets/images/games/attention/sound-tap/candy.png';
+import nonTargetImage from '@/assets/images/games/attention/sound-tap/icecream.png';
+
 import type { UseSoundTapPlayResult } from '../model/useSoundTapPlay';
 
 const KOREAN_TEXT = {
@@ -23,8 +26,8 @@ const KOREAN_TEXT = {
   falseAlarm: '참기 실패',
 } as const;
 
-const TARGET_IMAGE = require('../../../../assets/images/games/attention/sound-tap/candy.png');
-const NON_TARGET_IMAGE = require('../../../../assets/images/games/attention/sound-tap/icecream.png');
+const TARGET_IMAGE = targetImage;
+const NON_TARGET_IMAGE = nonTargetImage;
 
 export function SoundTapPlay({
   currentTrial,
@@ -154,8 +157,8 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   demoImage: {
-    height: 112,
-    width: 112,
+    height: 152,
+    width: 152,
   },
   startButton: {
     alignItems: 'center',
@@ -198,11 +201,12 @@ const styles = StyleSheet.create({
     width: 18,
   },
   signalImage: {
-    height: '22%',
+    height: '32%',
     position: 'absolute',
-    width: '22%',
+    width: '32%',
   },
   responseGuide: {
+    display: 'none',
     bottom: 16,
     color: '#7a7a7a',
     fontSize: 13,
