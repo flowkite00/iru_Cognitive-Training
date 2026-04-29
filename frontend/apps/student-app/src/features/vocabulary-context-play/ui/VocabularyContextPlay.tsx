@@ -8,8 +8,6 @@ const KOREAN_TEXT = {
   intro:
     '문장을 읽고 밑줄 친 말의 뜻을 골라요. 답을 고른 뒤에는 왜 그렇게 생각했는지 10초 동안 말해요.',
   start: '시작하기',
-  level: '단계',
-  answerTime: '답변',
   sttTime: '말하기',
   sttPrompt: '왜 그렇게 생각했나요?',
   sttGuide: '지금은 STT 더미 수집 중이에요.',
@@ -20,7 +18,6 @@ const KOREAN_TEXT = {
 } as const;
 
 export function VocabularyContextPlay({
-  answerSecondsLeft,
   currentQuestion,
   finishSttStep,
   phase,
@@ -44,18 +41,11 @@ export function VocabularyContextPlay({
 
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
-          <View style={styles.badgeRow}>
-            <Text style={styles.badgeText}>
-              {KOREAN_TEXT.level} {currentQuestion.level}
-            </Text>
-            <Text style={styles.badgeText}>
-              {KOREAN_TEXT.answerTime} {answerSecondsLeft}s
-            </Text>
-          </View>
-
           <View style={styles.promptCard}>
-            <Text style={styles.passage}>{renderPassage(currentQuestion.passage, currentQuestion.targetWord)}</Text>
-            <Text style={styles.question}>{currentQuestion.question}</Text>
+            <Text style={styles.passage}>{currentQuestion.passage}</Text>
+            <Text style={styles.question}>
+              {renderTextWithTargetWord(currentQuestion.question, currentQuestion.targetWord)}
+            </Text>
           </View>
 
           <View style={styles.optionGrid}>
@@ -108,18 +98,19 @@ export function VocabularyContextPlay({
   );
 }
 
-function renderPassage(passage: string, targetWord: string) {
-  const targetIndex = passage.indexOf(targetWord);
+function renderTextWithTargetWord(text: string, targetWord: string) {
+  const target = targetWord.trim();
+  const targetIndex = target ? text.indexOf(target) : -1;
 
   if (targetIndex < 0) {
-    return passage;
+    return text;
   }
 
   return (
     <>
-      {passage.slice(0, targetIndex)}
-      <Text style={styles.targetWord}>{targetWord}</Text>
-      {passage.slice(targetIndex + targetWord.length)}
+      {text.slice(0, targetIndex)}
+      <Text style={styles.targetWord}>{target}</Text>
+      {text.slice(targetIndex + target.length)}
     </>
   );
 }
@@ -168,23 +159,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 24,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 12,
-  },
-  badgeText: {
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 999,
-    borderWidth: 2,
-    color: '#242424',
-    fontSize: 13,
-    fontWeight: '800',
-    overflow: 'hidden',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
   },
   promptCard: {
     alignItems: 'center',

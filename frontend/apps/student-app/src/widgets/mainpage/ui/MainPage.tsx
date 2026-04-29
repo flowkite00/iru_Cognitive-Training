@@ -43,7 +43,7 @@ type MainArea = {
   buildingStyle: StyleProp<ImageStyle>;
 };
 
-const LOGIN_ROUTE = '/' as const;
+const SESSION_SELECT_ROUTE = '/session' as const;
 const COMPLETE_ROUTE = '/complete' as const;
 const MAIN_PAGE_TEXT = {
   attention: '\uC8FC\uC758\uB825',
@@ -177,7 +177,7 @@ export function MainPage() {
 
   const handleLoginDebugPress = () => {
     clearSessionFlow();
-    router.replace(LOGIN_ROUTE);
+    router.replace(SESSION_SELECT_ROUTE);
   };
 
   const handleStageLayout = useCallback((event: LayoutChangeEvent) => {

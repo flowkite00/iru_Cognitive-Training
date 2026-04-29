@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, type ImageSourcePropType } from 'react-native';
 
@@ -37,6 +38,7 @@ const LOCAL_SNACK_IMAGES = [
 ] as const satisfies readonly ImageSourcePropType[];
 
 export type UseNBackPlayResult = {
+  currentBackLevel: number;
   currentSnack: ImageSourcePropType | null;
   hasSubmittedResponse: boolean;
   introSnackImages: readonly ImageSourcePropType[];
@@ -63,6 +65,7 @@ export function useNBackPlay(): UseNBackPlayResult {
   const [snackScale] = useState(() => new Animated.Value(2));
 
   const currentTrial = session.problems[currentIndex] ?? null;
+  const currentBackLevel = currentTrial?.backLevel ?? session.problems[0]?.backLevel ?? 1;
   const currentSnack = currentTrial ? getSnackSource(session, currentTrial) : null;
   const introSnackImages = useMemo(
     () => LOCAL_SNACK_IMAGES,
@@ -147,12 +150,12 @@ export function useNBackPlay(): UseNBackPlayResult {
 
   useEffect(() => {
     Animated.spring(snackScale, {
-      damping: hasSubmittedResponse ? 10 : 14,
+      damping: hasSubmittedResponse ? 8 : 14,
       mass: 0.9,
-      stiffness: hasSubmittedResponse ? 180 : 220,
-      toValue: hasSubmittedResponse ? 2.12 : 2,
+      stiffness: hasSubmittedResponse ? 260 : 220,
+      toValue: hasSubmittedResponse ? 2.28 : 2,
       useNativeDriver: true,
-      velocity: hasSubmittedResponse ? 1.2 : 0,
+      velocity: hasSubmittedResponse ? 1.8 : 0,
     }).start();
   }, [hasSubmittedResponse, snackScale]);
 
@@ -169,6 +172,7 @@ export function useNBackPlay(): UseNBackPlayResult {
       return;
     }
 
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const startedAt = shownAtRef.current ?? Date.now();
     const reactionTimeMs = Date.now() - startedAt;
     const trialResult = buildNBackTrialResult({
@@ -222,6 +226,7 @@ export function useNBackPlay(): UseNBackPlayResult {
   };
 
   return {
+    currentBackLevel,
     currentSnack,
     hasSubmittedResponse,
     introSnackImages,

@@ -103,6 +103,11 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
       stopProblemAudio();
 
       if (!problem.audioUrl) {
+        if (__DEV__) {
+          console.warn('[student-app situational audio] missing audio url', {
+            questionId: problem.id,
+          });
+        }
         return;
       }
 
@@ -112,8 +117,14 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
       });
 
       try {
+        if (__DEV__) {
+          console.warn('[student-app situational audio] play', {
+            questionId: problem.id,
+            url: problem.audioUrl,
+          });
+        }
+
         const player = createAudioPlayer(problem.audioUrl, {
-          downloadFirst: true,
           keepAudioSessionActive: true,
         });
 
@@ -322,7 +333,11 @@ function toSituationalProblem(
   const questionId = requireString(backendQuestion, 'questionId', context);
   const contextImageUrl = optionalString(backendQuestion, 'contextImageUrl') ?? null;
   const contextImage = readContextImage(contextImageUrl, `${context}.contextImageUrl`);
-  const audioUrl = optionalString(backendQuestion, 'audioUrl') ?? '';
+  const audioUrl =
+    optionalString(backendQuestion, 'audioUrl') ??
+    optionalString(backendQuestion, 'speechAudioUrl') ??
+    optionalString(backendQuestion, 'questionAudioUrl') ??
+    '';
   const questionText =
     optionalString(backendQuestion, 'question') ?? 'Choose the right response.';
   const options = requireArray(backendQuestion.options, `${context}.options`)
