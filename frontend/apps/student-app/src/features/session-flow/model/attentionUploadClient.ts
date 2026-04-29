@@ -7,6 +7,7 @@ import type { SessionAttentionUploadPayload } from './store';
 export type AttentionUploadResult = {
   message: string;
   ok: boolean;
+  uploadedSamples: number;
   uploadedAtMs: number;
   uploadedSummaries: number;
   uploadedWindows: number;
@@ -27,6 +28,7 @@ export const uploadAttentionSession = async (
     return {
       message: 'attention upload API base URL is empty; kept local only.',
       ok: true,
+      uploadedSamples: 0,
       uploadedAtMs: Date.now(),
       uploadedSummaries: 0,
       uploadedWindows: 0,
@@ -38,6 +40,7 @@ export const uploadAttentionSession = async (
     `${API_BASE_URL}/app/training-sessions/${encodeURIComponent(payload.trainingSessionId)}/attention/batch`,
     {
       body: JSON.stringify({
+        samples: payload.samples,
         summaries,
         windows: payload.windows,
       }),
@@ -53,6 +56,7 @@ export const uploadAttentionSession = async (
     return {
       message: `attention upload failed status=${response.status}`,
       ok: false,
+      uploadedSamples: 0,
       uploadedAtMs,
       uploadedSummaries: 0,
       uploadedWindows: 0,
@@ -60,8 +64,9 @@ export const uploadAttentionSession = async (
   }
 
   return {
-    message: `attention uploaded windows=${payload.windows.length} summaries=${summaries.length}`,
+    message: `attention uploaded samples=${payload.samples.length} windows=${payload.windows.length} summaries=${summaries.length}`,
     ok: true,
+    uploadedSamples: payload.samples.length,
     uploadedAtMs,
     uploadedSummaries: summaries.length,
     uploadedWindows: payload.windows.length,
