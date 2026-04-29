@@ -9,14 +9,15 @@ import type { UseGoNoGoPlayResult } from '../model/useGoNoGoPlay';
 
 const KOREAN_TEXT = {
   area: '\uC8FC\uC758\uB825',
-  title: 'GO & NO GO',
+  title: 'GO & NO GO - \uD48D\uC120 \uD130\uB728\uB9AC\uAE30',
   description:
-    'GO\uAC00 \uB098\uC624\uBA74 \uBE68\uAC04 \uD48D\uC120\uC744 \uB204\uB974\uACE0, NO GO\uAC00 \uB098\uC624\uBA74 \uD30C\uB780 \uD48D\uC120\uC744 \uBCF4\uACE0 \uAE30\uB2E4\uB824\uC694.',
+    '\uBE68\uAC04 \uD48D\uC120\uC740 \uBE60\uB974\uAC8C \uD1A1! \uD30C\uB780 \uD48D\uC120\uC740 \uC190\uC744 \uBA48\uCD94\uACE0 \uAE30\uB2E4\uB824\uC694.',
+  redBalloonName: '\uBE68\uAC04 \uD48D\uC120',
+  redBalloonDescription: '\uBCF4\uC774\uBA74 \uD1A1! \uB20C\uB7EC\uC694.',
+  blueBalloonName: '\uD30C\uB780 \uD48D\uC120',
+  blueBalloonDescription: '\uBCF4\uC774\uBA74 \uBA48\uCDA4! \uAE30\uB2E4\uB824\uC694.',
   start: '\uC2DC\uC791\uD558\uAE30',
   fixationGuide: '\uAC00\uC6B4\uB370\uB97C \uC798 \uBCF4\uACE0 \uC900\uBE44\uD574\uC694.',
-  doneTitle: '\uB05D\uB0AC\uC5B4\uC694!',
-  doneDescription: 'GO / NO GO \uB180\uC774\uB97C \uBAA8\uB450 \uB9C8\uCCE4\uC5B4\uC694.',
-  restart: '\uB2E4\uC2DC\uD558\uAE30',
 } as const;
 
 export function GoNoGoPlay({
@@ -61,8 +62,16 @@ export function GoNoGoPlay({
           <Text style={styles.description}>{KOREAN_TEXT.description}</Text>
 
           <View style={styles.balloonPreviewRow}>
-            <Image contentFit="contain" source={redBalloonImage} style={styles.previewImage} />
-            <Image contentFit="contain" source={blueBalloonImage} style={styles.previewImage} />
+            <View style={styles.balloonGuide}>
+              <Image contentFit="contain" source={redBalloonImage} style={styles.previewImage} />
+              <Text style={[styles.balloonName, styles.redBalloonName]}>{KOREAN_TEXT.redBalloonName}</Text>
+              <Text style={styles.balloonDescription}>{KOREAN_TEXT.redBalloonDescription}</Text>
+            </View>
+            <View style={styles.balloonGuide}>
+              <Image contentFit="contain" source={blueBalloonImage} style={styles.previewImage} />
+              <Text style={[styles.balloonName, styles.blueBalloonName]}>{KOREAN_TEXT.blueBalloonName}</Text>
+              <Text style={styles.balloonDescription}>{KOREAN_TEXT.blueBalloonDescription}</Text>
+            </View>
           </View>
 
           <Pressable onPress={startGame} style={({ pressed }) => [styles.startButton, pressed && styles.pressed]}>
@@ -103,18 +112,6 @@ export function GoNoGoPlay({
           </View>
         </View>
       ) : null}
-
-      {phase === 'done' ? (
-        <View style={styles.centerContent}>
-          <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
-          <Text style={styles.title}>{KOREAN_TEXT.doneTitle}</Text>
-          <Text style={styles.description}>{KOREAN_TEXT.doneDescription}</Text>
-
-          <Pressable onPress={startGame} style={({ pressed }) => [styles.startButton, pressed && styles.pressed]}>
-            <Text style={styles.startButtonText}>{KOREAN_TEXT.restart}</Text>
-          </Pressable>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -140,7 +137,7 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#242424',
-    fontSize: 34,
+    fontSize: 32,
     fontWeight: '900',
     marginBottom: 14,
     textAlign: 'center',
@@ -155,14 +152,48 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   balloonPreviewRow: {
-    alignItems: 'flex-start',
+    alignItems: 'stretch',
     flexDirection: 'row',
-    gap: 44,
-    marginBottom: 28,
+    flexWrap: 'wrap',
+    gap: 18,
+    justifyContent: 'center',
+    marginBottom: 22,
+    maxWidth: 620,
+  },
+  balloonGuide: {
+    alignItems: 'center',
+    borderColor: '#242424',
+    borderRadius: 22,
+    borderWidth: 2,
+    height: 218,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    width: 210,
   },
   previewImage: {
-    height: 142,
-    width: 100,
+    height: 118,
+    width: 88,
+  },
+  balloonName: {
+    fontSize: 18,
+    fontWeight: '900',
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  redBalloonName: {
+    color: '#e64b45',
+  },
+  blueBalloonName: {
+    color: '#3c78ad',
+  },
+  balloonDescription: {
+    color: '#555555',
+    fontSize: 15,
+    fontWeight: '700',
+    lineHeight: 22,
+    marginTop: 6,
+    textAlign: 'center',
   },
   startButton: {
     alignItems: 'center',
@@ -195,18 +226,18 @@ const styles = StyleSheet.create({
   stimulusButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 340,
-    minWidth: 256,
+    minHeight: 420,
+    minWidth: 300,
   },
   stimulusImage: {
-    height: 318,
-    width: 223,
+    height: 390,
+    width: 274,
   },
   feedbackStage: {
     alignItems: 'center',
-    height: 374,
+    height: 440,
     justifyContent: 'center',
-    width: 330,
+    width: 340,
   },
   pressed: {
     opacity: 0.85,

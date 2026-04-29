@@ -12,7 +12,7 @@ import type {
   PuzzleMatchProblem,
 } from './types';
 
-const OPTION_SCALE = 0.78;
+const OPTION_SCALE = 1;
 
 export type UsePuzzleMatchPlayResult = {
   boardImage: ImageSourcePropType;
@@ -20,6 +20,7 @@ export type UsePuzzleMatchPlayResult = {
   handleOptionSelect: (option: PuzzleMatchOption) => void;
   introOptionImages: readonly ImageSourcePropType[];
   isInteractionLocked: boolean;
+  isPreparingAssets: boolean;
   isSessionComplete: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   phase: PuzzleMatchPhase;

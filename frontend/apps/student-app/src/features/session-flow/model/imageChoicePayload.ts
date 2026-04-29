@@ -4,6 +4,7 @@ import type { BackendGameLevel, GameProblemResult } from '../types';
 import {
   getPayloadLevels,
   optionalNumber,
+  optionalString,
   requireArray,
   requireBoolean,
   requireNumber,
@@ -25,6 +26,7 @@ export type BackendImageChoiceOption = {
 export type BackendImageChoiceProblem = {
   answerTimeMs: number;
   boardImage: ImageSourcePropType;
+  boardImageUrl: string;
   difficultyLevel: number;
   options: BackendImageChoiceOption[];
   questionId: string;
@@ -175,17 +177,30 @@ function readBackendImageChoiceProblem(
   if (!options.some((option) => option.isAnswer)) {
     throw new Error(`${context}.options: expected answer option.`);
   }
+  const boardImageUrl = readBoardImageUrl(backendQuestion, context);
 
   return {
     answerTimeMs: config.answerTimeMs,
-    boardImage: toImageSource(
-      requireString(backendQuestion, 'boardImageUrl', context),
-      `${context}.boardImageUrl`,
-    ),
+    boardImage: toImageSource(boardImageUrl, `${context}.boardImageUrl`),
+    boardImageUrl,
     difficultyLevel: config.difficultyLevel,
     options,
     questionId: String(requireNumber(backendQuestion, 'questionId', context)),
   };
+}
+
+function readBoardImageUrl(backendQuestion: Record<string, unknown>, context: string) {
+  const imageUrl =
+    optionalString(backendQuestion, 'boardImageUrl') ??
+    optionalString(backendQuestion, 'questionImageUrl') ??
+    optionalString(backendQuestion, 'problemImageUrl') ??
+    optionalString(backendQuestion, 'imageUrl');
+
+  if (!imageUrl) {
+    return requireString(backendQuestion, 'boardImageUrl', context);
+  }
+
+  return imageUrl;
 }
 
 function readBackendImageChoiceOption(

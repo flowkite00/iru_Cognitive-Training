@@ -1,5 +1,15 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  Animated,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ImageSourcePropType,
+  type PanResponderGestureState,
+} from 'react-native';
 
 import type { PuzzleMatchOption } from '../model/types';
 import type { UsePuzzleMatchPlayResult } from '../model/usePuzzleMatchPlay';
@@ -9,6 +19,14 @@ const TILE_GAP = 10;
 const BOARD_FRAME_SIZE = TILE_SIZE * 3 + TILE_GAP * 2 + 36;
 const OPTION_TILE_SIZE = Math.floor((BOARD_FRAME_SIZE - TILE_GAP) / 2);
 const OPTION_FRAME_WIDTH = OPTION_TILE_SIZE * 2 + TILE_GAP;
+const DROP_TARGET_HIT_SLOP = 24;
+
+type DropTargetRect = {
+  height: number;
+  width: number;
+  x: number;
+  y: number;
+};
 
 const KOREAN_TEXT = {
   area: '\uBB38\uC81C \uD574\uACB0',
@@ -25,14 +43,66 @@ export function PuzzleMatchPlay({
   handleOptionSelect,
   introOptionImages,
   isInteractionLocked,
+  isPreparingAssets,
   phase,
   selectedChoiceId,
   startGame,
 }: UsePuzzleMatchPlayResult) {
+  const dropTargetRef = useRef<View>(null);
+  const dropTargetRectRef = useRef<DropTargetRect | null>(null);
+  const [isDropTargetActive, setIsDropTargetActive] = useState(false);
+
+  const measureDropTarget = useCallback(() => {
+    requestAnimationFrame(() => {
+      dropTargetRef.current?.measureInWindow((x, y, width, height) => {
+        dropTargetRectRef.current = { height, width, x, y };
+      });
+    });
+  }, []);
+
+  const handleDragStateChange = useCallback(
+    (isDragging: boolean, gestureState?: PanResponderGestureState) => {
+      if (!isDragging || !gestureState) {
+        setIsDropTargetActive(false);
+        return;
+      }
+
+      setIsDropTargetActive(
+        isPointInsideDropTarget(gestureState.moveX, gestureState.moveY, dropTargetRectRef.current),
+      );
+    },
+    [],
+  );
+
+  const handleOptionDrop = useCallback(
+    (option: PuzzleMatchOption, gestureState: PanResponderGestureState) => {
+      setIsDropTargetActive(false);
+
+      if (isInteractionLocked) {
+        return false;
+      }
+
+      const isInsideBoard = isPointInsideDropTarget(
+        gestureState.moveX,
+        gestureState.moveY,
+        dropTargetRectRef.current,
+      );
+
+      if (!isInsideBoard) {
+        return false;
+      }
+
+      handleOptionSelect(option);
+      return true;
+    },
+    [handleOptionSelect, isInteractionLocked],
+  );
+
   if (phase === 'intro') {
     return (
       <PuzzleMatchIntroSection
         boardImage={boardImage}
+        isPreparingAssets={isPreparingAssets}
         onStart={startGame}
         optionImages={introOptionImages}
       />
@@ -45,10 +115,16 @@ export function PuzzleMatchPlay({
 
   return (
     <View style={styles.content}>
-      <PuzzleMatchBoardSection boardImage={currentProblem.boardImage} />
+      <PuzzleMatchBoardSection
+        boardImage={currentProblem.boardImage}
+        dropTargetRef={dropTargetRef}
+        isDropTargetActive={isDropTargetActive}
+        onLayout={measureDropTarget}
+      />
       <PuzzleMatchOptionSection
         isInteractionLocked={isInteractionLocked}
-        onOptionSelect={handleOptionSelect}
+        onDragStateChange={handleDragStateChange}
+        onOptionDrop={handleOptionDrop}
         options={currentProblem.options}
         selectedChoiceId={selectedChoiceId}
       />
@@ -58,12 +134,14 @@ export function PuzzleMatchPlay({
 
 type PuzzleMatchIntroSectionProps = {
   boardImage: ImageSourcePropType;
+  isPreparingAssets: boolean;
   onStart: () => void;
   optionImages: readonly ImageSourcePropType[];
 };
 
 function PuzzleMatchIntroSection({
   boardImage,
+  isPreparingAssets,
   onStart,
   optionImages,
 }: PuzzleMatchIntroSectionProps) {
@@ -100,10 +178,18 @@ function PuzzleMatchIntroSection({
       <Pressable
         accessibilityLabel="start puzzle match game"
         accessibilityRole="button"
+        accessibilityState={{ disabled: isPreparingAssets }}
+        disabled={isPreparingAssets}
         onPress={onStart}
-        style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+        style={({ pressed }) => [
+          styles.startButton,
+          isPreparingAssets && styles.startButtonDisabled,
+          pressed && !isPreparingAssets && styles.buttonPressed,
+        ]}
       >
-        <Text style={styles.startButtonText}>{KOREAN_TEXT.start}</Text>
+        <Text style={styles.startButtonText}>
+          {isPreparingAssets ? '준비 중...' : KOREAN_TEXT.start}
+        </Text>
       </Pressable>
     </View>
   );
@@ -111,16 +197,29 @@ function PuzzleMatchIntroSection({
 
 type PuzzleMatchBoardSectionProps = {
   boardImage: ImageSourcePropType;
+  dropTargetRef: RefObject<View | null>;
+  isDropTargetActive: boolean;
+  onLayout: () => void;
 };
 
-function PuzzleMatchBoardSection({ boardImage }: PuzzleMatchBoardSectionProps) {
+function PuzzleMatchBoardSection({
+  boardImage,
+  dropTargetRef,
+  isDropTargetActive,
+  onLayout,
+}: PuzzleMatchBoardSectionProps) {
   return (
     <View style={styles.leftPanel}>
       <View style={styles.titleBlock}>
         <Text style={styles.title}>{KOREAN_TEXT.instruction}</Text>
       </View>
 
-      <View style={styles.boardCard}>
+      <View
+        collapsable={false}
+        onLayout={onLayout}
+        ref={dropTargetRef}
+        style={[styles.boardCard, isDropTargetActive && styles.boardCardDropActive]}
+      >
         <View style={styles.boardImageFrame}>
           <Image
             cachePolicy="memory-disk"
@@ -136,14 +235,16 @@ function PuzzleMatchBoardSection({ boardImage }: PuzzleMatchBoardSectionProps) {
 
 type PuzzleMatchOptionSectionProps = {
   isInteractionLocked: boolean;
-  onOptionSelect: (option: PuzzleMatchOption) => void;
+  onDragStateChange: (isDragging: boolean, gestureState?: PanResponderGestureState) => void;
+  onOptionDrop: (option: PuzzleMatchOption, gestureState: PanResponderGestureState) => boolean;
   options: readonly PuzzleMatchOption[];
   selectedChoiceId: number | null;
 };
 
 function PuzzleMatchOptionSection({
   isInteractionLocked,
-  onOptionSelect,
+  onDragStateChange,
+  onOptionDrop,
   options,
   selectedChoiceId,
 }: PuzzleMatchOptionSectionProps) {
@@ -155,7 +256,8 @@ function PuzzleMatchOptionSection({
             isDisabled={isInteractionLocked}
             isSelected={option.choiceId === selectedChoiceId}
             key={option.choiceId}
-            onPress={() => onOptionSelect(option)}
+            onDragStateChange={onDragStateChange}
+            onDrop={onOptionDrop}
             option={option}
           />
         ))}
@@ -167,27 +269,79 @@ function PuzzleMatchOptionSection({
 type PuzzleMatchOptionCardProps = {
   isDisabled: boolean;
   isSelected: boolean;
-  onPress: () => void;
+  onDragStateChange: (isDragging: boolean, gestureState?: PanResponderGestureState) => void;
+  onDrop: (option: PuzzleMatchOption, gestureState: PanResponderGestureState) => boolean;
   option: PuzzleMatchOption;
 };
 
 function PuzzleMatchOptionCard({
   isDisabled,
   isSelected,
-  onPress,
+  onDragStateChange,
+  onDrop,
   option,
 }: PuzzleMatchOptionCardProps) {
+  const [pan] = useState(() => new Animated.ValueXY());
+  const [isDragging, setIsDragging] = useState(false);
+
+  const resetPosition = useCallback(() => {
+    Animated.spring(pan, {
+      friction: 18,
+      tension: 180,
+      toValue: { x: 0, y: 0 },
+      useNativeDriver: true,
+    }).start();
+  }, [pan]);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gestureState) =>
+          !isDisabled && (Math.abs(gestureState.dx) > 4 || Math.abs(gestureState.dy) > 4),
+        onPanResponderGrant: (_, gestureState) => {
+          pan.stopAnimation();
+          pan.setValue({ x: 0, y: 0 });
+          setIsDragging(true);
+          onDragStateChange(true, gestureState);
+        },
+        onPanResponderMove: (_, gestureState) => {
+          pan.setValue({ x: gestureState.dx, y: gestureState.dy });
+          onDragStateChange(true, gestureState);
+        },
+        onPanResponderRelease: (_, gestureState) => {
+          setIsDragging(false);
+          onDragStateChange(false);
+          onDrop(option, gestureState);
+          resetPosition();
+        },
+        onPanResponderTerminate: () => {
+          setIsDragging(false);
+          onDragStateChange(false);
+          resetPosition();
+        },
+        onShouldBlockNativeResponder: () => true,
+        onStartShouldSetPanResponder: () => !isDisabled,
+      }),
+    [isDisabled, onDragStateChange, onDrop, option, pan, resetPosition],
+  );
+
   return (
-    <Pressable
+    <Animated.View
+      {...panResponder.panHandlers}
       accessibilityLabel={`option ${option.optionIndex}`}
       accessibilityRole="button"
-      disabled={isDisabled}
-      onPress={onPress}
-      style={({ pressed }) => [
+      accessibilityState={{ disabled: isDisabled, selected: isSelected }}
+      style={[
         styles.optionCard,
         isSelected && styles.optionCardSelected,
         isDisabled && !isSelected && styles.optionCardLocked,
-        pressed && styles.optionCardPressed,
+        isDragging && styles.optionCardDragging,
+        {
+          transform: [
+            ...pan.getTranslateTransform(),
+            { scale: isSelected ? 1.03 : isDragging ? 1.04 : 1 },
+          ],
+        },
       ]}
     >
       <View style={[styles.optionBadge, isSelected && styles.optionBadgeSelected]}>
@@ -205,7 +359,20 @@ function PuzzleMatchOptionCard({
           { transform: [{ scale: option.optionScale }] },
         ]}
       />
-    </Pressable>
+    </Animated.View>
+  );
+}
+
+function isPointInsideDropTarget(x: number, y: number, target: DropTargetRect | null) {
+  if (!target) {
+    return false;
+  }
+
+  return (
+    x >= target.x - DROP_TARGET_HIT_SLOP &&
+    x <= target.x + target.width + DROP_TARGET_HIT_SLOP &&
+    y >= target.y - DROP_TARGET_HIT_SLOP &&
+    y <= target.y + target.height + DROP_TARGET_HIT_SLOP
   );
 }
 
@@ -220,12 +387,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginLeft: 40,
     overflow: 'hidden',
-    padding: 18,
+    padding: 0,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.08,
     shadowRadius: 18,
     width: BOARD_FRAME_SIZE,
+  },
+  boardCardDropActive: {
+    backgroundColor: '#fff8d7',
+    borderColor: '#d9a548',
+    shadowOpacity: 0.16,
   },
   boardImage: {
     height: '100%',
@@ -297,8 +469,8 @@ const styles = StyleSheet.create({
     width: 128,
   },
   introPreviewOptionImage: {
-    height: '80%',
-    width: '80%',
+    height: '100%',
+    width: '100%',
   },
   introPreviewOptions: {
     flexDirection: 'row',
@@ -359,8 +531,13 @@ const styles = StyleSheet.create({
   optionCardLocked: {
     opacity: 0.35,
   },
-  optionCardPressed: {
-    transform: [{ scale: 0.98 }],
+  optionCardDragging: {
+    elevation: 8,
+    shadowColor: '#2f2c24',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    zIndex: 10,
   },
   optionCardSelected: {
     backgroundColor: '#2f2c24',
@@ -370,7 +547,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.18,
     shadowRadius: 18,
-    transform: [{ scale: 1.03 }],
   },
   optionGrid: {
     flexDirection: 'row',
@@ -379,9 +555,9 @@ const styles = StyleSheet.create({
     width: OPTION_FRAME_WIDTH,
   },
   optionImage: {
-    height: '78%',
+    height: '100%',
     position: 'absolute',
-    width: '78%',
+    width: '100%',
   },
   optionImageSelected: {
     opacity: 0.98,
@@ -399,6 +575,9 @@ const styles = StyleSheet.create({
     minWidth: 200,
     paddingHorizontal: 28,
     paddingVertical: 16,
+  },
+  startButtonDisabled: {
+    opacity: 0.58,
   },
   startButtonText: {
     color: '#ffffff',

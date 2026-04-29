@@ -1,5 +1,8 @@
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import targetImage from '@/assets/images/games/attention/sound-tap/candy.png';
+import nonTargetImage from '@/assets/images/games/attention/sound-tap/icecream.png';
+
 import type { UseSoundTapPlayResult } from '../model/useSoundTapPlay';
 
 const KOREAN_TEXT = {
@@ -13,27 +16,17 @@ const KOREAN_TEXT = {
   nonTarget: '비표적',
   tapNow: '지금 톡!',
   hold: '기다려요',
-  doneTitle: '끝났어요!',
-  doneDescription: '소리 듣기 놀이를 모두 마쳤어요.',
-  restart: '다시하기',
-  correctCount: '잘한 문제',
-  meanRt: '평균 반응',
-  omission: '놓친 소리',
-  early: '조기 탭',
-  falseAlarm: '참기 실패',
 } as const;
 
-const TARGET_IMAGE = require('../../../../assets/images/games/attention/sound-tap/candy.png');
-const NON_TARGET_IMAGE = require('../../../../assets/images/games/attention/sound-tap/icecream.png');
+const TARGET_IMAGE = targetImage;
+const NON_TARGET_IMAGE = nonTargetImage;
 
 export function SoundTapPlay({
   currentTrial,
   handleTap,
   isGoSignal,
   phase,
-  responseTimeMs,
   startGame,
-  summary,
   targetPosition,
 }: UseSoundTapPlayResult) {
   const showTarget = phase === 'signal';
@@ -79,40 +72,9 @@ export function SoundTapPlay({
               resizeMode="contain"
             />
           ) : null}
-
-          <Text style={styles.responseGuide}>응답 시간 {responseTimeMs}ms</Text>
-        </View>
-      ) : null}
-
-      {phase === 'done' ? (
-        <View style={styles.centerContent}>
-          <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
-          <Text style={styles.title}>{KOREAN_TEXT.doneTitle}</Text>
-          <Text style={styles.description}>{KOREAN_TEXT.doneDescription}</Text>
-
-          <View style={styles.summaryGrid}>
-            <SummaryItem label={KOREAN_TEXT.correctCount} value={`${summary.correctCount}`} />
-            <SummaryItem label={KOREAN_TEXT.meanRt} value={summary.meanReactionTimeMs ? `${summary.meanReactionTimeMs}ms` : '-'} />
-            <SummaryItem label={KOREAN_TEXT.omission} value={`${summary.omissionCount}`} />
-            <SummaryItem label={KOREAN_TEXT.early} value={`${summary.prematureCount}`} />
-            <SummaryItem label={KOREAN_TEXT.falseAlarm} value={`${summary.falseAlarmCount}`} />
-          </View>
-
-          <Pressable onPress={startGame} style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}>
-            <Text style={styles.startButtonText}>{KOREAN_TEXT.restart}</Text>
-          </Pressable>
         </View>
       ) : null}
     </Pressable>
-  );
-}
-
-function SummaryItem({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.summaryItem}>
-      <Text style={styles.summaryLabel}>{label}</Text>
-      <Text style={styles.summaryValue}>{value}</Text>
-    </View>
   );
 }
 
@@ -154,8 +116,8 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   demoImage: {
-    height: 112,
-    width: 112,
+    height: 152,
+    width: 152,
   },
   startButton: {
     alignItems: 'center',
@@ -198,48 +160,9 @@ const styles = StyleSheet.create({
     width: 18,
   },
   signalImage: {
-    height: '22%',
+    height: '32%',
     position: 'absolute',
-    width: '22%',
-  },
-  responseGuide: {
-    bottom: 16,
-    color: '#7a7a7a',
-    fontSize: 13,
-    fontWeight: '700',
-    left: 0,
-    position: 'absolute',
-    right: 0,
-    textAlign: 'center',
-  },
-  summaryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    justifyContent: 'center',
-    marginBottom: 24,
-    maxWidth: 560,
-  },
-  summaryItem: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 10,
-    borderWidth: 2,
-    minWidth: 96,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  summaryLabel: {
-    color: '#5b5b5b',
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  summaryValue: {
-    color: '#242424',
-    fontSize: 18,
-    fontWeight: '900',
+    width: '32%',
   },
   buttonPressed: {
     opacity: 0.82,

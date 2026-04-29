@@ -43,7 +43,7 @@ type MainArea = {
   buildingStyle: StyleProp<ImageStyle>;
 };
 
-const LOGIN_ROUTE = '/' as const;
+const SESSION_SELECT_ROUTE = '/session' as const;
 const COMPLETE_ROUTE = '/complete' as const;
 const MAIN_PAGE_TEXT = {
   attention: '\uC8FC\uC758\uB825',
@@ -54,10 +54,10 @@ const MAIN_PAGE_TEXT = {
   problemSolving: '\uBB38\uC81C\uD574\uACB0',
 } as const;
 const SUN_ENCOURAGEMENT_MESSAGES = [
-  '\uC624\uB298\uC740 \uC8FC\uC758\uB825 \uB180\uC774\uB97C \uC2DC\uC791\uD574\uBCFC\uAE4C\uC694?',
+  '\uC8FC\uC758\uB825 \uAC8C\uC784\uBD80\uD130 \uC2DC\uC791\uD574\uBCFC\uAE4C\uC694?',
   '\uC88B\uC544\uC694, \uC774\uBC88\uC5D4 \uAE30\uC5B5\uB825\uC744 \uBC18\uC9DD \uAE68\uC6CC\uBCFC\uAE4C\uC694?',
   '언어 놀이로 말의 힘을 꺼내봐요!',
-  '\uBB38\uC81C\uD574\uACB0 \uB180\uC774\uB3C4 \uCC9C\uCC9C\uD788 \uD480\uC5B4\uBCF4\uBA74 \uD560 \uC218 \uC788\uC5B4\uC694!',
+  '\uC774\uC81C \uB9C8\uC9C0\uB9C9 \uBB38\uC81C\uD574\uACB0 \uAC8C\uC784\uC774\uC5D0\uC694! \uD654\uC774\uD305!',
 ] as const;
 
 const LOCKED_AREA_MESSAGES: Record<TrainingAreaId, string> = {
@@ -177,7 +177,7 @@ export function MainPage() {
 
   const handleLoginDebugPress = () => {
     clearSessionFlow();
-    router.replace(LOGIN_ROUTE);
+    router.replace(SESSION_SELECT_ROUTE);
   };
 
   const handleStageLayout = useCallback((event: LayoutChangeEvent) => {

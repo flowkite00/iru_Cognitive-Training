@@ -5,6 +5,7 @@ import type { ImageSourcePropType } from 'react-native';
 import {
   getPayloadLevels,
   optionalNumber,
+  optionalString,
   requireArray,
   requireBoolean,
   requireNumber,
@@ -18,6 +19,7 @@ import { createResultTiming } from '@/src/features/session-flow/model/resultTimi
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  waitForBackendSessionImages,
 } from '@/src/features/session-flow/model/store';
 import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
@@ -73,7 +75,10 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     }
 
     setIsPreparingAssets(true);
-    await preloadShadowImages(sequence);
+    await Promise.all([
+      waitForBackendSessionImages(),
+      preloadShadowImages(sequence),
+    ]);
     setCurrentIndex(0);
     setSelectedOptionId(null);
     roundSettledRef.current = false;
@@ -250,6 +255,13 @@ function toShadowLevel(
 ): ShadowMatchLevel {
   const backendQuestion = requireRecord(question, context);
   const questionId = String(requireNumber(backendQuestion, 'questionId', context));
+  const angleImageUrl =
+    optionalString(backendQuestion, 'angleImageUrl') ??
+    optionalString(backendQuestion, 'angleUrl') ??
+    optionalString(backendQuestion, 'angleURL');
+  const angleImage = angleImageUrl
+    ? toImageSource(angleImageUrl, `${context}.angleImageUrl`)
+    : undefined;
   const options = requireArray(backendQuestion.options, `${context}.options`)
     .map((option, index) => toShadowOption(option, `${context}.options[${index}]`, index))
     .sort((first, second) => first.optionOrder - second.optionOrder);
@@ -263,6 +275,8 @@ function toShadowLevel(
     answerId: answer.id,
     answerTimeMs: Math.max(config.answerTimeMs, MIN_SHADOW_ANSWER_TIME_MS),
     difficultyLevel: config.difficultyLevel,
+    helperImage: angleImage,
+    helperImagePosition: angleImage ? 'side' : undefined,
     guideText: '같은 그림자를 찾아보세요',
     id: `backend-shadow-${config.levelIndex}-${questionId}`,
     options,

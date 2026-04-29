@@ -1,32 +1,25 @@
-import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { UseVocabularyContextPlayResult } from '../model/useVocabularyContextPlay';
 
 const KOREAN_TEXT = {
-  title: '어휘 맥락 이해',
+  title: '어휘 맥락 이해 - 무슨 뜻일까요',
   intro:
-    '문장을 읽고 밑줄 친 말의 뜻을 골라요. 답을 고른 뒤에는 왜 그렇게 생각했는지 10초 동안 말해요.',
+    '문장 속 힌트를 찾아 밑줄 친 말의 뜻을 골라요.\n이번 문제는 왜 그렇게 생각했는지 말로 설명해줘야 해요!',
   start: '시작하기',
-  level: '단계',
-  answerTime: '답변',
   sttTime: '말하기',
   sttPrompt: '왜 그렇게 생각했나요?',
-  sttGuide: '지금은 STT 더미 수집 중이에요.',
+  sttGuide: '답을 고른 이유를 지금 말해주세요!',
   skipStt: '말하기 끝내기',
-  doneTitle: '끝났어요!',
-  doneDescription: '어휘 맥락 이해 놀이를 모두 마쳤어요.',
-  nextGame: '다음 게임으로',
 } as const;
 
 export function VocabularyContextPlay({
-  answerSecondsLeft,
   currentQuestion,
   finishSttStep,
   phase,
   selectOption,
-  selectedOptionId,
   startGame,
+  sttDebugText,
   sttSecondsLeft,
   sttText,
 }: UseVocabularyContextPlayResult) {
@@ -44,18 +37,11 @@ export function VocabularyContextPlay({
 
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
-          <View style={styles.badgeRow}>
-            <Text style={styles.badgeText}>
-              {KOREAN_TEXT.level} {currentQuestion.level}
-            </Text>
-            <Text style={styles.badgeText}>
-              {KOREAN_TEXT.answerTime} {answerSecondsLeft}s
-            </Text>
-          </View>
-
           <View style={styles.promptCard}>
-            <Text style={styles.passage}>{renderPassage(currentQuestion.passage, currentQuestion.targetWord)}</Text>
-            <Text style={styles.question}>{currentQuestion.question}</Text>
+            <Text style={styles.passage}>{currentQuestion.passage}</Text>
+            <Text style={styles.question}>
+              {renderTextWithTargetWord(currentQuestion.question, currentQuestion.targetWord)}
+            </Text>
           </View>
 
           <View style={styles.optionGrid}>
@@ -81,9 +67,14 @@ export function VocabularyContextPlay({
               {KOREAN_TEXT.sttTime} {sttSecondsLeft}s
             </Text>
             <Text style={styles.sttText}>{sttText}</Text>
-            <Text style={styles.selectedText}>
-              선택한 답: {selectedOptionId ? selectedOptionId.toUpperCase() : '시간 초과'}
-            </Text>
+            {__DEV__ ? (
+              <View style={styles.sttDebugBox}>
+                <Text style={styles.sttDebugLabel}>DEBUG STT - 삭제 예정</Text>
+                <Text style={styles.sttDebugText}>
+                  {sttDebugText.length > 0 ? sttDebugText : '(인식된 텍스트 없음)'}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           <Pressable onPress={finishSttStep} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
@@ -91,35 +82,23 @@ export function VocabularyContextPlay({
           </Pressable>
         </View>
       ) : null}
-
-      {phase === 'done' ? (
-        <View style={styles.centerContent}>
-          <Text style={styles.title}>{KOREAN_TEXT.doneTitle}</Text>
-          <Text style={styles.description}>{KOREAN_TEXT.doneDescription}</Text>
-          <Pressable
-            onPress={() => router.replace('/games/language/inference-speaking')}
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.primaryButtonText}>{KOREAN_TEXT.nextGame}</Text>
-          </Pressable>
-        </View>
-      ) : null}
     </View>
   );
 }
 
-function renderPassage(passage: string, targetWord: string) {
-  const targetIndex = passage.indexOf(targetWord);
+function renderTextWithTargetWord(text: string, targetWord: string) {
+  const target = targetWord.trim();
+  const targetIndex = target ? text.indexOf(target) : -1;
 
   if (targetIndex < 0) {
-    return passage;
+    return text;
   }
 
   return (
     <>
-      {passage.slice(0, targetIndex)}
-      <Text style={styles.targetWord}>{targetWord}</Text>
-      {passage.slice(targetIndex + targetWord.length)}
+      {text.slice(0, targetIndex)}
+      <Text style={styles.targetWord}>{target}</Text>
+      {text.slice(targetIndex + target.length)}
     </>
   );
 }
@@ -136,18 +115,18 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#242424',
-    fontSize: 30,
+    fontSize: 34,
     fontWeight: '900',
     marginBottom: 14,
     textAlign: 'center',
   },
   description: {
     color: '#4d4d4d',
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '600',
-    lineHeight: 26,
+    lineHeight: 28,
     marginBottom: 26,
-    maxWidth: 640,
+    maxWidth: 620,
     textAlign: 'center',
   },
   primaryButton: {
@@ -160,31 +139,14 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: {
     color: '#ffffff',
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: '800',
   },
   questionContent: {
     alignItems: 'center',
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 12,
-  },
-  badgeText: {
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 999,
-    borderWidth: 2,
-    color: '#242424',
-    fontSize: 13,
-    fontWeight: '800',
-    overflow: 'hidden',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    paddingHorizontal: 48,
   },
   promptCard: {
     alignItems: 'center',
@@ -193,33 +155,38 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 2,
     marginBottom: 18,
-    maxWidth: 660,
+    maxWidth: 860,
     paddingHorizontal: 24,
     paddingVertical: 20,
+    width: '92%',
   },
   passage: {
     color: '#242424',
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: '700',
-    lineHeight: 28,
-    marginBottom: 12,
+    lineHeight: 33,
+    marginBottom: 16,
     textAlign: 'center',
   },
   targetWord: {
+    color: '#242424',
+    fontWeight: '900',
     textDecorationLine: 'underline',
   },
   question: {
     color: '#5b5b5b',
-    fontSize: 15,
+    fontSize: 20,
     fontWeight: '800',
+    lineHeight: 30,
     textAlign: 'center',
   },
   optionGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
-    justifyContent: 'center',
-    maxWidth: 720,
+    gap: 18,
+    justifyContent: 'space-between',
+    maxWidth: 920,
+    width: '92%',
   },
   optionButton: {
     alignItems: 'center',
@@ -228,16 +195,16 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 2,
     justifyContent: 'center',
-    minHeight: 60,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    width: 240,
+    minHeight: 78,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    width: '48%',
   },
   optionText: {
     color: '#242424',
-    fontSize: 15,
+    fontSize: 19,
     fontWeight: '800',
-    lineHeight: 20,
+    lineHeight: 27,
     textAlign: 'center',
   },
   sttCard: {
@@ -252,34 +219,56 @@ const styles = StyleSheet.create({
   },
   sttPrompt: {
     color: '#242424',
-    fontSize: 22,
+    fontSize: 26,
     fontWeight: '900',
     marginBottom: 8,
     textAlign: 'center',
   },
   sttGuide: {
     color: '#555555',
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: '700',
+    lineHeight: 25,
     marginBottom: 12,
     textAlign: 'center',
   },
   sttTimer: {
     color: '#8b5e23',
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: '900',
     marginBottom: 8,
   },
   sttText: {
     color: '#242424',
-    fontSize: 16,
+    fontSize: 19,
     fontWeight: '700',
     marginBottom: 8,
   },
-  selectedText: {
-    color: '#777777',
+  sttDebugBox: {
+    alignSelf: 'stretch',
+    backgroundColor: '#fff4b8',
+    borderColor: '#e33535',
+    borderRadius: 10,
+    borderStyle: 'dashed',
+    borderWidth: 2,
+    marginBottom: 10,
+    marginTop: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  sttDebugLabel: {
+    color: '#d02020',
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '900',
+    marginBottom: 5,
+    textAlign: 'center',
+  },
+  sttDebugText: {
+    color: '#242424',
+    fontSize: 17,
+    fontWeight: '800',
+    lineHeight: 24,
+    textAlign: 'center',
   },
   pressed: {
     opacity: 0.82,

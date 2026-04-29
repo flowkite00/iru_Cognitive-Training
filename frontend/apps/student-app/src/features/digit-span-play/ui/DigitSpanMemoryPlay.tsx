@@ -19,7 +19,7 @@ const DIGIT_BUTTON_HEIGHT = 88;
 const KEYPAD_GAP = 16;
 const KEYPAD_GRID_WIDTH = DIGIT_BUTTON_WIDTH * 3 + KEYPAD_GAP * 2;
 const RESPONSIVE_BASE_WIDTH = 560;
-const RESPONSIVE_BASE_HEIGHT = 520;
+const RESPONSIVE_BASE_HEIGHT = 620;
 const MIN_UI_SCALE = 0.72;
 const MAX_UI_SCALE = 1.22;
 
@@ -51,13 +51,13 @@ export function DigitSpanMemoryPlay({
   currentProblem,
   enteredDigits,
   expectedDigits,
+  handleDeletePress,
   handleDigitPress,
   inputLocked,
   isSpeaking,
   mode,
   outcome,
   pressedDigit,
-  resetSession,
   startGame,
   stage,
   transitionRemainingSeconds,
@@ -182,6 +182,22 @@ export function DigitSpanMemoryPlay({
                 })}
               </View>
             ))}
+            <Pressable
+              accessibilityLabel="delete last digit"
+              accessibilityRole="button"
+              disabled={inputLocked || enteredDigits.length === 0}
+              onPress={handleDeletePress}
+              style={({ pressed }) => [
+                styles.deleteButton,
+                responsiveStyles.deleteButton,
+                (inputLocked || enteredDigits.length === 0) && styles.digitButtonDisabled,
+                pressed && !inputLocked && enteredDigits.length > 0 && styles.buttonPressed,
+              ]}
+            >
+              <Text style={[styles.deleteButtonText, responsiveStyles.deleteButtonText]}>
+                지우기
+              </Text>
+            </Pressable>
           </View>
         </View>
 
@@ -199,25 +215,6 @@ export function DigitSpanMemoryPlay({
           </View>
         ) : null}
 
-        {stage === 'finished' ? (
-          <View style={[styles.overlay, responsiveStyles.overlay]}>
-            <Text style={[styles.overlayTitle, responsiveStyles.overlayTitle]}>세션 종료</Text>
-            <Pressable
-              accessibilityLabel="restart digit span session"
-              accessibilityRole="button"
-              onPress={resetSession}
-              style={({ pressed }) => [
-                styles.restartButton,
-                responsiveStyles.restartButton,
-                pressed && styles.buttonPressed,
-              ]}
-            >
-              <Text style={[styles.restartButtonText, responsiveStyles.restartButtonText]}>
-                다시 시작
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
       </View>
     </View>
   );
@@ -273,6 +270,16 @@ function createResponsiveStyles(size: GameSize) {
     digitText: {
       fontSize: scaleValue(40, scale),
     },
+    deleteButton: {
+      borderRadius: scaleValue(12, scale),
+      borderWidth: Math.max(2, scaleValue(2, scale)),
+      height: scaleValue(66, scale),
+      shadowRadius: scaleValue(7, scale),
+      width: keypadGridWidth,
+    },
+    deleteButtonText: {
+      fontSize: scaleValue(24, scale),
+    },
     gameShell: {
       padding: scaleValue(10, scale),
     },
@@ -324,16 +331,6 @@ function createResponsiveStyles(size: GameSize) {
     },
     overlayTitle: {
       fontSize: scaleValue(24, scale),
-    },
-    restartButton: {
-      borderRadius: scaleValue(8, scale),
-      marginTop: scaleValue(16, scale),
-      minWidth: scaleValue(120, scale),
-      paddingHorizontal: scaleValue(16, scale),
-      paddingVertical: scaleValue(10, scale),
-    },
-    restartButtonText: {
-      fontSize: scaleValue(15, scale),
     },
     startButton: {
       borderRadius: scaleValue(12, scale),
@@ -499,6 +496,26 @@ const styles = StyleSheet.create({
   digitTextActive: {
     color: '#51300e',
   },
+  deleteButton: {
+    alignItems: 'center',
+    backgroundColor: '#f7fbff',
+    borderColor: '#8eb1cf',
+    borderRadius: 12,
+    borderWidth: 2,
+    elevation: 4,
+    height: 66,
+    justifyContent: 'center',
+    shadowColor: '#6e93b1',
+    shadowOffset: { height: 4, width: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 7,
+    width: KEYPAD_GRID_WIDTH,
+  },
+  deleteButtonText: {
+    color: '#31536d',
+    fontSize: 24,
+    fontWeight: '900',
+  },
   gameShell: {
     flex: 1,
     overflow: 'hidden',
@@ -597,21 +614,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '900',
     textAlign: 'center',
-  },
-  restartButton: {
-    alignItems: 'center',
-    backgroundColor: '#6d91ad',
-    borderRadius: 8,
-    justifyContent: 'center',
-    marginTop: 16,
-    minWidth: 120,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  restartButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '900',
   },
   startButton: {
     alignItems: 'center',

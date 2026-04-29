@@ -8,6 +8,13 @@ import 'react-native-reanimated';
 import { MainBgmController } from '@/src/shared/audio';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage';
 
+const ROOT_STACK_SCREEN_OPTIONS = {
+  gestureEnabled: false,
+  headerShown: false,
+  navigationBarHidden: true,
+  statusBarHidden: true,
+} as const;
+
 export default function RootLayout() {
   useEffect(() => {
     void preloadMainPageAssets();
@@ -28,7 +35,7 @@ export default function RootLayout() {
   return (
     <>
       <MainBgmController />
-      <Stack screenOptions={{ gestureEnabled: false, headerShown: false }} />
+      <Stack screenOptions={ROOT_STACK_SCREEN_OPTIONS} />
       <StatusBar hidden />
     </>
   );

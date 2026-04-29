@@ -22,7 +22,9 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 @Service
 public class DigitSpanAudioService {
 
-    private static final String DIGIT_AUDIO_RESOURCE_PATH = "audio/digitspan/numbers/ko/%d.mp3";
+    private static final String DIGIT_AUDIO_RESOURCE_PATH = "audio/digitspan/numbers/ko/%d.m4a";
+    private static final String OUTPUT_CONTENT_TYPE = "audio/mp4";
+    private static final String OUTPUT_EXTENSION = "m4a";
 
     private final S3Client s3Client;
     private final GameAssetUrlService gameAssetUrlService;
@@ -73,7 +75,7 @@ public class DigitSpanAudioService {
         Path tempDirectory = createTempDirectory();
         try {
             List<Path> digitAudioFiles = copyDigitAudioFiles(digitSequence, tempDirectory);
-            Path outputFile = tempDirectory.resolve("digit-span.mp3");
+            Path outputFile = tempDirectory.resolve("digit-span." + OUTPUT_EXTENSION);
             runFfmpeg(digitAudioFiles, outputFile);
             return Files.readAllBytes(outputFile);
         } catch (IOException exception) {
@@ -88,7 +90,7 @@ public class DigitSpanAudioService {
                 PutObjectRequest.builder()
                         .bucket(bucketName)
                         .key(objectKey)
-                        .contentType("audio/mpeg")
+                        .contentType(OUTPUT_CONTENT_TYPE)
                         .contentLength((long) bytes.length)
                         .build(),
                 RequestBody.fromBytes(bytes)
@@ -111,7 +113,7 @@ public class DigitSpanAudioService {
                 throw new IllegalArgumentException("digit must be between 1 and 9: " + digit);
             }
 
-            Path targetFile = tempDirectory.resolve("%d_%d.mp3".formatted(index, digit));
+            Path targetFile = tempDirectory.resolve("%d_%d.%s".formatted(index, digit, OUTPUT_EXTENSION));
             copyResourceToFile(DIGIT_AUDIO_RESOURCE_PATH.formatted(digit), targetFile);
             audioFiles.add(targetFile);
         }
@@ -155,9 +157,9 @@ public class DigitSpanAudioService {
         command.add("-map");
         command.add("[out]");
         command.add("-codec:a");
-        command.add("libmp3lame");
-        command.add("-q:a");
-        command.add("4");
+        command.add("aac");
+        command.add("-b:a");
+        command.add("128k");
         command.add(outputFile.toString());
 
         ProcessBuilder processBuilder = new ProcessBuilder(command);
@@ -192,7 +194,7 @@ public class DigitSpanAudioService {
         String sequence = digitSequence.stream()
                 .map(String::valueOf)
                 .collect(Collectors.joining("-"));
-        return "assets/memory/digit_span/audio/%s.mp3".formatted(sequence);
+        return "assets/memory/digit_span/audio/%s.%s".formatted(sequence, OUTPUT_EXTENSION);
     }
 
     private void deleteTempDirectory(Path tempDirectory) {

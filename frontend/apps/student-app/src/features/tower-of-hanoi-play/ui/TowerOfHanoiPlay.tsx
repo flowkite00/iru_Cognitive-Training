@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
   Animated,
   PanResponder,
@@ -37,8 +37,11 @@ const MAX_UI_SCALE = 1.22;
 
 const INTRO_TEXT = {
   area: '문제해결',
-  title: '하노이 탑',
-  description: '작은 원반 위에 큰 원반을 올리지 않도록 원반을 옮겨 목표 기둥에 모두 쌓아보세요.',
+  title: '하노이 탑 - 원반 옮기기',
+  description: '원반을 하나씩 옮겨요. 모든 원반을 오른쪽 도착 기둥에 차곡차곡 쌓아보세요.',
+  ruleMove: '하나씩 옮겨요',
+  ruleSmall: '작은 원반 위에 큰 원반은 안 돼요',
+  ruleGoal: '도착 기둥에 모두 모아요',
   start: '시작하기',
 } as const;
 
@@ -71,6 +74,7 @@ export function TowerOfHanoiPlay({
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>{INTRO_TEXT.title}</Text>
           <Text style={styles.description}>{INTRO_TEXT.description}</Text>
+          <MiniHanoiGuide />
 
           <Pressable
             accessibilityLabel="start tower of hanoi session"
@@ -175,6 +179,93 @@ export function TowerOfHanoiPlay({
     </View>
   );
 
+}
+
+function MiniHanoiGuide() {
+  return (
+    <View style={styles.guideWrap}>
+      <View style={styles.miniBoard}>
+        <View style={styles.guideExamples}>
+          <View style={[styles.ruleExample, styles.correctExample]}>
+            <Text style={styles.exampleTitle}>좋아요!</Text>
+            <MiniPole>
+              <MiniDisk color="#7db7a5" width={132} />
+              <MiniDisk color="#f4c36a" width={100} />
+              <MiniDisk color="#f28c7c" width={68} />
+            </MiniPole>
+            <Text style={styles.exampleCaption}>작은 원반이 위!</Text>
+          </View>
+
+          <View style={[styles.ruleExample, styles.wrongExample]}>
+            <Text style={styles.exampleTitle}>안 돼요!</Text>
+            <MiniPole>
+              <MiniDisk color="#f28c7c" width={68} />
+              <MiniDisk color="#7db7a5" width={132} />
+            </MiniPole>
+            <Text style={styles.exampleCaption}>큰 원반은 위에 안 돼요.</Text>
+          </View>
+
+          <View style={[styles.ruleExample, styles.completeExample]}>
+            <Text style={styles.exampleTitle}>완성!</Text>
+            <MiniPole variant="target">
+              <MiniDisk color="#7db7a5" width={132} />
+              <MiniDisk color="#f4c36a" width={100} />
+              <MiniDisk color="#f28c7c" width={68} />
+            </MiniPole>
+            <Text style={styles.exampleCaption}>도착 기둥에 모아요.</Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.ruleRow}>
+        <Text style={styles.ruleText}>{INTRO_TEXT.ruleMove}</Text>
+        <Text style={styles.ruleText}>{INTRO_TEXT.ruleSmall}</Text>
+        <Text style={styles.ruleText}>{INTRO_TEXT.ruleGoal}</Text>
+      </View>
+    </View>
+  );
+}
+
+type MiniPoleProps = {
+  children?: ReactNode;
+  label?: string;
+  variant?: 'source' | 'target';
+};
+
+function MiniPole({ children, label, variant }: MiniPoleProps) {
+  return (
+    <View style={[styles.miniPole, variant === 'target' && styles.targetPole]}>
+      <View style={styles.miniRod} />
+      <View style={styles.miniDiskStack}>{children}</View>
+      <View style={styles.miniBase} />
+      {label ? (
+        <Text style={[styles.miniPoleLabel, variant === 'target' && styles.targetPoleLabel]}>
+          {label}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+type MiniDiskProps = {
+  color: string;
+  width: number;
+};
+
+function MiniDisk({ color, width }: MiniDiskProps) {
+  return (
+    <View
+      style={[
+        styles.miniDisk,
+        {
+          backgroundColor: color,
+          width,
+        },
+      ]}
+    >
+      <View style={styles.miniDiskGloss} />
+    </View>
+  );
 }
 
 function DraggableDisk({
@@ -403,9 +494,156 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
     lineHeight: 26,
-    marginBottom: 24,
+    marginBottom: 18,
     maxWidth: 620,
     textAlign: 'center',
+  },
+  arrowText: {
+    color: '#242424',
+    fontSize: 24,
+    fontWeight: '900',
+    lineHeight: 28,
+  },
+  arrowWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 28,
+  },
+  guideWrap: {
+    alignItems: 'center',
+    marginBottom: 22,
+    width: '100%',
+  },
+  miniBase: {
+    backgroundColor: '#242424',
+    borderRadius: 999,
+    height: 6,
+    width: 136,
+  },
+  miniBoard: {
+    alignItems: 'center',
+    borderColor: '#242424',
+    borderRadius: 18,
+    borderWidth: 2,
+    justifyContent: 'center',
+    marginBottom: 12,
+    maxWidth: 780,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    width: '96%',
+  },
+  miniDisk: {
+    alignItems: 'center',
+    borderColor: 'rgba(36, 36, 36, 0.28)',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    height: 22,
+    justifyContent: 'center',
+    marginTop: -2,
+    overflow: 'hidden',
+  },
+  miniDiskGloss: {
+    backgroundColor: 'rgba(255, 255, 255, 0.32)',
+    borderRadius: 999,
+    height: 7,
+    left: 12,
+    position: 'absolute',
+    right: 12,
+    top: 4,
+  },
+  miniDiskStack: {
+    alignItems: 'center',
+    bottom: 32,
+    flexDirection: 'column-reverse',
+    justifyContent: 'flex-start',
+    minHeight: 80,
+    position: 'absolute',
+    width: 140,
+  },
+  miniPole: {
+    alignItems: 'center',
+    height: 136,
+    justifyContent: 'flex-end',
+    position: 'relative',
+    width: 142,
+  },
+  guideExamples: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 18,
+    justifyContent: 'space-between',
+    width: '100%',
+  },
+  miniPoleLabel: {
+    color: '#4d4d4d',
+    fontSize: 14,
+    fontWeight: '800',
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  miniRod: {
+    backgroundColor: '#242424',
+    borderRadius: 999,
+    bottom: 32,
+    height: 92,
+    position: 'absolute',
+    width: 7,
+  },
+  correctExample: {},
+  completeExample: {},
+  exampleCaption: {
+    color: '#4d4d4d',
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 20,
+    marginTop: 8,
+    minHeight: 24,
+    textAlign: 'center',
+  },
+  exampleTitle: {
+    color: '#242424',
+    fontSize: 16,
+    fontWeight: '900',
+    lineHeight: 22,
+    marginBottom: 4,
+    textAlign: 'center',
+    width: '100%',
+  },
+  ruleExample: {
+    alignItems: 'center',
+    flexGrow: 0,
+    flexShrink: 0,
+    justifyContent: 'center',
+    height: 224,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    width: 198,
+  },
+  wrongExample: {},
+  ruleRow: {
+    alignItems: 'stretch',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'center',
+    maxWidth: 620,
+  },
+  ruleText: {
+    borderColor: '#242424',
+    borderRadius: 14,
+    borderWidth: 2,
+    color: '#4d4d4d',
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    textAlign: 'center',
+  },
+  targetPole: {
+  },
+  targetPoleLabel: {
+    color: '#242424',
   },
   introArea: {
     color: '#8c6b3f',

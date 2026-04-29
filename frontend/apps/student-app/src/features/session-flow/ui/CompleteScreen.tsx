@@ -1,0 +1,374 @@
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Pressable, Text, View } from 'react-native';
+
+import forestImage from '@/assets/images/forest.png';
+import starElephantImage from '@/assets/images/star-elephant.png';
+
+import { styles } from './CompleteScreen.styles';
+import { uploadAttentionSession } from '../model/attentionUploadClient';
+import {
+  clearLearningSessionSelection,
+  clearSessionFlow,
+  getAttentionUploadPayload,
+} from '../model/store';
+
+const COMPLETE_TEXT = {
+  backToStart: '처음으로',
+  description: '오늘의 네 가지 게임을 모두 마쳤어요.',
+  retryAttentionUpload: '다시 저장',
+  sessionSelect: '세션 선택으로',
+  title: '정말 멋져요!',
+  uploadFailed: '주의력 결과 저장에 실패했어요.',
+  uploadRetryGuide: '네트워크를 확인한 뒤 다시 저장해 주세요.',
+  uploadSaving: '결과를 저장하고 있어요.',
+} as const;
+
+const CONFETTI_COLORS = ['#f6bf4f', '#f29f8f', '#83b8d9', '#86c77a', '#d98abb'] as const;
+
+const CONFETTI_PIECES = [
+  { color: CONFETTI_COLORS[0], delay: 80, duration: 4600, left: '14%', rotate: '-16deg', top: '20%' },
+  { color: CONFETTI_COLORS[2], delay: 480, duration: 5200, left: '22%', rotate: '14deg', top: '15%' },
+  { color: CONFETTI_COLORS[4], delay: 860, duration: 5000, left: '33%', rotate: '28deg', top: '25%' },
+  { color: CONFETTI_COLORS[1], delay: 180, duration: 5400, left: '66%', rotate: '-24deg', top: '18%' },
+  { color: CONFETTI_COLORS[0], delay: 620, duration: 4800, left: '73%', rotate: '18deg', top: '26%' },
+  { color: CONFETTI_COLORS[3], delay: 1040, duration: 5600, left: '83%', rotate: '-12deg', top: '17%' },
+] as const;
+
+const SPARKLES = [
+  { delay: 0, left: '28%', size: 16, top: '35%' },
+  { delay: 420, left: '46%', size: 12, top: '28%' },
+  { delay: 760, left: '64%', size: 14, top: '33%' },
+  { delay: 1120, left: '77%', size: 10, top: '42%' },
+] as const;
+
+const BURSTS = [
+  { delay: 120, left: '24%', size: 74, top: '24%' },
+  { delay: 780, left: '70%', size: 86, top: '22%' },
+] as const;
+
+function resetAnimation(animation: Animated.Value) {
+  return Animated.timing(animation, {
+    duration: 1,
+    toValue: 0,
+    useNativeDriver: true,
+  });
+}
+
+export function CompleteScreen() {
+  const uploadStartedRef = useRef(false);
+  const [attentionUploadState, setAttentionUploadState] = useState<'failed' | 'idle' | 'uploading'>('idle');
+  const [shouldAnimate, setShouldAnimate] = useState(false);
+  const confettiAnimations = useMemo(
+    () => CONFETTI_PIECES.map(() => new Animated.Value(0)),
+    [],
+  );
+  const sparkleAnimations = useMemo(
+    () => SPARKLES.map(() => new Animated.Value(0)),
+    [],
+  );
+  const burstAnimations = useMemo(
+    () => BURSTS.map(() => new Animated.Value(0)),
+    [],
+  );
+  const loopsRef = useRef<Animated.CompositeAnimation[]>([]);
+
+  const submitAttentionUpload = useCallback(async () => {
+    const payload = getAttentionUploadPayload();
+
+    if (payload == null) {
+      setAttentionUploadState('idle');
+      return;
+    }
+
+    setAttentionUploadState('uploading');
+
+    try {
+      const result = await uploadAttentionSession(payload);
+      console.warn('student-app attention upload result', result);
+      setAttentionUploadState(result.ok ? 'idle' : 'failed');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      setAttentionUploadState('failed');
+      console.warn('student-app attention upload error', message);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (uploadStartedRef.current) {
+      return;
+    }
+
+    uploadStartedRef.current = true;
+    void submitAttentionUpload();
+  }, [submitAttentionUpload]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    AccessibilityInfo.isReduceMotionEnabled().then((isReduceMotionEnabled) => {
+      if (isMounted) {
+        setShouldAnimate(!isReduceMotionEnabled);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!shouldAnimate) {
+      return undefined;
+    }
+
+    const loops = [
+      ...confettiAnimations.map((animation, index) =>
+        Animated.loop(
+          Animated.sequence([
+            Animated.delay(CONFETTI_PIECES[index].delay),
+            Animated.timing(animation, {
+              duration: CONFETTI_PIECES[index].duration,
+              easing: Easing.inOut(Easing.sin),
+              toValue: 1,
+              useNativeDriver: true,
+            }),
+            resetAnimation(animation),
+          ]),
+          { resetBeforeIteration: false },
+        ),
+      ),
+      ...sparkleAnimations.map((animation, index) =>
+        Animated.loop(
+          Animated.sequence([
+            Animated.delay(SPARKLES[index].delay),
+            Animated.timing(animation, {
+              duration: 2200,
+              easing: Easing.inOut(Easing.sin),
+              toValue: 1,
+              useNativeDriver: true,
+            }),
+            resetAnimation(animation),
+          ]),
+          { resetBeforeIteration: false },
+        ),
+      ),
+      ...burstAnimations.map((animation, index) =>
+        Animated.loop(
+          Animated.sequence([
+            Animated.delay(BURSTS[index].delay),
+            Animated.timing(animation, {
+              duration: 3000,
+              easing: Easing.out(Easing.cubic),
+              toValue: 1,
+              useNativeDriver: true,
+            }),
+            resetAnimation(animation),
+          ]),
+          { resetBeforeIteration: false },
+        ),
+      ),
+    ];
+
+    loopsRef.current = loops;
+    loops.forEach((loop) => loop.start());
+
+    return () => {
+      loops.forEach((loop) => loop.stop());
+      loopsRef.current = [];
+      confettiAnimations.forEach((animation) => animation.setValue(0));
+      sparkleAnimations.forEach((animation) => animation.setValue(0));
+      burstAnimations.forEach((animation) => animation.setValue(0));
+    };
+  }, [burstAnimations, confettiAnimations, shouldAnimate, sparkleAnimations]);
+
+  const handleRestartPress = () => {
+    clearSessionFlow();
+    router.replace('/');
+  };
+
+  const handleSessionSelectPress = () => {
+    clearLearningSessionSelection();
+    router.replace('/session');
+  };
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.stage}>
+        <View style={styles.copyGroup}>
+          <Text style={styles.title}>{COMPLETE_TEXT.title}</Text>
+          <Text style={styles.description}>{COMPLETE_TEXT.description}</Text>
+        </View>
+
+        <View style={styles.scene}>
+          <Image contentFit="contain" source={forestImage} style={styles.forestImage} />
+          <Image contentFit="contain" source={starElephantImage} style={styles.elephantImage} />
+        </View>
+
+        {shouldAnimate ? (
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            pointerEvents="none"
+            style={styles.celebrationLayer}
+          >
+            {BURSTS.map((burst, index) => {
+              const animation = burstAnimations[index];
+
+              return (
+                <Animated.View
+                  key={`burst-${burst.left}`}
+                  style={[
+                    styles.burst,
+                    {
+                      height: burst.size,
+                      left: burst.left,
+                      opacity: animation.interpolate({
+                        inputRange: [0, 0.12, 0.82, 1],
+                        outputRange: [0, 0.42, 0.14, 0],
+                      }),
+                      top: burst.top,
+                      transform: [
+                        {
+                          scale: animation.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0.55, 1.45],
+                          }),
+                        },
+                      ],
+                      width: burst.size,
+                    },
+                  ]}
+                />
+              );
+            })}
+
+            {SPARKLES.map((sparkle, index) => {
+              const animation = sparkleAnimations[index];
+
+              return (
+                <Animated.View
+                  key={`sparkle-${sparkle.left}`}
+                  style={[
+                    styles.sparkle,
+                    {
+                      height: sparkle.size,
+                      left: sparkle.left,
+                      opacity: animation.interpolate({
+                        inputRange: [0, 0.35, 0.72, 1],
+                        outputRange: [0.08, 0.88, 0.42, 0.08],
+                      }),
+                      top: sparkle.top,
+                      transform: [
+                        {
+                          scale: animation.interpolate({
+                            inputRange: [0, 0.5, 1],
+                            outputRange: [0.78, 1.2, 0.78],
+                          }),
+                        },
+                        {
+                          rotate: animation.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: ['0deg', '90deg'],
+                          }),
+                        },
+                      ],
+                      width: sparkle.size,
+                    },
+                  ]}
+                />
+              );
+            })}
+
+            {CONFETTI_PIECES.map((piece, index) => {
+              const animation = confettiAnimations[index];
+
+              return (
+                <Animated.View
+                  key={`confetti-${piece.left}`}
+                  style={[
+                    styles.confetti,
+                    {
+                      backgroundColor: piece.color,
+                      left: piece.left,
+                      opacity: animation.interpolate({
+                        inputRange: [0, 0.16, 0.76, 1],
+                        outputRange: [0, 0.78, 0.78, 0],
+                      }),
+                      top: piece.top,
+                      transform: [
+                        {
+                          translateY: animation.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [-12, 150],
+                          }),
+                        },
+                        {
+                          translateX: animation.interpolate({
+                            inputRange: [0, 0.5, 1],
+                            outputRange: [0, index % 2 === 0 ? 16 : -14, index % 2 === 0 ? -8 : 10],
+                          }),
+                        },
+                        {
+                          rotate: animation.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [piece.rotate, index % 2 === 0 ? '72deg' : '-64deg'],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              );
+            })}
+          </View>
+        ) : null}
+
+        <View style={styles.actionGroup}>
+          {attentionUploadState !== 'idle' ? (
+            <View style={styles.uploadNotice}>
+              {attentionUploadState === 'uploading' ? (
+                <Text style={styles.uploadNoticeText}>{COMPLETE_TEXT.uploadSaving}</Text>
+              ) : (
+                <>
+                  <Text style={[styles.uploadNoticeText, styles.uploadNoticeTextError]}>
+                    {COMPLETE_TEXT.uploadFailed}
+                  </Text>
+                  <Text style={styles.uploadNoticeText}>{COMPLETE_TEXT.uploadRetryGuide}</Text>
+                  <Pressable
+                    accessibilityLabel={COMPLETE_TEXT.retryAttentionUpload}
+                    accessibilityRole="button"
+                    onPress={submitAttentionUpload}
+                    style={({ pressed }) => [styles.retryButton, pressed && styles.buttonPressed]}
+                  >
+                    <Text style={styles.retryButtonText}>{COMPLETE_TEXT.retryAttentionUpload}</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          ) : null}
+
+          <View style={styles.actionButtonRow}>
+            <Pressable
+              accessibilityLabel={COMPLETE_TEXT.backToStart}
+              accessibilityRole="button"
+              onPress={handleRestartPress}
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.secondaryButtonText}>{COMPLETE_TEXT.backToStart}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityLabel={COMPLETE_TEXT.sessionSelect}
+              accessibilityRole="button"
+              onPress={handleSessionSelectPress}
+              style={({ pressed }) => [styles.restartButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.restartButtonText}>{COMPLETE_TEXT.sessionSelect}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
