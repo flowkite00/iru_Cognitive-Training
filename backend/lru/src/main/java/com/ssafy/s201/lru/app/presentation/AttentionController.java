@@ -45,6 +45,7 @@ public class AttentionController {
         return new AttentionBatchResponse(
                 "received",
                 trainingSessionId,
+                result.savedSamples(),
                 result.savedWindows(),
                 result.savedSummaries()
         );
@@ -69,6 +70,7 @@ public class AttentionController {
 
         validatePayloadTrainingSessionId(trainingSessionId, request.windows(), "windows");
         validatePayloadTrainingSessionId(trainingSessionId, request.summaries(), "summaries");
+        validatePayloadTrainingSessionId(trainingSessionId, request.samples(), "samples");
     }
 
     private void validatePayloadTrainingSessionId(
@@ -81,6 +83,9 @@ public class AttentionController {
         }
 
         for (Map<String, Object> payload : payloads) {
+            if (payload == null) {
+                continue;
+            }
             validateIntegerIdFields(payload, fieldName);
 
             Object payloadTrainingSessionId = payload.get("training_session_id");

@@ -2,6 +2,7 @@ package com.ssafy.s201.lru.v1_0_0.infrastructure;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -41,7 +42,7 @@ public class V1TrainingSessionResultRepository {
                     :problemId,
                     :resultType,
                     :orderNo,
-                    :presentedPayload,
+                    CAST(:presentedPayload AS jsonb),
                     :selectedAnswer,
                     :isCorrect,
                     :startedAt,
@@ -72,6 +73,26 @@ public class V1TrainingSessionResultRepository {
                 .toArray(MapSqlParameterSource[]::new);
 
         jdbcTemplate.batchUpdate(sql, params);
+    }
+
+    public Optional<Long> findProblemIdByGameAndDifficulty(long gameId, int difficultyLevel) {
+        String sql = """
+                SELECT problem_id
+                FROM public.problems
+                WHERE game_id = :gameId
+                  AND difficulty_level = :difficultyLevel
+                ORDER BY problem_id ASC
+                LIMIT 1
+                """;
+
+        List<Long> problemIds = jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("gameId", gameId)
+                        .addValue("difficultyLevel", difficultyLevel),
+                (rs, rowNum) -> rs.getLong("problem_id")
+        );
+        return problemIds.stream().findFirst();
     }
 
     public void markSessionGameCompleted(long trainingSessionId, long sessionGameId) {

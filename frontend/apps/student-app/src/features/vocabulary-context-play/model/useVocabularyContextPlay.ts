@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  getBackendTrainingGameLevels,
-  saveAssignedTrainingGameResults,
-} from '@/src/features/session-flow/model/store';
-import {
   getPayloadLevels,
   optionalNumber,
   requireArray,
@@ -15,10 +11,16 @@ import {
   toNullableProblemId,
   toPositiveSeconds,
 } from '@/src/features/session-flow/model/backendPayload';
+import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
+import {
+  getBackendTrainingGameLevels,
+  saveAssignedTrainingGameResults,
+} from '@/src/features/session-flow/model/store';
 import {
   readBackendTextChoiceOptions,
   requireAnswerTextChoiceOption,
 } from '@/src/features/session-flow/model/textChoicePayload';
+import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -64,6 +66,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const [, setResponses] = useState<VocabularyResponse[]>([]);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const questionStartedAtRef = useRef<number | null>(null);
+  const gameStartedAtRef = useRef<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
@@ -93,6 +96,10 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
         return;
       }
 
+      if (resultHistoryRef.current.some((result) => result.orderNo === currentIndex + 1)) {
+        return;
+      }
+
       setResponses((prevResponses) => [
         ...prevResponses,
         {
@@ -105,6 +112,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       resultHistoryRef.current.push(
         toVocabularyProblemResult({
           answerSecondsLeft,
+          gameStartedAt: gameStartedAtRef.current,
           question: currentQuestion,
           questionStartedAt: questionStartedAtRef.current,
           selectedOptionId,
@@ -140,7 +148,9 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     setSelectedOptionId(null);
     setAnswerSecondsLeft(session.answerSeconds);
     setSttSecondsLeft(session.sttSeconds);
-    questionStartedAtRef.current = Date.now();
+    const startedAt = Date.now();
+    gameStartedAtRef.current = startedAt;
+    questionStartedAtRef.current = startedAt;
     setPhase('question');
   };
 
@@ -160,6 +170,23 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     appendResponse(EMPTY_STT_TRANSCRIPT);
     moveToNextQuestion();
   };
+
+  const finishSessionDueToTime = useCallback(() => {
+    if (phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    clearTimer();
+    appendResponse(EMPTY_STT_TRANSCRIPT);
+    setPhase('done');
+  }, [appendResponse, clearTimer, phase]);
+
+  useTotalTimeLimit({
+    durationMs: session.totalTimeLimitMs,
+    isRunning: phase !== 'intro' && phase !== 'done',
+    onExpire: finishSessionDueToTime,
+    resetKey: 'vocabulary-context-session',
+  });
 
   useEffect(() => {
     clearTimer();
@@ -181,15 +208,23 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
 
   useEffect(() => {
     if (phase === 'question' && answerSecondsLeft === 0) {
-      goToStt(null);
+      const timeout = setTimeout(() => {
+        goToStt(null);
+      }, 0);
+
+      return () => clearTimeout(timeout);
     }
   }, [answerSecondsLeft, goToStt, phase]);
 
   useEffect(() => {
     if (phase === 'stt' && sttSecondsLeft === 0) {
-      clearTimer();
-      appendResponse(EMPTY_STT_TRANSCRIPT);
-      moveToNextQuestion();
+      const timeout = setTimeout(() => {
+        clearTimer();
+        appendResponse(EMPTY_STT_TRANSCRIPT);
+        moveToNextQuestion();
+      }, 0);
+
+      return () => clearTimeout(timeout);
     }
   }, [appendResponse, clearTimer, moveToNextQuestion, phase, sttSecondsLeft]);
 
@@ -236,6 +271,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
 
 function toVocabularyProblemResult({
   answerSecondsLeft,
+  gameStartedAt,
   question,
   questionStartedAt,
   selectedOptionId,
@@ -243,6 +279,7 @@ function toVocabularyProblemResult({
   trialIndex,
 }: {
   answerSecondsLeft: number;
+  gameStartedAt: number | null;
   question: VocabularyQuestion;
   questionStartedAt: number | null;
   selectedOptionId: string | null;
@@ -270,6 +307,11 @@ function toVocabularyProblemResult({
     },
     resultType: 'TRIAL',
     selectedAnswer: selectedOptionId ?? 'NONE',
+    ...createResultTiming({
+      gameStartedAt,
+      submittedAt,
+      trialStartedAt: questionStartedAt,
+    }),
   };
 }
 

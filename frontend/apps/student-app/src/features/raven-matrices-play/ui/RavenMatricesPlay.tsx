@@ -75,13 +75,19 @@ function RavenMatricesIntroSection({
 
       <View style={styles.introPreviewRow}>
         <View style={styles.introPreviewBoard}>
-          <Image contentFit="contain" source={boardImage} style={styles.introBoardImage} />
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="contain"
+            source={boardImage}
+            style={styles.introBoardImage}
+          />
         </View>
 
         <View style={styles.introPreviewOptions}>
           {optionImages.map((imageSource, index) => (
             <View key={`${index}-${imageSource}`} style={styles.introPreviewOptionCard}>
               <Image
+                cachePolicy="memory-disk"
                 contentFit="contain"
                 source={imageSource}
                 style={styles.introPreviewOptionImage}
@@ -116,7 +122,12 @@ function RavenMatricesBoardSection({ boardImage }: RavenMatricesBoardSectionProp
 
       <View style={styles.boardCard}>
         <View style={styles.boardImageFrame}>
-          <Image contentFit="contain" source={boardImage} style={styles.boardImage} />
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="contain"
+            source={boardImage}
+            style={styles.boardImage}
+          />
         </View>
       </View>
     </View>
@@ -185,6 +196,7 @@ function RavenMatricesOptionCard({
         </Text>
       </View>
       <Image
+        cachePolicy="memory-disk"
         contentFit="contain"
         source={option.image}
         style={[

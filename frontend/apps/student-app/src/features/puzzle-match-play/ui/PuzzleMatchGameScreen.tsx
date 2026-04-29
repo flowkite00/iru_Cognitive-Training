@@ -19,6 +19,9 @@ function PuzzleMatchGameContent() {
     <GameLayout
       activeGameId="puzzle-match"
       areaId="problem-solving"
+      isAttentionMonitoringActive={
+        puzzleMatchState.phase === 'play' && !puzzleMatchState.isSessionComplete
+      }
       isAreaComplete={puzzleMatchState.isSessionComplete}
       questionTimer={puzzleMatchState.layoutTimer.question}
       remainingQuestionCount={puzzleMatchState.remainingQuestionCount}

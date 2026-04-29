@@ -19,6 +19,9 @@ function SoundTapGameContent() {
     <GameLayout
       activeGameId="sound-tap"
       areaId="attention"
+      isAttentionMonitoringActive={
+        soundTapState.phase !== 'intro' && soundTapState.phase !== 'done'
+      }
       isAreaComplete={soundTapState.phase === 'done'}
       questionTimer={soundTapState.layoutTimer.question}
       remainingQuestionCount={soundTapState.remainingCount}

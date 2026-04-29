@@ -11,14 +11,16 @@ import {
   toNullableProblemId,
   toPositiveSeconds,
 } from '@/src/features/session-flow/model/backendPayload';
-import {
-  readBackendTextChoiceOptions,
-  requireAnswerTextChoiceOption,
-} from '@/src/features/session-flow/model/textChoicePayload';
+import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
+import {
+  readBackendTextChoiceOptions,
+  requireAnswerTextChoiceOption,
+} from '@/src/features/session-flow/model/textChoicePayload';
+import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -54,6 +56,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const [, setResponses] = useState<InferenceResponse[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const questionStartedAtRef = useRef<number | null>(null);
+  const gameStartedAtRef = useRef<number | null>(null);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
@@ -68,7 +71,11 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   }, []);
 
   const moveToNextQuestion = useCallback((optionId: string | null) => {
-    if (currentQuestion) {
+    const isCurrentQuestionRecorded = resultHistoryRef.current.some(
+      (result) => result.orderNo === currentIndex + 1,
+    );
+
+    if (currentQuestion && !isCurrentQuestionRecorded) {
       setResponses((prevResponses) => [
         ...prevResponses,
         {
@@ -80,6 +87,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       resultHistoryRef.current = [
         ...resultHistoryRef.current,
         toInferenceProblemResult({
+          gameStartedAt: gameStartedAtRef.current,
           question: currentQuestion,
           questionStartedAt: questionStartedAtRef.current,
           secondsLeft,
@@ -110,7 +118,9 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     setResponses([]);
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('language', []);
-    questionStartedAtRef.current = Date.now();
+    const startedAt = Date.now();
+    gameStartedAtRef.current = startedAt;
+    questionStartedAtRef.current = startedAt;
     setPhase('question');
   };
 
@@ -123,6 +133,49 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     setSelectedOptionId(optionId);
     moveToNextQuestion(optionId);
   };
+
+  const finishSessionDueToTime = useCallback(() => {
+    if (phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    clearTimer();
+
+    const isCurrentQuestionRecorded = resultHistoryRef.current.some(
+      (result) => result.orderNo === currentIndex + 1,
+    );
+
+    if (currentQuestion && !isCurrentQuestionRecorded) {
+      setResponses((prevResponses) => [
+        ...prevResponses,
+        {
+          questionId: currentQuestion.id,
+          selectedOptionId,
+          secondsRemaining: secondsLeft,
+        },
+      ]);
+      resultHistoryRef.current = [
+        ...resultHistoryRef.current,
+        toInferenceProblemResult({
+          gameStartedAt: gameStartedAtRef.current,
+          question: currentQuestion,
+          questionStartedAt: questionStartedAtRef.current,
+          secondsLeft,
+          selectedOptionId,
+          trialIndex: currentIndex,
+        }),
+      ];
+    }
+
+    setPhase('done');
+  }, [clearTimer, currentIndex, currentQuestion, phase, secondsLeft, selectedOptionId]);
+
+  useTotalTimeLimit({
+    durationMs: session.totalTimeLimitMs,
+    isRunning: phase !== 'intro' && phase !== 'done',
+    onExpire: finishSessionDueToTime,
+    resetKey: 'inference-speaking-session',
+  });
 
   useEffect(() => {
     clearTimer();
@@ -138,8 +191,12 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
 
   useEffect(() => {
     if (phase === 'question' && secondsLeft === 0) {
-      clearTimer();
-      moveToNextQuestion(null);
+      const timeout = setTimeout(() => {
+        clearTimer();
+        moveToNextQuestion(null);
+      }, 0);
+
+      return () => clearTimeout(timeout);
     }
   }, [clearTimer, moveToNextQuestion, phase, secondsLeft]);
 
@@ -233,12 +290,14 @@ function toInferenceQuestion(
 }
 
 function toInferenceProblemResult({
+  gameStartedAt,
   question,
   questionStartedAt,
   secondsLeft,
   selectedOptionId,
   trialIndex,
 }: {
+  gameStartedAt: number | null;
   question: InferenceQuestion;
   questionStartedAt: number | null;
   secondsLeft: number;
@@ -264,6 +323,11 @@ function toInferenceProblemResult({
     },
     resultType: 'TRIAL',
     selectedAnswer: selectedOptionId ?? 'NONE',
+    ...createResultTiming({
+      gameStartedAt,
+      submittedAt,
+      trialStartedAt: questionStartedAt,
+    }),
   };
 }
 

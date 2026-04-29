@@ -19,7 +19,8 @@ function TowerOfHanoiGameContent() {
     <GameLayout
       activeGameId="tower-of-hanoi"
       areaId="problem-solving"
-      isAreaComplete={hanoiState.phase === 'cleared'}
+      isAttentionMonitoringActive={hanoiState.phase === 'playing'}
+      isAreaComplete={hanoiState.phase === 'cleared' || hanoiState.phase === 'timed-out'}
       questionTimer={hanoiState.layoutTimer.question}
       remainingQuestionCount={hanoiState.remainingCount}
       totalTimer={hanoiState.layoutTimer.total}

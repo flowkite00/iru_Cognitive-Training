@@ -19,6 +19,9 @@ function RavenMatricesGameContent() {
     <GameLayout
       activeGameId="raven-matrices"
       areaId="problem-solving"
+      isAttentionMonitoringActive={
+        ravenMatricesState.phase === 'play' && !ravenMatricesState.isSessionComplete
+      }
       isAreaComplete={ravenMatricesState.isSessionComplete}
       questionTimer={ravenMatricesState.layoutTimer.question}
       remainingQuestionCount={ravenMatricesState.remainingQuestionCount}

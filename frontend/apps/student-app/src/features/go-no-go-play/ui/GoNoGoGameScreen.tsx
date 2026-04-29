@@ -19,6 +19,9 @@ function GoNoGoGameContent() {
     <GameLayout
       activeGameId="go-no-go"
       areaId="attention"
+      isAttentionMonitoringActive={
+        goNoGoState.phase !== 'intro' && goNoGoState.phase !== 'done'
+      }
       isAreaComplete={goNoGoState.phase === 'done'}
       questionTimer={goNoGoState.layoutTimer.question}
       remainingQuestionCount={goNoGoState.remainingCount}

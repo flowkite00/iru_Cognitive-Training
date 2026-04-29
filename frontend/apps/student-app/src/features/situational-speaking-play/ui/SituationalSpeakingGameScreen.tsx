@@ -19,6 +19,7 @@ function SituationalSpeakingGameContent() {
     <GameLayout
       activeGameId="situational-speaking"
       areaId="language"
+      isAttentionMonitoringActive={situationalSpeakingState.phase === 'playing'}
       isAreaComplete={situationalSpeakingState.sessionEnded}
       questionTimer={situationalSpeakingState.layoutTimer.question}
       remainingQuestionCount={situationalSpeakingState.remainingCount}

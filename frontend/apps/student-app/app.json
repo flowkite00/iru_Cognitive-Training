@@ -14,6 +14,7 @@
     },
     "android": {
       "package": "com.s14p31s201.studentapp",
+      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -34,6 +35,7 @@
           "initialOrientation": "LANDSCAPE"
         }
       ],
+      "./plugins/withRestrictedLandscapeAndroid",
       [
         "react-native-vision-camera",
         {

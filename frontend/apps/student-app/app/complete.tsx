@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -5,7 +6,11 @@ import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View 
 
 import forestImage from '@/assets/images/forest.png';
 import starElephantImage from '@/assets/images/star-elephant.png';
-import { clearSessionFlow } from '@/src/features/session-flow/model/store';
+import { uploadAttentionSession } from '@/src/features/session-flow/model/attentionUploadClient';
+import {
+  clearSessionFlow,
+  getAttentionUploadPayload,
+} from '@/src/features/session-flow/model/store';
 
 const COMPLETE_TEXT = {
   backToStart: '\uCC98\uC74C\uC73C\uB85C',
@@ -45,6 +50,34 @@ function resetAnimation(animation: Animated.Value) {
 }
 
 export default function CompleteScreen() {
+  const uploadStartedRef = useRef(false);
+  const [attentionUploadStatus, setAttentionUploadStatus] = useState('attention local-ready');
+
+  useEffect(() => {
+    if (uploadStartedRef.current) {
+      return;
+    }
+
+    uploadStartedRef.current = true;
+    const payload = getAttentionUploadPayload();
+
+    if (payload == null) {
+      setAttentionUploadStatus('attention empty');
+      return;
+    }
+
+    uploadAttentionSession(payload)
+      .then((result) => {
+        setAttentionUploadStatus(result.message);
+        console.warn('student-app attention upload result', result);
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        setAttentionUploadStatus(`attention upload error: ${message}`);
+        console.warn('student-app attention upload error', message);
+      });
+  }, []);
+
   const [shouldAnimate, setShouldAnimate] = useState(false);
   const confettiAnimations = useMemo(
     () => CONFETTI_PIECES.map(() => new Animated.Value(0)),
@@ -277,6 +310,8 @@ export default function CompleteScreen() {
         ) : null}
 
         <View style={styles.actionGroup}>
+        <Text style={styles.uploadStatus}>{attentionUploadStatus}</Text>
+
           <Pressable
             accessibilityLabel={COMPLETE_TEXT.backToStart}
             accessibilityRole="button"
@@ -389,6 +424,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0,
     lineHeight: 38,
+    textAlign: 'center',
+  },
+  uploadStatus: {
+    color: '#6b7280',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0,
+    lineHeight: 16,
+    marginBottom: 12,
     textAlign: 'center',
   },
   restartButton: {

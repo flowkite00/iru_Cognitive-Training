@@ -5,6 +5,7 @@ export type RoundOutcome = 'failed' | 'success' | null;
 
 export type Problem = {
   answerSequence: number[];
+  audioUrl: string;
   difficultyLevel: number;
   dwellMs: number;
   id: string;

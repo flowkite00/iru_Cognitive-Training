@@ -41,7 +41,7 @@ if (-not (Test-Path -LiteralPath $apk)) {
   throw "Debug APK not found. Run npm run android:build first."
 }
 
-& $adb install -r $apk
+& $adb install -r -d --no-streaming $apk
 if ($LASTEXITCODE -ne 0) {
   exit $LASTEXITCODE
 }

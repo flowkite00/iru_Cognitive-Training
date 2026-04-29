@@ -1,0 +1,1204 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Attention Data Collector</title>
+    <style>
+      :root {
+        color: #17202a;
+        background: #f6f7f9;
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+      }
+
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+      }
+
+      button {
+        border: 1px solid #c7ced8;
+        border-radius: 6px;
+        background: #ffffff;
+        color: #17202a;
+        cursor: pointer;
+        font-weight: 700;
+        min-height: 40px;
+        padding: 8px 12px;
+      }
+
+      button:disabled {
+        color: #9aa4b2;
+        cursor: not-allowed;
+      }
+
+      .app {
+        max-width: 1440px;
+        margin: 0 auto;
+        min-height: 100vh;
+        padding: 20px;
+      }
+
+      .topbar {
+        align-items: flex-end;
+        display: flex;
+        gap: 16px;
+        justify-content: space-between;
+        margin-bottom: 16px;
+      }
+
+      .eyebrow {
+        color: #4f6278;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        margin: 0 0 4px;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        font-size: 28px;
+        letter-spacing: 0;
+        line-height: 1.15;
+        margin: 0;
+      }
+
+      h2 {
+        font-size: 18px;
+        letter-spacing: 0;
+        margin: 0 0 8px;
+      }
+
+      h3 {
+        font-size: 14px;
+        letter-spacing: 0;
+        margin: 0 0 6px;
+      }
+
+      p {
+        margin: 0;
+      }
+
+      .status-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-end;
+      }
+
+      .pill {
+        align-items: center;
+        background: #eef2f7;
+        border: 1px solid #d6dde7;
+        border-radius: 999px;
+        color: #3d4f64;
+        display: inline-flex;
+        font-size: 12px;
+        font-weight: 800;
+        height: 28px;
+        padding: 0 10px;
+      }
+
+      .pill.ok {
+        background: #e8f8ee;
+        border-color: #a8dfb8;
+        color: #1d6b35;
+      }
+
+      .pill.warn {
+        background: #fff4df;
+        border-color: #f1ca88;
+        color: #8a5a11;
+      }
+
+      .pill.live {
+        background: #ffe9e9;
+        border-color: #f4b5b5;
+        color: #9b2424;
+      }
+
+      .workspace {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.65fr);
+      }
+
+      .camera-panel,
+      .control-panel,
+      .metric-card,
+      .guide,
+      .scenario-card {
+        background: #ffffff;
+        border: 1px solid #dfe5ed;
+        border-radius: 8px;
+        box-shadow: 0 12px 28px rgba(25, 35, 50, 0.08);
+      }
+
+      .camera-panel {
+        background: #0d1117;
+        min-height: 520px;
+        overflow: hidden;
+        position: relative;
+      }
+
+      video {
+        background: #0d1117;
+        display: block;
+        height: 100%;
+        min-height: 520px;
+        object-fit: cover;
+        object-position: center 46%;
+        transform: scaleX(-1);
+        width: 100%;
+      }
+
+      .reticle {
+        border: 2px solid rgba(255, 255, 255, 0.75);
+        border-radius: 50%;
+        height: min(38vw, 320px);
+        left: 50%;
+        pointer-events: none;
+        position: absolute;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: min(30vw, 250px);
+      }
+
+      .tablet-frame-guide {
+        border: 2px dashed rgba(102, 204, 255, 0.9);
+        border-radius: 18px;
+        height: min(46vw, 360px);
+        left: 50%;
+        pointer-events: none;
+        position: absolute;
+        top: 47%;
+        transform: translate(-50%, -50%);
+        width: min(36vw, 285px);
+      }
+
+      .distance-hint {
+        background: rgba(13, 17, 23, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        border-radius: 8px;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 800;
+        left: 14px;
+        line-height: 1.45;
+        max-width: 330px;
+        padding: 8px 10px;
+        position: absolute;
+        top: 14px;
+      }
+
+      .distance-hint strong {
+        color: #93d5ff;
+      }
+
+      .label-controls {
+        bottom: 14px;
+        display: grid;
+        gap: 8px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        left: 14px;
+        position: absolute;
+        right: 14px;
+      }
+
+      .label-controls button {
+        background: rgba(255, 255, 255, 0.92);
+        border-color: rgba(255, 255, 255, 0.72);
+        min-height: 48px;
+      }
+
+      .label-controls button.active {
+        color: #ffffff;
+      }
+
+      .active.focused {
+        background: #247a3d;
+      }
+
+      .active.unstable {
+        background: #a46617;
+      }
+
+      .active.unfocused {
+        background: #9b2c2c;
+      }
+
+      .control-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 14px;
+      }
+
+      .field {
+        display: grid;
+        gap: 6px;
+      }
+
+      .field span {
+        color: #4f6278;
+        font-size: 12px;
+        font-weight: 800;
+      }
+
+      input,
+      select,
+      textarea {
+        border: 1px solid #cbd3df;
+        border-radius: 6px;
+        color: #17202a;
+        min-height: 40px;
+        padding: 8px 10px;
+        width: 100%;
+      }
+
+      textarea {
+        min-height: 78px;
+        resize: vertical;
+      }
+
+      .scenario-card {
+        box-shadow: none;
+        padding: 12px;
+      }
+
+      .scenario-chip {
+        border-radius: 999px;
+        color: #ffffff;
+        display: inline-flex;
+        font-size: 12px;
+        font-weight: 900;
+        margin-bottom: 8px;
+        padding: 4px 9px;
+      }
+
+      .scenario-chip.focused {
+        background: #247a3d;
+      }
+
+      .scenario-chip.unstable {
+        background: #a46617;
+      }
+
+      .scenario-chip.unfocused {
+        background: #9b2c2c;
+      }
+
+      ol {
+        margin: 10px 0 0;
+        padding-left: 20px;
+      }
+
+      li {
+        margin: 4px 0;
+      }
+
+      .timer-card {
+        background: #f7f9fc;
+        border: 1px solid #dfe5ed;
+        border-radius: 8px;
+        padding: 12px;
+      }
+
+      .timer-value {
+        font-size: 30px;
+        font-weight: 900;
+      }
+
+      .timer-target {
+        color: #60758d;
+        font-weight: 800;
+      }
+
+      .progress-track {
+        background: #dfe5ed;
+        border-radius: 999px;
+        height: 8px;
+        margin-top: 10px;
+        overflow: hidden;
+      }
+
+      .progress-bar {
+        background: #226fbb;
+        height: 100%;
+        transition: width 0.2s;
+      }
+
+      .actions {
+        display: grid;
+        gap: 8px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      .actions .primary {
+        background: #226fbb;
+        border-color: #226fbb;
+        color: #ffffff;
+      }
+
+      .metrics-grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        margin-top: 16px;
+      }
+
+      .metric-card {
+        box-shadow: none;
+        padding: 12px;
+      }
+
+      .metric-card span {
+        color: #60758d;
+        display: block;
+        font-size: 12px;
+        font-weight: 800;
+        margin-bottom: 6px;
+      }
+
+      .metric-card strong {
+        color: #17202a;
+        font-size: 24px;
+      }
+
+      .guide {
+        margin-top: 16px;
+        padding: 16px;
+      }
+
+      .guide-grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .guide-grid div {
+        background: #f7f9fc;
+        border: 1px solid #dfe5ed;
+        border-radius: 8px;
+        padding: 12px;
+      }
+
+      @media (max-width: 980px) {
+        .topbar,
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+
+        .topbar {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+
+        .metrics-grid,
+        .guide-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 620px) {
+        .app {
+          padding: 12px;
+        }
+
+        .actions,
+        .label-controls,
+        .metrics-grid,
+        .guide-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .camera-panel,
+        video {
+          min-height: 420px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Attention data collector</p>
+          <h1>Focused / Unstable / Unfocused 재수집</h1>
+        </div>
+        <div class="status-strip">
+          <span class="pill warn" id="cameraStatus">camera checking</span>
+          <span class="pill" id="detectorStatus">detector checking</span>
+          <span class="pill" id="recordingStatus">idle</span>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <div class="camera-panel">
+          <video id="video" autoplay muted playsinline></video>
+          <div class="tablet-frame-guide"></div>
+          <div class="reticle"></div>
+          <div class="distance-hint" id="distanceHint">
+            <strong>Galaxy Tab framing</strong><br />
+            얼굴이 파란 박스 안에 들어오게 두고, 보통 팔 한 뼘 정도 거리에서 수집하세요.
+          </div>
+          <div class="label-controls">
+            <button type="button" data-label="focused">Focused</button>
+            <button class="active unstable" type="button" data-label="unstable">Unstable</button>
+            <button type="button" data-label="unfocused">Unfocused</button>
+          </div>
+        </div>
+
+        <aside class="control-panel">
+          <label class="field">
+            <span>Participant alias</span>
+            <input id="participantAlias" value="anonymous" />
+          </label>
+
+          <label class="field">
+            <span>Scenario</span>
+            <select id="scenarioSelect"></select>
+          </label>
+
+          <div class="scenario-card">
+            <div class="scenario-chip unstable" id="scenarioChip">Unstable</div>
+            <h2 id="scenarioTitle"></h2>
+            <p id="scenarioGoal"></p>
+            <ol id="scenarioSteps"></ol>
+          </div>
+
+          <label class="field">
+            <span>Session note</span>
+            <textarea id="sessionNote" placeholder="lighting, device angle, glasses, distance..."></textarea>
+          </label>
+
+          <div class="timer-card">
+            <div>
+              <span class="timer-value" id="elapsed">0s</span>
+              <span class="timer-target" id="targetTime"></span>
+            </div>
+            <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+          </div>
+
+          <div class="actions">
+            <button class="primary" id="startButton" type="button">Start</button>
+            <button id="stopButton" type="button" disabled>Stop</button>
+            <button id="exportButton" type="button" disabled>Export</button>
+            <button id="resetButton" type="button">Reset</button>
+          </div>
+        </aside>
+      </section>
+
+      <section class="metrics-grid">
+        <div class="metric-card"><span>Total samples</span><strong id="totalCount">0</strong></div>
+        <div class="metric-card"><span>Focused</span><strong id="focusedCount">0</strong></div>
+        <div class="metric-card"><span>Unstable</span><strong id="unstableCount">0</strong></div>
+        <div class="metric-card"><span>Unfocused</span><strong id="unfocusedCount">0</strong></div>
+        <div class="metric-card"><span>Face present</span><strong id="facePresent">-</strong></div>
+        <div class="metric-card"><span>Face centered</span><strong id="faceCentered">-</strong></div>
+      </section>
+
+      <section class="guide">
+        <h2>이번에 더 모아야 하는 데이터</h2>
+        <div class="guide-grid">
+          <div>
+            <h3>Unstable hard case</h3>
+            <p>얼굴은 있는데 시선, 고개, 눈, 자세가 조금씩 흔들리는 구간을 많이 모으세요.</p>
+          </div>
+          <div>
+            <h3>Face-present unfocused</h3>
+            <p>얼굴 없음 unfocused와 얼굴은 있지만 딴 곳을 보는 unfocused를 분리해서 모으세요.</p>
+          </div>
+          <div>
+            <h3>Clean focused</h3>
+            <p>focused는 정말 정면, 안정된 자세, 좋은 품질일 때만 라벨링하세요.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module">
+      import {
+        FaceLandmarker,
+        FilesetResolver,
+      } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+      const scenarios = [
+        {
+          id: "strong-focused",
+          label: "focused",
+          title: "Strong focused",
+          durationSec: 25,
+          goal: "정면, 안정된 자세, 자연스러운 깜빡임만 있는 기준 focused 데이터를 모읍니다.",
+          steps: ["화면 중앙을 편하게 봅니다.", "고개와 몸을 크게 움직이지 않습니다.", "시선은 과제에 둡니다."],
+        },
+        {
+          id: "focused-looking-unstable",
+          label: "unstable",
+          title: "Focused-looking unstable",
+          durationSec: 25,
+          goal: "겉보기에는 집중처럼 보이지만 실제로는 흔들리는 hard case를 모읍니다.",
+          steps: ["얼굴은 정면 근처에 유지합니다.", "시선을 1초 정도씩 주변으로 자주 뺍니다.", "고개나 자세를 조금씩 반복해서 흔듭니다."],
+        },
+        {
+          id: "head-movement-unstable",
+          label: "unstable",
+          title: "Head movement unstable",
+          durationSec: 18,
+          goal: "고개가 좌우/상하로 흔들리지만 완전히 이탈하지 않는 데이터를 모읍니다.",
+          steps: ["화면을 보려고는 합니다.", "고개를 좌우로 작게 여러 번 움직입니다.", "다시 정면으로 돌아오는 구간을 포함합니다."],
+        },
+        {
+          id: "eye-instability",
+          label: "unstable",
+          title: "Eye instability",
+          durationSec: 18,
+          goal: "얼굴은 정면이지만 시선만 자주 벗어나는 데이터를 모읍니다.",
+          steps: ["고개는 거의 고정합니다.", "눈만 좌우/위아래로 짧게 움직입니다.", "화면으로 돌아오는 순간을 반복합니다."],
+        },
+        {
+          id: "clear-unfocused",
+          label: "unfocused",
+          title: "Clear unfocused",
+          durationSec: 18,
+          goal: "명확히 과제에서 벗어난 기준 unfocused 데이터를 모읍니다.",
+          steps: ["화면 밖을 길게 바라봅니다.", "얼굴이 카메라에서 벗어나도 괜찮습니다.", "패드를 내려놓거나 몸을 크게 돌리는 상황도 포함합니다."],
+        },
+        {
+          id: "transition-focused-unstable-focused",
+          label: "unstable",
+          title: "Transition focused -> unstable -> focused",
+          durationSec: 30,
+          goal: "모델이 가장 헷갈리는 상태 전환 구간을 모읍니다.",
+          steps: ["처음 8초는 안정적으로 화면을 봅니다.", "중간 12초는 시선/고개를 조금씩 흔듭니다.", "마지막에는 다시 안정적으로 돌아옵니다."],
+        },
+      ];
+
+      const labelText = { focused: "Focused", unstable: "Unstable", unfocused: "Unfocused" };
+      const state = {
+        activeLabel: "unstable",
+        detector: null,
+        elapsedSec: 0,
+        isRecording: false,
+        latestFace: null,
+        baseline: null,
+        baselineSamples: [],
+        previousFrame: null,
+        samples: [],
+        sessionId: createSessionId(),
+        sessionStartedAtMs: Date.now(),
+        startedAtMs: null,
+        timer: null,
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const video = $("video");
+      const scenarioSelect = $("scenarioSelect");
+
+      function createSessionId() {
+        return `attention-web-session-${new Date().toISOString().replace(/[:.]/g, "-")}-${Math.random().toString(36).slice(2, 8)}`;
+      }
+
+      function round(value, digits = 4) {
+        const scale = 10 ** digits;
+        return Math.round(value * scale) / scale;
+      }
+
+      function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function distance(a, b) {
+        return Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.y ?? 0) - (b?.y ?? 0));
+      }
+
+      function eyeAspectRatio(points) {
+        const horizontal = distance(points[0], points[3]);
+        if (!horizontal) return null;
+        return (distance(points[1], points[5]) + distance(points[2], points[4])) / (2 * horizontal);
+      }
+
+      function average(values) {
+        const valid = values.filter((value) => Number.isFinite(value));
+        return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
+      }
+
+      function score100(value) {
+        return round(clamp(value, 0, 1) * 100, 2);
+      }
+
+      function headPoseFromMatrix(matrix) {
+        if (!Array.isArray(matrix) || matrix.length < 16) {
+          return { pitch: null, yaw: null, roll: null };
+        }
+        const m00 = matrix[0];
+        const m01 = matrix[4];
+        const m02 = matrix[8];
+        const m10 = matrix[1];
+        const m11 = matrix[5];
+        const m12 = matrix[9];
+        const m20 = matrix[2];
+        const m21 = matrix[6];
+        const m22 = matrix[10];
+        const sy = Math.sqrt(m00 * m00 + m10 * m10);
+        const singular = sy < 1e-6;
+        const pitch = singular ? Math.atan2(-m12, m11) : Math.atan2(m21, m22);
+        const yaw = singular ? Math.atan2(-m20, sy) : Math.atan2(-m20, sy);
+        const roll = singular ? 0 : Math.atan2(m10, m00);
+        return {
+          pitch: round((pitch * 180) / Math.PI, 2),
+          yaw: round((yaw * 180) / Math.PI, 2),
+          roll: round((roll * 180) / Math.PI, 2),
+        };
+      }
+
+      function createBrightnessProbe() {
+        const canvas = document.createElement("canvas");
+        canvas.width = 96;
+        canvas.height = 54;
+        return { canvas, context: canvas.getContext("2d", { willReadFrequently: true }) };
+      }
+
+      const brightnessProbe = createBrightnessProbe();
+
+      function measureBrightness() {
+        const context = brightnessProbe.context;
+        if (!context || video.videoWidth <= 0 || video.videoHeight <= 0) return null;
+        context.drawImage(video, 0, 0, brightnessProbe.canvas.width, brightnessProbe.canvas.height);
+        const data = context.getImageData(0, 0, brightnessProbe.canvas.width, brightnessProbe.canvas.height).data;
+        let total = 0;
+        for (let index = 0; index < data.length; index += 4) {
+          total += (data[index] + data[index + 1] + data[index + 2]) / (3 * 255);
+        }
+        return round(total / (data.length / 4), 4);
+      }
+
+      function updateBaseline(metrics) {
+        if (!metrics.facePresent || metrics.avgEAR == null || metrics.gazeDeviation == null) return;
+        if (state.baselineSamples.length < 20) {
+          state.baselineSamples.push(metrics);
+        }
+        const samples = state.baselineSamples;
+        state.baseline = {
+          ear: round(average(samples.map((sample) => sample.avgEAR)) ?? metrics.avgEAR, 4),
+          gazeDeviation: round(average(samples.map((sample) => sample.gazeDeviation)) ?? metrics.gazeDeviation, 4),
+          yaw: round(average(samples.map((sample) => sample.headPose.yaw)) ?? metrics.headPose.yaw ?? 0, 4),
+          pitch: round(average(samples.map((sample) => sample.headPose.pitch)) ?? metrics.headPose.pitch ?? 0, 4),
+          roll: round(average(samples.map((sample) => sample.headPose.roll)) ?? metrics.headPose.roll ?? 0, 4),
+          faceCenterScore: round(average(samples.map((sample) => sample.faceCenteredScore)) ?? metrics.faceCenteredScore, 4),
+          faceBoxArea: round(average(samples.map((sample) => sample.selectedFaceArea)) ?? metrics.selectedFaceArea, 4),
+          motion: round(average(samples.map((sample) => sample.frameMotion)) ?? metrics.frameMotion ?? 0, 4),
+          brightness: round(average(samples.map((sample) => sample.brightness)) ?? metrics.brightness ?? 0, 4),
+        };
+      }
+
+      function selectedScenario() {
+        return scenarios.find((scenario) => scenario.id === scenarioSelect.value) || scenarios[0];
+      }
+
+      function renderScenario() {
+        const scenario = selectedScenario();
+        state.activeLabel = scenario.label;
+        $("scenarioChip").className = `scenario-chip ${scenario.label}`;
+        $("scenarioChip").textContent = labelText[scenario.label];
+        $("scenarioTitle").textContent = scenario.title;
+        $("scenarioGoal").textContent = scenario.goal;
+        $("targetTime").textContent = ` / ${scenario.durationSec}s target`;
+        $("scenarioSteps").innerHTML = scenario.steps.map((step) => `<li>${step}</li>`).join("");
+        renderLabelButtons();
+        renderMetrics();
+      }
+
+      function renderLabelButtons() {
+        document.querySelectorAll("[data-label]").forEach((button) => {
+          const label = button.dataset.label;
+          button.className = label === state.activeLabel ? `active ${label}` : "";
+        });
+      }
+
+      function renderMetrics() {
+        const counts = { focused: 0, unstable: 0, unfocused: 0 };
+        state.samples.forEach((sample) => {
+          counts[sample.humanLabel] += 1;
+        });
+        $("totalCount").textContent = state.samples.length;
+        $("focusedCount").textContent = counts.focused;
+        $("unstableCount").textContent = counts.unstable;
+        $("unfocusedCount").textContent = counts.unfocused;
+        $("elapsed").textContent = `${state.elapsedSec}s`;
+        const scenario = selectedScenario();
+        $("progressBar").style.width = `${Math.min(100, Math.round((state.elapsedSec / scenario.durationSec) * 100))}%`;
+        $("facePresent").textContent =
+          state.latestFace?.facePresent == null ? "-" : state.latestFace.facePresent ? "yes" : "no";
+        $("faceCentered").textContent = state.latestFace?.faceCenteredScore ?? "-";
+        const area = state.latestFace?.selectedFaceArea;
+        const centered = state.latestFace?.faceCenteredScore;
+        if (state.latestFace?.facePresent === false) {
+          $("distanceHint").innerHTML = "<strong>얼굴 없음</strong><br />갤럭시탭처럼 화면 위쪽 중앙 카메라를 바라보세요.";
+        } else if (typeof area === "number" && area > 0 && area < 0.026) {
+          $("distanceHint").innerHTML = "<strong>조금 멀어요</strong><br />실제 패드 수집처럼 얼굴이 파란 박스에 더 크게 들어오게 가까이 와주세요.";
+        } else if (typeof area === "number" && area > 0.085) {
+          $("distanceHint").innerHTML = "<strong>조금 가까워요</strong><br />패드 사용 거리처럼 한 뼘 정도 뒤로 물러나 주세요.";
+        } else if (typeof centered === "number" && centered < 45) {
+          $("distanceHint").innerHTML = "<strong>중앙에서 벗어남</strong><br />얼굴이 파란 박스 중앙에 오도록 위치를 맞춰주세요.";
+        } else {
+          $("distanceHint").innerHTML = "<strong>Galaxy Tab framing</strong><br />얼굴이 파란 박스 안에 들어오게 두고, 보통 팔 한 뼘 정도 거리에서 수집하세요.";
+        }
+        $("exportButton").disabled = state.samples.length === 0;
+        $("recordingStatus").textContent = state.isRecording ? "recording" : "idle";
+        $("recordingStatus").className = state.isRecording ? "pill live" : "pill";
+      }
+
+      async function startCamera() {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+          });
+          video.srcObject = stream;
+          $("cameraStatus").textContent = "camera ready";
+          $("cameraStatus").className = "pill ok";
+        } catch (error) {
+          $("cameraStatus").textContent = "camera blocked";
+          $("cameraStatus").className = "pill warn";
+        }
+
+        try {
+          $("detectorStatus").textContent = "loading mediapipe";
+          const vision = await FilesetResolver.forVisionTasks(
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm",
+          );
+          state.detector = await FaceLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath:
+                "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
+              delegate: "CPU",
+            },
+            numFaces: 1,
+            outputFaceBlendshapes: true,
+            outputFacialTransformationMatrixes: true,
+            runningMode: "VIDEO",
+          });
+          $("detectorStatus").textContent = "mediapipe face landmarker";
+        } catch {
+          state.detector = null;
+          $("detectorStatus").textContent = "manual label only";
+        }
+      }
+
+      async function detectFace() {
+        if (!state.detector || video.videoWidth <= 0 || video.videoHeight <= 0) {
+          state.latestFace = {
+            captureSource: "manual-label-only",
+            avgEAR: null,
+            brightness: measureBrightness(),
+            calibrationComplete: false,
+            confidence: null,
+            earRatio: null,
+            faceCenteredScore: null,
+            faceBox: null,
+            faceCount: null,
+            faceCenter: null,
+            faceDetectedScore: null,
+            facePresent: null,
+            fps: null,
+            frameMotion: null,
+            gazeCenterScore: null,
+            gazeDeviation: null,
+            gazeDelta: null,
+            headDelta: { yaw: null, pitch: null, roll: null },
+            headPose: { yaw: null, pitch: null, roll: null },
+            headStableScore: null,
+            eyeOpenScore: null,
+            inputQualityScore: null,
+            landmarks: null,
+            landmarksCount: null,
+            blendshapes: null,
+            motionStableScore: null,
+            selectedFaceArea: null,
+          };
+          renderMetrics();
+          return;
+        }
+
+        try {
+          const now = performance.now();
+          const result = state.detector.detectForVideo(video, now);
+          const landmarks = result.faceLandmarks?.[0] || [];
+          const facePresent = landmarks.length > 0;
+          const brightness = measureBrightness();
+          const previous = state.previousFrame;
+          const frameStepMs = previous?.detectedAtMs == null ? null : Math.max(1, now - previous.detectedAtMs);
+          const fps = frameStepMs == null ? 0 : round(1000 / frameStepMs, 4);
+
+          if (!facePresent) {
+            const frameMotion = previous?.brightness == null || brightness == null ? 0 : Math.abs(brightness - previous.brightness);
+            state.latestFace = {
+              captureSource: "mediapipe-face-landmarker",
+              avgEAR: null,
+              baseline: state.baseline,
+              brightness,
+              calibrationComplete: state.baselineSamples.length >= 8,
+              confidence: 0,
+              earRatio: null,
+              faceCenteredScore: 0,
+              faceBox: null,
+              faceCount: 0,
+              faceCenter: null,
+              faceDetectedScore: 0,
+              facePresent: false,
+              fps,
+              frameMotion,
+              gazeCenterScore: 0,
+              gazeDeviation: null,
+              gazeDelta: null,
+              headDelta: { yaw: 0, pitch: 0, roll: 0 },
+              headPose: {},
+              headStableScore: 100,
+              eyeOpenScore: 0,
+              inputQualityScore: 35,
+              landmarks: null,
+              landmarksCount: 0,
+              blendshapes: null,
+              motionStableScore: score100(1 - clamp(frameMotion / 0.08, 0, 1)),
+              selectedFaceArea: 0,
+            };
+            state.previousFrame = { brightness, detectedAtMs: now, gazeDeviation: null, headPose: null };
+            renderMetrics();
+            return;
+          }
+
+          const xs = landmarks.map((point) => point.x);
+          const ys = landmarks.map((point) => point.y);
+          const minX = Math.min(...xs);
+          const maxX = Math.max(...xs);
+          const minY = Math.min(...ys);
+          const maxY = Math.max(...ys);
+          const selectedFaceArea = Math.max(0, (maxX - minX) * (maxY - minY));
+          const centerX = (minX + maxX) / 2;
+          const centerY = (minY + maxY) / 2;
+          const compactLandmarks = landmarks.map((point) => ({
+            x: round(point.x, 5),
+            y: round(point.y, 5),
+            z: round(point.z ?? 0, 5),
+          }));
+          const blendshapes = Object.fromEntries(
+            (result.faceBlendshapes?.[0]?.categories || []).map((category) => [
+              category.categoryName,
+              round(category.score, 5),
+            ]),
+          );
+          const dx = Math.abs(centerX - 0.5) * 2;
+          const dy = Math.abs(centerY - 0.5) * 2;
+          const faceCenteredScore = Math.max(0, 100 - (dx * 72 + dy * 48));
+          const leftEAR = eyeAspectRatio([33, 160, 158, 133, 153, 144].map((index) => landmarks[index]));
+          const rightEAR = eyeAspectRatio([362, 385, 387, 263, 373, 380].map((index) => landmarks[index]));
+          const avgEAR = round(average([leftEAR, rightEAR]) ?? 0, 4);
+          const leftIris = average([468, 469, 470, 471, 472].map((index) => landmarks[index]?.x));
+          const rightIris = average([473, 474, 475, 476, 477].map((index) => landmarks[index]?.x));
+          const leftEyeCenter = average([33, 133].map((index) => landmarks[index]?.x));
+          const rightEyeCenter = average([362, 263].map((index) => landmarks[index]?.x));
+          const gazeDeviation = round(
+            average([
+              leftIris != null && leftEyeCenter != null ? Math.abs(leftIris - leftEyeCenter) * 8 : null,
+              rightIris != null && rightEyeCenter != null ? Math.abs(rightIris - rightEyeCenter) * 8 : null,
+            ]) ?? 0,
+            4,
+          );
+          const matrix = result.facialTransformationMatrixes?.[0]?.data || [];
+          const headPose = headPoseFromMatrix(Array.from(matrix));
+          const previousHeadPose = previous?.headPose || {};
+          const headDelta = {
+            yaw: headPose.yaw == null || previousHeadPose.yaw == null ? 0 : round(headPose.yaw - previousHeadPose.yaw, 4),
+            pitch: headPose.pitch == null || previousHeadPose.pitch == null ? 0 : round(headPose.pitch - previousHeadPose.pitch, 4),
+            roll: headPose.roll == null || previousHeadPose.roll == null ? 0 : round(headPose.roll - previousHeadPose.roll, 4),
+          };
+          const gazeDelta = previous?.gazeDeviation == null ? 0 : round(gazeDeviation - previous.gazeDeviation, 4);
+          const frameMotion = previous?.brightness == null || brightness == null ? 0 : round(Math.abs(brightness - previous.brightness), 4);
+          const baselineEar = state.baseline?.ear ?? avgEAR;
+          const earRatio = baselineEar > 0 ? round(avgEAR / baselineEar, 4) : null;
+          const eyeOpenScore = score100(clamp((earRatio ?? 1) / 0.85, 0, 1));
+          const gazeCenterScore = score100(1 - clamp(gazeDeviation / 0.62, 0, 1));
+          const headMagnitude = Math.hypot(headPose.yaw ?? 0, headPose.pitch ?? 0, headPose.roll ?? 0);
+          const headStableScore = score100(1 - clamp(headMagnitude / 42, 0, 1));
+          const motionStableScore = score100(1 - clamp(frameMotion / 0.08, 0, 1));
+          const faceDetectedScore = 100;
+          const inputQualityScore = round(
+            faceDetectedScore * 0.3 +
+              faceCenteredScore * 0.2 +
+              eyeOpenScore * 0.2 +
+              gazeCenterScore * 0.15 +
+              headStableScore * 0.1 +
+              motionStableScore * 0.05,
+            2,
+          );
+          state.latestFace = {
+            captureSource: "mediapipe-face-landmarker",
+            avgEAR,
+            brightness,
+            calibrationComplete: state.baselineSamples.length >= 8,
+            confidence: 0.85,
+            earRatio,
+            faceCenteredScore: round(faceCenteredScore, 2),
+            faceBox: {
+              minX: round(minX, 5),
+              minY: round(minY, 5),
+              maxX: round(maxX, 5),
+              maxY: round(maxY, 5),
+              width: round(maxX - minX, 5),
+              height: round(maxY - minY, 5),
+            },
+            faceCount: result.faceLandmarks.length,
+            faceCenter: { x: round(centerX, 5), y: round(centerY, 5) },
+            faceDetectedScore,
+            facePresent: true,
+            fps,
+            frameMotion,
+            gazeCenterScore,
+            gazeDeviation,
+            gazeDelta,
+            headDelta,
+            headPose,
+            headStableScore,
+            eyeOpenScore,
+            inputQualityScore,
+            landmarks: compactLandmarks,
+            landmarksCount: landmarks.length,
+            blendshapes,
+            motionStableScore,
+            selectedFaceArea: round(selectedFaceArea),
+          };
+          updateBaseline(state.latestFace);
+          state.latestFace.baseline = state.baseline;
+          state.latestFace.calibrationComplete = state.baselineSamples.length >= 8;
+          state.previousFrame = { brightness, detectedAtMs: now, gazeDeviation, headPose };
+          renderMetrics();
+        } catch {
+          state.latestFace = {
+            captureSource: "manual-label-only",
+            avgEAR: null,
+            brightness: measureBrightness(),
+            calibrationComplete: false,
+            confidence: null,
+            earRatio: null,
+            faceCenteredScore: null,
+            faceBox: null,
+            faceCount: null,
+            faceCenter: null,
+            faceDetectedScore: null,
+            facePresent: null,
+            fps: null,
+            frameMotion: null,
+            gazeCenterScore: null,
+            gazeDeviation: null,
+            gazeDelta: null,
+            headDelta: { yaw: null, pitch: null, roll: null },
+            headPose: { yaw: null, pitch: null, roll: null },
+            headStableScore: null,
+            eyeOpenScore: null,
+            inputQualityScore: null,
+            landmarks: null,
+            landmarksCount: null,
+            blendshapes: null,
+            motionStableScore: null,
+            selectedFaceArea: null,
+          };
+          renderMetrics();
+        }
+      }
+
+      function addSample() {
+        const now = Date.now();
+        const scenario = selectedScenario();
+        const startedAtMs = state.startedAtMs || now;
+        const face = state.latestFace || {};
+        const participantAlias = $("participantAlias").value.trim() || "anonymous";
+        const inputQualityScore = face.inputQualityScore ?? null;
+        const rawScore = inputQualityScore == null ? null : round(inputQualityScore / 100, 4);
+        state.samples.push({
+          schemaVersion: 2,
+          recordType: "sample",
+          sessionId: state.sessionId,
+          participantAlias,
+          scenarioId: scenario.id,
+          scenarioTitle: scenario.title,
+          targetLabel: scenario.label,
+          humanLabel: state.activeLabel,
+          labelSource: "human",
+          modelLabel: state.activeLabel,
+          detailedModelLabel: `collector_${state.activeLabel}`,
+          timestampMs: now,
+          timestampIso: new Date(now).toISOString(),
+          sessionStartedAtMs: state.sessionStartedAtMs,
+          sessionStartedAtIso: new Date(state.sessionStartedAtMs).toISOString(),
+          elapsedMs: now - startedAtMs,
+          sampleIndex: state.samples.length,
+          note: $("sessionNote").value,
+          score: rawScore,
+          rawScore,
+          inputQualityScore,
+          eyeOpenScore: face.eyeOpenScore ?? null,
+          gazeCenterScore: face.gazeCenterScore ?? null,
+          headStableScore: face.headStableScore ?? null,
+          motionStableScore: face.motionStableScore ?? null,
+          faceDetectedScore: face.faceDetectedScore ?? null,
+          facePresent: face.facePresent ?? null,
+          faceCount: face.faceCount ?? null,
+          selectedFaceIndex: face.selectedFaceIndex ?? 0,
+          selectedFaceArea: face.selectedFaceArea ?? null,
+          faceCenteredScore: face.faceCenteredScore ?? null,
+          faceBox: face.faceBox ?? null,
+          faceCenter: face.faceCenter ?? null,
+          landmarksCount: face.landmarksCount ?? null,
+          landmarks: face.landmarks ?? null,
+          blendshapes: face.blendshapes ?? null,
+          confidence: face.confidence ?? null,
+          avgEAR: face.avgEAR ?? null,
+          earRatio: face.earRatio ?? null,
+          gazeDeviation: face.gazeDeviation ?? null,
+          gazeDelta: face.gazeDelta ?? null,
+          headPose: face.headPose ?? { yaw: null, pitch: null, roll: null },
+          headDelta: face.headDelta ?? { yaw: null, pitch: null, roll: null },
+          brightness: face.brightness ?? null,
+          frameMotion: face.frameMotion ?? null,
+          fps: face.fps ?? null,
+          calibrationComplete: face.calibrationComplete ?? false,
+          baseline: face.baseline ?? state.baseline,
+          temporalEvidence: {
+            sampleRateHz: 1,
+            elapsedSec: state.elapsedSec,
+            scenarioDurationSec: scenario.durationSec,
+          },
+          captureSource: face.captureSource ?? "manual-label-only",
+        });
+        renderMetrics();
+      }
+
+      function startRecording() {
+        state.startedAtMs = Date.now();
+        state.elapsedSec = 0;
+        state.isRecording = true;
+        $("startButton").disabled = true;
+        $("stopButton").disabled = false;
+        state.timer = window.setInterval(() => {
+          state.elapsedSec = Math.floor((Date.now() - state.startedAtMs) / 1000);
+          addSample();
+          renderMetrics();
+        }, 1000);
+        renderMetrics();
+      }
+
+      function stopRecording() {
+        state.isRecording = false;
+        $("startButton").disabled = false;
+        $("stopButton").disabled = true;
+        window.clearInterval(state.timer);
+        renderMetrics();
+      }
+
+      function resetSession() {
+        if (state.isRecording) stopRecording();
+        state.samples = [];
+        state.elapsedSec = 0;
+        state.sessionId = createSessionId();
+        state.sessionStartedAtMs = Date.now();
+        state.startedAtMs = null;
+        state.baseline = null;
+        state.baselineSamples = [];
+        state.previousFrame = null;
+        renderMetrics();
+      }
+
+      function exportJsonl() {
+        const now = Date.now();
+        const header = {
+          schemaVersion: 2,
+          recordType: "session",
+          sessionId: state.sessionId,
+          participantAlias: $("participantAlias").value.trim() || "anonymous",
+          sessionStartedAtMs: state.sessionStartedAtMs,
+          sessionStartedAtIso: new Date(state.sessionStartedAtMs).toISOString(),
+          exportedAtMs: now,
+          exportedAtIso: new Date(now).toISOString(),
+          sampleCount: state.samples.length,
+          labels: ["focused", "unstable", "unfocused"],
+          captureTool: "attention-collector-static",
+          captureToolVersion: "mediapipe-v2",
+          sampleRateHz: 1,
+          features: [
+            "facePresent",
+            "faceCount",
+            "selectedFaceArea",
+            "faceCenteredScore",
+            "faceBox",
+            "faceCenter",
+            "landmarksCount",
+            "landmarks",
+            "blendshapes",
+            "confidence",
+            "avgEAR",
+            "earRatio",
+            "gazeDeviation",
+            "gazeDelta",
+            "headPose",
+            "headDelta",
+            "brightness",
+            "frameMotion",
+            "fps",
+            "inputQualityScore",
+            "eyeOpenScore",
+            "gazeCenterScore",
+            "headStableScore",
+            "motionStableScore",
+            "faceDetectedScore",
+            "baseline",
+          ],
+          scenarios,
+          detectorStatus: $("detectorStatus").textContent,
+        };
+        const jsonl = [header, ...state.samples].map((record) => JSON.stringify(record)).join("\n");
+        const blob = new Blob([jsonl], { type: "application/x-ndjson;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `${state.sessionId}.jsonl`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+      }
+
+      scenarios.forEach((scenario) => {
+        const option = document.createElement("option");
+        option.value = scenario.id;
+        option.textContent = `${scenario.title} / ${scenario.label}`;
+        scenarioSelect.appendChild(option);
+      });
+      scenarioSelect.value = "focused-looking-unstable";
+      scenarioSelect.addEventListener("change", renderScenario);
+      document.querySelectorAll("[data-label]").forEach((button) => {
+        button.addEventListener("click", () => {
+          state.activeLabel = button.dataset.label;
+          renderLabelButtons();
+        });
+      });
+      $("startButton").addEventListener("click", startRecording);
+      $("stopButton").addEventListener("click", stopRecording);
+      $("resetButton").addEventListener("click", resetSession);
+      $("exportButton").addEventListener("click", exportJsonl);
+      window.setInterval(detectFace, 500);
+      renderScenario();
+      void startCamera();
+    </script>
+  </body>
+</html>
