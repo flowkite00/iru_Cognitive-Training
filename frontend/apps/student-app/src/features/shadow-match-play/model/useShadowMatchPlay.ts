@@ -19,7 +19,6 @@ import { createResultTiming } from '@/src/features/session-flow/model/resultTimi
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
-  waitForBackendSessionImages,
 } from '@/src/features/session-flow/model/store';
 import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
@@ -65,20 +64,13 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const currentLevel = sequence[currentIndex];
   const remainingCount = phase === 'done' ? 0 : totalProblemCount - currentIndex;
 
-  useEffect(() => {
-    void preloadShadowImages(sequence);
-  }, [sequence]);
-
   const startGame = async () => {
     if (isPreparingAssets) {
       return;
     }
 
     setIsPreparingAssets(true);
-    await Promise.all([
-      waitForBackendSessionImages(),
-      preloadShadowImages(sequence),
-    ]);
+    await preloadShadowImages(sequence);
     setCurrentIndex(0);
     setSelectedOptionId(null);
     roundSettledRef.current = false;

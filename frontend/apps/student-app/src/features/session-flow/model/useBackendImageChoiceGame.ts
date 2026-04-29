@@ -12,7 +12,7 @@ import {
   toImageChoiceProblemResult,
   toImageChoiceTimeoutResult,
 } from './imageChoicePayload';
-import { saveAssignedTrainingGameResults, waitForBackendSessionImages } from './store';
+import { saveAssignedTrainingGameResults } from './store';
 import type { GameLayoutTimerStatePair, GameProblemResult } from '../types';
 
 const ADVANCE_DELAY_MS = 450;
@@ -104,14 +104,11 @@ export function useBackendImageChoiceGame<
     }
 
     await Promise.race([
-      Promise.all([
-        waitForBackendSessionImages(),
-        Image.prefetch(imageUrls, 'memory-disk')
-          .then(() => undefined)
-          .catch((error: unknown) => {
-            console.warn('[student-app] failed to preload image choice assets', error);
-          }),
-      ]),
+      Image.prefetch(imageUrls, 'memory-disk')
+        .then(() => undefined)
+        .catch((error: unknown) => {
+          console.warn('[student-app] failed to preload image choice assets', error);
+        }),
       new Promise<void>((resolve) => {
         setTimeout(resolve, IMAGE_CHOICE_PREFETCH_TIMEOUT_MS);
       }),
@@ -119,10 +116,6 @@ export function useBackendImageChoiceGame<
 
     preloadedRef.current = true;
   }, [problems]);
-
-  useEffect(() => {
-    void preloadProblemImages();
-  }, [preloadProblemImages]);
 
   const clearQuestionTimeout = useCallback(() => {
     if (questionTimeoutRef.current) {
