@@ -38,7 +38,6 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const recordedTrialIndexesRef = useRef<Set<number>>(new Set());
   const stimulusStartedAtRef = useRef<number | null>(null);
-  const gameStartedAtRef = useRef<number | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentTrial = session.trials[currentIndex] ?? null;
@@ -101,7 +100,6 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
       resultType: 'TRIAL',
       selectedAnswer: response ? 'TAP' : 'NONE',
       ...createResultTiming({
-        gameStartedAt: gameStartedAtRef.current,
         submittedAt,
         trialStartedAt: startedAt,
       }),
@@ -116,7 +114,6 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     resultHistoryRef.current = [];
     recordedTrialIndexesRef.current = new Set();
     stimulusStartedAtRef.current = null;
-    gameStartedAtRef.current = Date.now();
     saveAssignedTrainingGameResults('attention', []);
     setPhase('fixation');
   }, [clearScheduledStep]);

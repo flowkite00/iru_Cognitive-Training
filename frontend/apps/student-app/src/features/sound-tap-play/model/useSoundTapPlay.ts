@@ -512,7 +512,7 @@ function toSoundTapProblemResult(
     ...createResultTiming({
       gameStartedAt,
       submittedAt: result.submittedAt,
-      trialStartedAt: result.trialStartedAt,
+      trialStartedAt: orderStartedAt,
     }),
   };
 }

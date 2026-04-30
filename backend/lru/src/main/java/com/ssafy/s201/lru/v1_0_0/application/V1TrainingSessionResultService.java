@@ -278,11 +278,6 @@ public class V1TrainingSessionResultService {
 
             ObjectNode presentedTrial = objectMapper.createObjectNode();
             presentedTrial.put("orderNo", result.orderNo());
-            if (result.problemId() == null) {
-                presentedTrial.putNull("problemId");
-            } else {
-                presentedTrial.put("problemId", result.problemId());
-            }
             presentedTrial.set("presentedPayload", readPayload(result.presentedPayload()));
             presentedTrials.add(presentedTrial);
         }
@@ -342,11 +337,6 @@ public class V1TrainingSessionResultService {
     private ObjectNode toTrialNode(V1ProblemResult result) {
         ObjectNode trial = objectMapper.createObjectNode();
         trial.put("orderNo", result.orderNo());
-        if (result.problemId() == null) {
-            trial.putNull("problemId");
-        } else {
-            trial.put("problemId", result.problemId());
-        }
         if (hasText(result.resultType())) {
             trial.put("resultType", result.resultType());
         } else {
