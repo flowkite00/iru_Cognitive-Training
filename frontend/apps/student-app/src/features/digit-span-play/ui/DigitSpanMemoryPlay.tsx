@@ -77,6 +77,10 @@ export function DigitSpanMemoryPlay({
     );
   }, []);
 
+  if (stage === 'finished') {
+    return <View style={styles.gameShell} />;
+  }
+
   if (stage === 'intro') {
     return (
       <View

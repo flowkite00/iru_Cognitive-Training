@@ -34,7 +34,7 @@ const KOREAN_TEXT = {
     '\uADF8\uB9BC\uC758 \uBE44\uC5B4 \uC788\uB294 \uBD80\uBD84\uC5D0 \uB9DE\uB294 \uC120\uD0DD\uC9C0\uB97C \uBE48 \uCE78\uC73C\uB85C \uB04C\uC5B4\uB2E4 \uB193\uC544\uC694.',
   instruction: '\uBE48 \uCE78\uC5D0 \uC5B4\uC6B8\uB9AC\uB294 \uADF8\uB9BC\uC744 \uB04C\uC5B4\uB2E4 \uB193\uC544\uC694.',
   start: '\uC2DC\uC791\uD558\uAE30',
-  title: 'RAVEN MATRICES',
+  title: '레이븐 매트릭스 - 규칙을 찾아요',
 } as const;
 
 export function RavenMatricesPlay({
@@ -44,6 +44,7 @@ export function RavenMatricesPlay({
   introOptionImages,
   isInteractionLocked,
   isPreparingAssets,
+  isSessionComplete,
   phase,
   placedChoiceId,
   startGame,
@@ -97,6 +98,10 @@ export function RavenMatricesPlay({
     },
     [handleOptionSelect, isInteractionLocked],
   );
+
+  if (isSessionComplete) {
+    return <View style={styles.content} />;
+  }
 
   if (phase === 'intro') {
     return (

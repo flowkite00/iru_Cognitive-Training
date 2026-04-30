@@ -131,8 +131,6 @@ export function StarPositionMemoryPlay({
       style={[styles.gameShell, responsiveStyles.gameShell]}
     >
       <View style={[styles.boardFrame, responsiveStyles.boardFrame]}>
-        <View style={[styles.boardGlow, responsiveStyles.boardGlow]} />
-
         {DECORATIVE_SPARKLES.map((sparkle, index) => (
           <View
             key={`${sparkle.left}-${sparkle.top}-${index}`}
@@ -238,11 +236,6 @@ function createResponsiveStyles(size: GameSize) {
       borderRadius: scaleValue(28, scale),
       marginTop: 0,
     },
-    boardGlow: {
-      borderRadius: scaleValue(220, scale),
-      height: scaleValue(320, scale),
-      width: scaleValue(320, scale),
-    },
     gameShell: {
       padding: scaleValue(10, scale),
     },
@@ -314,16 +307,6 @@ const styles = StyleSheet.create({
     marginTop: 12,
     overflow: 'hidden',
     position: 'relative',
-  },
-  boardGlow: {
-    backgroundColor: '#d7ecff',
-    borderRadius: 220,
-    height: 320,
-    opacity: 0.48,
-    position: 'absolute',
-    right: '-10%',
-    top: '-16%',
-    width: 320,
   },
   buttonPressed: {
     opacity: 0.82,

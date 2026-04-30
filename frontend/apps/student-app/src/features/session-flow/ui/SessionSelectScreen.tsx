@@ -40,7 +40,7 @@ const SESSION_OPTIONS: SessionOption[] = [
       },
       {
         area: '언어 인지',
-        game: '어휘 맥락 이해 게임',
+        game: '어휘 맥락 이해',
         hint: '밑줄 친 단어의 뜻을 맞춰봐요',
       },
       {
@@ -60,7 +60,7 @@ const SESSION_OPTIONS: SessionOption[] = [
       },
       {
         area: '기억력',
-        game: '불 반짝이게 하기',
+        game: '별 위치 기억하기',
         hint: '반짝인 자리를 기억해요',
       },
       {

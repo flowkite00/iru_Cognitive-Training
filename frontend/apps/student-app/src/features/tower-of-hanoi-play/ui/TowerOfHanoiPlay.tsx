@@ -67,6 +67,10 @@ export function TowerOfHanoiPlay({
     [windowWidth],
   );
 
+  if (phase === 'cleared' || phase === 'timed-out') {
+    return <View style={[styles.gameShell, responsiveStyles.gameShell]} />;
+  }
+
   if (phase === 'intro') {
     return (
       <View style={[styles.gameShell, responsiveStyles.gameShell]}>

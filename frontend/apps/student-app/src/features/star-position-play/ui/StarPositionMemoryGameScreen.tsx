@@ -25,6 +25,7 @@ function StarPositionMemoryGameContent() {
       isAreaComplete={starPositionState.sessionEnded}
       questionTimer={starPositionState.layoutTimer.question}
       remainingQuestionCount={starPositionState.remainingCount}
+      skin="attention"
       totalTimer={starPositionState.layoutTimer.total}
     >
       <StarPositionMemoryPlay {...starPositionState} />

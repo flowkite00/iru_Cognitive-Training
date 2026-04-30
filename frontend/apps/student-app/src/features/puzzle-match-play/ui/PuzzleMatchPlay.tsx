@@ -48,6 +48,7 @@ export function PuzzleMatchPlay({
   introOptionImages,
   isInteractionLocked,
   isPreparingAssets,
+  isSessionComplete,
   phase,
   selectedChoiceId,
   startGame,
@@ -101,6 +102,10 @@ export function PuzzleMatchPlay({
     },
     [handleOptionSelect, isInteractionLocked],
   );
+
+  if (isSessionComplete) {
+    return <View style={styles.content} />;
+  }
 
   if (phase === 'intro') {
     return (
