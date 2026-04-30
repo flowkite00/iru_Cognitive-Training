@@ -8,16 +8,16 @@ import redBalloonImage from '@/assets/images/games/attention/go_nogo_red_balloon
 import type { UseGoNoGoPlayResult } from '../model/useGoNoGoPlay';
 
 const KOREAN_TEXT = {
-  area: '\uC8FC\uC758\uB825',
-  title: 'GO & NO GO - \uD48D\uC120 \uD130\uB728\uB9AC\uAE30',
+  area: '주의력',
+  title: 'GO & NO GO - 풍선 터뜨리기',
   description:
-    '\uBE68\uAC04 \uD48D\uC120\uC740 \uBE60\uB974\uAC8C \uD1A1! \uD30C\uB780 \uD48D\uC120\uC740 \uC190\uC744 \uBA48\uCD94\uACE0 \uAE30\uB2E4\uB824\uC694.',
-  redBalloonName: '\uBE68\uAC04 \uD48D\uC120',
-  redBalloonDescription: '\uBCF4\uC774\uBA74 \uD1A1! \uB20C\uB7EC\uC694.',
-  blueBalloonName: '\uD30C\uB780 \uD48D\uC120',
-  blueBalloonDescription: '\uBCF4\uC774\uBA74 \uBA48\uCDA4! \uAE30\uB2E4\uB824\uC694.',
-  start: '\uC2DC\uC791\uD558\uAE30',
-  fixationGuide: '\uAC00\uC6B4\uB370\uB97C \uC798 \uBCF4\uACE0 \uC900\uBE44\uD574\uC694.',
+    '빨간 풍선은 빠르게 톡! 파란 풍선은 손을 멈추고 기다려요.',
+  redBalloonName: '빨간 풍선',
+  redBalloonDescription: '보이면 톡! 눌러요.',
+  blueBalloonName: '파란 풍선',
+  blueBalloonDescription: '보이면 멈춤! 기다려요.',
+  start: '시작하기',
+  fixationGuide: '가운데를 잘 보고 준비해요.',
 } as const;
 
 export function GoNoGoPlay({

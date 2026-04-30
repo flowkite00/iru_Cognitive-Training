@@ -41,21 +41,18 @@ type GameLayoutTimerConfig = GameLayoutTimerState;
 const MAIN_ROUTE = '/main' as Href;
 const COMPLETE_ROUTE = '/complete' as Href;
 const KOREAN_TEXT = {
-  completeBody: '\uC774 \uC601\uC5ED\uC758 \uAC8C\uC784\uC744 \uB9C8\uCCE4\uC5B4\uC694.',
-  completeButton: '\uB2E4\uC74C\uC73C\uB85C',
-  completeButtonPending: '\uC800\uC7A5 \uC911...',
-  completeTitle: '\uC88B\uC544\uC694!',
-  debugSkipDescription: '저장 없이 다음으로',
-  debugSkipLabel: 'DEBUG SKIP',
-  debugSkipNotice: '삭제 예정',
+  completeBody: '이 영역의 게임을 마쳤어요.',
+  completeButton: '다음으로',
+  completeButtonPending: '저장 중...',
+  completeTitle: '좋아요!',
   resultSaveError:
-    '\uACB0\uACFC\uC640 \uC9D1\uC911\uB3C4 \uB370\uC774\uD130\uB97C \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.',
-  selectGuideTitle: '\uBC30\uC815\uB41C \uAC8C\uC784\uC744 \uC900\uBE44\uD558\uACE0 \uC788\uC5B4\uC694.',
+    '결과와 집중도 데이터를 저장하지 못했어요.',
+  selectGuideTitle: '배정된 게임을 준비하고 있어요.',
   selectGuideBody:
-    '\uBA54\uC778 \uD654\uBA74\uC5D0\uC11C \uD604\uC7AC \uC601\uC5ED\uC744 \uC120\uD0DD\uD558\uBA74 \uAC8C\uC784\uC774 \uC2DC\uC791\uB429\uB2C8\uB2E4.',
+    '메인 화면에서 현재 영역을 선택하면 게임이 시작됩니다.',
   placeholderBody:
-    '\uC774 \uC704\uCE58\uC5D0 \uC2E4\uC81C \uAC8C\uC784 \uD654\uBA74\uC774 \uB4E4\uC5B4\uAC11\uB2C8\uB2E4.',
-  remainingLabel: '\uB0A8\uC740 \uBB38\uC81C',
+    '이 위치에 실제 게임 화면이 들어갑니다.',
+  remainingLabel: '남은 문제',
 } as const;
 
 export function GameLayout({
@@ -103,8 +100,6 @@ export function GameLayout({
     isGamePlayActive &&
     isPlayableArea &&
     !shouldShowCompletionOverlay;
-  const shouldShowDebugSkipButton =
-    __DEV__ && isPlayableArea && activeGame != null && !shouldShowCompletionOverlay;
 
   useFocusEffect(
     useCallback(() => {
@@ -174,18 +169,6 @@ export function GameLayout({
     }
   };
 
-  const handleDebugSkipPress = () => {
-    setCompletionError(null);
-    console.warn('[student-app debug] skip current game without submitting results', {
-      activeGameId: activeGame?.id ?? activeGameId ?? null,
-      areaId,
-    });
-
-    const target = completeTrainingArea(areaId);
-
-    router.replace(target.status === 'all-complete' ? COMPLETE_ROUTE : MAIN_ROUTE);
-  };
-
   if ((activeGameId && !activeGame) || flowState?.completedAt || !isPlayableArea) {
     return null;
   }
@@ -246,18 +229,6 @@ export function GameLayout({
             </View>
           ) : null}
 
-          {shouldShowDebugSkipButton ? (
-            <Pressable
-              accessibilityLabel="debug skip current game without saving results"
-              accessibilityRole="button"
-              onPress={handleDebugSkipPress}
-              style={({ pressed }) => [styles.debugSkipButton, pressed && styles.buttonPressed]}
-            >
-              <Text style={styles.debugSkipLabel}>{KOREAN_TEXT.debugSkipLabel}</Text>
-              <Text style={styles.debugSkipDescription}>{KOREAN_TEXT.debugSkipDescription}</Text>
-              <Text style={styles.debugSkipNotice}>{KOREAN_TEXT.debugSkipNotice}</Text>
-            </Pressable>
-          ) : null}
         </View>
 
         {shouldMonitorAttention ? (
@@ -281,17 +252,9 @@ async function submitAttentionForArea(areaId: TrainingAreaId) {
   const payload = buildAttentionAreaUploadPayload(areaId);
 
   if (payload == null || (payload.windows.length === 0 && payload.sessionSummary == null)) {
-    console.warn('[student-app] attention area upload empty', { areaId });
     markAttentionAreaSubmitted(areaId);
     return;
   }
-
-  console.warn('[student-app] attention area upload payload', {
-    areaId,
-    sampleCount: payload.samples.length,
-    summaryScope: payload.sessionSummary?.scope_type ?? null,
-    windowCount: payload.windows.length,
-  });
 
   const result = await uploadAttentionSession(payload);
 
@@ -299,10 +262,6 @@ async function submitAttentionForArea(areaId: TrainingAreaId) {
     throw new Error(result.message);
   }
 
-  console.warn('[student-app] attention area upload result', {
-    areaId,
-    ...result,
-  });
   markAttentionAreaSubmitted(areaId);
 }
 
@@ -481,45 +440,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
     lineHeight: 18,
     marginTop: 12,
-    textAlign: 'center',
-  },
-  debugSkipButton: {
-    alignItems: 'center',
-    backgroundColor: '#fff000',
-    borderColor: '#e11919',
-    borderRadius: 10,
-    borderStyle: 'dashed',
-    borderWidth: 3,
-    bottom: '3.5%',
-    justifyContent: 'center',
-    left: '2.5%',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    position: 'absolute',
-    zIndex: 80,
-  },
-  debugSkipDescription: {
-    color: '#242424',
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0,
-    lineHeight: 15,
-    textAlign: 'center',
-  },
-  debugSkipLabel: {
-    color: '#d10000',
-    fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 0,
-    lineHeight: 18,
-    textAlign: 'center',
-  },
-  debugSkipNotice: {
-    color: '#d10000',
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0,
-    lineHeight: 15,
     textAlign: 'center',
   },
 });

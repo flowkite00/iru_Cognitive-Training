@@ -9,34 +9,32 @@ import {
 
 import type { UseNBackPlayResult } from '../model/useNBackPlay';
 
-const SHOW_DEBUG_BORDERS = false;
-
 const KOREAN_TEXT = {
-  area: '\uAE30\uC5B5\uB825',
+  area: '기억력',
   description:
-    '\uAC04\uC2DD\uC774 \uD558\uB098\uC529 \uB098\uC640\uC694. \uC9C0\uAE08 \uAC04\uC2DD\uC774 \uC774\uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD074\uB9AD!',
-  currentSnackLabel: '\uC9C0\uAE08 \uAC04\uC2DD(\uD074\uB9AD)',
-  focusCue: '\uC774\uBC88 \uAC8C\uC784\uC740 \uB9E4\uC6B0 \uBE68\uB77C\uC694! \uC815\uC2E0\uC9D1\uC911!',
-  previousSnackLabel: '\uD55C\uBC88 \uC804',
-  skippedSnackLabel: '\uD55C\uBC88 \uC804',
-  twoBackSnackLabel: '\uB450\uBC88 \uC804',
+    '간식이 하나씩 나와요. 지금 간식이 이전 간식과 같으면 클릭!',
+  currentSnackLabel: '지금 간식(클릭)',
+  focusCue: '이번 게임은 매우 빨라요! 정신집중!',
+  previousSnackLabel: '한번 전',
+  skippedSnackLabel: '한번 전',
+  twoBackSnackLabel: '두번 전',
   oneBackTitle: '1-BACK',
-  oneBackDescription: '\uC9C0\uAE08 \uAC04\uC2DD\uC774 \uD55C\uBC88 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD074\uB9AD!',
+  oneBackDescription: '지금 간식이 한번 전 간식과 같으면 클릭!',
   twoBackTitle: '2-BACK',
-  twoBackDescription: '\uC9C0\uAE08 \uAC04\uC2DD\uC774 \uB450\uBC88 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD074\uB9AD!',
-  instructionFallback: '\uBC88 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD074\uB9AD!',
-  start: '\uC2DC\uC791\uD558\uAE30',
-  tapHint: '\uAC19\uC73C\uBA74 \uD0ED\uD558\uAE30',
-  title: 'N-BACK - \uAC04\uC2DD \uB9DE\uCD94\uAE30',
+  twoBackDescription: '지금 간식이 두번 전 간식과 같으면 클릭!',
+  instructionFallback: '번 전 간식과 같으면 클릭!',
+  start: '시작하기',
+  tapHint: '같으면 탭하기',
+  title: 'N-BACK - 간식 맞추기',
 } as const;
 
 function getBackLevelInstruction(backLevel: number) {
   if (backLevel === 1) {
-    return '\uD55C\uBC88 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD074\uB9AD!';
+    return '한번 전 간식과 같으면 클릭!';
   }
 
   if (backLevel === 2) {
-    return '\uB450\uBC88 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uD074\uB9AD!';
+    return '두번 전 간식과 같으면 클릭!';
   }
 
   return `${backLevel}${KOREAN_TEXT.instructionFallback}`;
@@ -70,9 +68,9 @@ export function NBackPlay({
       imageStyle={styles.storeImage}
       resizeMode="contain"
       source={storeImage}
-      style={[styles.playAreaContent, SHOW_DEBUG_BORDERS && styles.debugPlayArea]}
+      style={styles.playAreaContent}
     >
-      <View style={[styles.overlay, SHOW_DEBUG_BORDERS && styles.debugOverlay]}>
+      <View style={styles.overlay}>
         <View style={styles.instructionWrap}>
           <View style={styles.instructionPanel}>
             <View style={styles.backLevelBadge}>
@@ -84,7 +82,7 @@ export function NBackPlay({
           </View>
         </View>
 
-        <View style={[styles.snackStage, SHOW_DEBUG_BORDERS && styles.debugSnackStage]}>
+        <View style={styles.snackStage}>
           {phase === 'show' && currentSnack ? (
             <Pressable
               accessibilityHint={KOREAN_TEXT.tapHint}
@@ -93,7 +91,6 @@ export function NBackPlay({
               onPress={recordResponse}
               style={({ pressed }) => [
                 styles.snackPressable,
-                SHOW_DEBUG_BORDERS && styles.debugSnackPressable,
                 pressed && styles.snackTouchPressed,
                 hasSubmittedResponse && styles.snackPressed,
               ]}
@@ -103,12 +100,11 @@ export function NBackPlay({
                 style={[
                   styles.snackImage,
                   { transform: [{ scale: snackScale }] },
-                  SHOW_DEBUG_BORDERS && styles.debugSnackImage,
                 ]}
               />
             </Pressable>
           ) : (
-            <View style={[styles.blankStage, SHOW_DEBUG_BORDERS && styles.debugBlankStage]} />
+            <View style={styles.blankStage} />
           )}
         </View>
       </View>
@@ -202,30 +198,6 @@ const styles = StyleSheet.create({
   blankStage: {
     height: 220,
     width: 220,
-  },
-  debugBlankStage: {
-    borderColor: '#faad14',
-    borderWidth: 2,
-  },
-  debugOverlay: {
-    borderColor: '#1677ff',
-    borderWidth: 2,
-  },
-  debugPlayArea: {
-    borderColor: '#ff4d4f',
-    borderWidth: 2,
-  },
-  debugSnackImage: {
-    borderColor: '#fa8c16',
-    borderWidth: 2,
-  },
-  debugSnackPressable: {
-    borderColor: '#36cfc9',
-    borderWidth: 2,
-  },
-  debugSnackStage: {
-    borderColor: '#52c41a',
-    borderWidth: 2,
   },
   instructionText: {
     color: '#242424',

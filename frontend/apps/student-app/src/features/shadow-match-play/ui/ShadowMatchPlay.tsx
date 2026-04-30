@@ -52,7 +52,7 @@ export function ShadowMatchPlay({
               ]}
             >
               <Text style={styles.startButtonText}>
-                {isPreparingAssets ? '\uC900\uBE44 \uC911...' : KOREAN_TEXT.start}
+                {isPreparingAssets ? '준비 중...' : KOREAN_TEXT.start}
               </Text>
             </Pressable>
           </View>

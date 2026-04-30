@@ -29,11 +29,11 @@ type DropTargetRect = {
 };
 
 const KOREAN_TEXT = {
-  area: '\uBB38\uC81C \uD574\uACB0',
+  area: '문제 해결',
   description:
-    '\uADF8\uB9BC\uC758 \uBE44\uC5B4 \uC788\uB294 \uBD80\uBD84\uC5D0 \uB9DE\uB294 \uC120\uD0DD\uC9C0\uB97C \uBE48 \uCE78\uC73C\uB85C \uB04C\uC5B4\uB2E4 \uB193\uC544\uC694.',
-  instruction: '\uBE48 \uCE78\uC5D0 \uC5B4\uC6B8\uB9AC\uB294 \uADF8\uB9BC\uC744 \uB04C\uC5B4\uB2E4 \uB193\uC544\uC694.',
-  start: '\uC2DC\uC791\uD558\uAE30',
+    '그림의 비어 있는 부분에 맞는 선택지를 빈 칸으로 끌어다 놓아요.',
+  instruction: '빈 칸에 어울리는 그림을 끌어다 놓아요.',
+  start: '시작하기',
   title: '레이븐 매트릭스 - 규칙을 찾아요',
 } as const;
 
