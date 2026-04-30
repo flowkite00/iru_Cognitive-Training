@@ -2,15 +2,32 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { getArea, type AreaId, type GameId } from '../../entities/training'
+import { AttentionCameraLayer } from '../../features/attention-monitoring/ui/AttentionCameraLayer'
 import {
   completeBackendTrainingSession,
   completeTrainingArea,
   getAssignedTrainingGame,
   getTrainingFlowState,
   isTrainingAreaPlayable,
+  submitAttentionForArea,
   submitAssignedTrainingGameResults,
 } from '../../features/session-flow/model/store'
 import { router } from '../../router'
+
+const GAME_SHELL_TEXT = {
+  assignedGamePreparing: '\uBC30\uC815\uB41C \uAC8C\uC784\uC744 \uC900\uBE44\uD558\uACE0 \uC788\uC5B4\uC694.',
+  completeBody: '\uC774 \uC601\uC5ED\uC758 \uAC8C\uC784\uC744 \uB9C8\uCCE4\uC5B4\uC694.',
+  completeButton: '\uB2E4\uC74C\uC73C\uB85C',
+  completeTitle: '\uC88B\uC544\uC694!',
+  placeholderBody: '\uC774 \uC704\uCE58\uC5D0 \uC2E4\uC81C \uAC8C\uC784 \uD654\uBA74\uC774 \uB4E4\uC5B4\uAC11\uB2C8\uB2E4.',
+  remainingLabel: '\uB0A8\uC740 \uBB38\uC81C',
+  retry: '\uB2E4\uC2DC\uD558\uAE30',
+  selectGuideBody:
+    '\uBA54\uC778 \uD654\uBA74\uC5D0\uC11C \uD604\uC7AC \uC601\uC5ED\uC744 \uC120\uD0DD\uD558\uBA74 \uAC8C\uC784\uC774 \uC2DC\uC791\uB429\uB2C8\uB2E4.',
+  start: '\uC2DC\uC791\uD558\uAE30',
+  tryAgain: '\uD55C \uBC88 \uB354 \uD574\uBCFC\uAE4C\uC694?',
+  wellDone: '\uC798\uD588\uC5B4\uC694!',
+} as const
 
 export function GameShell({
   activeGameId,
@@ -35,6 +52,12 @@ export function GameShell({
   const flowState = getTrainingFlowState()
   const isPlayableArea = isTrainingAreaPlayable(areaId)
   const shouldShowCompletionOverlay = isAreaComplete || (!!activeGame && !children)
+  const shouldMonitorAttention =
+    flowState != null &&
+    activeGame != null &&
+    isPlayableArea &&
+    !shouldShowCompletionOverlay &&
+    flowState.completedAt == null
 
   useEffect(() => {
     if (flowState?.completedAt) {
@@ -59,6 +82,7 @@ export function GameShell({
 
   const handleCompletionClick = async () => {
     await submitAssignedTrainingGameResults(areaId)
+    await submitAttentionForArea(areaId)
     const target = completeTrainingArea(areaId)
 
     if (target.status === 'all-complete') {
@@ -85,24 +109,33 @@ export function GameShell({
         {children ?? (
           <div className="area-placeholder">
             <span>{area.title}</span>
-            <strong>{activeGame ? activeGame.title : '배정된 게임을 준비하고 있어요.'}</strong>
-            <p>{activeGame ? '이 위치에 실제 게임 화면이 들어갑니다.' : '메인 화면에서 현재 영역을 선택하면 게임이 시작됩니다.'}</p>
+            <strong>{activeGame ? activeGame.title : GAME_SHELL_TEXT.assignedGamePreparing}</strong>
+            <p>{activeGame ? GAME_SHELL_TEXT.placeholderBody : GAME_SHELL_TEXT.selectGuideBody}</p>
           </div>
         )}
 
         <div className="remaining-box">
-          <span>남은 문제</span>
+          <span>{GAME_SHELL_TEXT.remainingLabel}</span>
           <strong>{remainingCount}</strong>
         </div>
 
         {shouldShowCompletionOverlay ? (
           <div className="completion-overlay">
-            <strong>좋아요!</strong>
-            <p>이 영역의 게임을 마쳤어요.</p>
+            <strong>{GAME_SHELL_TEXT.completeTitle}</strong>
+            <p>{GAME_SHELL_TEXT.completeBody}</p>
             <button className="dark-start-button" onClick={handleCompletionClick} type="button">
-              다음으로
+              {GAME_SHELL_TEXT.completeButton}
             </button>
           </div>
+        ) : null}
+
+        {shouldMonitorAttention ? (
+          <AttentionCameraLayer
+            areaId={areaId}
+            gameId={activeGame.id}
+            isActive={shouldMonitorAttention}
+            sessionId={flowState.sessionId}
+          />
         ) : null}
       </div>
     </section>
@@ -114,7 +147,7 @@ export function IntroPanel({ onStart, text }: { onStart: () => void; text: strin
     <div className="intro-panel">
       <p>{text}</p>
       <button className="primary-button" onClick={onStart} type="button">
-        시작하기
+        {GAME_SHELL_TEXT.start}
       </button>
     </div>
   )
@@ -134,9 +167,9 @@ export function ResultPanel({
       <strong>
         {score} / {total}
       </strong>
-      <p>{score === total ? '잘했어요!' : '한 번 더 해볼까요?'}</p>
+      <p>{score === total ? GAME_SHELL_TEXT.wellDone : GAME_SHELL_TEXT.tryAgain}</p>
       <button className="primary-button" onClick={onRetry} type="button">
-        다시하기
+        {GAME_SHELL_TEXT.retry}
       </button>
     </div>
   )
