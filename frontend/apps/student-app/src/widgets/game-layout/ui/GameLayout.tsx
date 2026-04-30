@@ -24,6 +24,11 @@ import {
   submitAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
 import type { GameLayoutTimerState } from '@/src/features/session-flow/types';
+import {
+  GAME_STAGE_HEIGHT,
+  GAME_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
@@ -175,7 +180,11 @@ export function GameLayout({
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.stage, skinStyles[layoutSkin].stage]}>
+      <ResponsiveStage
+        height={GAME_STAGE_HEIGHT}
+        stageStyle={[styles.stage, skinStyles[layoutSkin].stage]}
+        width={GAME_STAGE_WIDTH}
+      >
         <View style={styles.header}>
           <View style={styles.timeBar}>
             <View style={[styles.timeBarFill, { width: `${timeProgress * 100}%` }]} />
@@ -239,7 +248,7 @@ export function GameLayout({
             sessionId={flowState.sessionId}
           />
         ) : null}
-      </View>
+      </ResponsiveStage>
     </View>
   );
 }

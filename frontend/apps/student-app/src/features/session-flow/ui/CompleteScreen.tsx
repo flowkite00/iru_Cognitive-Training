@@ -5,6 +5,11 @@ import { AccessibilityInfo, Animated, Easing, Pressable, Text, View } from 'reac
 
 import forestImage from '@/assets/images/forest.png';
 import starElephantImage from '@/assets/images/star-elephant.png';
+import {
+  ONBOARDING_STAGE_HEIGHT,
+  ONBOARDING_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 import { styles } from './CompleteScreen.styles';
 import { uploadAttentionSession } from '../model/attentionUploadClient';
@@ -192,7 +197,11 @@ export function CompleteScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={styles.stage}>
+      <ResponsiveStage
+        height={ONBOARDING_STAGE_HEIGHT}
+        stageStyle={styles.stage}
+        width={ONBOARDING_STAGE_WIDTH}
+      >
         <View style={styles.copyGroup}>
           <Text style={styles.title}>{COMPLETE_TEXT.title}</Text>
           <Text style={styles.description}>{COMPLETE_TEXT.description}</Text>
@@ -365,7 +374,7 @@ export function CompleteScreen() {
             </Pressable>
           </View>
         </View>
-      </View>
+      </ResponsiveStage>
     </View>
   );
 }

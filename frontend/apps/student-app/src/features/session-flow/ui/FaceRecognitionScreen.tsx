@@ -7,6 +7,11 @@ import type { ViewStyle } from 'react-native';
 import leftEarImage from '@/assets/images/ear_l.png';
 import rightEarImage from '@/assets/images/ear_r.png';
 import noseImage from '@/assets/images/nose.png';
+import {
+  ONBOARDING_STAGE_HEIGHT,
+  ONBOARDING_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 import { styles } from './FaceRecognitionScreen.styles';
 import { MediaPipeCameraPreview } from './MediaPipeCameraPreview';
@@ -95,7 +100,11 @@ export function FaceRecognitionScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={styles.stage}>
+      <ResponsiveStage
+        height={ONBOARDING_STAGE_HEIGHT}
+        stageStyle={styles.stage}
+        width={ONBOARDING_STAGE_WIDTH}
+      >
         <View style={styles.cameraPreview}>
           <MediaPipeCameraPreview
             isRecognized={isRecognized}
@@ -186,7 +195,7 @@ export function FaceRecognitionScreen() {
             </View>
           </View>
         </Modal>
-      </View>
+      </ResponsiveStage>
     </View>
   );
 }

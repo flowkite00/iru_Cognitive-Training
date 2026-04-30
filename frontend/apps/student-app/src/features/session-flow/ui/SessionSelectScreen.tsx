@@ -4,6 +4,11 @@ import { useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 
 import elephantImage from '@/assets/images/session_elephant.png';
+import {
+  ONBOARDING_STAGE_HEIGHT,
+  ONBOARDING_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 import { styles } from './SessionSelectScreen.styles';
 import { isChildNotFoundError, startTrainingSession } from '../api';
@@ -161,7 +166,11 @@ export function SessionSelectScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={styles.stage}>
+      <ResponsiveStage
+        height={ONBOARDING_STAGE_HEIGHT}
+        stageStyle={styles.stage}
+        width={ONBOARDING_STAGE_WIDTH}
+      >
         <View style={styles.bubbleTail} />
 
         <View style={styles.sessionBubble}>
@@ -283,7 +292,7 @@ export function SessionSelectScreen() {
             style={styles.characterImage}
           />
         </View>
-      </View>
+      </ResponsiveStage>
     </View>
   );
 }
