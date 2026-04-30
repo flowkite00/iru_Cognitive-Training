@@ -13,6 +13,8 @@ import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1SaveGameResultsRequest;
 import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1SaveGameResultsRequest.V1ProblemResult;
 import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1SaveGameResultsResponse;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,6 +49,13 @@ public class V1TrainingSessionResultService {
             GameType.STAR_POSITION_MEMORY,
             GameType.DIGIT_SPAN,
             GameType.HANOI
+    );
+    private static final Set<GameType> DIFFICULTY_GROUPED_GENERATED_GAME_TYPES = Set.of(
+            GameType.GO_NOGO,
+            GameType.TAP_ON_SOUND,
+            GameType.N_BACK,
+            GameType.STAR_POSITION_MEMORY,
+            GameType.DIGIT_SPAN
     );
 
     private final V1TrainingSessionResultRepository resultRepository;
@@ -94,6 +103,9 @@ public class V1TrainingSessionResultService {
         if (isGeneratedGame(gameId) && !results.isEmpty()) {
             if (results.size() == 1 && GENERATED_GAME_RESULT_TYPE.equals(results.get(0).resultType())) {
                 return List.of(toGeneratedGameResultRow(trainingSessionId, sessionGameId, gameId, results.get(0)));
+            }
+            if (isDifficultyGroupedGeneratedGame(gameId)) {
+                return toGeneratedGameRowsByDifficulty(trainingSessionId, sessionGameId, gameId, results);
             }
             return List.of(toGeneratedGameRow(trainingSessionId, sessionGameId, gameId, results));
         }
@@ -166,6 +178,50 @@ public class V1TrainingSessionResultService {
             Long gameId,
             List<V1ProblemResult> results
     ) {
+        return toGeneratedGameRow(trainingSessionId, sessionGameId, gameId, results, 1);
+    }
+
+    private List<V1ProblemResultRow> toGeneratedGameRowsByDifficulty(
+            Long trainingSessionId,
+            Long sessionGameId,
+            Long gameId,
+            List<V1ProblemResult> results
+    ) {
+        Map<Integer, List<V1ProblemResult>> resultsByDifficulty = new LinkedHashMap<>();
+        for (V1ProblemResult result : results) {
+            validateResult(result);
+            Integer difficultyLevel = resolveDifficultyLevel(result);
+            if (difficultyLevel == null) {
+                throw badRequest(
+                        "V1_DIFFICULTY_LEVEL_REQUIRED",
+                        "difficultyLevel is required for generated game result grouping",
+                        List.of(result.orderNo())
+                );
+            }
+            resultsByDifficulty
+                    .computeIfAbsent(difficultyLevel, ignored -> new ArrayList<>())
+                    .add(result);
+        }
+
+        return resultsByDifficulty.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> toGeneratedGameRow(
+                        trainingSessionId,
+                        sessionGameId,
+                        gameId,
+                        entry.getValue(),
+                        entry.getKey()
+                ))
+                .toList();
+    }
+
+    private V1ProblemResultRow toGeneratedGameRow(
+            Long trainingSessionId,
+            Long sessionGameId,
+            Long gameId,
+            List<V1ProblemResult> results,
+            Integer orderNo
+    ) {
         List<V1ProblemResult> validatedResults = results.stream()
                 .peek(this::validateResult)
                 .toList();
@@ -194,6 +250,11 @@ public class V1TrainingSessionResultService {
         long correctCount = validatedResults.stream()
                 .filter(result -> Boolean.TRUE.equals(result.isCorrect()))
                 .count();
+        Integer difficultyLevel = validatedResults.stream()
+                .map(this::resolveDifficultyLevel)
+                .filter(value -> value != null)
+                .findFirst()
+                .orElse(null);
 
         ObjectNode resultPayload = objectMapper.createObjectNode();
         ObjectNode summary = resultPayload.putObject("summary");
@@ -203,6 +264,11 @@ public class V1TrainingSessionResultService {
         summary.put("accuracy", validatedResults.isEmpty() ? 0.0 : correctCount / (double) validatedResults.size());
         summary.put("durationMs", durationMs);
         summary.put("answerChangeCount", answerChangeCount);
+        if (difficultyLevel == null) {
+            summary.putNull("difficultyLevel");
+        } else {
+            summary.put("difficultyLevel", difficultyLevel);
+        }
 
         ArrayNode trials = resultPayload.putArray("trials");
         ArrayNode presentedTrials = objectMapper.createArrayNode();
@@ -231,7 +297,7 @@ public class V1TrainingSessionResultService {
                 gameId,
                 problemId,
                 GENERATED_GAME_RESULT_TYPE,
-                1,
+                orderNo,
                 writeJson(presentedPayload),
                 null,
                 correctCount == validatedResults.size() ? 1 : 0,
@@ -333,6 +399,10 @@ public class V1TrainingSessionResultService {
 
     private boolean isGeneratedGame(Long gameId) {
         return GENERATED_GAME_TYPES.contains(GAME_TYPE_BY_GAME_ID.get(gameId));
+    }
+
+    private boolean isDifficultyGroupedGeneratedGame(Long gameId) {
+        return DIFFICULTY_GROUPED_GENERATED_GAME_TYPES.contains(GAME_TYPE_BY_GAME_ID.get(gameId));
     }
 
     private Long resolveGeneratedProblemId(Long gameId, List<V1ProblemResult> results) {

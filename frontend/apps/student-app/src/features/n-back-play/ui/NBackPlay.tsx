@@ -126,14 +126,6 @@ function NBackIntroSection({ introSnackImages, onStart }: NBackIntroSectionProps
 
       <View style={styles.ruleCardRow}>
         <NBackRuleCard
-          description={KOREAN_TEXT.oneBackDescription}
-          items={[
-            { image: introSnackImages[0], isTarget: true, label: KOREAN_TEXT.previousSnackLabel },
-            { image: introSnackImages[0], isCurrent: true, label: KOREAN_TEXT.currentSnackLabel },
-          ]}
-          title={KOREAN_TEXT.oneBackTitle}
-        />
-        <NBackRuleCard
           description={KOREAN_TEXT.twoBackDescription}
           items={[
             { image: introSnackImages[1], isTarget: true, label: KOREAN_TEXT.twoBackSnackLabel },
@@ -287,11 +279,11 @@ const styles = StyleSheet.create({
     borderColor: '#242424',
     borderRadius: 20,
     borderWidth: 2,
-    height: 214,
+    height: 224,
     justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 14,
-    width: 330,
+    width: 420,
   },
   ruleCardDescription: {
     color: '#4d4d4d',
@@ -341,7 +333,7 @@ const styles = StyleSheet.create({
   ruleSnackRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 6,
+    gap: 14,
     justifyContent: 'center',
   },
   ruleSnackTarget: {

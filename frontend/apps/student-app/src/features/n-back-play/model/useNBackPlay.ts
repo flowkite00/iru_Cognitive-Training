@@ -207,7 +207,7 @@ export function useNBackPlay(): UseNBackPlayResult {
   };
 
   useTotalTimeLimit({
-    durationMs: session.problemCount * (session.answerTimeMs + BLANK_DURATION_MS),
+    durationMs: session.totalTimeLimitMs,
     isRunning: phase !== 'intro' && phase !== 'finished',
     onExpire: finishSessionDueToTime,
     resetKey: 'n-back-session',
@@ -233,12 +233,12 @@ export function useNBackPlay(): UseNBackPlayResult {
     isSessionComplete,
     layoutTimer: {
       question: {
-        durationMs: currentTrial?.answerTimeMs ?? session.answerTimeMs,
-        isRunning: phase === 'show',
-        resetKey: `${currentIndex}-show`,
+        durationMs: session.totalTimeLimitMs,
+        isRunning: phase !== 'intro' && phase !== 'finished',
+        resetKey: 'n-back-session',
       },
       total: {
-        durationMs: session.problemCount * (session.answerTimeMs + BLANK_DURATION_MS),
+        durationMs: session.totalTimeLimitMs,
         isRunning: phase !== 'intro' && phase !== 'finished',
         resetKey: 'n-back-session',
       },
@@ -280,7 +280,7 @@ function toNBackProblemResult({
       assetId: trial.assetId,
       assetIndex: trial.assetIndex,
       backLevel: trial.backLevel,
-      difficultyLevel: session.difficultyLevel,
+      difficultyLevel: trial.difficultyLevel,
       isTarget: trial.isTarget,
       outcome: trialResult.outcome,
       reactionTimeMs: trialResult.reaction_time_ms,
@@ -300,14 +300,14 @@ function toNBackProblemResult({
 function readBackendNBackSession(): NBackSession {
   const payloadLevels = getPayloadLevels(getBackendTrainingGameLevels('memory'), 'N_BACK');
   const firstPayload = payloadLevels[0].payload;
-  const assetList = readBackendAssetList(firstPayload);
   const problems = payloadLevels.flatMap(({ payload }, levelIndex) => {
     const context = `N_BACK.levels[${levelIndex}].payload`;
     const answerTimeMs = requirePositiveNumber(payload, 'answerTimeMs', context);
+    const difficultyLevel = readDifficultyLevel(payload.difficultyLevel);
     const questions = requireArray(payload.questions, `${context}.questions`);
 
     return questions.map((question, index) =>
-      toNBackTrial(question, answerTimeMs, `${context}.questions[${index}]`),
+      toNBackTrial(question, answerTimeMs, difficultyLevel, `${context}.questions[${index}]`),
     );
   });
 
@@ -317,11 +317,14 @@ function readBackendNBackSession(): NBackSession {
 
   return {
     answerTimeMs: requirePositiveNumber(firstPayload, 'answerTimeMs', 'N_BACK.levels[0].payload'),
-    assetList,
     checkPer: requireNumber(firstPayload, 'checkPer', 'N_BACK.levels[0].payload'),
     difficultyLevel: readDifficultyLevel(firstPayload.difficultyLevel),
-    node_types: assetList.length,
+    node_types: LOCAL_SNACK_IMAGES.length,
     problemCount: problems.length,
+    totalTimeLimitMs: problems.reduce(
+      (sum, problem) => sum + (problem.answerTimeMs ?? 0) + BLANK_DURATION_MS,
+      0,
+    ),
     problems,
     session_id: readBackendNBackSessionId(firstPayload),
   };
@@ -351,6 +354,7 @@ function readBackendNBackSessionId(firstPayload: Record<string, unknown>) {
 function toNBackTrial(
   question: unknown,
   answerTimeMs: number,
+  difficultyLevel: NBackSession['difficultyLevel'],
   context: string,
 ): NBackTrial {
   const backendQuestion = requireRecord(question, context);
@@ -360,6 +364,7 @@ function toNBackTrial(
     assetId: requireNumber(backendQuestion, 'assetId', context),
     assetIndex: requireNumber(backendQuestion, 'assetIndex', context),
     backLevel: requireNumber(backendQuestion, 'backLevel', context),
+    difficultyLevel,
     isTarget: requireBoolean(backendQuestion, 'isTarget', context),
   };
 }
@@ -372,21 +377,6 @@ function getSnackSource(session: NBackSession, trial: NBackTrial) {
   }
 
   return assetUri;
-}
-
-function readBackendAssetList(firstPayload: Record<string, unknown>) {
-  const backendAssetList = requireArray(
-    firstPayload.assetList,
-    'N_BACK.levels[0].payload.assetList',
-  );
-
-  return backendAssetList.map((asset, index) => {
-    if (typeof asset === 'string') {
-      return asset;
-    }
-
-    throw new Error(`N_BACK.assetList[${index}]: expected string.`);
-  });
 }
 
 function readDifficultyLevel(value: unknown): NBackSession['difficultyLevel'] {

@@ -92,7 +92,6 @@ class AllGameGenerationTest {
         assertEquals(20, result.problemCount());
         assertTrue(result.checkPer() >= 45 && result.checkPer() <= 65);
         assertEquals(950, result.answerTimeMs());
-        assertEquals(3, result.assetList().size());
         assertEquals(20, result.questions().size());
 
         for (NBackProblem problem : result.questions()) {

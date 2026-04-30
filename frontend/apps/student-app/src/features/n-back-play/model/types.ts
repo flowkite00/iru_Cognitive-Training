@@ -4,6 +4,7 @@ export type NBackPhase = 'intro' | 'show' | 'blank' | 'finished';
 
 export type NBackTrial = {
   answerTimeMs?: number;
+  difficultyLevel: NBackDifficultyLevel;
   backLevel: number;
   assetId: number;
   assetIndex: number;
@@ -15,7 +16,7 @@ export type NBackSession = {
   difficultyLevel: NBackDifficultyLevel;
   problemCount: number;
   answerTimeMs: number;
-  assetList: string[];
+  totalTimeLimitMs: number;
   checkPer: number;
   node_types: number;
   problems: NBackTrial[];
