@@ -16,7 +16,7 @@ export function createResultTiming({
   trialStartedAt?: number | null;
 }) {
   return {
-    startedAt: toBackendTimestamp(gameStartedAt ?? trialStartedAt ?? submittedAt),
+    startedAt: toBackendTimestamp(trialStartedAt ?? gameStartedAt ?? submittedAt),
     submittedAt: toBackendTimestamp(submittedAt),
   };
 }
