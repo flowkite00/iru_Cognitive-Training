@@ -35,6 +35,7 @@ export type UseShadowMatchPlayResult = {
   currentLevel: ShadowMatchLevel;
   currentProblemNumber: number;
   handleOptionPress: (optionId: ShadowMatchOption['id']) => void;
+  introGuideItems: ShadowIntroGuideItem[];
   isPreparingAssets: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   phase: ShadowMatchPhase;
@@ -45,6 +46,13 @@ export type UseShadowMatchPlayResult = {
   totalProblemCount: number;
 };
 
+export type ShadowIntroGuideItem = {
+  description: string;
+  level: ShadowMatchLevel;
+  title: string;
+  type: 'assemble' | 'missing' | 'rotate';
+};
+
 export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const sequence = useMemo<ShadowMatchLevel[]>(() => readBackendShadowLevels(), []);
   const totalProblemCount = sequence.length;
@@ -52,6 +60,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     () => sequence.reduce((sum, level) => sum + level.answerTimeMs, 0),
     [sequence],
   );
+  const introGuideItems = useMemo(() => createShadowIntroGuideItems(sequence), [sequence]);
   const [phase, setPhase] = useState<ShadowMatchPhase>('intro');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPreparingAssets, setIsPreparingAssets] = useState(false);
@@ -186,6 +195,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     currentLevel,
     currentProblemNumber: currentIndex + 1,
     handleOptionPress,
+    introGuideItems,
     isPreparingAssets,
     layoutTimer: {
       question: {
@@ -269,7 +279,7 @@ function toShadowLevel(
     difficultyLevel: config.difficultyLevel,
     helperImage: angleImage,
     helperImagePosition: angleImage ? 'side' : undefined,
-    guideText: '같은 그림자를 찾아보세요',
+    guideText: getShadowGuideText(config.difficultyLevel, Boolean(angleImage)),
     id: `backend-shadow-${config.levelIndex}-${questionId}`,
     options,
     problemImage: toImageSource(
@@ -278,6 +288,75 @@ function toShadowLevel(
     ),
     questionId,
   };
+}
+
+function createShadowIntroGuideItems(
+  sequence: readonly ShadowMatchLevel[],
+): ShadowIntroGuideItem[] {
+  const stableSequence = [...sequence].sort(compareShadowLevelsForIntroGuide);
+  const findByType = (type: ShadowIntroGuideItem['type']) =>
+    stableSequence.find((level) => getShadowGuideType(level) === type);
+  const fallbackLevel = stableSequence[0] ?? sequence[0];
+
+  return [
+    {
+      description: '접은 그림을 펼쳤을 때 빈칸에 맞는 조각을 골라요.',
+      level: findByType('missing') ?? fallbackLevel,
+      title: '빠진 부분 채우기',
+      type: 'missing',
+    },
+    {
+      description: '흩어진 조각이 어떤 그림이 될지 떠올려요.',
+      level: findByType('assemble') ?? fallbackLevel,
+      title: '조각 모아 보기',
+      type: 'assemble',
+    },
+    {
+      description: '화살표처럼 돌리면 어떤 모양인지 봐요.',
+      level: findByType('rotate') ?? fallbackLevel,
+      title: '돌린 모양 찾기',
+      type: 'rotate',
+    },
+  ];
+}
+
+function compareShadowLevelsForIntroGuide(first: ShadowMatchLevel, second: ShadowMatchLevel) {
+  const firstId = Number(first.questionId);
+  const secondId = Number(second.questionId);
+
+  if (Number.isFinite(firstId) && Number.isFinite(secondId)) {
+    return firstId - secondId;
+  }
+
+  return first.questionId.localeCompare(second.questionId);
+}
+
+function getShadowGuideType(level: ShadowMatchLevel): ShadowIntroGuideItem['type'] {
+  if (level.helperImage) {
+    return 'rotate';
+  }
+
+  if (level.difficultyLevel <= 1) {
+    return 'missing';
+  }
+
+  return 'assemble';
+}
+
+function getShadowGuideText(difficultyLevel: number, hasAngleImage: boolean) {
+  if (hasAngleImage) {
+    return '그림을 화살표 방향으로 돌린 모양을 아래에서 찾아요.';
+  }
+
+  if (difficultyLevel <= 1) {
+    return '접힌 그림을 펼쳤을 때 빈칸에 들어갈 조각을 골라요.';
+  }
+
+  if (difficultyLevel >= 2) {
+    return '조각들을 모아 만들 수 있는 그림을 아래에서 골라요.';
+  }
+
+  return '접힌 그림을 펼쳤을 때 빈칸에 들어갈 조각을 골라요.';
 }
 
 function toShadowOption(

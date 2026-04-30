@@ -236,6 +236,12 @@ export function MainPage() {
                   isCompactGuide && styles.sunSpeechSeamCoverCompact,
                 ]}
               />
+              <View
+                style={[
+                  styles.sunSpeechTailLowerDot,
+                  isCompactGuide && styles.sunSpeechTailLowerDotCompact,
+                ]}
+              />
               <Text style={[styles.sunSpeechText, isCompactGuide && styles.sunSpeechTextCompact]}>
                 {sunMessage}
               </Text>

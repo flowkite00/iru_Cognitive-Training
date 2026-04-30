@@ -246,6 +246,22 @@ export const styles = StyleSheet.create({
     height: 20,
     marginTop: -10,
   },
+  sunSpeechTailLowerDot: {
+    backgroundColor: '#3a342c',
+    borderRadius: 999,
+    height: 2,
+    left: -2,
+    marginTop: 14,
+    position: 'absolute',
+    top: '50%',
+    width: 2,
+  },
+  sunSpeechTailLowerDotCompact: {
+    height: 1.5,
+    left: -1.5,
+    marginTop: 9.5,
+    width: 1.5,
+  },
   sunSpeechText: {
     color: '#352f27',
     fontSize: 22,

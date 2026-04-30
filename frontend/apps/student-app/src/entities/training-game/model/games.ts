@@ -8,7 +8,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
     games: [
       { id: 'go-no-go', order: 1, title: 'GO&NO/GO', route: '/games/attention/go-no-go' },
       { id: 'sound-tap', order: 2, title: '소리 나면 탭하기', route: '/games/attention/sound-tap' },
-      { id: 'shadow-match', order: 3, title: '그림자 찾기', route: '/games/attention/shadow-match' },
+      { id: 'shadow-match', order: 3, title: '패턴 찾기', route: '/games/attention/shadow-match' },
     ],
   },
   {
