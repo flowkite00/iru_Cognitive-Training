@@ -14,4 +14,4 @@ export type Problem = {
   sequence: number[];
 };
 
-export type SessionProblems = Record<GameMode, Problem[]>;
+export type SessionProblems = Problem[];

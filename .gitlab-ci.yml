@@ -4,6 +4,7 @@ stages:
 
 variables:
   BACKEND_DIR: backend/lru
+  TEACHER_WEB_DIR: frontend/apps/teacher-web
   DEPLOY_DIR: /home/ubuntu/lru
 
 default:
@@ -25,12 +26,18 @@ backend:deploy:
     - cd "$BACKEND_DIR"
     - chmod +x mvnw
     - ./mvnw -q -DskipTests package
-    - JAR_PATH="$(find target -maxdepth 1 -name '*.jar' | head -n 1)"
+    - JAR_PATH="$CI_PROJECT_DIR/$BACKEND_DIR/$(find target -maxdepth 1 -name '*.jar' | head -n 1)"
     - test -n "$JAR_PATH"
+    - cd "$CI_PROJECT_DIR/$TEACHER_WEB_DIR"
+    - npm ci
+    - npm run build
+    - sudo mkdir -p "$DEPLOY_DIR/nginx" "$DEPLOY_DIR/web"
     - sudo cp "$CI_PROJECT_DIR/deploy/backend/docker-compose.prod.yml" "$DEPLOY_DIR/docker-compose.prod.yml"
     - sudo cp "$CI_PROJECT_DIR/deploy/backend/Dockerfile.prod" "$DEPLOY_DIR/Dockerfile.prod"
+    - sudo cp "$CI_PROJECT_DIR/deploy/backend/nginx/self-signed.conf" "$DEPLOY_DIR/nginx/self-signed.conf"
+    - sudo cp -r "$CI_PROJECT_DIR/$TEACHER_WEB_DIR/dist/." "$DEPLOY_DIR/web/"
     - sudo cp "$JAR_PATH" "$DEPLOY_DIR/app.jar"
-    - sudo chown ubuntu:ubuntu "$DEPLOY_DIR/docker-compose.prod.yml" "$DEPLOY_DIR/Dockerfile.prod" "$DEPLOY_DIR/app.jar"
+    - sudo chown -R ubuntu:ubuntu "$DEPLOY_DIR/docker-compose.prod.yml" "$DEPLOY_DIR/Dockerfile.prod" "$DEPLOY_DIR/nginx" "$DEPLOY_DIR/web" "$DEPLOY_DIR/app.jar"
     - cd "$DEPLOY_DIR"
     - docker compose --env-file .env -f docker-compose.prod.yml build app
     - docker rm -f lru-app || true

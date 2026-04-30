@@ -14,7 +14,10 @@ import {
   requirePositiveNumber,
   requireRecord,
 } from '@/src/features/session-flow/model/backendPayload';
-import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
+import {
+  createResultTiming,
+  toBackendTimestamp,
+} from '@/src/features/session-flow/model/resultTiming';
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
@@ -502,6 +505,8 @@ function toStarPositionProblemResult({
   trialStartedAt: number | null;
   trialIndex: number;
 }): GameProblemResult {
+  const orderStartedAt = trialStartedAt ?? submittedAt;
+
   return {
     answerChangeCount: mistakeCount,
     durationMs,
@@ -518,6 +523,8 @@ function toStarPositionProblemResult({
       displayTimeMs: round.displayTimeMs,
       mistakeCount,
       order: round.order,
+      orderStartedAt: toBackendTimestamp(orderStartedAt),
+      orderSubmittedAt: toBackendTimestamp(submittedAt),
       outcome,
       responseTimeMs: round.responseTimeMs,
       selectedSlotIndices,

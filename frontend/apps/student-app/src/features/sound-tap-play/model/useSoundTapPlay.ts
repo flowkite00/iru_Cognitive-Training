@@ -13,7 +13,10 @@ import {
   requirePositiveNumber,
   requireRecord,
 } from '@/src/features/session-flow/model/backendPayload';
-import { createResultTiming } from '@/src/features/session-flow/model/resultTiming';
+import {
+  createResultTiming,
+  toBackendTimestamp,
+} from '@/src/features/session-flow/model/resultTiming';
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
@@ -478,9 +481,10 @@ function toSoundTapProblemResult(
   gameStartedAt: number | null,
 ): GameProblemResult {
   const response = result.errorType === 'premature' || result.reactionTimeMs !== null;
+  const orderStartedAt = result.signalStartedAt ?? result.trialStartedAt ?? result.submittedAt;
   const durationMs = Math.max(
     0,
-    result.submittedAt - (result.signalStartedAt ?? result.trialStartedAt ?? result.submittedAt),
+    result.submittedAt - orderStartedAt,
   );
 
   return {
@@ -496,6 +500,8 @@ function toSoundTapProblemResult(
       errorType: result.errorType,
       go: result.go,
       jitterMs: result.jitterMs,
+      orderStartedAt: toBackendTimestamp(orderStartedAt),
+      orderSubmittedAt: toBackendTimestamp(result.submittedAt),
       reactionTimeMs: result.reactionTimeMs,
       response,
       responseTimeMs: result.responseTimeMs,
