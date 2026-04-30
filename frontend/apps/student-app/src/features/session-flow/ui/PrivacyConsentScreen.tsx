@@ -4,6 +4,11 @@ import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-nati
 import { Camera } from 'react-native-vision-camera';
 
 import { requestSpeechRecognitionPermission } from '@/src/shared/speech';
+import {
+  ONBOARDING_STAGE_HEIGHT,
+  ONBOARDING_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 import { styles } from './PrivacyConsentScreen.styles';
 import { savePrivacyConsent } from '../model/store';
@@ -128,7 +133,11 @@ export function PrivacyConsentScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={styles.stage}>
+      <ResponsiveStage
+        height={ONBOARDING_STAGE_HEIGHT}
+        stageStyle={styles.stage}
+        width={ONBOARDING_STAGE_WIDTH}
+      >
         <View style={styles.header}>
           <Text style={styles.kicker}>필수 개인정보 처리 동의</Text>
           <Text style={styles.title}>학습을 시작하기 전에 확인해주세요</Text>
@@ -261,7 +270,7 @@ export function PrivacyConsentScreen() {
             <Text style={styles.settingsButtonText}>앱 설정 열기</Text>
           </Pressable>
         ) : null}
-      </View>
+      </ResponsiveStage>
     </View>
   );
 }

@@ -12,6 +12,11 @@ import {
 } from 'react-native';
 
 import elephantImage from '@/assets/images/elephant.png';
+import {
+  ONBOARDING_STAGE_HEIGHT,
+  ONBOARDING_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 import { styles } from './AgeEntryScreen.styles';
 import { authenticateAge, createChild, sanitizeAgeInput } from '../api';
@@ -81,7 +86,11 @@ export function AgeEntryScreen() {
   return (
     <TouchableWithoutFeedback accessible={false} onPress={Keyboard.dismiss}>
       <View style={styles.screen}>
-        <View style={styles.stage}>
+        <ResponsiveStage
+          height={ONBOARDING_STAGE_HEIGHT}
+          stageStyle={styles.stage}
+          width={ONBOARDING_STAGE_WIDTH}
+        >
           <View style={styles.sparkleLarge} />
           <View style={styles.sparkleSmall} />
           <View style={styles.leafTop} />
@@ -146,7 +155,7 @@ export function AgeEntryScreen() {
               <Text style={styles.startButtonText}>{SCREEN_TEXT.startButton}</Text>
             </Pressable>
           </View>
-        </View>
+        </ResponsiveStage>
       </View>
     </TouchableWithoutFeedback>
   );

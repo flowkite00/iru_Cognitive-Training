@@ -28,6 +28,11 @@ import {
   getAssignedTrainingGame,
   getTrainingFlowState,
 } from '@/src/features/session-flow/model/store';
+import {
+  GAME_STAGE_HEIGHT,
+  GAME_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 import { styles } from './MainPage.styles';
 import { preloadMainPageAssets } from '../model/preloadMainPageAssets';
@@ -182,7 +187,12 @@ export function MainPage() {
 
   return (
     <View style={styles.screen}>
-      <View onLayout={handleStageLayout} style={styles.stage}>
+      <ResponsiveStage
+        height={GAME_STAGE_HEIGHT}
+        onStageLayout={handleStageLayout}
+        stageStyle={styles.stage}
+        width={GAME_STAGE_WIDTH}
+      >
         <ImageBackground source={backgroundImage} resizeMode="stretch" style={styles.map}>
           <Animated.View
             pointerEvents="none"
@@ -302,7 +312,7 @@ export function MainPage() {
             );
           })}
         </ImageBackground>
-      </View>
+      </ResponsiveStage>
     </View>
   );
 }

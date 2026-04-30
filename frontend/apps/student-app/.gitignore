@@ -55,6 +55,11 @@ app-example
 /android/app/*
 !/android/app/src/
 /android/app/src/*
+!/android/app/src/main/
+/android/app/src/main/*
+!/android/app/src/main/assets/
+/android/app/src/main/assets/*
+!/android/app/src/main/assets/face_landmarker.task
 !/android/app/src/visionCamera/
 /android/app/src/visionCamera/*
 !/android/app/src/visionCamera/java/
@@ -68,3 +73,5 @@ app-example
 !/android/app/src/visionCamera/java/com/s14p31s201/eroun/vision/
 /android/app/src/visionCamera/java/com/s14p31s201/eroun/vision/*
 !/android/app/src/visionCamera/java/com/s14p31s201/eroun/vision/FaceLandmarksFrameProcessorPlugin.kt
+!/android/app/src/visionCamera/java/com/s14p31s201/eroun/vision/FaceLandmarksFrameProcessorPackage.kt
+!/android/app/src/visionCamera/java/com/s14p31s201/eroun/vision/FaceLandmarksStatusModule.kt
