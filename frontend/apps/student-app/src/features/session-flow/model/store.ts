@@ -33,6 +33,7 @@ import type {
   TrainingSessionNo,
   TrainingSessionStartResponse,
 } from '../types';
+import { toBackendTimestamp } from './resultTiming';
 
 export const TRAINING_FLOW_AREA_ORDER: TrainingAreaId[] = [
   'attention',
@@ -317,8 +318,8 @@ const createAttentionSamplePayloads = (
     }
 
     const context = createAttentionContext(sample);
-    const createdAt = new Date().toISOString();
-    const sampledAt = new Date(sample.timestampMs).toISOString();
+    const createdAt = toBackendTimestamp(Date.now());
+    const sampledAt = toBackendTimestamp(sample.timestampMs);
 
     payloads.push({
       training_session_id: context.trainingSessionId,
@@ -415,17 +416,17 @@ const buildAttentionPayloadFromSamples = ({
   const learningSessionId =
     flowState?.sessionId ?? currentLearningSessionSelection?.sessionId ?? 'A';
   const firstSample = samples[0];
-  const startedAt = new Date(
+  const startedAt = toBackendTimestamp(
     firstSample?.timestampMs ??
       flowState?.startedAt ??
       currentLearningSessionSelection?.selectedAt ??
       Date.now(),
-  ).toISOString();
+  );
 
   return {
     childId: getAttentionChildId(),
     completedAt,
-    createdAt: new Date().toISOString(),
+    createdAt: toBackendTimestamp(Date.now()),
     learningSessionId,
     samples: createAttentionSamplePayloads(samples),
     sessionSummary,
@@ -460,7 +461,7 @@ export function buildAttentionUploadPayload(): SessionAttentionUploadPayload | n
   const windows = createAttentionWindows(currentAttentionSamples);
   const completedAt = flowState?.completedAt == null
     ? null
-    : new Date(flowState.completedAt).toISOString();
+    : toBackendTimestamp(flowState.completedAt);
 
   return buildAttentionPayloadFromSamples({
     completedAt,
@@ -478,7 +479,7 @@ export function buildAttentionAreaUploadPayload(
   const lastSample = areaSamples[areaSamples.length - 1];
 
   return buildAttentionPayloadFromSamples({
-    completedAt: lastSample == null ? null : new Date(lastSample.timestampMs).toISOString(),
+    completedAt: lastSample == null ? null : toBackendTimestamp(lastSample.timestampMs),
     samples: areaSamples,
     summaryScope: 'GAME',
     windows,
@@ -487,16 +488,23 @@ export function buildAttentionAreaUploadPayload(
 
 export function finalizeAttentionSession() {
   const sessionPayload = buildAttentionUploadPayload();
+  const submittedAreaIds = currentTrainingFlow?.attentionSubmittedAreaIds ?? [];
+  const fallbackSamples = currentAttentionSamples.filter(
+    sample => !submittedAreaIds.includes(sample.areaId),
+  );
+  const fallbackWindows = createAttentionWindows(fallbackSamples);
   currentAttentionUploadPayload = sessionPayload == null
     ? null
     : {
         ...sessionPayload,
-        samples: [],
-        windows: [],
+        samples: createAttentionSamplePayloads(fallbackSamples),
+        windows: fallbackWindows,
       };
   console.warn('student-app attention upload payload', {
+    fallbackAreaIds: Array.from(new Set(fallbackSamples.map(sample => sample.areaId))),
     sampleCount: currentAttentionUploadPayload?.samples.length ?? 0,
     sessionSummary: currentAttentionUploadPayload?.sessionSummary ?? null,
+    submittedAreaIds,
     trainingSessionId: currentAttentionUploadPayload?.trainingSessionId ?? null,
     windowCount: currentAttentionUploadPayload?.windows.length ?? 0,
   });
