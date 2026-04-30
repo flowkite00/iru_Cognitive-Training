@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $apk = Join-Path $projectRoot "android\app\build\outputs\apk\debug\app-debug.apk"
-$packageName = "com.s14p31s201.studentapp"
+$packageName = "com.s14p31s201.eroun"
 
 function Resolve-AdbPath {
   $candidatePaths = @()

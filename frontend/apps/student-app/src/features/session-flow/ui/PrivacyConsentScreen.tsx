@@ -1,6 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Camera } from 'react-native-vision-camera';
 
 import { requestSpeechRecognitionPermission } from '@/src/shared/speech';
@@ -65,6 +65,7 @@ export function PrivacyConsentScreen() {
   const [checkedIds, setCheckedIds] = useState<ConsentItemId[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isRequestingPermissions, setIsRequestingPermissions] = useState(false);
+  const [shouldShowSettingsButton, setShouldShowSettingsButton] = useState(false);
 
   const allChecked = checkedIds.length === CONSENT_ITEMS.length;
   const checkedMap = useMemo(
@@ -74,6 +75,7 @@ export function PrivacyConsentScreen() {
 
   const toggleConsent = (id: ConsentItemId) => {
     setErrorMessage(null);
+    setShouldShowSettingsButton(false);
     setCheckedIds((currentIds) =>
       currentIds.includes(id)
         ? currentIds.filter((currentId) => currentId !== id)
@@ -83,6 +85,7 @@ export function PrivacyConsentScreen() {
 
   const toggleAll = () => {
     setErrorMessage(null);
+    setShouldShowSettingsButton(false);
     setCheckedIds(allChecked ? [] : CONSENT_ITEMS.map((item) => item.id));
   };
 
@@ -92,28 +95,35 @@ export function PrivacyConsentScreen() {
     }
 
     setErrorMessage(null);
+    setShouldShowSettingsButton(false);
     setIsRequestingPermissions(true);
 
     try {
       const cameraGranted = await requestCameraPermission();
-      const microphoneGranted = await requestMicrophonePermission();
 
-      if (!cameraGranted || !microphoneGranted) {
+      if (!cameraGranted) {
+        setShouldShowSettingsButton(true);
         setErrorMessage(
-          '카메라와 마이크 권한을 모두 허용해야 나이 입력 화면으로 이동할 수 있어요.',
+          '카메라 권한은 얼굴 확인과 주의도 측정에 꼭 필요해요. 권한을 거부했다면 기기 설정에서 카메라를 허용해주세요.',
         );
         return;
       }
 
+      await requestMicrophonePermission().catch(() => false);
       savePrivacyConsent();
       router.replace(AGE_ENTRY_ROUTE);
     } catch {
+      setShouldShowSettingsButton(true);
       setErrorMessage(
-        '권한 요청 중 문제가 생겼어요. 다시 한 번 동의하고 권한을 허용해주세요.',
+        '권한 요청 중 문제가 생겼어요. 카메라 권한이 꺼져 있다면 기기 설정에서 허용해주세요.',
       );
     } finally {
       setIsRequestingPermissions(false);
     }
+  };
+
+  const handleOpenSettings = () => {
+    void Linking.openSettings();
   };
 
   return (
@@ -238,6 +248,19 @@ export function PrivacyConsentScreen() {
         <Text style={[styles.errorText, !errorMessage && styles.errorTextHidden]}>
           {errorMessage ?? ' '}
         </Text>
+        {shouldShowSettingsButton ? (
+          <Pressable
+            accessibilityLabel="앱 설정 열기"
+            accessibilityRole="button"
+            onPress={handleOpenSettings}
+            style={({ pressed }) => [
+              styles.settingsButton,
+              pressed && styles.buttonPressed,
+            ]}
+          >
+            <Text style={styles.settingsButtonText}>앱 설정 열기</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

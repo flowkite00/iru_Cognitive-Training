@@ -13,8 +13,12 @@ import type {
 const MIN_SESSION_AGE = 6;
 const MAX_SESSION_AGE = 15;
 
-const API_BASE_URL = normalizeApiBaseUrl(requirePublicEnv('EXPO_PUBLIC_API_BASE_URL'));
-const API_VERSION_PATH = normalizeApiPath(requirePublicEnv('EXPO_PUBLIC_API_VERSION_PATH'));
+const API_BASE_URL = normalizeApiBaseUrl(
+  requirePublicEnv('EXPO_PUBLIC_API_BASE_URL', process.env.EXPO_PUBLIC_API_BASE_URL),
+);
+const API_VERSION_PATH = normalizeApiPath(
+  requirePublicEnv('EXPO_PUBLIC_API_VERSION_PATH', process.env.EXPO_PUBLIC_API_VERSION_PATH),
+);
 const BACKEND_GAME_TYPES = new Set<BackendGameType>([
   'DIGIT_SPAN',
   'GO_NOGO',
@@ -238,9 +242,10 @@ function parseApiResponse<T>(responseText: string): ApiResponse<T> | null {
   }
 }
 
-function requirePublicEnv(name: 'EXPO_PUBLIC_API_BASE_URL' | 'EXPO_PUBLIC_API_VERSION_PATH') {
-  const value = process.env[name];
-
+function requirePublicEnv(
+  name: 'EXPO_PUBLIC_API_BASE_URL' | 'EXPO_PUBLIC_API_VERSION_PATH',
+  value: string | undefined,
+) {
   if (!value) {
     throw new Error(`${name} is required. Add it to apps/student-app/.env.`);
   }
