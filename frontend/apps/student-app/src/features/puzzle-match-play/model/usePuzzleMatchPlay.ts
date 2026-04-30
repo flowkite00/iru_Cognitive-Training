@@ -31,11 +31,35 @@ export type UsePuzzleMatchPlayResult = {
 
 export function usePuzzleMatchPlay(): UsePuzzleMatchPlayResult {
   const problems = useMemo(() => readBackendRavenPuzzleProblems(), []);
-
-  return useBackendImageChoiceGame<PuzzleMatchOption, PuzzleMatchProblem>({
+  const fixedIntroProblem = useMemo(() => getFixedIntroProblem(problems), [problems]);
+  const game = useBackendImageChoiceGame<PuzzleMatchOption, PuzzleMatchProblem>({
     areaId: 'problem-solving',
     problems,
   });
+
+  return {
+    ...game,
+    boardImage: fixedIntroProblem.boardImage,
+    introOptionImages: fixedIntroProblem.options.slice(0, 2).map((option) => option.image),
+  };
+}
+
+function getFixedIntroProblem(problems: readonly PuzzleMatchProblem[]): PuzzleMatchProblem {
+  return [...problems].sort(comparePuzzleMatchProblemsForIntro)[0] ?? problems[0];
+}
+
+function comparePuzzleMatchProblemsForIntro(
+  first: PuzzleMatchProblem,
+  second: PuzzleMatchProblem,
+) {
+  const firstId = Number(first.questionId);
+  const secondId = Number(second.questionId);
+
+  if (Number.isFinite(firstId) && Number.isFinite(secondId)) {
+    return firstId - secondId;
+  }
+
+  return first.questionId.localeCompare(second.questionId);
 }
 
 function readBackendRavenPuzzleProblems(): PuzzleMatchProblem[] {

@@ -1,24 +1,26 @@
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { UseShadowMatchPlayResult } from '../model/useShadowMatchPlay';
+import type {
+  ShadowIntroGuideItem,
+  UseShadowMatchPlayResult,
+} from '../model/useShadowMatchPlay';
 
 const KOREAN_TEXT = {
   area: '주의력',
-  title: '그림자 찾기',
-  introDescription: '문제를 보고 알맞은 모양을 찾아보세요.',
+  title: '패턴 찾기',
+  introDescription: '그림의 모양과 규칙을 잘 보고, 보기에서 알맞은 답을 찾아보세요.',
   start: '시작하기',
 } as const;
 
 export function ShadowMatchPlay({
   currentLevel,
-  currentProblemNumber,
   handleOptionPress,
+  introGuideItems,
   isPreparingAssets,
   phase,
   selectedOptionId,
   startGame,
-  totalProblemCount,
 }: UseShadowMatchPlayResult) {
   const showSideHelper = currentLevel.helperImage && currentLevel.helperImagePosition === 'side';
   const options = currentLevel.options ?? [];
@@ -32,30 +34,10 @@ export function ShadowMatchPlay({
             <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
             <Text style={styles.introDescription}>{KOREAN_TEXT.introDescription}</Text>
 
-            <View style={styles.introPreviewCard}>
-              {showSideHelper ? (
-                <View style={styles.introSidePreviewRow}>
-                  <Image
-                    cachePolicy="memory-disk"
-                    contentFit="contain"
-                    source={currentLevel.problemImage}
-                    style={styles.introSideProblemImage}
-                  />
-                  <Image
-                    cachePolicy="memory-disk"
-                    contentFit="contain"
-                    source={currentLevel.helperImage}
-                    style={styles.introSideHelperImage}
-                  />
-                </View>
-              ) : (
-                <Image
-                  cachePolicy="memory-disk"
-                  contentFit="contain"
-                  source={currentLevel.problemImage}
-                  style={styles.introProblemImage}
-                />
-              )}
+            <View style={styles.introGuideGrid}>
+              {introGuideItems.map((item) => (
+                <ShadowIntroGuideCard item={item} key={item.type} />
+              ))}
             </View>
 
             <Pressable
@@ -79,9 +61,6 @@ export function ShadowMatchPlay({
 
       {phase === 'playing' ? (
         <>
-          <Text style={styles.progressText}>
-            문제 {currentProblemNumber} / {totalProblemCount}
-          </Text>
           <Text style={styles.guideText}>{currentLevel.guideText}</Text>
 
           <View style={styles.problemCard}>
@@ -165,6 +144,60 @@ export function ShadowMatchPlay({
   );
 }
 
+type ShadowIntroGuideCardProps = {
+  item: ShadowIntroGuideItem;
+};
+
+function ShadowIntroGuideCard({ item }: ShadowIntroGuideCardProps) {
+  const answerOption = item.level.options.find((option) => option.isAnswer);
+
+  return (
+    <View style={styles.introGuideCard}>
+      <Text style={styles.introGuideTitle}>{item.title}</Text>
+      <View style={styles.introGuideImageStage}>
+        {item.type === 'rotate' && item.level.helperImage ? (
+          <View style={styles.introRotateRow}>
+            <Image
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              source={item.level.problemImage}
+              style={styles.introRotateProblemImage}
+            />
+            <Text style={styles.introArrowText}>{'>'}</Text>
+            <Image
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              source={item.level.helperImage}
+              style={styles.introRotateHelperImage}
+            />
+          </View>
+        ) : (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="contain"
+            source={item.level.problemImage}
+            style={styles.introGuideProblemImage}
+          />
+        )}
+      </View>
+      <View style={styles.introGuideAnswerRow}>
+        <View style={styles.introGuideAnswerChip}>
+          {answerOption ? (
+            <Image
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              source={answerOption.image}
+              style={styles.introGuideAnswerImage}
+            />
+          ) : null}
+        </View>
+        <Text style={styles.introGuidePickText}>보기에서 골라요</Text>
+      </View>
+      <Text style={styles.introGuideDescription}>{item.description}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -172,18 +205,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: '5%',
     paddingTop: 24,
   },
-  progressText: {
-    color: '#8f754f',
-    fontSize: 14,
-    fontWeight: '800',
-    marginBottom: 10,
-    textAlign: 'center',
-  },
   guideText: {
     color: '#7a684d',
     fontSize: 15,
     fontWeight: '700',
-    marginBottom: 18,
+    marginBottom: 16,
     textAlign: 'center',
   },
   introArea: {
@@ -195,7 +221,7 @@ const styles = StyleSheet.create({
   },
   introContent: {
     alignItems: 'center',
-    maxWidth: 760,
+    maxWidth: 980,
     width: '100%',
   },
   areaText: {
@@ -216,42 +242,103 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
     lineHeight: 26,
-    marginBottom: 24,
+    marginBottom: 18,
     maxWidth: 620,
     textAlign: 'center',
   },
-  introPreviewCard: {
+  introArrowText: {
+    color: '#8f754f',
+    fontSize: 22,
+    fontWeight: '900',
+    lineHeight: 24,
+  },
+  introGuideAnswerChip: {
+    alignItems: 'center',
+    backgroundColor: '#fffaf0',
+    borderColor: '#e5d6bd',
+    borderRadius: 14,
+    borderWidth: 2,
+    height: 50,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    width: 58,
+  },
+  introGuideAnswerImage: {
+    height: '86%',
+    width: '86%',
+  },
+  introGuideAnswerRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  introGuideCard: {
     alignItems: 'center',
     backgroundColor: '#fffdf8',
     borderColor: '#e4c89a',
-    borderRadius: 24,
+    borderRadius: 20,
     borderWidth: 2,
-    justifyContent: 'center',
-    marginBottom: 26,
-    minHeight: 170,
-    paddingHorizontal: 24,
-    paddingVertical: 20,
+    flex: 1,
+    justifyContent: 'flex-start',
+    minHeight: 250,
+    minWidth: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  introGuideDescription: {
+    color: '#6b5b45',
+    fontSize: 13,
+    fontWeight: '700',
+    lineHeight: 18,
+    minHeight: 36,
+    textAlign: 'center',
+  },
+  introGuideGrid: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 22,
     width: '100%',
   },
-  introProblemImage: {
-    height: 120,
-    maxWidth: '100%',
-    width: 180,
+  introGuideImageStage: {
+    alignItems: 'center',
+    height: 104,
+    justifyContent: 'center',
+    marginBottom: 10,
+    width: '100%',
   },
-  introSidePreviewRow: {
+  introGuidePickText: {
+    color: '#8f754f',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  introGuideProblemImage: {
+    height: '100%',
+    width: '100%',
+  },
+  introGuideTitle: {
+    color: '#242424',
+    fontSize: 17,
+    fontWeight: '900',
+    lineHeight: 23,
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  introRotateHelperImage: {
+    height: 82,
+    width: 82,
+  },
+  introRotateProblemImage: {
+    height: 78,
+    width: 78,
+  },
+  introRotateRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 18,
+    gap: 6,
     justifyContent: 'center',
     width: '100%',
-  },
-  introSideProblemImage: {
-    height: 110,
-    width: 110,
-  },
-  introSideHelperImage: {
-    height: 120,
-    width: 120,
   },
   startButton: {
     alignItems: 'center',
