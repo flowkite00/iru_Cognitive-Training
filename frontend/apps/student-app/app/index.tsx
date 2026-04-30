@@ -1,6 +1,8 @@
+import { Redirect } from 'expo-router';
 import { useEffect } from 'react';
 
-import { AgeEntryScreen } from '@/src/features/session-flow';
+import { PrivacyConsentScreen } from '@/src/features/session-flow';
+import { hasActivePrivacyConsent } from '@/src/features/session-flow/model/store';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage';
 
 export default function HomeScreen() {
@@ -8,5 +10,9 @@ export default function HomeScreen() {
     void preloadMainPageAssets();
   }, []);
 
-  return <AgeEntryScreen />;
+  if (hasActivePrivacyConsent()) {
+    return <Redirect href="/age" />;
+  }
+
+  return <PrivacyConsentScreen />;
 }

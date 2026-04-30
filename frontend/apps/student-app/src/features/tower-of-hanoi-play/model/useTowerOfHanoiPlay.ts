@@ -57,9 +57,9 @@ export type UseTowerOfHanoiPlayResult = {
 };
 
 const INVALID_FORWARD_MOVE =
-  '\uC791\uC740 \uC6D0\uBC18 \uC704\uC5D0\uB294 \uD070 \uC6D0\uBC18\uC744 \uC62C\uB9B4 \uC218 \uC5C6\uC5B4\uC694.';
+  '작은 원반 위에는 큰 원반을 올릴 수 없어요.';
 const INVALID_REVERSE_MOVE =
-  '\uD070 \uC6D0\uBC18 \uC704\uC5D0\uB294 \uC791\uC740 \uC6D0\uBC18\uC744 \uC62C\uB9B4 \uC218 \uC5C6\uC5B4\uC694.';
+  '큰 원반 위에는 작은 원반을 올릴 수 없어요.';
 
 export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
   const config = useMemo(() => readBackendHanoiConfig(), []);

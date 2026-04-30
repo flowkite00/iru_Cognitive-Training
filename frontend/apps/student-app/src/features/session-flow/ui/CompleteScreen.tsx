@@ -86,12 +86,9 @@ export function CompleteScreen() {
 
     try {
       const result = await uploadAttentionSession(payload);
-      console.warn('student-app attention upload result', result);
       setAttentionUploadState(result.ok ? 'idle' : 'failed');
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
+    } catch {
       setAttentionUploadState('failed');
-      console.warn('student-app attention upload error', message);
     }
   }, []);
 

@@ -29,16 +29,16 @@ type DropTargetRect = {
 };
 
 const KOREAN_TEXT = {
-  area: '\uBB38\uC81C \uD574\uACB0',
+  area: '문제 해결',
   description:
-    '\uC67C\uCABD \uADF8\uB9BC\uC758 \uBE48 \uCE78\uC744 \uBCF4\uACE0, \uB9DE\uB294 \uC870\uAC01\uC744 \uBE48 \uCE78\uC73C\uB85C \uB4DC\uB798\uADF8\uD574\uC694!',
+    '왼쪽 그림의 빈 칸을 보고, 맞는 조각을 빈 칸으로 드래그해요!',
   dragHint:
-    '\uBCF4\uAE30 \uC870\uAC01\uC744 \uC190\uAC00\uB77D\uC73C\uB85C \uAE38\uAC8C \uB204\uB978 \uB4A4 \uBE48 \uCE78\uAE4C\uC9C0 \uC62E\uACA8\uC694.',
-  guidePiece: '\uB9DE\uB294 \uC870\uAC01',
-  guideTarget: '\uBE48 \uCE78',
-  instruction: '\uB9DE\uB294 \uC870\uAC01\uC744 \uBE48 \uCE78\uC73C\uB85C \uB4DC\uB798\uADF8\uD574 \uC8FC\uC138\uC694.',
-  start: '\uC2DC\uC791\uD558\uAE30',
-  title: '\uD37C\uC990 \uB9DE\uCD94\uAE30',
+    '보기 조각을 손가락으로 길게 누른 뒤 빈 칸까지 옮겨요.',
+  guidePiece: '맞는 조각',
+  guideTarget: '빈 칸',
+  instruction: '맞는 조각을 빈 칸으로 드래그해 주세요.',
+  start: '시작하기',
+  title: '퍼즐 맞추기',
 } as const;
 
 export function PuzzleMatchPlay({
