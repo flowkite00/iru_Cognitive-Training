@@ -739,6 +739,10 @@ function getRemainingDigitSpanProblemCount(
     return sessionProblems.forward.length + sessionProblems.backward.length;
   }
 
+  if (stage === 'transition') {
+    return sessionProblems.backward.length;
+  }
+
   if (mode === 'forward') {
     return (
       Math.max(sessionProblems.forward.length - problemIndex, 0) +

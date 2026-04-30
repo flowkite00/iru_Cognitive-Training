@@ -19,18 +19,18 @@ import { saveAgeSession } from '../model/store';
 
 const POST_LOGIN_ROUTE = '/session' as Href;
 const SCREEN_TEXT = {
-  accessibilityAge: '\uB098\uC774',
-  accessibilityStart: '\uC2DC\uC791\uD558\uAE30',
+  accessibilityAge: '나이',
+  accessibilityStart: '시작하기',
   errorInvalidAge:
-    '6\uC138\uBD80\uD130 15\uC138\uAE4C\uC9C0 \uC785\uB825\uD560 \uC218 \uC788\uC5B4\uC694.',
-  errorMissingAge: '\uB098\uC774\uB97C \uC785\uB825\uD574\uC8FC\uC138\uC694.',
+    '6세부터 15세까지 입력할 수 있어요.',
+  errorMissingAge: '나이를 입력해주세요.',
   errorSaveChild:
-    '\uC544\uB3D9 \uC815\uBCF4\uB97C \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.',
-  placeholder: '\uB098\uC774\uB97C \uC785\uB825\uD574\uC8FC\uC138\uC694',
-  startButton: '\uC2DC\uC791\uD558\uAE30',
+    '아동 정보를 저장하지 못했어요.',
+  placeholder: '나이를 입력해주세요',
+  startButton: '시작하기',
   subtitle:
-    '\uD559\uC2B5\uC744 \uC2DC\uC791\uD560 \uB098\uC774\uB97C \uC785\uB825\uD574\uC8FC\uC138\uC694',
-  title: '\uB098\uC774 \uC785\uB825',
+    '학습을 시작할 나이를 입력해주세요',
+  title: '나이 입력',
 } as const;
 
 export function AgeEntryScreen() {

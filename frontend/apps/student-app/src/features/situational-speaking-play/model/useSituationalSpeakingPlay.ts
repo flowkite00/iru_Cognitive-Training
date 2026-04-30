@@ -200,14 +200,6 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
       });
 
       try {
-        if (__DEV__) {
-          console.warn('[student-app situational audio] play', {
-            questionId: problem.id,
-            source: readAudioSourceForLog(source),
-            sourceLabel,
-          });
-        }
-
         const player = createAudioPlayer(source, {
           keepAudioSessionActive: true,
           updateInterval: 100,
@@ -300,11 +292,6 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
       stopProblemAudio();
 
       if (!problem.audioUrl) {
-        if (__DEV__) {
-          console.warn('[student-app situational audio] missing audio url', {
-            questionId: problem.id,
-          });
-        }
         playQuestionPromptAudio(problem);
         return;
       }

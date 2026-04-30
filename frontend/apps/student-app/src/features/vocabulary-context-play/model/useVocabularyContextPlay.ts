@@ -36,12 +36,12 @@ import {
 import type { VocabularyContextPhase, VocabularyQuestion, VocabularyResponse } from './types';
 
 const EMPTY_STT_TRANSCRIPT = '';
-const STT_LISTENING_TEXT = '\uC74C\uC131\uC744 \uB4E3\uB294 \uC911\uC774\uC5D0\uC694...';
-const STT_DONE_TEXT = '\uC0DD\uAC01\uC744 \uC800\uC7A5\uD588\uC5B4\uC694.';
-const STT_EMPTY_TEXT = '\uB9D0\uC744 \uC778\uC2DD\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.';
-const STT_PERMISSION_TEXT = '\uB9C8\uC774\uD06C \uAD8C\uD55C\uC774 \uD544\uC694\uD574\uC694.';
-const STT_UNAVAILABLE_TEXT = '\uC774 \uAE30\uAE30\uC5D0\uC11C \uC74C\uC131 \uC778\uC2DD\uC744 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC5B4\uC694.';
-const STT_ERROR_TEXT = '\uC74C\uC131 \uC778\uC2DD\uC744 \uC2E4\uD328\uD588\uC5B4\uC694.';
+const STT_LISTENING_TEXT = '음성을 듣는 중이에요...';
+const STT_DONE_TEXT = '생각을 저장했어요.';
+const STT_EMPTY_TEXT = '말을 인식하지 못했어요.';
+const STT_PERMISSION_TEXT = '마이크 권한이 필요해요.';
+const STT_UNAVAILABLE_TEXT = '이 기기에서 음성 인식을 사용할 수 없어요.';
+const STT_ERROR_TEXT = '음성 인식을 실패했어요.';
 
 type VocabularySession = {
   answerSeconds: number;
@@ -59,7 +59,6 @@ export type UseVocabularyContextPlayResult = {
   phase: VocabularyContextPhase;
   remainingCount: number;
   selectedOptionId: string | null;
-  sttDebugText: string;
   sttSecondsLeft: number;
   sttText: string;
   totalCount: number;
@@ -335,7 +334,6 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     phase,
     remainingCount,
     selectedOptionId,
-    sttDebugText: sttTranscript,
     sttSecondsLeft,
     sttText,
     totalCount,

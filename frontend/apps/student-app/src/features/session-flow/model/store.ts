@@ -33,6 +33,7 @@ import type {
   TrainingSessionNo,
   TrainingSessionStartResponse,
 } from '../types';
+import { toBackendTimestamp } from './resultTiming';
 
 export const TRAINING_FLOW_AREA_ORDER: TrainingAreaId[] = [
   'attention',
@@ -77,15 +78,22 @@ export type TrainingFlowState = {
   trainingSessionId: number;
 };
 
+export type PrivacyConsentState = {
+  acceptedAt: number;
+  version: string;
+};
+
 type PersistedSessionFlowState = {
   ageSession: AgeSession | null;
   attentionUploadPayload: SessionAttentionUploadPayload | null;
   faceRecognitionResult: FaceRecognitionResult | null;
   learningSessionSelection: LearningSessionSelection | null;
+  privacyConsent: PrivacyConsentState | null;
   trainingFlow: TrainingFlowState | null;
 };
 
 const STORAGE_FILE_NAME = 'student-session-flow.json';
+export const PRIVACY_CONSENT_VERSION = 'student-app-privacy-v1';
 const persistedState = readPersistedSessionFlowState();
 
 let currentAgeSession: AgeSession | null = persistedState.ageSession;
@@ -93,6 +101,7 @@ let currentLearningSessionSelection: LearningSessionSelection | null =
   persistedState.learningSessionSelection;
 let currentFaceRecognitionResult: FaceRecognitionResult | null =
   persistedState.faceRecognitionResult;
+let currentPrivacyConsent: PrivacyConsentState | null = persistedState.privacyConsent;
 let currentTrainingFlow: TrainingFlowState | null = persistedState.trainingFlow;
 
 export type SessionAttentionSample = AttentionFrameSample & {
@@ -153,6 +162,27 @@ export function clearAgeSession() {
   currentFaceRecognitionResult = null;
   currentTrainingFlow = null;
   clearAttentionMonitoring();
+  persistSessionFlowState();
+}
+
+export function savePrivacyConsent() {
+  currentPrivacyConsent = {
+    acceptedAt: Date.now(),
+    version: PRIVACY_CONSENT_VERSION,
+  };
+  persistSessionFlowState();
+}
+
+export function getPrivacyConsent() {
+  return currentPrivacyConsent;
+}
+
+export function hasActivePrivacyConsent() {
+  return currentPrivacyConsent?.version === PRIVACY_CONSENT_VERSION;
+}
+
+export function clearPrivacyConsent() {
+  currentPrivacyConsent = null;
   persistSessionFlowState();
 }
 
@@ -317,8 +347,8 @@ const createAttentionSamplePayloads = (
     }
 
     const context = createAttentionContext(sample);
-    const createdAt = new Date().toISOString();
-    const sampledAt = new Date(sample.timestampMs).toISOString();
+    const createdAt = toBackendTimestamp(Date.now());
+    const sampledAt = toBackendTimestamp(sample.timestampMs);
 
     payloads.push({
       training_session_id: context.trainingSessionId,
@@ -415,17 +445,17 @@ const buildAttentionPayloadFromSamples = ({
   const learningSessionId =
     flowState?.sessionId ?? currentLearningSessionSelection?.sessionId ?? 'A';
   const firstSample = samples[0];
-  const startedAt = new Date(
+  const startedAt = toBackendTimestamp(
     firstSample?.timestampMs ??
       flowState?.startedAt ??
       currentLearningSessionSelection?.selectedAt ??
       Date.now(),
-  ).toISOString();
+  );
 
   return {
     childId: getAttentionChildId(),
     completedAt,
-    createdAt: new Date().toISOString(),
+    createdAt: toBackendTimestamp(Date.now()),
     learningSessionId,
     samples: createAttentionSamplePayloads(samples),
     sessionSummary,
@@ -444,23 +474,12 @@ export function getAttentionSamples() {
   return currentAttentionSamples;
 }
 
-export function getAttentionBufferDebugSnapshot() {
-  const payload = buildAttentionUploadPayload();
-
-  return {
-    latestSample: currentAttentionSamples[currentAttentionSamples.length - 1] ?? null,
-    sampleCount: currentAttentionSamples.length,
-    sessionSummary: payload?.sessionSummary ?? null,
-    windowCount: payload?.windows.length ?? 0,
-  };
-}
-
 export function buildAttentionUploadPayload(): SessionAttentionUploadPayload | null {
   const flowState = currentTrainingFlow;
   const windows = createAttentionWindows(currentAttentionSamples);
   const completedAt = flowState?.completedAt == null
     ? null
-    : new Date(flowState.completedAt).toISOString();
+    : toBackendTimestamp(flowState.completedAt);
 
   return buildAttentionPayloadFromSamples({
     completedAt,
@@ -478,7 +497,7 @@ export function buildAttentionAreaUploadPayload(
   const lastSample = areaSamples[areaSamples.length - 1];
 
   return buildAttentionPayloadFromSamples({
-    completedAt: lastSample == null ? null : new Date(lastSample.timestampMs).toISOString(),
+    completedAt: lastSample == null ? null : toBackendTimestamp(lastSample.timestampMs),
     samples: areaSamples,
     summaryScope: 'GAME',
     windows,
@@ -487,19 +506,18 @@ export function buildAttentionAreaUploadPayload(
 
 export function finalizeAttentionSession() {
   const sessionPayload = buildAttentionUploadPayload();
+  const submittedAreaIds = currentTrainingFlow?.attentionSubmittedAreaIds ?? [];
+  const fallbackSamples = currentAttentionSamples.filter(
+    sample => !submittedAreaIds.includes(sample.areaId),
+  );
+  const fallbackWindows = createAttentionWindows(fallbackSamples);
   currentAttentionUploadPayload = sessionPayload == null
     ? null
     : {
         ...sessionPayload,
-        samples: [],
-        windows: [],
+        samples: createAttentionSamplePayloads(fallbackSamples),
+        windows: fallbackWindows,
       };
-  console.warn('student-app attention upload payload', {
-    sampleCount: currentAttentionUploadPayload?.samples.length ?? 0,
-    sessionSummary: currentAttentionUploadPayload?.sessionSummary ?? null,
-    trainingSessionId: currentAttentionUploadPayload?.trainingSessionId ?? null,
-    windowCount: currentAttentionUploadPayload?.windows.length ?? 0,
-  });
   persistSessionFlowState();
 
   return currentAttentionUploadPayload;
@@ -768,6 +786,10 @@ function readPersistedSessionFlowState(): PersistedSessionFlowState {
       attentionUploadPayload: storedState.attentionUploadPayload ?? null,
       faceRecognitionResult: storedState.faceRecognitionResult ?? null,
       learningSessionSelection: storedState.learningSessionSelection ?? null,
+      privacyConsent:
+        storedState.privacyConsent?.version === PRIVACY_CONSENT_VERSION
+          ? storedState.privacyConsent
+          : null,
       trainingFlow: storedState.trainingFlow == null
         ? null
         : {
@@ -796,6 +818,7 @@ function persistSessionFlowState() {
         attentionUploadPayload: currentAttentionUploadPayload,
         faceRecognitionResult: currentFaceRecognitionResult,
         learningSessionSelection: currentLearningSessionSelection,
+        privacyConsent: currentPrivacyConsent,
         trainingFlow: currentTrainingFlow,
       }),
     );
@@ -814,6 +837,7 @@ function createEmptyPersistedSessionFlowState(): PersistedSessionFlowState {
     attentionUploadPayload: null,
     faceRecognitionResult: null,
     learningSessionSelection: null,
+    privacyConsent: null,
     trainingFlow: null,
   };
 }

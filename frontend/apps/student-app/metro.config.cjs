@@ -5,6 +5,8 @@ const path = require('path');
 const projectRoot = __dirname;
 const config = getDefaultConfig(projectRoot);
 
+config.maxWorkers = 1;
+
 function escapeForRegex(filePath) {
   return filePath.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&');
 }

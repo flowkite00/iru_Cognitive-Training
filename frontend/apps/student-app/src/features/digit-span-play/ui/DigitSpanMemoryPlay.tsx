@@ -25,7 +25,7 @@ const MAX_UI_SCALE = 1.22;
 
 const INTRO_TEXT = {
   area: '기억력',
-  title: '숫자 따라 말하기',
+  title: '순서 거꾸로 말하기',
   description: '들려주는 숫자를 순서대로 기억해서 누르고, 다음에는 거꾸로 눌러요.',
   start: '시작하기',
 } as const;
@@ -76,6 +76,10 @@ export function DigitSpanMemoryPlay({
         : { height: nextHeight, width: nextWidth },
     );
   }, []);
+
+  if (stage === 'finished') {
+    return <View style={styles.gameShell} />;
+  }
 
   if (stage === 'intro') {
     return (

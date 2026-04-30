@@ -19,7 +19,6 @@ export function VocabularyContextPlay({
   phase,
   selectOption,
   startGame,
-  sttDebugText,
   sttSecondsLeft,
   sttText,
 }: UseVocabularyContextPlayResult) {
@@ -67,14 +66,6 @@ export function VocabularyContextPlay({
               {KOREAN_TEXT.sttTime} {sttSecondsLeft}s
             </Text>
             <Text style={styles.sttText}>{sttText}</Text>
-            {__DEV__ ? (
-              <View style={styles.sttDebugBox}>
-                <Text style={styles.sttDebugLabel}>DEBUG STT - 삭제 예정</Text>
-                <Text style={styles.sttDebugText}>
-                  {sttDebugText.length > 0 ? sttDebugText : '(인식된 텍스트 없음)'}
-                </Text>
-              </View>
-            ) : null}
           </View>
 
           <Pressable onPress={finishSttStep} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
@@ -243,32 +234,6 @@ const styles = StyleSheet.create({
     fontSize: 19,
     fontWeight: '700',
     marginBottom: 8,
-  },
-  sttDebugBox: {
-    alignSelf: 'stretch',
-    backgroundColor: '#fff4b8',
-    borderColor: '#e33535',
-    borderRadius: 10,
-    borderStyle: 'dashed',
-    borderWidth: 2,
-    marginBottom: 10,
-    marginTop: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  sttDebugLabel: {
-    color: '#d02020',
-    fontSize: 13,
-    fontWeight: '900',
-    marginBottom: 5,
-    textAlign: 'center',
-  },
-  sttDebugText: {
-    color: '#242424',
-    fontSize: 17,
-    fontWeight: '800',
-    lineHeight: 24,
-    textAlign: 'center',
   },
   pressed: {
     opacity: 0.82,

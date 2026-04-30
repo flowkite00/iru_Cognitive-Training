@@ -28,6 +28,8 @@ import type { SoundTapPhase, SoundTapTrial, SoundTapTrialResult } from './types'
 
 const TRANSITION_MS = 450;
 const SIGNAL_BEEP_MS = 500;
+const TARGET_BEEP_GAIN = 0.08;
+const NON_TARGET_BEEP_GAIN = 0.14;
 const TARGET_POSITION_MIN = 12;
 const TARGET_POSITION_MAX = 68;
 
@@ -97,9 +99,13 @@ const createNativeBeepPlayers = (): NativeBeepPlayers | null => {
     return null;
   }
 
+  const target = createAudioPlayer(targetBeepSource, { keepAudioSessionActive: true });
+  const nonTarget = createAudioPlayer(nonTargetBeepSource, { keepAudioSessionActive: true });
+  nonTarget.volume = 1;
+
   return {
-    target: createAudioPlayer(targetBeepSource, { keepAudioSessionActive: true }),
-    nonTarget: createAudioPlayer(nonTargetBeepSource, { keepAudioSessionActive: true }),
+    target,
+    nonTarget,
   };
 };
 
@@ -125,12 +131,13 @@ const playSignal = (go: boolean, audioContext: AudioContext | null, nativePlayer
     const gain = audioContext.createGain();
     const now = audioContext.currentTime;
     const durationSeconds = SIGNAL_BEEP_MS / 1000;
+    const peakGain = go ? TARGET_BEEP_GAIN : NON_TARGET_BEEP_GAIN;
 
     oscillator.type = 'sine';
     oscillator.frequency.value = go ? 880 : 260;
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(0.08, now + 0.01);
-    gain.gain.setValueAtTime(0.08, now + durationSeconds - 0.03);
+    gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.01);
+    gain.gain.setValueAtTime(peakGain, now + durationSeconds - 0.03);
     gain.gain.exponentialRampToValueAtTime(0.001, now + durationSeconds);
     oscillator.connect(gain);
     gain.connect(audioContext.destination);

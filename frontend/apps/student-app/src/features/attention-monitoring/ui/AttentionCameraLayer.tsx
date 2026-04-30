@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   Camera,
   runAsync,
@@ -60,7 +60,6 @@ type AttentionCameraLayerProps = {
 };
 
 const ATTENTION_MONITORING_FPS = 4;
-const SHOW_ATTENTION_DEBUG_BADGE = false;
 
 const pluginStatusFromNative = (status: string | undefined): MediaPipePluginStatus => {
   'worklet';
@@ -152,21 +151,7 @@ export function AttentionCameraLayer({
 }: AttentionCameraLayerProps) {
   const device = useCameraDevice('front');
   const { hasPermission } = useCameraPermission();
-  const {
-    displayStatus,
-    handleMediaPipeResult,
-    inferenceSource,
-    isCalibrationReady,
-    latestSample,
-    lowEarDurationMs,
-    modelPredictionLabel,
-    modelUsedFeatureCount,
-    runtimeStatus,
-    sampleCount,
-    sessionBufferSampleCount,
-    sessionWindowCount,
-    windowAttentionState,
-  } = useAttentionMonitor({
+  const { handleMediaPipeResult } = useAttentionMonitor({
     areaId,
     gameId,
     sessionId,
@@ -260,31 +245,6 @@ export function AttentionCameraLayer({
         resizeMode="cover"
         style={styles.camera}
       />
-      {SHOW_ATTENTION_DEBUG_BADGE ? (
-      <View style={styles.badge}>
-        <Text style={styles.badgeTitle}>ATTENTION {displayStatus}</Text>
-        <Text style={styles.badgeText}>
-          window: {windowAttentionState ?? '-'} / frame: {latestSample?.attentionState ?? '-'}
-        </Text>
-        <Text style={styles.badgeText}>
-          runtime: {runtimeStatus} / source: {inferenceSource}
-        </Text>
-        <Text style={styles.badgeText}>
-          model: {modelPredictionLabel ?? '-'} / features: {modelUsedFeatureCount ?? '-'}
-        </Text>
-        <Text style={styles.badgeText}>
-          score: {latestSample?.engagementScore ?? '-'} / samples: {sampleCount}
-        </Text>
-        <Text style={styles.badgeText}>
-          buffer: {sessionBufferSampleCount} / windows: {sessionWindowCount}
-        </Text>
-        <Text style={styles.badgeText}>lowEAR: {lowEarDurationMs}ms</Text>
-        <Text style={styles.badgeText}>
-          face: {latestSample?.facePresent ? 'yes' : 'no'} / calib:{' '}
-          {isCalibrationReady ? 'ready' : 'collecting'}
-        </Text>
-      </View>
-      ) : null}
     </View>
   );
 }
@@ -298,32 +258,5 @@ const styles = StyleSheet.create({
   camera: {
     ...StyleSheet.absoluteFillObject,
     opacity: 0,
-  },
-  badge: {
-    backgroundColor: 'rgba(17, 24, 39, 0.86)',
-    borderColor: 'rgba(255, 255, 255, 0.32)',
-    borderRadius: 8,
-    borderWidth: 1,
-    bottom: 12,
-    left: 12,
-    maxWidth: 260,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    position: 'absolute',
-  },
-  badgeText: {
-    color: '#e5e7eb',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0,
-    lineHeight: 15,
-  },
-  badgeTitle: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0,
-    lineHeight: 16,
-    marginBottom: 2,
   },
 });

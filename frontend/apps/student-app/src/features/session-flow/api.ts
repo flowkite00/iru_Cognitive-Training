@@ -177,12 +177,6 @@ async function postJson<T>(path: string, body: object): Promise<T> {
   const url = `${API_BASE_URL}${API_VERSION_PATH}${normalizeApiPath(path)}`;
   let response: Response;
 
-  logApiDebug('[student-app api] request', {
-    method: 'POST',
-    requestBody: body,
-    url,
-  });
-
   try {
     response = await fetch(url, {
       body: JSON.stringify(body),
@@ -204,12 +198,6 @@ async function postJson<T>(path: string, body: object): Promise<T> {
 
   const responseText = await response.text().catch(() => '');
   const payload = parseApiResponse<T>(responseText);
-
-  logApiDebug('[student-app api] response', {
-    responseBody: payload ?? responseText,
-    status: response.status,
-    url,
-  });
 
   if (!response.ok || !payload || payload.success === false) {
     const errorCode = payload && payload.success === false ? payload.error?.code ?? null : null;
@@ -236,14 +224,6 @@ async function postJson<T>(path: string, body: object): Promise<T> {
   }
 
   return payload.data;
-}
-
-function logApiDebug(label: string, payload: object) {
-  if (!__DEV__) {
-    return;
-  }
-
-  console.warn(label, JSON.stringify(payload, null, 2));
 }
 
 function parseApiResponse<T>(responseText: string): ApiResponse<T> | null {

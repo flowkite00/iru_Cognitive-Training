@@ -29,12 +29,16 @@ type DropTargetRect = {
 };
 
 const KOREAN_TEXT = {
-  area: '\uBB38\uC81C \uD574\uACB0',
+  area: '문제 해결',
   description:
-    '\uC67C\uCABD \uADF8\uB9BC\uC744 \uBCF4\uACE0 \uBE48 \uCE78\uC5D0 \uB9DE\uB294 \uC870\uAC01\uC744 \uACE8\uB77C\uC8FC\uC138\uC694.',
-  instruction: '\uBE48 \uCE78\uC5D0 \uB9DE\uB294 \uC870\uAC01\uC744 \uACE8\uB77C\uC8FC\uC138\uC694.',
-  start: '\uC2DC\uC791\uD558\uAE30',
-  title: '\uD37C\uC990 \uB9DE\uCD94\uAE30',
+    '왼쪽 그림의 빈 칸을 보고, 맞는 조각을 빈 칸으로 드래그해요!',
+  dragHint:
+    '보기 조각을 손가락으로 길게 누른 뒤 빈 칸까지 옮겨요.',
+  guidePiece: '맞는 조각',
+  guideTarget: '빈 칸',
+  instruction: '맞는 조각을 빈 칸으로 드래그해 주세요.',
+  start: '시작하기',
+  title: '퍼즐 맞추기',
 } as const;
 
 export function PuzzleMatchPlay({
@@ -44,6 +48,7 @@ export function PuzzleMatchPlay({
   introOptionImages,
   isInteractionLocked,
   isPreparingAssets,
+  isSessionComplete,
   phase,
   selectedChoiceId,
   startGame,
@@ -98,6 +103,10 @@ export function PuzzleMatchPlay({
     [handleOptionSelect, isInteractionLocked],
   );
 
+  if (isSessionComplete) {
+    return <View style={styles.content} />;
+  }
+
   if (phase === 'intro') {
     return (
       <PuzzleMatchIntroSection
@@ -151,29 +160,7 @@ function PuzzleMatchIntroSection({
       <Text style={styles.introTitle}>{KOREAN_TEXT.title}</Text>
       <Text style={styles.introDescription}>{KOREAN_TEXT.description}</Text>
 
-      <View style={styles.introPreviewRow}>
-        <View style={styles.introPreviewBoard}>
-          <Image
-            cachePolicy="memory-disk"
-            contentFit="contain"
-            source={boardImage}
-            style={styles.introBoardImage}
-          />
-        </View>
-
-        <View style={styles.introPreviewOptions}>
-          {optionImages.map((imageSource, index) => (
-            <View key={`${index}-${imageSource}`} style={styles.introPreviewOptionCard}>
-              <Image
-                cachePolicy="memory-disk"
-                contentFit="contain"
-                source={imageSource}
-                style={styles.introPreviewOptionImage}
-              />
-            </View>
-          ))}
-        </View>
-      </View>
+      <PuzzleMatchMiniGuide boardImage={boardImage} optionImage={optionImages[0] ?? boardImage} />
 
       <Pressable
         accessibilityLabel="start puzzle match game"
@@ -191,6 +178,73 @@ function PuzzleMatchIntroSection({
           {isPreparingAssets ? '준비 중...' : KOREAN_TEXT.start}
         </Text>
       </Pressable>
+    </View>
+  );
+}
+
+type PuzzleMatchMiniGuideProps = {
+  boardImage: ImageSourcePropType;
+  optionImage: ImageSourcePropType;
+};
+
+function PuzzleMatchMiniGuide({ boardImage, optionImage }: PuzzleMatchMiniGuideProps) {
+  return (
+    <View style={styles.guideWrap}>
+      <View style={styles.guideStep}>
+        <View style={styles.guideBoardThumb}>
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="contain"
+            source={boardImage}
+            style={styles.guideImage}
+          />
+          <View pointerEvents="none" style={styles.guideBlankSpot}>
+            <Text style={styles.guideBlankText}>{KOREAN_TEXT.guideTarget}</Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.guideConnector}>
+        <View style={styles.guideConnectorLine} />
+        <Text style={styles.guideConnectorText}>{'>'}</Text>
+      </View>
+
+      <View style={styles.guideStep}>
+        <View style={styles.guideDragStage}>
+          <View style={styles.guidePieceThumb}>
+            <Image
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              source={optionImage}
+              style={styles.guideImage}
+            />
+          </View>
+          <View pointerEvents="none" style={styles.guideFingerDot} />
+          <View pointerEvents="none" style={styles.guideDragTrail} />
+          <Text style={styles.guidePieceLabel}>{KOREAN_TEXT.guidePiece}</Text>
+        </View>
+      </View>
+
+      <View style={styles.guideConnector}>
+        <View style={styles.guideConnectorLine} />
+        <Text style={styles.guideConnectorText}>{'>'}</Text>
+      </View>
+
+      <View style={styles.guideStep}>
+        <View style={styles.guideDropStage}>
+          <View style={styles.guideDropTarget}>
+            <Text style={styles.guideDropText}>{KOREAN_TEXT.guideTarget}</Text>
+          </View>
+          <View style={styles.guidePieceThumbSmall}>
+            <Image
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              source={optionImage}
+              style={styles.guideImage}
+            />
+          </View>
+        </View>
+      </View>
     </View>
   );
 }
@@ -427,71 +481,193 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginBottom: 10,
   },
-  introBoardImage: {
-    height: '100%',
-    width: '100%',
-  },
   introContainer: {
     alignItems: 'center',
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 48,
-    paddingVertical: 28,
+    paddingVertical: 14,
   },
   introDescription: {
     color: '#4d4d4d',
     fontSize: 18,
     fontWeight: '600',
     lineHeight: 28,
-    marginBottom: 26,
+    marginBottom: 12,
     maxWidth: 700,
     textAlign: 'center',
-  },
-  introPreviewBoard: {
-    backgroundColor: '#fffef8',
-    borderColor: '#2b2b29',
-    borderRadius: 22,
-    borderWidth: 2,
-    height: 220,
-    overflow: 'hidden',
-    padding: 12,
-    width: 220,
-  },
-  introPreviewOptionCard: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#2f2c24',
-    borderRadius: 20,
-    borderWidth: 2,
-    height: 128,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    width: 128,
-  },
-  introPreviewOptionImage: {
-    height: '100%',
-    width: '100%',
-  },
-  introPreviewOptions: {
-    flexDirection: 'row',
-    gap: 18,
-  },
-  introPreviewRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 28,
-    marginBottom: 30,
   },
   introTitle: {
     color: '#1d1d1b',
     fontSize: 34,
     fontWeight: '900',
-    marginBottom: 14,
+    marginBottom: 10,
     textAlign: 'center',
   },
   leftPanel: {
     gap: 16,
     width: BOARD_FRAME_SIZE,
+  },
+  guideBlankSpot: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 242, 189, 0.92)',
+    borderColor: '#d8aa36',
+    borderRadius: 8,
+    borderStyle: 'dashed',
+    borderWidth: 2,
+    height: 40,
+    justifyContent: 'center',
+    left: '50%',
+    marginLeft: -20,
+    marginTop: -20,
+    position: 'absolute',
+    top: '50%',
+    width: 40,
+  },
+  guideBlankText: {
+    color: '#4d3d13',
+    fontSize: 11,
+    fontWeight: '900',
+    lineHeight: 14,
+    textAlign: 'center',
+  },
+  guideBoardThumb: {
+    backgroundColor: '#fffef8',
+    borderColor: '#242424',
+    borderRadius: 18,
+    borderWidth: 2,
+    height: 140,
+    overflow: 'hidden',
+    padding: 12,
+    width: 140,
+  },
+  guideConnector: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    width: 64,
+  },
+  guideConnectorLine: {
+    backgroundColor: '#d6c589',
+    height: 3,
+    width: 34,
+  },
+  guideConnectorText: {
+    color: '#7a6726',
+    fontSize: 30,
+    fontWeight: '900',
+    lineHeight: 32,
+    marginLeft: -1,
+  },
+  guideDragStage: {
+    alignItems: 'center',
+    height: 140,
+    justifyContent: 'center',
+    position: 'relative',
+    width: 156,
+  },
+  guideDragTrail: {
+    borderColor: '#d6a63d',
+    borderRadius: 999,
+    borderStyle: 'dashed',
+    borderWidth: 2,
+    height: 56,
+    position: 'absolute',
+    right: 20,
+    top: 42,
+    transform: [{ rotate: '-22deg' }],
+    width: 92,
+  },
+  guideDropStage: {
+    alignItems: 'center',
+    height: 140,
+    justifyContent: 'center',
+    position: 'relative',
+    width: 156,
+  },
+  guideDropTarget: {
+    alignItems: 'center',
+    backgroundColor: '#fff7d7',
+    borderColor: '#d8aa36',
+    borderRadius: 18,
+    borderStyle: 'dashed',
+    borderWidth: 2,
+    height: 96,
+    justifyContent: 'center',
+    width: 96,
+  },
+  guideDropText: {
+    color: '#4d3d13',
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  guideFingerDot: {
+    backgroundColor: '#242424',
+    borderColor: '#ffffff',
+    borderRadius: 999,
+    borderWidth: 3,
+    height: 28,
+    position: 'absolute',
+    right: 32,
+    top: 58,
+    width: 28,
+    zIndex: 2,
+  },
+  guideImage: {
+    height: '100%',
+    width: '100%',
+  },
+  guidePieceLabel: {
+    bottom: 4,
+    color: '#4d4d4d',
+    fontSize: 14,
+    fontWeight: '900',
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    textAlign: 'center',
+  },
+  guidePieceThumb: {
+    backgroundColor: '#ffffff',
+    borderColor: '#242424',
+    borderRadius: 18,
+    borderWidth: 2,
+    height: 96,
+    left: 12,
+    overflow: 'hidden',
+    position: 'absolute',
+    top: 16,
+    width: 96,
+  },
+  guidePieceThumbSmall: {
+    backgroundColor: '#ffffff',
+    borderColor: '#242424',
+    borderRadius: 14,
+    borderWidth: 2,
+    height: 70,
+    overflow: 'hidden',
+    position: 'absolute',
+    right: -2,
+    top: 70,
+    width: 70,
+  },
+  guideStep: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 166,
+  },
+  guideWrap: {
+    alignItems: 'center',
+    borderColor: '#242424',
+    borderRadius: 18,
+    borderWidth: 2,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginBottom: 22,
+    maxWidth: 900,
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+    width: '96%',
   },
   optionBadge: {
     alignItems: 'center',
