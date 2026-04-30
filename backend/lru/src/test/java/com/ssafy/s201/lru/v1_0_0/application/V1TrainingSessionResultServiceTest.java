@@ -27,7 +27,7 @@ class V1TrainingSessionResultServiceTest {
         V1SaveGameResultsRequest request = new V1SaveGameResultsRequest(
                 4L,
                 List.of(
-                        result(1, true, "{\"stimulus\":\"A\",\"isTarget\":false}"),
+                        result(1, true, "{\"stimulus\":\"A\",\"isTarget\":false,\"difficultyLevel\":1}"),
                         result(2, false, "{\"stimulus\":\"B\",\"isTarget\":true,\"difficultyLevel\":1}")
                 )
         );
