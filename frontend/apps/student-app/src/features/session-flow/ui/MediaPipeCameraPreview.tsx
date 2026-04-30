@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Camera,
-  runAsync,
+  runAtTargetFps,
   useCameraDevice,
   useCameraPermission,
   useFrameProcessor,
@@ -684,6 +684,7 @@ export function MediaPipeCameraPreview({
     createInitialAttentionCalibration(),
   );
   const previousAttentionSampleRef = useRef<AttentionFrameSample | undefined>(undefined);
+  const lastFaceDebugLoggedAtRef = useRef(0);
 
   const nativePlugin = useMemo<FrameProcessorPlugin | undefined>(
     () =>
@@ -750,6 +751,21 @@ export function MediaPipeCameraPreview({
     (result: MediaPipeFaceResult) => {
       if (isRecognized) {
         return;
+      }
+
+      if (
+        result.pluginStatus !== 'ok' &&
+        result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000
+      ) {
+        lastFaceDebugLoggedAtRef.current = result.timestampMs;
+        console.warn('[student-app face-debug]', {
+          confidence: result.confidence,
+          error: result.error ?? '',
+          faceCount: result.faceCount,
+          facePresent: result.facePresent,
+          landmarksCount: result.landmarksCount,
+          pluginStatus: result.pluginStatus,
+        });
       }
 
       if (result.pluginStatus !== 'ok') {
@@ -831,6 +847,26 @@ export function MediaPipeCameraPreview({
         distanceState.level !== 'far' &&
         motionState.level !== 'moving' &&
         !headAway;
+
+      if (result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000) {
+        console.warn('[student-app face-debug]', {
+          acceptedSamples: attentionCalibrationRef.current.acceptedSamples,
+          avgEAR,
+          confidence: result.confidence,
+          distanceLevel: distanceState.level,
+          distanceReasons: distanceState.reasons,
+          error: result.error ?? '',
+          faceCount: result.faceCount,
+          facePresent: result.facePresent,
+          gazeDeviation,
+          headAway,
+          landmarksCount: result.landmarksCount,
+          motionLevel: motionState.level,
+          motionReasons: motionState.reasons,
+          pluginStatus: result.pluginStatus,
+          sampleAccepted,
+        });
+      }
 
       if (sampleAccepted) {
         const lastAcceptedAt = lastAcceptedSampleAtRef.current;
@@ -931,18 +967,34 @@ export function MediaPipeCameraPreview({
         return;
       }
 
-      runAsync(frame, () => {
+      runAtTargetFps(12, () => {
         'worklet';
 
-        const nativeResult = nativePlugin.call(frame) as NativeFaceLandmarksResult | null;
-        emitResult(
-          toMediaPipeFaceResult({
-            ...nativeResult,
-            timestampMs: Date.now(),
-            frameWidth: frame.width,
-            frameHeight: frame.height,
-          }),
-        );
+        const now = Date.now();
+        try {
+          const nativeResult = nativePlugin.call(frame) as NativeFaceLandmarksResult | null;
+          emitResult(
+            toMediaPipeFaceResult({
+              ...nativeResult,
+              timestampMs: now,
+              frameWidth: frame.width,
+              frameHeight: frame.height,
+            }),
+          );
+        } catch (error) {
+          emitResult({
+            timestampMs: now,
+            faceCount: 0,
+            facePresent: false,
+            confidence: 0,
+            faces: [],
+            landmarks: [],
+            landmarksCount: 0,
+            blendshapes: {},
+            pluginStatus: 'error',
+            error: error instanceof Error ? error.message : 'MediaPipe frame processor failed.',
+          });
+        }
       });
     },
     [emitResult, nativePlugin],
@@ -978,7 +1030,7 @@ export function MediaPipeCameraPreview({
         frameProcessor={frameProcessor}
         isActive={!isRecognized}
         outputOrientation="preview"
-        pixelFormat="rgb"
+        pixelFormat="yuv"
         resizeMode="cover"
         style={styles.camera}
       />

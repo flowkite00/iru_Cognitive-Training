@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   Camera,
-  runAsync,
   runAtTargetFps,
   useCameraDevice,
   useCameraPermission,
@@ -209,19 +208,31 @@ export function AttentionCameraLayer({
       runAtTargetFps(ATTENTION_MONITORING_FPS, () => {
         'worklet';
 
-        runAsync(frame, () => {
-          'worklet';
-
+        const now = Date.now();
+        try {
           const nativeResult = nativePlugin.call(frame) as NativeFaceLandmarksResult | null;
           emitResult(
             toMediaPipeFaceResult({
               ...nativeResult,
-              timestampMs: Date.now(),
+              timestampMs: now,
               frameWidth: nativeResult?.frameWidth ?? frame.width,
               frameHeight: nativeResult?.frameHeight ?? frame.height,
             }),
           );
-        });
+        } catch (error) {
+          emitResult({
+            timestampMs: now,
+            faceCount: 0,
+            facePresent: false,
+            confidence: 0,
+            faces: [],
+            landmarks: [],
+            landmarksCount: 0,
+            blendshapes: {},
+            pluginStatus: 'error',
+            error: error instanceof Error ? error.message : 'MediaPipe frame processor failed.',
+          });
+        }
       });
     },
     [emitResult, emitUnavailable, isActive, nativePlugin],
@@ -241,7 +252,7 @@ export function AttentionCameraLayer({
         frameProcessor={frameProcessor}
         isActive={isActive}
         outputOrientation="preview"
-        pixelFormat="rgb"
+        pixelFormat="yuv"
         resizeMode="cover"
         style={styles.camera}
       />
