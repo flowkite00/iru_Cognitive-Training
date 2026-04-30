@@ -5,7 +5,7 @@ const path = require('path');
 const RECORD_AUDIO_PERMISSION = 'android.permission.RECORD_AUDIO';
 const PACKAGE_REGISTRATION = 'add(StudentSpeechRecognizerPackage())';
 
-const speechRecognizerModuleSource = `package com.s14p31s201.studentapp
+const speechRecognizerModuleSource = `package com.s14p31s201.eroun
 
 import android.content.Intent
 import android.os.Bundle
@@ -212,7 +212,7 @@ class StudentSpeechRecognizerModule(
 }
 `;
 
-const speechRecognizerPackageSource = `package com.s14p31s201.studentapp
+const speechRecognizerPackageSource = `package com.s14p31s201.eroun
 
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule

@@ -13,10 +13,13 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
 *.mobileprovision
+keystore.properties
+android/keystore.properties
 
 # Metro
 .metro-health-check*
@@ -46,3 +49,22 @@ app-example
 # generated native folders
 /ios
 /android
+!/android/
+/android/*
+!/android/app/
+/android/app/*
+!/android/app/src/
+/android/app/src/*
+!/android/app/src/visionCamera/
+/android/app/src/visionCamera/*
+!/android/app/src/visionCamera/java/
+/android/app/src/visionCamera/java/*
+!/android/app/src/visionCamera/java/com/
+/android/app/src/visionCamera/java/com/*
+!/android/app/src/visionCamera/java/com/s14p31s201/
+/android/app/src/visionCamera/java/com/s14p31s201/*
+!/android/app/src/visionCamera/java/com/s14p31s201/eroun/
+/android/app/src/visionCamera/java/com/s14p31s201/eroun/*
+!/android/app/src/visionCamera/java/com/s14p31s201/eroun/vision/
+/android/app/src/visionCamera/java/com/s14p31s201/eroun/vision/*
+!/android/app/src/visionCamera/java/com/s14p31s201/eroun/vision/FaceLandmarksFrameProcessorPlugin.kt

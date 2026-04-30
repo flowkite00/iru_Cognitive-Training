@@ -1,4 +1,4 @@
-package com.s14p31s201.studentapp.vision
+package com.s14p31s201.eroun.vision
 
 import android.content.Context
 import android.graphics.Bitmap

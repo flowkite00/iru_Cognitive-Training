@@ -1,7 +1,7 @@
 param(
   [int]$DelaySeconds = 0,
   [string]$DeviceId = "",
-  [string]$PackageName = "com.s14p31s201.studentapp",
+  [string]$PackageName = "com.s14p31s201.eroun",
   [string]$MetroUrl = "http://127.0.0.1:8081",
   [int]$MetroReadyTimeoutSeconds = 180
 )
