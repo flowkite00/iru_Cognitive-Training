@@ -32,6 +32,7 @@ public class V1TrainingSessionService {
 
     private static final int TEMP_DISABLED_SHADOW_DIFFICULTY_LEVEL = 3;
     private static final int TEMP_HANOI_DIFFICULTY_LEVEL = 3;
+    private static final int TEMP_DIGIT_SPAN_MAX_DIFFICULTY_LEVEL = 3;
 
     private static final Map<Integer, List<GameType>> SESSION_GAME_TYPES = Map.of(
             1, List.of(
@@ -270,6 +271,7 @@ public class V1TrainingSessionService {
         int targetTotal = Math.max(levelCount, Math.round(totalProblemCount / (float) levelCount));
         if (definition.gameType() == GameType.DIGIT_SPAN) {
             targetTotal = Math.max(levelCount * 2, targetTotal);
+            return distributeProblemCountsWithRemainderToLastLevel(levels, targetTotal);
         }
 
         return distributeProblemCounts(levels, targetTotal);
@@ -280,6 +282,11 @@ public class V1TrainingSessionService {
         if (definition.gameType() == GameType.HANOI) {
             return levels.stream()
                     .filter(level -> level == TEMP_HANOI_DIFFICULTY_LEVEL)
+                    .toList();
+        }
+        if (definition.gameType() == GameType.DIGIT_SPAN) {
+            return levels.stream()
+                    .filter(level -> level <= TEMP_DIGIT_SPAN_MAX_DIFFICULTY_LEVEL)
                     .toList();
         }
         if (definition.gameType() != GameType.SHADOW) {
@@ -360,11 +367,25 @@ public class V1TrainingSessionService {
 
     private Map<Integer, Integer> distributeProblemCounts(List<Integer> levels, int targetTotal) {
         int baseCount = targetTotal / levels.size();
+        Map<Integer, Integer> result = new LinkedHashMap<>();
+
+        for (int level : levels) {
+            result.put(level, baseCount);
+        }
+
+        return result;
+    }
+
+    private Map<Integer, Integer> distributeProblemCountsWithRemainderToLastLevel(
+            List<Integer> levels,
+            int targetTotal
+    ) {
+        int baseCount = targetTotal / levels.size();
         int remainder = targetTotal % levels.size();
         Map<Integer, Integer> result = new LinkedHashMap<>();
 
         for (int index = 0; index < levels.size(); index++) {
-            int problemCount = baseCount + (index < remainder ? 1 : 0);
+            int problemCount = baseCount + (index == levels.size() - 1 ? remainder : 0);
             result.put(levels.get(index), problemCount);
         }
 

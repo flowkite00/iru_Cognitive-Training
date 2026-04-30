@@ -354,14 +354,14 @@ public class V1TrainingSessionResultService {
         }
         trial.put("isCorrect", result.isCorrect());
         if (result.startedAt() == null) {
-            trial.putNull("startedAt");
+            trial.putNull("orderStartedAt");
         } else {
-            trial.put("startedAt", result.startedAt().toString());
+            trial.put("orderStartedAt", result.startedAt().toString());
         }
         if (result.submittedAt() == null) {
-            trial.putNull("submittedAt");
+            trial.putNull("orderSubmittedAt");
         } else {
-            trial.put("submittedAt", result.submittedAt().toString());
+            trial.put("orderSubmittedAt", result.submittedAt().toString());
         }
         if (result.durationMs() == null) {
             trial.putNull("durationMs");

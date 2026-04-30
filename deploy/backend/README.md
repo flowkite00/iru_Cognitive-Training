@@ -4,11 +4,13 @@ This deployment setup assumes the following production topology:
 
 - Spring Boot backend runs on EC2 as a Docker Compose service.
 - PostgreSQL and Redis run on the same EC2 host with Docker Compose.
+- Nginx can serve the teacher consent web page over self-signed HTTPS by EC2 IP.
 - GitLab Runner runs on the same EC2 host and deploys the backend directly.
 
 ## Files
 
 - `docker-compose.prod.yml`: starts Spring Boot, PostgreSQL, and Redis.
+- `nginx/self-signed.conf`: Nginx config for self-signed HTTPS by EC2 IP.
 - `.gitlab-ci.yml`: GitLab CI pipeline for test and deploy.
 
 ## Deployment flow
@@ -17,9 +19,11 @@ This deployment setup assumes the following production topology:
 2. GitLab Runner checks out the repository on EC2.
 3. Runner runs backend tests.
 4. Runner builds the Spring Boot jar.
-5. Runner copies the jar to `/home/ubuntu/lru/app.jar`.
-6. Runner builds the backend runtime image with FFmpeg installed.
-7. Runner recreates only the `lru-app` container with Docker Compose.
+5. Runner builds `frontend/apps/teacher-web`.
+6. Runner copies the React build output to `/home/ubuntu/lru/web`.
+7. Runner copies the jar to `/home/ubuntu/lru/app.jar`.
+8. Runner builds the backend runtime image with FFmpeg installed.
+9. Runner recreates only the `lru-app` container with Docker Compose.
 
 ## EC2 bootstrap
 
@@ -36,12 +40,47 @@ Copy these files into the directory:
 - `docker-compose.prod.yml`
 - `Dockerfile.prod`
 - `.env`
+- `nginx/self-signed.conf`
 
 Start the backend stack:
 
 ```bash
 docker compose --env-file .env -f docker-compose.prod.yml up -d
 ```
+
+## Teacher web with self-signed HTTPS
+
+This setup can expose the teacher consent page at:
+
+```text
+https://EC2_PUBLIC_IP
+```
+
+Because this uses a self-signed certificate, browsers will show a security
+warning. This gives encrypted HTTPS transport, but it is not a publicly trusted
+certificate.
+
+Create the certificate once on the EC2 host:
+
+```bash
+cd /home/ubuntu/lru
+mkdir -p nginx/ssl web
+EC2_PUBLIC_IP=3.34.xxx.xxx
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout nginx/ssl/selfsigned.key \
+  -out nginx/ssl/selfsigned.crt \
+  -subj "/CN=$EC2_PUBLIC_IP" \
+  -addext "subjectAltName=IP:$EC2_PUBLIC_IP"
+```
+
+Start or restart Nginx:
+
+```bash
+docker compose --env-file .env -f docker-compose.prod.yml --profile web up -d nginx
+```
+
+The GitLab deploy job builds `frontend/apps/teacher-web` and copies the `dist`
+contents into `/home/ubuntu/lru/web`.
 
 Restart only the Spring Boot app without touching PostgreSQL or Redis data:
 
@@ -65,7 +104,7 @@ sudo visudo
 Add:
 
 ```bash
-gitlab-runner ALL=(ALL) NOPASSWD: /bin/cp, /bin/chown
+gitlab-runner ALL=(ALL) NOPASSWD: /bin/cp, /bin/chown, /bin/mkdir
 ```
 
 Make sure the GitLab Runner user can run Docker commands, for example by adding it
