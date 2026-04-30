@@ -7,6 +7,7 @@ import type {
   AttentionWindowContext,
   AttentionWindowPayload,
 } from './types';
+import { toBackendTimestamp } from '../../session-flow/model/resultTiming';
 
 export const ATTENTION_SCORING_VERSION = 'camera-engagement-v1';
 export const ATTENTION_MODEL_VERSION = 'mediapipe-face-landmarker-v1';
@@ -219,8 +220,8 @@ export const createAttentionWindowPayload = (
     child_id: context.childId,
     domain_id: context.domainId ?? null,
     game_id: context.gameId ?? null,
-    window_started_at: new Date(first.timestampMs).toISOString(),
-    window_ended_at: new Date(last.timestampMs).toISOString(),
+    window_started_at: toBackendTimestamp(first.timestampMs),
+    window_ended_at: toBackendTimestamp(last.timestampMs),
     window_ms: Math.round(windowMs),
     sample_count: sortedSamples.length,
     avg_ear: avgEAR == null ? null : round(avgEAR, 4),
@@ -258,7 +259,7 @@ export const createAttentionWindowPayload = (
     reason_codes: reasonCodes,
     scoring_version: ATTENTION_SCORING_VERSION,
     model_version: ATTENTION_MODEL_VERSION,
-    created_at: new Date().toISOString(),
+    created_at: toBackendTimestamp(Date.now()),
   };
 
   return payload;
@@ -328,6 +329,6 @@ export const createAttentionSummaryPayload = (
     reason_codes: reasonCodes,
     scoring_version: ATTENTION_SCORING_VERSION,
     model_version: ATTENTION_MODEL_VERSION,
-    created_at: new Date().toISOString(),
+    created_at: toBackendTimestamp(Date.now()),
   };
 };
