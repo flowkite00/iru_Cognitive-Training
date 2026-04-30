@@ -29,7 +29,7 @@ backend:deploy:
     - JAR_PATH="$CI_PROJECT_DIR/$BACKEND_DIR/$(find target -maxdepth 1 -name '*.jar' | head -n 1)"
     - test -n "$JAR_PATH"
     - cd "$CI_PROJECT_DIR/$TEACHER_WEB_DIR"
-    - npm ci
+    - npm install --no-audit --no-fund
     - npm run build
     - sudo mkdir -p "$DEPLOY_DIR/nginx" "$DEPLOY_DIR/web"
     - sudo cp "$CI_PROJECT_DIR/deploy/backend/docker-compose.prod.yml" "$DEPLOY_DIR/docker-compose.prod.yml"
