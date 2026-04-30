@@ -4,6 +4,7 @@ export type NBackPhase = 'intro' | 'show' | 'blank' | 'finished';
 
 export type NBackTrial = {
   answerTimeMs?: number;
+  difficultyLevel: NBackDifficultyLevel;
   backLevel: number;
   assetId: number;
   assetIndex: number;

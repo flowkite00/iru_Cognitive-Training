@@ -280,7 +280,7 @@ function toNBackProblemResult({
       assetId: trial.assetId,
       assetIndex: trial.assetIndex,
       backLevel: trial.backLevel,
-      difficultyLevel: session.difficultyLevel,
+      difficultyLevel: trial.difficultyLevel,
       isTarget: trial.isTarget,
       outcome: trialResult.outcome,
       reactionTimeMs: trialResult.reaction_time_ms,
@@ -303,10 +303,11 @@ function readBackendNBackSession(): NBackSession {
   const problems = payloadLevels.flatMap(({ payload }, levelIndex) => {
     const context = `N_BACK.levels[${levelIndex}].payload`;
     const answerTimeMs = requirePositiveNumber(payload, 'answerTimeMs', context);
+    const difficultyLevel = readDifficultyLevel(payload.difficultyLevel);
     const questions = requireArray(payload.questions, `${context}.questions`);
 
     return questions.map((question, index) =>
-      toNBackTrial(question, answerTimeMs, `${context}.questions[${index}]`),
+      toNBackTrial(question, answerTimeMs, difficultyLevel, `${context}.questions[${index}]`),
     );
   });
 
@@ -353,6 +354,7 @@ function readBackendNBackSessionId(firstPayload: Record<string, unknown>) {
 function toNBackTrial(
   question: unknown,
   answerTimeMs: number,
+  difficultyLevel: NBackSession['difficultyLevel'],
   context: string,
 ): NBackTrial {
   const backendQuestion = requireRecord(question, context);
@@ -362,6 +364,7 @@ function toNBackTrial(
     assetId: requireNumber(backendQuestion, 'assetId', context),
     assetIndex: requireNumber(backendQuestion, 'assetIndex', context),
     backLevel: requireNumber(backendQuestion, 'backLevel', context),
+    difficultyLevel,
     isTarget: requireBoolean(backendQuestion, 'isTarget', context),
   };
 }
