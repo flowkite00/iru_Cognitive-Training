@@ -46,7 +46,7 @@ const MAX_UI_SCALE = 1.16;
 
 const INTRO_TEXT = {
   area: '언어',
-  title: '상황 말하기',
+  title: '상황에 맞는 말하기',
   description: '대화를 보고 알맞은 말을 골라 말풍선으로 옮겨보아요.',
   start: '시작하기',
 } as const;
@@ -137,6 +137,10 @@ export function SituationalSpeakingPlay({
         : { height: nextHeight, width: nextWidth },
     );
   }, []);
+
+  if (sessionEnded) {
+    return <View style={[styles.gameShell, responsiveStyles.gameShell]} />;
+  }
 
   if (phase === 'intro') {
     return (

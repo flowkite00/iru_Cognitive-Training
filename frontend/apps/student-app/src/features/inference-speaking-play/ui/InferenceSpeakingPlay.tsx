@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { UseInferenceSpeakingPlayResult } from '../model/useInferenceSpeakingPlay';
 
 const KOREAN_TEXT = {
-  title: '추론 질문 답하기',
+  title: '추론 질문 답하기 - 왜 그랬을까요?',
   intro: '이야기를 읽고 단서를 연결해서 알맞은 답을 골라요. 이 게임은 4분 안에 진행돼요.',
   start: '시작하기',
 } as const;

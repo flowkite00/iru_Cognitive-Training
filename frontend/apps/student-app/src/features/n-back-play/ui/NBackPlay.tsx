@@ -53,6 +53,10 @@ export function NBackPlay({
   startGame,
   storeImage,
 }: UseNBackPlayResult) {
+  if (phase === 'finished') {
+    return <View style={styles.playAreaContent} />;
+  }
+
   if (phase === 'intro') {
     return (
       <View style={styles.simpleIntroScreen}>
