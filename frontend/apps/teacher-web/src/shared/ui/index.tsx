@@ -1,5 +1,6 @@
 import { faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { useState } from 'react';
 import type { ButtonHTMLAttributes, HTMLAttributes } from 'react';
 
 import './styles.css';
@@ -99,10 +100,19 @@ export function Calendar({
   ...props
 }: CalendarProps) {
   const days = getMonthDays(month);
+  const [rippleDayTime, setRippleDayTime] = useState<number | null>(null);
   const today = new Date();
 
   const moveMonth = (offset: number) => {
     onMonthChange(new Date(month.getFullYear(), month.getMonth() + offset, 1));
+  };
+
+  const selectDay = (day: Date) => {
+    const dayTime = day.getTime();
+
+    setRippleDayTime(null);
+    window.requestAnimationFrame(() => setRippleDayTime(dayTime));
+    onSelect?.(day);
   };
 
   return (
@@ -137,6 +147,7 @@ export function Calendar({
 
       <div className="ui-calendar__grid">
         {days.map((day) => {
+          const dayTime = day.getTime();
           const isOutside = day.getMonth() !== month.getMonth();
           const isSelected = isSameDay(day, selected);
           const isToday = isSameDay(day, today);
@@ -152,9 +163,15 @@ export function Calendar({
                 isToday && 'ui-calendar__day--today',
                 isMarked && !isOutside && 'ui-calendar__day--marked',
                 isSelected && 'ui-calendar__day--selected',
+                rippleDayTime === dayTime && 'ui-calendar__day--ripple',
               )}
               key={day.toISOString()}
-              onClick={() => onSelect?.(day)}
+              onAnimationEnd={() => {
+                if (rippleDayTime === dayTime) {
+                  setRippleDayTime(null);
+                }
+              }}
+              onClick={() => selectDay(day)}
               type="button"
             >
               <span>{day.getDate()}</span>

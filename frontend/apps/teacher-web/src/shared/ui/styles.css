@@ -212,12 +212,23 @@
   font-size: 1rem;
   font-weight: 500;
   line-height: 1;
+  overflow: hidden;
   cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.ui-calendar__day > span {
+  position: relative;
+  z-index: 1;
 }
 
 .ui-calendar__day:hover {
   background: var(--primary-soft);
   color: var(--primary);
+  transform: translateY(-1px);
 }
 
 .ui-calendar__day--outside {
@@ -253,6 +264,48 @@
   display: none;
 }
 
+.ui-calendar__day--ripple {
+  animation: date-bounce 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ui-calendar__day--ripple::before {
+  position: absolute;
+  inset: 50%;
+  width: 140%;
+  aspect-ratio: 1;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.36);
+  content: '';
+  transform: translate(-50%, -50%) scale(0);
+  animation: date-ripple 520ms ease-out;
+}
+
+@keyframes date-bounce {
+  0% {
+    transform: scale(1);
+  }
+
+  45% {
+    transform: scale(1.15);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes date-ripple {
+  0% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
 @media (max-width: 480px) {
   .ui-calendar {
     max-width: 18.75rem;
@@ -283,5 +336,22 @@
   .ui-calendar__day {
     min-height: 2rem;
     font-size: 0.875rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-button,
+  .ui-calendar__day {
+    transition: none;
+  }
+
+  .ui-button:hover,
+  .ui-calendar__day:hover {
+    transform: none;
+  }
+
+  .ui-calendar__day--ripple,
+  .ui-calendar__day--ripple::before {
+    animation: none;
   }
 }
