@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import chickImage from '@/assets/images/chick.png';
 import elephantImage from '@/assets/images/elephant.png';
 import {
   ONBOARDING_STAGE_HEIGHT,
@@ -101,6 +102,13 @@ export function AgeEntryScreen() {
               accessibilityIgnoresInvertColors
               source={elephantImage}
               style={styles.mascotImage}
+            />
+          </View>
+          <View pointerEvents="none" style={styles.chickAnchor}>
+            <Image
+              accessibilityIgnoresInvertColors
+              source={chickImage}
+              style={styles.chickImage}
             />
           </View>
 
