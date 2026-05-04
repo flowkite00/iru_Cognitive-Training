@@ -31,6 +31,7 @@ type ResponsiveStyles = ReturnType<typeof createResponsiveStyles>;
 type DraggableChoiceProps = {
   choice: SituationalSpeakingChoice;
   disabled: boolean;
+  dragScale: number;
   index: number;
   isSelected: boolean;
   onDrop: (choice: SituationalSpeakingChoice, gestureState: PanResponderGestureState) => void;
@@ -65,10 +66,12 @@ export function SituationalSpeakingPlay({
 }: UseSituationalSpeakingPlayResult) {
   const [isDropTargetActive, setIsDropTargetActive] = useState(false);
   const [gameSize, setGameSize] = useState<GameSize>({ height: 0, width: 0 });
+  const [dragScale, setDragScale] = useState(1);
 
   const isDropTargetActiveRef = useRef(false);
   const dropTargetRectRef = useRef<DropTargetRect | null>(null);
   const dropTargetRef = useRef<View>(null);
+  const gameShellRef = useRef<View>(null);
   const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
   const situationText = currentProblem.situation.trim();
   const speakerBubbleText =
@@ -136,6 +139,15 @@ export function SituationalSpeakingPlay({
         ? current
         : { height: nextHeight, width: nextWidth },
     );
+
+    requestAnimationFrame(() => {
+      gameShellRef.current?.measureInWindow((_x, _y, measuredWidth) => {
+        const nextDragScale = width > 0 ? measuredWidth / width : 1;
+        setDragScale(currentScale =>
+          Math.abs(currentScale - nextDragScale) > 0.001 ? nextDragScale : currentScale,
+        );
+      });
+    });
   }, []);
 
   if (sessionEnded) {
@@ -145,7 +157,9 @@ export function SituationalSpeakingPlay({
   if (phase === 'intro') {
     return (
       <View
+        collapsable={false}
         onLayout={handleGameLayout}
+        ref={gameShellRef}
         style={[styles.gameShell, responsiveStyles.gameShell]}
       >
         <View style={styles.centerContent}>
@@ -176,7 +190,9 @@ export function SituationalSpeakingPlay({
 
   return (
     <View
+      collapsable={false}
       onLayout={handleGameLayout}
+      ref={gameShellRef}
       style={[styles.gameShell, responsiveStyles.gameShell]}
     >
       <View style={[styles.board, responsiveStyles.board]}>
@@ -232,6 +248,7 @@ export function SituationalSpeakingPlay({
                 <DraggableChoice
                   choice={choice}
                   disabled={!isQuestionReady || !!selectedChoiceId || sessionEnded}
+                  dragScale={dragScale}
                   index={index}
                   isSelected={selectedChoiceId === choice.id}
                   key={choice.id}
@@ -252,6 +269,7 @@ export function SituationalSpeakingPlay({
 function DraggableChoice({
   choice,
   disabled,
+  dragScale,
   index,
   isSelected,
   onDragStateChange,
@@ -282,7 +300,11 @@ function DraggableChoice({
           onDragStateChange(true);
         },
         onPanResponderMove: (_, gestureState) => {
-          pan.setValue({ x: gestureState.dx, y: gestureState.dy });
+          const coordinateScale = dragScale > 0 ? dragScale : 1;
+          pan.setValue({
+            x: gestureState.dx / coordinateScale,
+            y: gestureState.dy / coordinateScale,
+          });
           onDragStateChange(true, gestureState);
         },
         onPanResponderRelease: (_, gestureState) => {
@@ -298,7 +320,7 @@ function DraggableChoice({
         },
         onStartShouldSetPanResponder: () => !disabled,
       }),
-    [choice, disabled, onDragStateChange, onDrop, pan, resetPosition],
+    [choice, disabled, dragScale, onDragStateChange, onDrop, pan, resetPosition],
   );
 
   return (

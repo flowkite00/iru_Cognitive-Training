@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   Animated,
+  LayoutChangeEvent,
   PanResponder,
   Pressable,
   StyleSheet,
@@ -54,8 +55,23 @@ export function PuzzleMatchPlay({
   startGame,
 }: UsePuzzleMatchPlayResult) {
   const dropTargetRef = useRef<View>(null);
+  const contentRef = useRef<View>(null);
   const dropTargetRectRef = useRef<DropTargetRect | null>(null);
   const [isDropTargetActive, setIsDropTargetActive] = useState(false);
+  const [dragScale, setDragScale] = useState(1);
+
+  const handleContentLayout = useCallback((event: LayoutChangeEvent) => {
+    const layoutWidth = event.nativeEvent.layout.width;
+
+    requestAnimationFrame(() => {
+      contentRef.current?.measureInWindow((_x, _y, measuredWidth) => {
+        const nextDragScale = layoutWidth > 0 ? measuredWidth / layoutWidth : 1;
+        setDragScale(currentScale =>
+          Math.abs(currentScale - nextDragScale) > 0.001 ? nextDragScale : currentScale,
+        );
+      });
+    });
+  }, []);
 
   const measureDropTarget = useCallback(() => {
     requestAnimationFrame(() => {
@@ -123,7 +139,12 @@ export function PuzzleMatchPlay({
   }
 
   return (
-    <View style={styles.content}>
+    <View
+      collapsable={false}
+      onLayout={handleContentLayout}
+      ref={contentRef}
+      style={styles.content}
+    >
       <PuzzleMatchBoardSection
         boardImage={currentProblem.boardImage}
         dropTargetRef={dropTargetRef}
@@ -131,6 +152,7 @@ export function PuzzleMatchPlay({
         onLayout={measureDropTarget}
       />
       <PuzzleMatchOptionSection
+        dragScale={dragScale}
         isInteractionLocked={isInteractionLocked}
         onDragStateChange={handleDragStateChange}
         onOptionDrop={handleOptionDrop}
@@ -288,6 +310,7 @@ function PuzzleMatchBoardSection({
 }
 
 type PuzzleMatchOptionSectionProps = {
+  dragScale: number;
   isInteractionLocked: boolean;
   onDragStateChange: (isDragging: boolean, gestureState?: PanResponderGestureState) => void;
   onOptionDrop: (option: PuzzleMatchOption, gestureState: PanResponderGestureState) => boolean;
@@ -296,6 +319,7 @@ type PuzzleMatchOptionSectionProps = {
 };
 
 function PuzzleMatchOptionSection({
+  dragScale,
   isInteractionLocked,
   onDragStateChange,
   onOptionDrop,
@@ -307,6 +331,7 @@ function PuzzleMatchOptionSection({
       <View style={styles.optionGrid}>
         {options.map((option) => (
           <PuzzleMatchOptionCard
+            dragScale={dragScale}
             isDisabled={isInteractionLocked}
             isSelected={option.choiceId === selectedChoiceId}
             key={option.choiceId}
@@ -321,6 +346,7 @@ function PuzzleMatchOptionSection({
 }
 
 type PuzzleMatchOptionCardProps = {
+  dragScale: number;
   isDisabled: boolean;
   isSelected: boolean;
   onDragStateChange: (isDragging: boolean, gestureState?: PanResponderGestureState) => void;
@@ -329,6 +355,7 @@ type PuzzleMatchOptionCardProps = {
 };
 
 function PuzzleMatchOptionCard({
+  dragScale,
   isDisabled,
   isSelected,
   onDragStateChange,
@@ -359,7 +386,11 @@ function PuzzleMatchOptionCard({
           onDragStateChange(true, gestureState);
         },
         onPanResponderMove: (_, gestureState) => {
-          pan.setValue({ x: gestureState.dx, y: gestureState.dy });
+          const coordinateScale = dragScale > 0 ? dragScale : 1;
+          pan.setValue({
+            x: gestureState.dx / coordinateScale,
+            y: gestureState.dy / coordinateScale,
+          });
           onDragStateChange(true, gestureState);
         },
         onPanResponderRelease: (_, gestureState) => {
@@ -376,7 +407,7 @@ function PuzzleMatchOptionCard({
         onShouldBlockNativeResponder: () => true,
         onStartShouldSetPanResponder: () => !isDisabled,
       }),
-    [isDisabled, onDragStateChange, onDrop, option, pan, resetPosition],
+    [dragScale, isDisabled, onDragStateChange, onDrop, option, pan, resetPosition],
   );
 
   return (
