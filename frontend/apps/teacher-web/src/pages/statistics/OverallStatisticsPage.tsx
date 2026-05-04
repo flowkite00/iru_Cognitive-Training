@@ -36,9 +36,17 @@ export function OverallStatisticsPage() {
   });
   const learnedDates = useMemo(
     () =>
-      [4, 5, 11, 12, 18, 28].map(
-        (date) => new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), date),
-      ),
+      [
+        { color: '#F59E0B', date: 4 },
+        { color: '#10B981', date: 5 },
+        { color: '#3B82F6', date: 11 },
+        { color: '#7C3AED', date: 12 },
+        { color: '#F59E0B', date: 18 },
+        { color: '#7C3AED', date: 28 },
+      ].map((mark) => ({
+        color: mark.color,
+        date: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), mark.date),
+      })),
     [calendarMonth],
   );
   const activeAreaIndex = Math.max(

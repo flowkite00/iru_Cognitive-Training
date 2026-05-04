@@ -1,7 +1,7 @@
 import { faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useState } from 'react';
-import type { ButtonHTMLAttributes, HTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, CSSProperties, HTMLAttributes } from 'react';
 
 import './styles.css';
 
@@ -59,11 +59,16 @@ const monthFormatter = new Intl.DateTimeFormat('ko-KR', {
 });
 
 type CalendarProps = Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & {
-  markedDates?: Date[];
+  markedDates?: CalendarMark[];
   month: Date;
   onMonthChange: (month: Date) => void;
   onSelect?: (date: Date) => void;
   selected?: Date;
+};
+
+type CalendarMark = {
+  color: string;
+  date: Date;
 };
 
 function getMonthDays(month: Date) {
@@ -86,8 +91,8 @@ function isSameDay(left?: Date, right?: Date) {
   );
 }
 
-function hasMarkedDate(day: Date, markedDates: Date[]) {
-  return markedDates.some((markedDate) => isSameDay(day, markedDate));
+function getMarkedDate(day: Date, markedDates: CalendarMark[]) {
+  return markedDates.find((markedDate) => isSameDay(day, markedDate.date));
 }
 
 export function Calendar({
@@ -151,7 +156,7 @@ export function Calendar({
           const isOutside = day.getMonth() !== month.getMonth();
           const isSelected = isSameDay(day, selected);
           const isToday = isSameDay(day, today);
-          const isMarked = hasMarkedDate(day, markedDates);
+          const markedDate = getMarkedDate(day, markedDates);
 
           return (
             <button
@@ -161,7 +166,7 @@ export function Calendar({
                 'ui-calendar__day',
                 isOutside && 'ui-calendar__day--outside',
                 isToday && 'ui-calendar__day--today',
-                isMarked && !isOutside && 'ui-calendar__day--marked',
+                markedDate && !isOutside && 'ui-calendar__day--marked',
                 isSelected && 'ui-calendar__day--selected',
                 rippleDayTime === dayTime && 'ui-calendar__day--ripple',
               )}
@@ -172,6 +177,11 @@ export function Calendar({
                 }
               }}
               onClick={() => selectDay(day)}
+              style={
+                markedDate
+                  ? ({ '--calendar-mark-color': markedDate.color } as CSSProperties)
+                  : undefined
+              }
               type="button"
             >
               <span>{day.getDate()}</span>
