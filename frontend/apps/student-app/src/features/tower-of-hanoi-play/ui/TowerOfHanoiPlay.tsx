@@ -6,11 +6,11 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 
 import hanoiBoardImage from '@/assets/images/hanoi/hanoi.png';
+import { GAME_STAGE_WIDTH } from '@/src/shared/ui';
 
 import { POLE_IDS, POLE_LANE_POSITIONS, diskBottom, diskWidth } from '../model/puzzle';
 import type { Disk, Level } from '../model/types';
@@ -20,6 +20,7 @@ type ResponsiveStyles = ReturnType<typeof createResponsiveStyles>;
 
 type DraggableDiskProps = {
   canDrag: boolean;
+  dragScale: number;
   disk: Disk;
   draggingDiskId: string | null;
   level: Level;
@@ -47,6 +48,7 @@ const INTRO_TEXT = {
 
 export function TowerOfHanoiPlay({
   boardRef,
+  boardDragScale,
   draggingDiskId,
   dragPosition,
   finishDrag,
@@ -61,10 +63,9 @@ export function TowerOfHanoiPlay({
   startDiskDrag,
   warningMessage,
 }: UseTowerOfHanoiPlayResult) {
-  const { width: windowWidth } = useWindowDimensions();
   const responsiveStyles = useMemo(
-    () => createResponsiveStyles(windowWidth),
-    [windowWidth],
+    () => createResponsiveStyles(GAME_STAGE_WIDTH),
+    [],
   );
 
   if (phase === 'cleared' || phase === 'timed-out') {
@@ -163,6 +164,7 @@ export function TowerOfHanoiPlay({
                     <DraggableDisk
                       key={disk.id}
                       canDrag={isTop}
+                      dragScale={boardDragScale}
                       disk={disk}
                       draggingDiskId={draggingDiskId}
                       level={level}
@@ -274,6 +276,7 @@ function MiniDisk({ color, width }: MiniDiskProps) {
 
 function DraggableDisk({
   canDrag,
+  dragScale,
   disk,
   draggingDiskId,
   level,
@@ -296,10 +299,13 @@ function DraggableDisk({
         onPanResponderGrant: () => {
           onDragStart();
         },
-        onPanResponderMove: Animated.event(
-          [null, { dx: sharedDragPosition.x, dy: sharedDragPosition.y }],
-          { useNativeDriver: false },
-        ),
+        onPanResponderMove: (_event, gestureState) => {
+          const coordinateScale = dragScale > 0 ? dragScale : 1;
+          sharedDragPosition.setValue({
+            x: gestureState.dx / coordinateScale,
+            y: gestureState.dy / coordinateScale,
+          });
+        },
         onPanResponderRelease: (_event, gestureState) => {
           onDragEnd(gestureState.moveX, gestureState.moveY);
         },
@@ -307,7 +313,7 @@ function DraggableDisk({
           onDragEnd(gestureState.moveX, gestureState.moveY);
         },
       }),
-    [canDrag, onDragEnd, onDragStart, phaseCleared, sharedDragPosition],
+    [canDrag, dragScale, onDragEnd, onDragStart, phaseCleared, sharedDragPosition],
   );
 
   return (

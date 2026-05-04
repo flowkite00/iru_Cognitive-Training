@@ -1,5 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import {
   Camera,
   runAtTargetFps,
@@ -90,8 +97,11 @@ type MediaPipeCameraPreviewProps = {
   }) => void;
   onRecognized: (result: { confidence: number; source: 'mediapipe' }) => void;
   onStatusTextChange?: (statusText: string) => void;
+  previewRotationDegrees?: CameraPreviewRotationDegrees;
   showStatus?: boolean;
 };
+
+export type CameraPreviewRotationDegrees = 0 | 90 | 180 | 270;
 
 const RECOGNITION_CONFIDENCE_THRESHOLD = 0.65;
 const CALIBRATION_MS = 6000;
@@ -117,10 +127,6 @@ const MIN_FACE_PRESENT_SCORE = 0.65;
 const WARN_FACE_PRESENT_SCORE = 0.85;
 const WARN_FACE_CENTER_SCORE = 55;
 
-const LEFT_EYE = [33, 160, 158, 133, 153, 144] as const;
-const RIGHT_EYE = [362, 385, 387, 263, 373, 380] as const;
-const LEFT_IRIS = [468, 469, 470, 471, 472] as const;
-const RIGHT_IRIS = [473, 474, 475, 476, 477] as const;
 const MOTION_STABILITY_LANDMARKS = [1, 10, 33, 133, 263, 362, 152, 234, 454] as const;
 
 const pluginStatusFromNative = (status: string | undefined): MediaPipePluginStatus => {
@@ -161,54 +167,10 @@ const clamp = (value: number, min: number, max: number): number =>
 
 const clamp01 = (value: number): number => clamp(value, 0, 1);
 
-const distance = (a?: NormalizedLandmark, b?: NormalizedLandmark): number => {
-  if (!a || !b) {
-    return 0;
-  }
-
-  const dz = (a.z ?? 0) - (b.z ?? 0);
-  return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + dz ** 2);
-};
-
 const safeLandmark = (
   landmarks: NormalizedLandmark[] | undefined,
   index: number,
 ): NormalizedLandmark | undefined => landmarks?.[index];
-
-const averageLandmarks = (
-  landmarks: NormalizedLandmark[],
-  indexes: readonly number[],
-): NormalizedLandmark | undefined => {
-  const points = indexes
-    .map(index => safeLandmark(landmarks, index))
-    .filter((point): point is NormalizedLandmark => point != null);
-
-  if (points.length === 0) {
-    return undefined;
-  }
-
-  return {
-    x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
-    y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
-    z: points.reduce((sum, point) => sum + (point.z ?? 0), 0) / points.length,
-  };
-};
-
-const calculateEAR = (
-  landmarks: NormalizedLandmark[],
-  indexes: readonly [number, number, number, number, number, number],
-): number | null => {
-  const [p1, p2, p3, p4, p5, p6] = indexes.map(index =>
-    safeLandmark(landmarks, index),
-  );
-  const horizontal = distance(p1, p4);
-
-  if (!p1 || !p2 || !p3 || !p4 || !p5 || !p6 || horizontal <= 0) {
-    return null;
-  }
-
-  return (distance(p2, p6) + distance(p3, p5)) / (2 * horizontal);
-};
 
 const boundingBoxFromLandmarks = (landmarks: NormalizedLandmark[]) => {
   if (landmarks.length === 0) {
@@ -229,109 +191,6 @@ const boundingBoxFromLandmarks = (landmarks: NormalizedLandmark[]) => {
     height: clamp01(maxY - minY),
   };
 };
-
-const faceCenteredScoreFromLandmarks = (landmarks: NormalizedLandmark[]): number => {
-  const box = boundingBoxFromLandmarks(landmarks);
-  if (!box) {
-    return 0;
-  }
-
-  const centerX = box.x + box.width / 2;
-  const centerY = box.y + box.height / 2;
-  const centerDistance = Math.sqrt((centerX - 0.5) ** 2 + (centerY - 0.5) ** 2);
-  const sizeScore = clamp01((box.width * box.height - 0.04) / 0.18);
-  return Math.round(clamp01((1 - centerDistance / 0.45) * 0.75 + sizeScore * 0.25) * 100);
-};
-
-const gazeDeviationFromIris = (landmarks: NormalizedLandmark[]): number | null => {
-  if (landmarks.length < MIN_RECOGNITION_LANDMARKS) {
-    return null;
-  }
-
-  const leftIris = averageLandmarks(landmarks, LEFT_IRIS);
-  const rightIris = averageLandmarks(landmarks, RIGHT_IRIS);
-  const leftOuter = safeLandmark(landmarks, 33);
-  const leftInner = safeLandmark(landmarks, 133);
-  const rightInner = safeLandmark(landmarks, 362);
-  const rightOuter = safeLandmark(landmarks, 263);
-
-  if (!leftIris || !rightIris || !leftOuter || !leftInner || !rightInner || !rightOuter) {
-    return null;
-  }
-
-  const leftEyeCenter = {
-    x: (leftOuter.x + leftInner.x) / 2,
-    y: (leftOuter.y + leftInner.y) / 2,
-  };
-  const rightEyeCenter = {
-    x: (rightInner.x + rightOuter.x) / 2,
-    y: (rightInner.y + rightOuter.y) / 2,
-  };
-  const leftEyeWidth = Math.max(distance(leftOuter, leftInner), 0.0001);
-  const rightEyeWidth = Math.max(distance(rightInner, rightOuter), 0.0001);
-  const leftDeviation =
-    Math.sqrt((leftIris.x - leftEyeCenter.x) ** 2 + (leftIris.y - leftEyeCenter.y) ** 2) /
-    leftEyeWidth;
-  const rightDeviation =
-    Math.sqrt((rightIris.x - rightEyeCenter.x) ** 2 + (rightIris.y - rightEyeCenter.y) ** 2) /
-    rightEyeWidth;
-
-  return clamp01((leftDeviation + rightDeviation) / 2 / 0.42);
-};
-
-const headPoseFromMatrix = (matrix: number[] | undefined): HeadPose => {
-  if (!matrix || matrix.length < 16) {
-    return {};
-  }
-
-  const r00 = matrix[0];
-  const r10 = matrix[1];
-  const r11 = matrix[5];
-  const r12 = matrix[9];
-  const r20 = matrix[2];
-  const r21 = matrix[6];
-  const r22 = matrix[10];
-  const sy = Math.sqrt(r00 * r00 + r10 * r10);
-  const singular = sy < 1e-6;
-  const radiansToDegrees = 180 / Math.PI;
-
-  if (singular) {
-    return {
-      pitch: Math.atan2(-r12, r11) * radiansToDegrees,
-      yaw: Math.atan2(-r20, sy) * radiansToDegrees,
-      roll: 0,
-    };
-  }
-
-  return {
-    pitch: Math.atan2(r21, r22) * radiansToDegrees,
-    yaw: Math.atan2(-r20, sy) * radiansToDegrees,
-    roll: Math.atan2(r10, r00) * radiansToDegrees,
-  };
-};
-
-const isHeadAway = (pose: HeadPose): boolean =>
-  Math.abs(pose.yaw ?? 0) >= 30 ||
-  Math.abs(pose.pitch ?? 0) >= 20 ||
-  Math.abs(pose.roll ?? 0) >= 25;
-
-const inputQualityScoreFromMetrics = ({
-  faceCenteredScore,
-  faceDetectedScore,
-}: {
-  faceCenteredScore: number;
-  faceDetectedScore: number;
-}): number =>
-  Math.round(
-    clamp01(
-      faceDetectedScore / 100 * 0.3 +
-        faceCenteredScore / 100 * 0.2 +
-        0.8 * 0.2 +
-        1 * 0.15 +
-        1 * 0.1 +
-        1 * 0.05,
-    ) * 100,
-  );
 
 const evaluateDistanceState = ({
   faceArea,
@@ -670,11 +529,13 @@ export function MediaPipeCameraPreview({
   onFaceGuideChange,
   onRecognized,
   onStatusTextChange,
+  previewRotationDegrees = 0,
   showStatus = true,
 }: MediaPipeCameraPreviewProps) {
   const device = useCameraDevice('front');
   const { hasPermission, requestPermission } = useCameraPermission();
   const [statusText, setStatusText] = useState('카메라를 준비하고 있어요');
+  const [containerLayout, setContainerLayout] = useState({ height: 0, width: 0 });
   const acceptedSamplesRef = useRef(0);
   const calibrationStartedAtRef = useRef<number | null>(null);
   const lastAcceptedSampleAtRef = useRef<number | null>(null);
@@ -1004,6 +865,23 @@ export function MediaPipeCameraPreview({
     requestPermission().catch(() => undefined);
   }, [requestPermission]);
 
+  const handleContainerLayout = useCallback((event: LayoutChangeEvent) => {
+    const nextWidth = event.nativeEvent.layout.width;
+    const nextHeight = event.nativeEvent.layout.height;
+
+    setContainerLayout((currentLayout) =>
+      Math.abs(currentLayout.width - nextWidth) > 1 ||
+      Math.abs(currentLayout.height - nextHeight) > 1
+        ? { height: nextHeight, width: nextWidth }
+        : currentLayout,
+    );
+  }, []);
+
+  const rotatedCameraStyle = useMemo(
+    () => createCameraRotationStyle(previewRotationDegrees, containerLayout),
+    [containerLayout, previewRotationDegrees],
+  );
+
   if (!hasPermission) {
     return (
       <View style={styles.fallback}>
@@ -1023,7 +901,7 @@ export function MediaPipeCameraPreview({
   }
 
   return (
-    <View style={styles.container}>
+    <View onLayout={handleContainerLayout} style={styles.container}>
       <Camera
         androidPreviewViewType="texture-view"
         device={device}
@@ -1032,7 +910,7 @@ export function MediaPipeCameraPreview({
         outputOrientation="preview"
         pixelFormat="yuv"
         resizeMode="cover"
-        style={styles.camera}
+        style={[styles.camera, rotatedCameraStyle]}
       />
       {showStatus ? (
         <View style={styles.statusPill}>
@@ -1043,6 +921,33 @@ export function MediaPipeCameraPreview({
       ) : null}
     </View>
   );
+}
+
+function createCameraRotationStyle(
+  rotationDegrees: CameraPreviewRotationDegrees,
+  layout: { height: number; width: number },
+): ViewStyle | null {
+  if (rotationDegrees === 0) {
+    return null;
+  }
+
+  const rotate = `${rotationDegrees}deg`;
+
+  if (rotationDegrees === 180 || layout.width <= 0 || layout.height <= 0) {
+    return {
+      transform: [{ rotate }],
+    };
+  }
+
+  return {
+    bottom: undefined,
+    height: layout.width,
+    left: (layout.width - layout.height) / 2,
+    right: undefined,
+    top: (layout.height - layout.width) / 2,
+    transform: [{ rotate }],
+    width: layout.height,
+  };
 }
 
 const styles = StyleSheet.create({

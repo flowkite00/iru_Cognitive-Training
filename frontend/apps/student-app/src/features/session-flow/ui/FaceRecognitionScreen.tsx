@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -14,7 +15,10 @@ import {
 } from '@/src/shared/ui';
 
 import { styles } from './FaceRecognitionScreen.styles';
-import { MediaPipeCameraPreview } from './MediaPipeCameraPreview';
+import {
+  MediaPipeCameraPreview,
+  type CameraPreviewRotationDegrees,
+} from './MediaPipeCameraPreview';
 import { useFaceRecognitionGate } from '../model/useFaceRecognitionGate';
 
 const NEXT_ROUTE = '/main' as Href;
@@ -32,6 +36,8 @@ type FaceGuideState = {
 
 export function FaceRecognitionScreen() {
   const [cameraStatusText, setCameraStatusText] = useState(DEFAULT_STATUS_TEXT);
+  const [previewRotationDegrees, setPreviewRotationDegrees] =
+    useState<CameraPreviewRotationDegrees>(0);
   const [faceGuide, setFaceGuide] = useState<FaceGuideState>({
     centerX: 0.5,
     centerY: 0.48,
@@ -45,6 +51,20 @@ export function FaceRecognitionScreen() {
   });
   const handleConfirm = useCallback(() => {
     router.replace(NEXT_ROUTE);
+  }, []);
+  const handleRotatePreview = useCallback(() => {
+    setPreviewRotationDegrees((currentDegrees) => {
+      switch (currentDegrees) {
+        case 0:
+          return 90;
+        case 90:
+          return 180;
+        case 180:
+          return 270;
+        case 270:
+          return 0;
+      }
+    });
   }, []);
 
   const isRecognized = status === 'recognized';
@@ -111,11 +131,25 @@ export function FaceRecognitionScreen() {
             onFaceGuideChange={setFaceGuide}
             onRecognized={recognizeFace}
             onStatusTextChange={setCameraStatusText}
+            previewRotationDegrees={previewRotationDegrees}
             showStatus={false}
           />
         </View>
 
         <View style={styles.overlay} pointerEvents="box-none">
+          <Pressable
+            accessibilityLabel="카메라 화면 90도 회전"
+            accessibilityRole="button"
+            onPress={handleRotatePreview}
+            style={({ pressed }) => [
+              styles.rotateButton,
+              pressed && styles.rotateButtonPressed,
+            ]}
+          >
+            <Feather color="#ffffff" name="rotate-cw" size={25} />
+            <Text style={styles.rotateButtonText}>회전 {previewRotationDegrees}°</Text>
+          </Pressable>
+
           <View style={styles.starLeft}>
             <Text style={styles.starText}>★</Text>
           </View>
