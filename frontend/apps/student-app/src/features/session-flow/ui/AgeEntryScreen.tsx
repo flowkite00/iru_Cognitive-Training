@@ -34,7 +34,7 @@ const SCREEN_TEXT = {
   placeholder: '나이를 입력해주세요',
   startButton: '시작하기',
   subtitle:
-    '학습을 시작할 나이를 입력해주세요',
+    '학습을 시작할 나이를 입력해주세요(만 나이)',
   title: '나이 입력',
 } as const;
 
