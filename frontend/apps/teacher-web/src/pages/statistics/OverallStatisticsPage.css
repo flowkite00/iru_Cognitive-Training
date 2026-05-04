@@ -73,7 +73,9 @@
 .model-card,
 .calendar-card {
   display: grid;
+  width: 100%;
   min-width: 0;
+  overflow: hidden;
   gap: 1.125rem;
   padding: clamp(1.25rem, 2.4vw, 1.5rem);
   animation: dashboard-fade-up 520ms cubic-bezier(0.19, 1, 0.22, 1) both;
@@ -163,12 +165,15 @@
 
 .achievement-panel {
   display: grid;
+  width: 100%;
+  min-width: 0;
   gap: 0.75rem;
   padding: 0.125rem 0.125rem 0;
 }
 
 .achievement-row {
   display: grid;
+  min-width: 0;
   grid-template-columns: minmax(4.75rem, auto) minmax(5rem, 1fr) auto;
   align-items: center;
   gap: 0.75rem;
@@ -188,6 +193,9 @@
 }
 
 .achievement-track {
+  display: block;
+  width: 100%;
+  min-width: 0;
   height: 6px;
   overflow: hidden;
   border-radius: 3px;
@@ -315,6 +323,7 @@
 
 @media (max-width: 820px) {
   .overall-page {
+    display: block;
     place-items: start stretch;
   }
 
@@ -329,7 +338,8 @@
   }
 
   .overall-dashboard {
-    width: 100%;
+    width: calc(100vw - 2.5rem);
+    max-width: calc(100vw - 2.5rem);
   }
 
   .dashboard-content,
@@ -360,6 +370,11 @@
     padding: 1rem;
   }
 
+  .overall-dashboard {
+    width: calc(100vw - 2rem);
+    max-width: calc(100vw - 2rem);
+  }
+
   .model-card,
   .calendar-card {
     padding: 1rem;
@@ -383,8 +398,12 @@
   }
 
   .achievement-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr auto;
     gap: 0.375rem;
+  }
+
+  .achievement-track {
+    grid-column: 1 / -1;
   }
 
   .area-button {
