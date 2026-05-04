@@ -37,6 +37,7 @@ import type {
 
 export type UseTowerOfHanoiPlayResult = {
   boardBounds: BoardBounds | null;
+  boardDragScale: number;
   boardRef: RefObject<View | null>;
   draggingDiskId: string | null;
   dragPosition: Animated.ValueXY;
@@ -81,10 +82,12 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
   const handleBoardLayout = useCallback((event: LayoutChangeEvent) => {
     const { height, width } = event.nativeEvent.layout;
 
-    boardRef.current?.measureInWindow((x, y) => {
+    boardRef.current?.measureInWindow((x, y, measuredWidth, measuredHeight) => {
       const nextBounds = {
-        height: Math.round(height),
-        width: Math.round(width),
+        height: Math.round(measuredHeight || height),
+        layoutHeight: Math.round(height),
+        layoutWidth: Math.round(width),
+        width: Math.round(measuredWidth || width),
         x: Math.round(x),
         y: Math.round(y),
       };
@@ -92,6 +95,8 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
       setBoardBounds((current) =>
         current &&
         current.height === nextBounds.height &&
+        current.layoutHeight === nextBounds.layoutHeight &&
+        current.layoutWidth === nextBounds.layoutWidth &&
         current.width === nextBounds.width &&
         current.x === nextBounds.x &&
         current.y === nextBounds.y
@@ -250,6 +255,10 @@ export function useTowerOfHanoiPlay(): UseTowerOfHanoiPlayResult {
 
   return {
     boardBounds,
+    boardDragScale:
+      boardBounds && boardBounds.layoutWidth > 0
+        ? boardBounds.width / boardBounds.layoutWidth
+        : 1,
     boardRef,
     draggingDiskId,
     dragPosition,

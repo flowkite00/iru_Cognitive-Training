@@ -25,17 +25,24 @@ const BOARD_LAYOUT = {
   poles: {
     a: {
       laneLeft: '27%',
-      dropRange: { start: 0.25, end: 0.36, top: 0.39, bottom: 0.79 },
+      dropCenter: 0.305,
     },
     b: {
       laneLeft: '48%',
-      dropRange: { start: 0.46, end: 0.57, top: 0.39, bottom: 0.79 },
+      dropCenter: 0.515,
     },
     c: {
       laneLeft: '68.5%',
-      dropRange: { start: 0.665, end: 0.775, top: 0.39, bottom: 0.79 },
+      dropCenter: 0.72,
     },
   },
+} as const;
+
+const DROP_AREA = {
+  bottom: 0.84,
+  left: 0.16,
+  right: 0.87,
+  top: 0.31,
 } as const;
 
 const DISK_WIDTHS = [88, 124, 160, 196] as const;
@@ -130,19 +137,23 @@ export function getPoleFromPoint(moveX: number, moveY: number, bounds: BoardBoun
   const normalizedX = relativeX / bounds.width;
   const normalizedY = relativeY / bounds.height;
 
-  for (const poleId of POLE_IDS) {
-    const { start, end, top, bottom } = BOARD_LAYOUT.poles[poleId].dropRange;
-    if (
-      normalizedX >= start &&
-      normalizedX <= end &&
-      normalizedY >= top &&
-      normalizedY <= bottom
-    ) {
-      return poleId;
-    }
+  if (
+    normalizedX < DROP_AREA.left ||
+    normalizedX > DROP_AREA.right ||
+    normalizedY < DROP_AREA.top ||
+    normalizedY > DROP_AREA.bottom
+  ) {
+    return null;
   }
 
-  return null;
+  return POLE_IDS.reduce((nearestPoleId, poleId) => {
+    const nearestDistance = Math.abs(
+      normalizedX - BOARD_LAYOUT.poles[nearestPoleId].dropCenter,
+    );
+    const nextDistance = Math.abs(normalizedX - BOARD_LAYOUT.poles[poleId].dropCenter);
+
+    return nextDistance < nearestDistance ? poleId : nearestPoleId;
+  }, POLE_IDS[0]);
 }
 
 function shuffle<T>(items: T[], seed: number) {

@@ -27,6 +27,8 @@ export type PuzzleState = {
 
 export type BoardBounds = {
   height: number;
+  layoutHeight: number;
+  layoutWidth: number;
   width: number;
   x: number;
   y: number;
