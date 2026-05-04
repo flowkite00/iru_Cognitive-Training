@@ -21,6 +21,11 @@ const areaTabs = [
   { color: '#7C3AED', id: 'problem-solving', icon: faPuzzlePiece, label: '문제해결' },
 ];
 
+const achievementItems = [
+  { label: '이번 주 학습', progress: 80, value: '4/5일' },
+  { label: '정답률', progress: 92, value: '92%' },
+];
+
 export function OverallStatisticsPage() {
   const [activeArea, setActiveArea] = useState('problem-solving');
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
@@ -87,6 +92,28 @@ export function OverallStatisticsPage() {
                 </text>
               </svg>
               <p className="pentagon-meta">5개의 꼭짓점 · 5개의 변</p>
+            </div>
+
+            <div
+              className="achievement-panel"
+              style={{ '--metric-color': activeAreaMeta.color } as CSSProperties}
+            >
+              {achievementItems.map((item) => (
+                <div className="achievement-row" key={item.label}>
+                  <span className="achievement-label">{item.label}</span>
+                  <span className="achievement-track" aria-hidden="true">
+                    <span className="achievement-fill" style={{ width: `${item.progress}%` }} />
+                  </span>
+                  <strong>{item.value}</strong>
+                </div>
+              ))}
+              <div className="achievement-streak">
+                <span aria-hidden="true" className="achievement-streak__flame">
+                  🔥
+                </span>
+                <strong>7일</strong>
+                <span>연속 학습</span>
+              </div>
             </div>
           </Card>
 
