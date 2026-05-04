@@ -7,6 +7,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 
 import { Button, Calendar, Card } from '../../shared/ui';
 import './OverallStatisticsPage.css';
@@ -14,14 +15,14 @@ import './OverallStatisticsPage.css';
 const childName = '김민준';
 
 const areaTabs = [
-  { id: 'attention', icon: faBrain, label: '주의력' },
-  { id: 'memory', icon: faBookOpen, label: '기억력' },
-  { id: 'language', icon: faCommentDots, label: '언어' },
-  { id: 'problem-solving', icon: faPuzzlePiece, label: '문제해결' },
+  { color: '#F59E0B', id: 'attention', icon: faBrain, label: '주의력' },
+  { color: '#3B82F6', id: 'memory', icon: faBookOpen, label: '기억력' },
+  { color: '#10B981', id: 'language', icon: faCommentDots, label: '언어' },
+  { color: '#7C3AED', id: 'problem-solving', icon: faPuzzlePiece, label: '문제해결' },
 ];
 
 export function OverallStatisticsPage() {
-  const [activeArea, setActiveArea] = useState(areaTabs[0].id);
+  const [activeArea, setActiveArea] = useState('problem-solving');
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => {
     const today = new Date();
@@ -35,6 +36,11 @@ export function OverallStatisticsPage() {
       ),
     [calendarMonth],
   );
+  const activeAreaIndex = Math.max(
+    areaTabs.findIndex((area) => area.id === activeArea),
+    0,
+  );
+  const activeAreaMeta = areaTabs[activeAreaIndex];
 
   return (
     <main className="overall-page">
@@ -99,7 +105,16 @@ export function OverallStatisticsPage() {
           </Card>
         </div>
 
-        <nav className="area-section" aria-label="영역별 누적 통계 이동">
+        <nav
+          className="area-section"
+          aria-label="영역별 누적 통계 이동"
+          style={
+            {
+              '--active-color': activeAreaMeta.color,
+              '--active-index': activeAreaIndex,
+            } as CSSProperties
+          }
+        >
           {areaTabs.map((area) => (
             <Button
               aria-pressed={activeArea === area.id}
@@ -107,6 +122,7 @@ export function OverallStatisticsPage() {
               key={area.id}
               onClick={() => setActiveArea(area.id)}
               size="lg"
+              style={{ '--area-color': area.color } as CSSProperties}
               variant={activeArea === area.id ? 'default' : 'outline'}
             >
               <FontAwesomeIcon aria-hidden="true" className="area-button__icon" icon={area.icon} />
