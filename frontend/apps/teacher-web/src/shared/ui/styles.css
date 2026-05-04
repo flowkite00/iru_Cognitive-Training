@@ -1,7 +1,7 @@
 .ui-card {
   min-width: 0;
-  border: 1px solid rgb(255 255 255 / 0.82);
-  border-radius: var(--radius-lg);
+  border: none;
+  border-radius: 20px;
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
