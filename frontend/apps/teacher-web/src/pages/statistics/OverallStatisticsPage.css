@@ -100,17 +100,31 @@
 }
 
 .pentagon-stage {
+  position: relative;
   display: grid;
   min-width: 0;
   min-height: 18.25rem;
+  overflow: hidden;
   place-items: center;
-  border-radius: var(--radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(12px);
+}
+
+.pentagon-stage::before {
+  position: absolute;
+  inset: 0;
   background:
-    radial-gradient(circle, rgb(124 97 255 / 0.16) 1.5px, transparent 1.5px) 0 0 / 1.8rem 1.8rem,
-    linear-gradient(135deg, rgb(239 236 255 / 0.94), rgb(232 241 255 / 0.92));
+    radial-gradient(circle, rgb(124 97 255 / 0.18) 1.5px, transparent 1.5px) 0 0 / 1.8rem 1.8rem,
+    linear-gradient(135deg, rgb(239 236 255 / 0.68), rgb(232 241 255 / 0.58));
+  content: '';
+  pointer-events: none;
 }
 
 .pentagon-chart {
+  position: relative;
+  z-index: 1;
   width: min(13.5rem, 62%);
   height: auto;
   overflow: visible;
@@ -138,6 +152,8 @@
 }
 
 .pentagon-meta {
+  position: relative;
+  z-index: 1;
   margin-top: -4.5rem;
   color: var(--primary);
   font-size: 1.125rem;
