@@ -14,16 +14,18 @@ public class V1ChildRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public long insertChildAge(int age) {
+    public long insertChild(int age, String name) {
         String sql = """
-                INSERT INTO public.children (age, created_at)
-                VALUES (:age, now())
+                INSERT INTO public.children (age, name, created_at)
+                VALUES (:age, :name, now())
                 """;
 
         GeneratedKeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(
                 sql,
-                new MapSqlParameterSource("age", age),
+                new MapSqlParameterSource()
+                        .addValue("age", age)
+                        .addValue("name", name),
                 keyHolder,
                 new String[]{"child_id"}
         );
