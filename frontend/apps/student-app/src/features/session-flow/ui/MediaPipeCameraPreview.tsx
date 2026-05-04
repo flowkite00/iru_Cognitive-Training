@@ -642,16 +642,11 @@ export function MediaPipeCameraPreview({
         return;
       }
 
-      const previousAcceptedSamples = attentionCalibrationRef.current.acceptedSamples;
       const attentionSample = createAttentionFrameSample({
         result,
         previousSample: previousAttentionSampleRef.current,
         baselineEAR: attentionCalibrationRef.current.baselineEAR,
       });
-      attentionCalibrationRef.current = updateAttentionCalibration(
-        attentionCalibrationRef.current,
-        attentionSample,
-      );
       previousAttentionSampleRef.current = attentionSample;
 
       const avgEAR = attentionSample.avgEAR;
@@ -702,12 +697,39 @@ export function MediaPipeCameraPreview({
         box: faceBox,
         facePresent: result.facePresent,
       });
-      const sampleAccepted =
-        attentionCalibrationRef.current.acceptedSamples > previousAcceptedSamples &&
+      const meetsRecognitionSampleCriteria =
+        result.facePresent &&
         result.landmarksCount >= MIN_RECOGNITION_LANDMARKS &&
+        result.confidence >= RECOGNITION_CONFIDENCE_THRESHOLD &&
+        avgEAR != null &&
+        avgEAR >= MIN_ACCEPTED_EAR &&
+        gazeDeviation != null &&
+        gazeDeviation <= MAX_ACCEPTED_GAZE_DEVIATION &&
         distanceState.level !== 'far' &&
         motionState.level !== 'moving' &&
         !headAway;
+      let sampleAccepted = false;
+
+      if (meetsRecognitionSampleCriteria) {
+        const lastAcceptedAt = lastAcceptedSampleAtRef.current;
+        if (
+          lastAcceptedAt != null &&
+          result.timestampMs - lastAcceptedAt > MAX_CALIBRATION_SAMPLE_GAP_MS
+        ) {
+          attentionCalibrationRef.current = createInitialAttentionCalibration();
+          acceptedSamplesRef.current = 0;
+          calibrationStartedAtRef.current = null;
+          calibrationAnchorSnapshotRef.current = null;
+        }
+
+        const previousAcceptedSamples = attentionCalibrationRef.current.acceptedSamples;
+        attentionCalibrationRef.current = updateAttentionCalibration(
+          attentionCalibrationRef.current,
+          attentionSample,
+        );
+        sampleAccepted =
+          attentionCalibrationRef.current.acceptedSamples > previousAcceptedSamples;
+      }
 
       if (result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000) {
         console.warn('[student-app face-debug]', {
@@ -730,17 +752,6 @@ export function MediaPipeCameraPreview({
       }
 
       if (sampleAccepted) {
-        const lastAcceptedAt = lastAcceptedSampleAtRef.current;
-        if (
-          lastAcceptedAt != null &&
-          result.timestampMs - lastAcceptedAt > MAX_CALIBRATION_SAMPLE_GAP_MS
-        ) {
-          attentionCalibrationRef.current = createInitialAttentionCalibration();
-          previousAttentionSampleRef.current = undefined;
-          acceptedSamplesRef.current = 0;
-          calibrationStartedAtRef.current = result.timestampMs;
-          calibrationAnchorSnapshotRef.current = motionSnapshot;
-        }
         const calibrationStartedAt =
           calibrationStartedAtRef.current ??
           attentionCalibrationRef.current.startedAtMs ??
