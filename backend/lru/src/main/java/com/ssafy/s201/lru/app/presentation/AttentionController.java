@@ -23,7 +23,8 @@ public class AttentionController {
             "problem_result_id",
             "child_id",
             "domain_id",
-            "game_id"
+            "game_id",
+            "difficulty_level"
     );
 
     private final AttentionRepository attentionRepository;

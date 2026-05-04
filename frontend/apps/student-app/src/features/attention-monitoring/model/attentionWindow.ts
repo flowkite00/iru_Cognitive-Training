@@ -220,6 +220,7 @@ export const createAttentionWindowPayload = (
     child_id: context.childId,
     domain_id: context.domainId ?? null,
     game_id: context.gameId ?? null,
+    difficulty_level: context.difficultyLevel ?? null,
     window_started_at: toBackendTimestamp(first.timestampMs),
     window_ended_at: toBackendTimestamp(last.timestampMs),
     window_ms: Math.round(windowMs),
@@ -291,6 +292,9 @@ export const createAttentionSummaryPayload = (
     session_game_id: context.sessionGameId ?? null,
     problem_result_id: context.problemResultId ?? null,
     child_id: context.childId,
+    domain_id: context.domainId ?? null,
+    game_id: context.gameId ?? null,
+    difficulty_level: context.difficultyLevel ?? null,
     scope_type: scope,
     scope_id:
       scope === 'SESSION'

@@ -184,6 +184,7 @@ export type AttentionWindowContext = {
   childId: string;
   domainId?: string | null;
   gameId?: string | null;
+  difficultyLevel?: number | null;
 };
 
 export type AttentionWindowPayload = {
@@ -193,6 +194,7 @@ export type AttentionWindowPayload = {
   child_id: string;
   domain_id: string | null;
   game_id: string | null;
+  difficulty_level: number | null;
   window_started_at: string;
   window_ended_at: string;
   window_ms: number;
@@ -231,6 +233,7 @@ export type AttentionSamplePayload = {
   child_id: string;
   domain_id: string | null;
   game_id: string | null;
+  difficulty_level: number | null;
   sampled_at: string;
   timestamp_ms: number;
   attention_state: AttentionState;
@@ -282,6 +285,9 @@ export type AttentionSummaryPayload = {
   session_game_id: string | null;
   problem_result_id: string | null;
   child_id: string;
+  domain_id: string | null;
+  game_id: string | null;
+  difficulty_level: number | null;
   scope_type: AttentionSummaryScope;
   scope_id: string | null;
   window_count: number;

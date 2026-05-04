@@ -19,6 +19,7 @@ function DigitSpanMemoryGameContent() {
     <GameLayout
       activeGameId="digit-span"
       areaId="memory"
+      attentionDifficultyLevel={digitSpanState.currentProblem.difficultyLevel}
       isAttentionMonitoringActive={
         digitSpanState.stage !== 'intro' && digitSpanState.stage !== 'finished'
       }

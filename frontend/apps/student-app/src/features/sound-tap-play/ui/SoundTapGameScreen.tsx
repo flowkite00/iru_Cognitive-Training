@@ -19,6 +19,7 @@ function SoundTapGameContent() {
     <GameLayout
       activeGameId="sound-tap"
       areaId="attention"
+      attentionDifficultyLevel={soundTapState.currentTrial?.difficultyLevel ?? null}
       isAttentionMonitoringActive={
         soundTapState.phase !== 'intro' && soundTapState.phase !== 'done'
       }

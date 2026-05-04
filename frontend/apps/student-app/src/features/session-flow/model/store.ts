@@ -106,6 +106,7 @@ let currentTrainingFlow: TrainingFlowState | null = persistedState.trainingFlow;
 
 export type SessionAttentionSample = AttentionFrameSample & {
   areaId: TrainingAreaId;
+  difficultyLevel?: number | null;
   displayStatus: AttentionDisplayStatus;
   gameId: TrainingGameId;
   inferenceSource?: AttentionInferenceSource;
@@ -122,7 +123,7 @@ export type SessionAttentionUploadPayload = {
   createdAt: string;
   learningSessionId: LearningSessionId;
   samples: AttentionSamplePayload[];
-  sessionSummary: AttentionSummaryPayload | null;
+  summaries: AttentionSummaryPayload[];
   startedAt: string;
   trainingSessionId: string;
   windows: AttentionWindowPayload[];
@@ -276,8 +277,9 @@ const createAttentionContext = (sample?: SessionAttentionSample) => {
     sessionGameId: backendGame == null ? null : String(backendGame.sessionGameId),
     problemResultId: null,
     childId: getAttentionChildId(),
-    domainId: null,
+    domainId: backendGame == null ? null : String(backendGame.domainId),
     gameId: backendGame == null ? null : String(backendGame.gameId),
+    difficultyLevel: sample?.difficultyLevel ?? null,
   };
 };
 
@@ -294,6 +296,7 @@ const createAttentionWindows = (
       first != null &&
       (sample.areaId !== first.areaId ||
         sample.gameId !== first.gameId ||
+        sample.difficultyLevel !== first.difficultyLevel ||
         sample.timestampMs - first.timestampMs >= 1000);
 
     if (shouldStartNextWindow) {
@@ -336,7 +339,8 @@ const createAttentionSamplePayloads = (
     const isSameUploadSeries =
       previousSample != null &&
       sample.areaId === previousSample.areaId &&
-      sample.gameId === previousSample.gameId;
+      sample.gameId === previousSample.gameId &&
+      sample.difficultyLevel === previousSample.difficultyLevel;
 
     if (
       isSameUploadSeries &&
@@ -357,6 +361,7 @@ const createAttentionSamplePayloads = (
       child_id: context.childId,
       domain_id: context.domainId,
       game_id: context.gameId,
+      difficulty_level: context.difficultyLevel,
       sampled_at: sampledAt,
       timestamp_ms: sample.timestampMs,
       attention_state: sample.attentionState,
@@ -402,6 +407,7 @@ const createAttentionSamplePayloads = (
         frameHeight: sample.frameHeight,
         frameWidth: sample.frameWidth,
         gameId: sample.gameId,
+        difficultyLevel: sample.difficultyLevel ?? null,
         learningSessionId: sample.sessionId,
         lowEAR: sample.lowEAR,
         modelPredictionLabel: sample.modelPredictionLabel ?? null,
@@ -416,6 +422,52 @@ const createAttentionSamplePayloads = (
   });
 
   return payloads;
+};
+
+const attentionWindowGroupKey = (window: AttentionWindowPayload): string =>
+  [
+    window.session_game_id ?? 'none',
+    window.game_id ?? 'none',
+    window.difficulty_level ?? 'none',
+  ].join(':');
+
+const createAttentionContextFromWindow = (
+  window: AttentionWindowPayload,
+) => ({
+  trainingSessionId: window.training_session_id,
+  sessionGameId: window.session_game_id,
+  problemResultId: window.problem_result_id,
+  childId: window.child_id,
+  domainId: window.domain_id,
+  gameId: window.game_id,
+  difficultyLevel: window.difficulty_level,
+});
+
+const createAttentionSummaries = (
+  windows: AttentionWindowPayload[],
+  summaryScope: 'GAME' | 'SESSION',
+): AttentionSummaryPayload[] => {
+  const groupedWindows = new Map<string, AttentionWindowPayload[]>();
+
+  windows.forEach((window) => {
+    const key = attentionWindowGroupKey(window);
+    groupedWindows.set(key, [...(groupedWindows.get(key) ?? []), window]);
+  });
+
+  return Array.from(groupedWindows.values())
+    .map((groupWindows) => {
+      const firstWindow = groupWindows[0];
+      if (!firstWindow) {
+        return null;
+      }
+
+      return createAttentionSummaryPayload(
+        groupWindows,
+        summaryScope,
+        createAttentionContextFromWindow(firstWindow),
+      );
+    })
+    .filter((summary): summary is AttentionSummaryPayload => summary != null);
 };
 
 const buildAttentionPayloadFromSamples = ({
@@ -435,13 +487,7 @@ const buildAttentionPayloadFromSamples = ({
     return null;
   }
 
-  const summaryContextSample =
-    summaryScope === 'GAME' ? samples[0] : undefined;
-  const sessionSummary = createAttentionSummaryPayload(
-    windows,
-    summaryScope,
-    createAttentionContext(summaryContextSample),
-  );
+  const summaries = createAttentionSummaries(windows, summaryScope);
   const learningSessionId =
     flowState?.sessionId ?? currentLearningSessionSelection?.sessionId ?? 'A';
   const firstSample = samples[0];
@@ -458,7 +504,7 @@ const buildAttentionPayloadFromSamples = ({
     createdAt: toBackendTimestamp(Date.now()),
     learningSessionId,
     samples: createAttentionSamplePayloads(samples),
-    sessionSummary,
+    summaries,
     startedAt,
     trainingSessionId: getTrainingSessionId(),
     windows,
@@ -516,6 +562,7 @@ export function finalizeAttentionSession() {
     : {
         ...sessionPayload,
         samples: createAttentionSamplePayloads(fallbackSamples),
+        summaries: createAttentionSummaries(fallbackWindows, 'SESSION'),
         windows: fallbackWindows,
       };
   persistSessionFlowState();
@@ -783,7 +830,9 @@ function readPersistedSessionFlowState(): PersistedSessionFlowState {
 
     return {
       ageSession: storedState.ageSession ?? null,
-      attentionUploadPayload: storedState.attentionUploadPayload ?? null,
+      attentionUploadPayload: normalizeAttentionUploadPayload(
+        storedState.attentionUploadPayload,
+      ),
       faceRecognitionResult: storedState.faceRecognitionResult ?? null,
       learningSessionSelection: storedState.learningSessionSelection ?? null,
       privacyConsent:
@@ -802,6 +851,25 @@ function readPersistedSessionFlowState(): PersistedSessionFlowState {
     console.warn('[student-app] failed to restore session flow state', error);
     return createEmptyPersistedSessionFlowState();
   }
+}
+
+function normalizeAttentionUploadPayload(
+  payload: SessionAttentionUploadPayload | null | undefined,
+): SessionAttentionUploadPayload | null {
+  if (payload == null) {
+    return null;
+  }
+
+  const legacyPayload = payload as SessionAttentionUploadPayload & {
+    sessionSummary?: AttentionSummaryPayload | null;
+  };
+
+  return {
+    ...payload,
+    summaries:
+      payload.summaries ??
+      (legacyPayload.sessionSummary == null ? [] : [legacyPayload.sessionSummary]),
+  };
 }
 
 function persistSessionFlowState() {

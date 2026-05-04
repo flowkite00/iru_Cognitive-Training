@@ -19,6 +19,7 @@ function NBackGameContent() {
     <GameLayout
       activeGameId="n-back"
       areaId="memory"
+      attentionDifficultyLevel={nBackState.currentDifficultyLevel}
       isAttentionMonitoringActive={
         nBackState.phase !== 'intro' && nBackState.phase !== 'finished'
       }

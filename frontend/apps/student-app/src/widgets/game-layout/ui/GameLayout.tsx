@@ -33,6 +33,7 @@ import {
 type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
+  attentionDifficultyLevel?: number | null;
   isAreaComplete?: boolean;
   isAttentionMonitoringActive?: boolean;
   questionTimer?: GameLayoutTimerConfig;
@@ -63,6 +64,7 @@ const KOREAN_TEXT = {
 export function GameLayout({
   areaId,
   activeGameId,
+  attentionDifficultyLevel,
   children,
   isAreaComplete = false,
   isAttentionMonitoringActive,
@@ -243,6 +245,7 @@ export function GameLayout({
         {shouldMonitorAttention ? (
           <AttentionCameraLayer
             areaId={areaId}
+            difficultyLevel={attentionDifficultyLevel}
             gameId={monitorGameId}
             isActive={shouldMonitorAttention}
             sessionId={flowState.sessionId}
@@ -260,7 +263,7 @@ async function submitAttentionForArea(areaId: TrainingAreaId) {
 
   const payload = buildAttentionAreaUploadPayload(areaId);
 
-  if (payload == null || (payload.windows.length === 0 && payload.sessionSummary == null)) {
+  if (payload == null || (payload.windows.length === 0 && payload.summaries.length === 0)) {
     markAttentionAreaSubmitted(areaId);
     return;
   }

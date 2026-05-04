@@ -287,8 +287,47 @@ public class AttentionRepository {
         return new MapSqlParameterSource()
                 .addValue("trainingSessionId", integer(trainingSessionId))
                 .addValue("sessionGameId", integer(payload, "session_game_id"))
-                .addValue("problemResultId", integer(payload, "problem_result_id"))
+                .addValue("problemResultId", resolveProblemResultId(trainingSessionId, payload))
                 .addValue("childId", integer(payload, "child_id"));
+    }
+
+    private Integer resolveProblemResultId(String trainingSessionId, Map<String, Object> payload) {
+        Integer providedProblemResultId = integer(payload, "problem_result_id");
+        if (providedProblemResultId != null) {
+            return providedProblemResultId;
+        }
+
+        Integer resolvedTrainingSessionId = integer(trainingSessionId);
+        Integer sessionGameId = integer(payload, "session_game_id");
+        Integer gameId = integer(payload, "game_id");
+        Integer difficultyLevel = integer(payload, "difficulty_level");
+        if (resolvedTrainingSessionId == null || sessionGameId == null || gameId == null || difficultyLevel == null) {
+            return null;
+        }
+
+        String sql = """
+                SELECT result.problem_result_id
+                FROM public.training_session_problem_results result
+                JOIN public.problems problem ON problem.problem_id = result.problem_id
+                WHERE result.training_session_id = :trainingSessionId
+                  AND result.session_game_id = :sessionGameId
+                  AND result.game_id = :gameId
+                  AND problem.difficulty_level = :difficultyLevel
+                ORDER BY result.problem_result_id ASC
+                LIMIT 1
+                """;
+
+        List<Integer> problemResultIds = jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("trainingSessionId", resolvedTrainingSessionId)
+                        .addValue("sessionGameId", sessionGameId)
+                        .addValue("gameId", gameId)
+                        .addValue("difficultyLevel", difficultyLevel),
+                (rs, rowNum) -> rs.getInt("problem_result_id")
+        );
+
+        return problemResultIds.isEmpty() ? null : problemResultIds.get(0);
     }
 
     private List<Map<String, Object>> safeList(List<Map<String, Object>> payloads) {

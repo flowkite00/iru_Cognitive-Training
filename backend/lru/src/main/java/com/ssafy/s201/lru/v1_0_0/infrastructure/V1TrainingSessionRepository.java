@@ -1,5 +1,6 @@
 package com.ssafy.s201.lru.v1_0_0.infrastructure;
 
+import java.util.List;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -87,7 +88,22 @@ public class V1TrainingSessionRepository {
         if (keyHolder.getKey() == null) {
             throw new IllegalStateException("Failed to create session game");
         }
-        return new V1SessionGameRecord(keyHolder.getKey().longValue(), gameId, gameOrder);
+        return new V1SessionGameRecord(keyHolder.getKey().longValue(), findDomainIdByGameId(gameId), gameId, gameOrder);
+    }
+
+    private Long findDomainIdByGameId(long gameId) {
+        String sql = """
+                SELECT domain_id
+                FROM public.games
+                WHERE game_id = :gameId
+                LIMIT 1
+                """;
+        List<Long> domainIds = jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource().addValue("gameId", gameId),
+                (rs, rowNum) -> rs.getLong("domain_id")
+        );
+        return domainIds.isEmpty() ? null : domainIds.get(0);
     }
 
     public int completeTrainingSession(
@@ -115,6 +131,7 @@ public class V1TrainingSessionRepository {
 
     public record V1SessionGameRecord(
             Long sessionGameId,
+            Long domainId,
             Long gameId,
             Integer gameOrder
     ) {

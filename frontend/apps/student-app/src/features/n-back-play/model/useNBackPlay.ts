@@ -39,6 +39,7 @@ const LOCAL_SNACK_IMAGES = [
 
 export type UseNBackPlayResult = {
   currentBackLevel: number;
+  currentDifficultyLevel: NBackSession['difficultyLevel'] | null;
   currentSnack: ImageSourcePropType | null;
   hasSubmittedResponse: boolean;
   introSnackImages: readonly ImageSourcePropType[];
@@ -66,6 +67,7 @@ export function useNBackPlay(): UseNBackPlayResult {
 
   const currentTrial = session.problems[currentIndex] ?? null;
   const currentBackLevel = currentTrial?.backLevel ?? session.problems[0]?.backLevel ?? 1;
+  const currentDifficultyLevel = currentTrial?.difficultyLevel ?? null;
   const currentSnack = currentTrial ? getSnackSource(session, currentTrial) : null;
   const introSnackImages = useMemo(
     () => LOCAL_SNACK_IMAGES,
@@ -227,6 +229,7 @@ export function useNBackPlay(): UseNBackPlayResult {
 
   return {
     currentBackLevel,
+    currentDifficultyLevel,
     currentSnack,
     hasSubmittedResponse,
     introSnackImages,

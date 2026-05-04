@@ -46,12 +46,17 @@ export function FaceRecognitionScreen() {
     remainingSeconds: DEFAULT_REMAINING_SECONDS,
     size: 370,
   });
-  const { recognizeFace, status } = useFaceRecognitionGate({
-    onCompleted: () => undefined,
-  });
+  const { completeFaceRecognition, recognizeFace, status } =
+    useFaceRecognitionGate({
+      onCompleted: () => undefined,
+    });
   const handleConfirm = useCallback(() => {
     router.replace(NEXT_ROUTE);
   }, []);
+  const handleSkipFaceRecognition = useCallback(() => {
+    completeFaceRecognition();
+    router.replace(NEXT_ROUTE);
+  }, [completeFaceRecognition]);
   const handleRotatePreview = useCallback(() => {
     setPreviewRotationDegrees((currentDegrees) => {
       switch (currentDegrees) {
@@ -148,6 +153,18 @@ export function FaceRecognitionScreen() {
           >
             <Feather color="#ffffff" name="rotate-cw" size={25} />
             <Text style={styles.rotateButtonText}>회전 {previewRotationDegrees}°</Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityLabel="얼굴 인식 건너뛰기"
+            accessibilityRole="button"
+            onPress={handleSkipFaceRecognition}
+            style={({ pressed }) => [
+              styles.skipButton,
+              pressed && styles.skipButtonPressed,
+            ]}
+          >
+            <Text style={styles.skipButtonText}>넘어가기</Text>
           </Pressable>
 
           <View style={styles.starLeft}>

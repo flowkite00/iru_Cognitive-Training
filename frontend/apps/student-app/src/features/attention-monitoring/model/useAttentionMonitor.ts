@@ -45,6 +45,7 @@ import {
 
 export type AttentionMonitorContext = {
   areaId: TrainingAreaId;
+  difficultyLevel?: number | null;
   gameId: TrainingGameId;
   sessionId: LearningSessionId;
 };
@@ -263,6 +264,7 @@ export const useAttentionMonitor = (
       const sessionSample: SessionAttentionSample = {
         ...sample,
         areaId: context.areaId,
+        difficultyLevel: context.difficultyLevel ?? null,
         displayStatus: nextDisplayStatus,
         gameId: context.gameId,
         inferenceSource: canUseMlInference ? 'ml' : 'rule',
@@ -332,7 +334,7 @@ export const useAttentionMonitor = (
 
       return sessionSample;
     },
-    [context.areaId, context.gameId, context.sessionId],
+    [context.areaId, context.difficultyLevel, context.gameId, context.sessionId],
   );
 
   return {

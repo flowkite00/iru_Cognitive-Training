@@ -35,11 +35,10 @@ export const uploadAttentionSession = async (
     };
   }
 
-  const summaries = payload.sessionSummary == null ? [] : [payload.sessionSummary];
   const url = `${API_BASE_URL}/app/training-sessions/${encodeURIComponent(payload.trainingSessionId)}/attention/batch`;
   const requestBody = {
     samples: payload.samples,
-    summaries,
+    summaries: payload.summaries,
     windows: payload.windows,
   };
 
@@ -64,11 +63,11 @@ export const uploadAttentionSession = async (
   }
 
   return {
-    message: `attention uploaded samples=${payload.samples.length} windows=${payload.windows.length} summaries=${summaries.length}`,
+    message: `attention uploaded samples=${payload.samples.length} windows=${payload.windows.length} summaries=${payload.summaries.length}`,
     ok: true,
     uploadedSamples: payload.samples.length,
     uploadedAtMs,
-    uploadedSummaries: summaries.length,
+    uploadedSummaries: payload.summaries.length,
     uploadedWindows: payload.windows.length,
   };
 };

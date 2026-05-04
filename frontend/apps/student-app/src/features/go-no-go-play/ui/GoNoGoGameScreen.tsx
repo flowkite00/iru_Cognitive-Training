@@ -19,6 +19,7 @@ function GoNoGoGameContent() {
     <GameLayout
       activeGameId="go-no-go"
       areaId="attention"
+      attentionDifficultyLevel={goNoGoState.currentTrial?.difficultyLevel ?? null}
       isAttentionMonitoringActive={
         goNoGoState.phase !== 'intro' && goNoGoState.phase !== 'done'
       }

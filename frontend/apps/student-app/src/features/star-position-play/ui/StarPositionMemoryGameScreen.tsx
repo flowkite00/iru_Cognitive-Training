@@ -19,6 +19,7 @@ function StarPositionMemoryGameContent() {
     <GameLayout
       activeGameId="star-position"
       areaId="memory"
+      attentionDifficultyLevel={starPositionState.round.difficultyLevel}
       isAttentionMonitoringActive={
         starPositionState.phase !== 'intro' && !starPositionState.sessionEnded
       }

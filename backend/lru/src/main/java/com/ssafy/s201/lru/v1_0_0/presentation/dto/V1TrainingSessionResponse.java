@@ -13,6 +13,7 @@ public record V1TrainingSessionResponse(
 
     public record V1SelectedGame(
             Long sessionGameId,
+            Long domainId,
             Long gameId,
             GameType gameType,
             Integer gameOrder,

@@ -53,6 +53,7 @@ type FrameProcessorPluginInitializer = {
 
 type AttentionCameraLayerProps = {
   areaId: TrainingAreaId;
+  difficultyLevel?: number | null;
   gameId: TrainingGameId;
   isActive: boolean;
   sessionId: LearningSessionId;
@@ -144,6 +145,7 @@ const toMediaPipeFaceResult = (
 
 export function AttentionCameraLayer({
   areaId,
+  difficultyLevel,
   gameId,
   isActive,
   sessionId,
@@ -152,6 +154,7 @@ export function AttentionCameraLayer({
   const { hasPermission } = useCameraPermission();
   const { handleMediaPipeResult } = useAttentionMonitor({
     areaId,
+    difficultyLevel,
     gameId,
     sessionId,
   });
