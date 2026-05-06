@@ -108,6 +108,7 @@ public class V1TrainingSessionService {
             games.add(new V1SelectedGame(
                     sessionGame.sessionGameId(),
                     preparedGame.gameId(),
+                    sessionGame.domainId(),
                     preparedGame.gameType(),
                     sessionGame.gameOrder(),
                     preparedGame.levels()
@@ -227,7 +228,7 @@ public class V1TrainingSessionService {
             ));
         }
 
-        return new V1SelectedGame(null, definition.gameId(), definition.gameType(), null, levels);
+        return new V1SelectedGame(null, definition.gameId(), null, definition.gameType(), null, levels);
     }
 
     private TrainingGameAssembler.GameConfigSpec<?> createSpec(

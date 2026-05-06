@@ -297,6 +297,8 @@ type CalendarProps = Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & {
 type CalendarMark = {
   color: string;
   date: Date;
+  label?: string;
+  variant?: 'solid' | 'ring';
 };
 
 function getMonthDays(month: Date) {
@@ -387,16 +389,18 @@ export function Calendar({
           const isSelected = isSameDay(day, selected);
           const isToday = isSameDay(day, today);
           const markedDate = getMarkedDate(day, markedDates);
+          const markLabel = markedDate && !isOutside ? `, ${markedDate.label ?? '표시됨'}` : '';
 
           return (
             <button
-              aria-label={`${monthFormatter.format(day)} ${day.getDate()}일`}
+              aria-label={`${monthFormatter.format(day)} ${day.getDate()}일${markLabel}`}
               aria-pressed={isSelected}
               className={cn(
                 'ui-calendar__day',
                 isOutside && 'ui-calendar__day--outside',
                 isToday && 'ui-calendar__day--today',
                 markedDate && !isOutside && 'ui-calendar__day--marked',
+                markedDate?.variant === 'ring' && !isOutside && 'ui-calendar__day--mark-ring',
                 isSelected && 'ui-calendar__day--selected',
                 rippleDayTime === dayTime && 'ui-calendar__day--ripple',
               )}
