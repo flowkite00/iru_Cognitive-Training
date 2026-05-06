@@ -112,6 +112,7 @@ export async function startTrainingSession(
   }
   data.games.forEach((game, index) => {
     assertNumber(game.sessionGameId, `games[${index}].sessionGameId`);
+    assertNumber(game.domainId, `games[${index}].domainId`);
     assertNumber(game.gameId, `games[${index}].gameId`);
     assertNumber(game.gameOrder, `games[${index}].gameOrder`);
     if (!BACKEND_GAME_TYPES.has(game.gameType)) {

@@ -34,6 +34,7 @@ export type BackendGameLevel = {
 };
 
 export type BackendTrainingGame = {
+  domainId: number;
   gameId: number;
   gameOrder: number;
   gameType: BackendGameType;
