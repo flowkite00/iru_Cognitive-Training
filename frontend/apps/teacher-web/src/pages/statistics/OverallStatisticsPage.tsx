@@ -1,3 +1,6 @@
+import { useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
+
 import {
   faBookOpen,
   faBrain,
@@ -5,24 +8,36 @@ import {
   faPuzzlePiece,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useMemo, useState } from 'react';
-import type { CSSProperties } from 'react';
 import {
   PolarAngleAxis,
   PolarGrid,
   PolarRadiusAxis,
   Radar,
   RadarChart,
-  ResponsiveContainer,
-  Tooltip,
 } from 'recharts';
 
-import { Button, Calendar, Card } from '../../shared/ui';
+import {
+  Card,
+  CardContent,
+} from '@/components/ui/card';
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@/components/ui/chart';
+
+import {
+  Button,
+  Calendar,
+  Card as AppCard,
+  Typography,
+} from '../../shared/ui';
 import './OverallStatisticsPage.css';
 
 const childName = '김민준';
-const flexPrimary = '#111111';
-const flexAccent = '#F5C842';
+const flexPrimary = 'var(--primary)';
+const flexAccent = 'var(--accent)';
 
 const areaTabs = [
   { color: flexPrimary, id: 'attention', icon: faBrain, label: '주의력' },
@@ -32,6 +47,12 @@ const areaTabs = [
 ];
 
 const radarMaxScore = 100;
+const learningChartConfig = {
+  score: {
+    color: 'var(--chart-1)',
+    label: '점수',
+  },
+} satisfies ChartConfig;
 const learningRadarData: LearningRadarDatum[] = [
   { area: '주의력', score: 82 },
   { area: '기억력', score: 76 },
@@ -56,45 +77,40 @@ function LearningRadarChart({ data }: { data: LearningRadarDatum[] }) {
   );
 
   if (chartData.length === 0) {
-    return <div className="radar-empty">표시할 학습 데이터가 없습니다.</div>;
+    return (
+      <Typography as="div" className="radar-empty" variant="muted">
+        표시할 학습 데이터가 없습니다.
+      </Typography>
+    );
   }
 
   return (
-    <div className="radar-chart-shell">
-      <ResponsiveContainer height="100%" minHeight={1} minWidth={1} width="100%">
-        <RadarChart data={chartData} margin={{ bottom: 34, left: 56, right: 56, top: 34 }}>
-          <PolarGrid gridType="polygon" radialLines stroke="#E0E0E0" strokeWidth={0.8} />
-          <PolarAngleAxis
-            dataKey="area"
-            tick={{ fill: '#555555', fontSize: 13, fontWeight: 600 }}
-            tickLine={false}
-          />
-          <PolarRadiusAxis angle={90} axisLine={false} domain={[0, radarMaxScore]} tick={false} />
-          <Tooltip
-            contentStyle={{
-              background: '#ffffff',
-              border: '1px solid var(--border)',
-              borderRadius: 8,
-              boxShadow: 'none',
-            }}
-            cursor={false}
-            formatter={(value) => [`${value}점`, '점수']}
-            itemStyle={{ color: '#111111', fontWeight: 700 }}
-            labelStyle={{ color: '#555555', fontWeight: 600 }}
-          />
-          <Radar
-            dataKey="score"
-            dot={{ r: 4, fill: '#111111', strokeWidth: 0 }}
-            fill="#111111"
-            fillOpacity={0.06}
-            isAnimationActive={false}
-            name="점수"
-            stroke="#111111"
-            strokeWidth={1.5}
-          />
-        </RadarChart>
-      </ResponsiveContainer>
-    </div>
+    <Card className="model-card" aria-label="영역별 레이더 차트">
+      <CardContent className="p-6">
+        <ChartContainer config={learningChartConfig} className="radar-chart-shell mx-auto">
+          <RadarChart data={chartData} margin={{ bottom: 26, left: 42, right: 42, top: 26 }}>
+            <ChartTooltip
+              content={<ChartTooltipContent formatter={(value) => [`${value}점`, '점수']} />}
+              cursor={false}
+            />
+            <PolarAngleAxis
+              dataKey="area"
+              tick={{ fill: 'var(--text)', fontSize: 13, fontWeight: 700 }}
+              tickLine={false}
+            />
+            <PolarGrid gridType="polygon" radialLines stroke="var(--chart-grid)" strokeWidth={0.9} />
+            <PolarRadiusAxis angle={90} axisLine={false} domain={[0, radarMaxScore]} tick={false} />
+            <Radar
+              dataKey="score"
+              fill="var(--color-score)"
+              fillOpacity={0.48}
+              stroke="var(--color-score)"
+              strokeWidth={1.4}
+            />
+          </RadarChart>
+        </ChartContainer>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -119,20 +135,16 @@ export function OverallStatisticsPage() {
       <section className="overall-dashboard" aria-labelledby="dashboard-title">
         <header className="dashboard-header">
           <div className="dashboard-title-group">
-            <h1 id="dashboard-title">
+            <Typography as="h1" className="dashboard-title" id="dashboard-title" variant="h1">
               <span className="dashboard-child-name">{childName}</span> 아동의 학습 현황
-            </h1>
+            </Typography>
           </div>
         </header>
 
         <div className="dashboard-content">
-          <Card aria-label="영역별 레이더 차트" className="model-card">
-            <div className="radar-stage" aria-label="아동 영역별 학습 레이더 차트">
-              <LearningRadarChart data={learningRadarData} />
-            </div>
-          </Card>
+          <LearningRadarChart data={learningRadarData} />
 
-          <Card aria-label="학습 캘린더" className="calendar-card">
+          <AppCard aria-label="학습 캘린더" className="calendar-card">
             <Calendar
               markedDates={learnedDates}
               month={calendarMonth}
@@ -140,7 +152,7 @@ export function OverallStatisticsPage() {
               onSelect={setSelectedDate}
               selected={selectedDate}
             />
-          </Card>
+          </AppCard>
         </div>
 
         <nav className="area-section" aria-label="영역별 누적 통계 이동">
@@ -155,7 +167,9 @@ export function OverallStatisticsPage() {
               variant={activeArea === area.id ? 'default' : 'outline'}
             >
               <FontAwesomeIcon aria-hidden="true" className="area-button__icon" icon={area.icon} />
-              <span>{area.label}</span>
+              <Typography as="span" className="area-button__label" variant="small">
+                {area.label}
+              </Typography>
             </Button>
           ))}
         </nav>
