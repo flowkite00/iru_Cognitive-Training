@@ -14,6 +14,7 @@ public record V1TrainingSessionResponse(
     public record V1SelectedGame(
             Long sessionGameId,
             Long gameId,
+            Long domainId,
             GameType gameType,
             Integer gameOrder,
             List<V1GameLevelPayload> levels
