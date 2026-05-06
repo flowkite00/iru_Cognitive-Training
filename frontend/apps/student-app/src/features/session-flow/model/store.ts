@@ -276,7 +276,7 @@ const createAttentionContext = (sample?: SessionAttentionSample) => {
     sessionGameId: backendGame == null ? null : String(backendGame.sessionGameId),
     problemResultId: null,
     childId: getAttentionChildId(),
-    domainId: null,
+    domainId: typeof backendGame?.domainId === 'number' ? String(backendGame.domainId) : null,
     gameId: backendGame == null ? null : String(backendGame.gameId),
   };
 };
@@ -841,4 +841,3 @@ function createEmptyPersistedSessionFlowState(): PersistedSessionFlowState {
     trainingFlow: null,
   };
 }
-

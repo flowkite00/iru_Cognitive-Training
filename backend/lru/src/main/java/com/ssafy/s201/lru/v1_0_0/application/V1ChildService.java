@@ -21,14 +21,22 @@ public class V1ChildService {
     @Transactional
     public V1StartChildSessionResponse startChildSession(V1StartChildSessionRequest request) {
         Integer age = request == null ? null : request.age();
+        String affiliation = request == null ? null : normalizeAffiliation(request.affiliation());
         validateAge(age);
 
-        long childId = childRepository.insertChildAge(age);
+        long childId = childRepository.insertChild(age, affiliation);
         return new V1StartChildSessionResponse(
                 "started",
                 childId,
                 age
         );
+    }
+
+    private String normalizeAffiliation(String affiliation) {
+        if (affiliation == null || affiliation.isBlank()) {
+            return null;
+        }
+        return affiliation.trim();
     }
 
     private void validateAge(Integer age) {
@@ -40,11 +48,11 @@ public class V1ChildService {
                     List.of()
             );
         }
-        if (age < 1 || age > 18) {
+        if (age < 5 || age > 15) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
                     "V1_CHILD_INVALID_AGE",
-                    "age must be between 1 and 18",
+                    "age must be between 5 and 15",
                     List.of(age)
             );
         }

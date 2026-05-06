@@ -50,6 +50,19 @@ public class V1TrainingSessionRepository {
             long gameId,
             int gameOrder
     ) {
+        Long domainId = jdbcTemplate.queryForObject(
+                """
+                        SELECT domain_id
+                        FROM public.games
+                        WHERE game_id = :gameId
+                        """,
+                new MapSqlParameterSource("gameId", gameId),
+                Long.class
+        );
+        if (domainId == null) {
+            throw new IllegalStateException("Failed to resolve game domain");
+        }
+
         String sql = """
                 INSERT INTO public.training_session_games (
                     training_session_id,
@@ -62,11 +75,7 @@ public class V1TrainingSessionRepository {
                 )
                 VALUES (
                     :trainingSessionId,
-                    (
-                        SELECT domain_id
-                        FROM public.games
-                        WHERE game_id = :gameId
-                    ),
+                    :domainId,
                     :gameId,
                     :gameOrder,
                     :status,
@@ -77,6 +86,7 @@ public class V1TrainingSessionRepository {
 
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("trainingSessionId", trainingSessionId)
+                .addValue("domainId", domainId)
                 .addValue("gameId", gameId)
                 .addValue("gameOrder", gameOrder)
                 .addValue("status", "READY")
@@ -87,7 +97,7 @@ public class V1TrainingSessionRepository {
         if (keyHolder.getKey() == null) {
             throw new IllegalStateException("Failed to create session game");
         }
-        return new V1SessionGameRecord(keyHolder.getKey().longValue(), gameId, gameOrder);
+        return new V1SessionGameRecord(keyHolder.getKey().longValue(), gameId, domainId, gameOrder);
     }
 
     public int completeTrainingSession(
@@ -116,6 +126,7 @@ public class V1TrainingSessionRepository {
     public record V1SessionGameRecord(
             Long sessionGameId,
             Long gameId,
+            Long domainId,
             Integer gameOrder
     ) {
     }

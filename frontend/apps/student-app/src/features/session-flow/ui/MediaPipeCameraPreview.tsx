@@ -22,7 +22,6 @@ import { useRunOnJS } from 'react-native-worklets-core';
 import {
   createAttentionFrameSample,
   createInitialAttentionCalibration,
-  isAttentionCalibrationReady,
   updateAttentionCalibration,
   type AttentionCalibrationState,
   type AttentionFrameSample,
@@ -104,9 +103,12 @@ type MediaPipeCameraPreviewProps = {
 export type CameraPreviewRotationDegrees = 0 | 90 | 180 | 270;
 
 const RECOGNITION_CONFIDENCE_THRESHOLD = 0.65;
-const CALIBRATION_MS = 6000;
 const CALIBRATION_MIN_ACCEPTED_SAMPLES = 45;
-const MAX_CALIBRATION_SAMPLE_GAP_MS = 1500;
+const RECOGNITION_TARGET_FPS = 12;
+const DEFAULT_RECOGNITION_REMAINING_SECONDS = Math.ceil(
+  CALIBRATION_MIN_ACCEPTED_SAMPLES / RECOGNITION_TARGET_FPS,
+);
+const MAX_CALIBRATION_SAMPLE_GAP_MS = 500;
 const MAX_ACCEPTED_CENTER_DELTA = 0.08;
 const WARN_CENTER_DELTA = 0.045;
 const MAX_ACCEPTED_HEAD_POSE_DELTA = 10;
@@ -537,7 +539,6 @@ export function MediaPipeCameraPreview({
   const [statusText, setStatusText] = useState('카메라를 준비하고 있어요');
   const [containerLayout, setContainerLayout] = useState({ height: 0, width: 0 });
   const acceptedSamplesRef = useRef(0);
-  const calibrationStartedAtRef = useRef<number | null>(null);
   const lastAcceptedSampleAtRef = useRef<number | null>(null);
   const calibrationAnchorSnapshotRef = useRef<MotionSnapshot | null>(null);
   const previousMotionSnapshotRef = useRef<MotionSnapshot | null>(null);
@@ -577,7 +578,7 @@ export function MediaPipeCameraPreview({
       box,
       facePresent,
       progress = 0,
-      remainingSeconds = Math.ceil(CALIBRATION_MS / 1000),
+      remainingSeconds = DEFAULT_RECOGNITION_REMAINING_SECONDS,
     }: {
       box: ReturnType<typeof boundingBoxFromLandmarks>;
       facePresent: boolean;
@@ -590,7 +591,7 @@ export function MediaPipeCameraPreview({
           centerY: 0.48,
           facePresent: false,
           progress: 0,
-          remainingSeconds: Math.ceil(CALIBRATION_MS / 1000),
+          remainingSeconds: DEFAULT_RECOGNITION_REMAINING_SECONDS,
           size: 370,
         });
         return;
@@ -601,7 +602,10 @@ export function MediaPipeCameraPreview({
         centerY: 0.48,
         facePresent,
         progress: clamp01(progress),
-        remainingSeconds: Math.max(0, Math.min(Math.ceil(CALIBRATION_MS / 1000), remainingSeconds)),
+        remainingSeconds: Math.max(
+          0,
+          Math.min(DEFAULT_RECOGNITION_REMAINING_SECONDS, remainingSeconds),
+        ),
         size: 370,
       });
     },
@@ -631,7 +635,6 @@ export function MediaPipeCameraPreview({
 
       if (result.pluginStatus !== 'ok') {
         acceptedSamplesRef.current = 0;
-        calibrationStartedAtRef.current = null;
         lastAcceptedSampleAtRef.current = null;
         calibrationAnchorSnapshotRef.current = null;
         previousMotionSnapshotRef.current = null;
@@ -642,16 +645,11 @@ export function MediaPipeCameraPreview({
         return;
       }
 
-      const previousAcceptedSamples = attentionCalibrationRef.current.acceptedSamples;
       const attentionSample = createAttentionFrameSample({
         result,
         previousSample: previousAttentionSampleRef.current,
         baselineEAR: attentionCalibrationRef.current.baselineEAR,
       });
-      attentionCalibrationRef.current = updateAttentionCalibration(
-        attentionCalibrationRef.current,
-        attentionSample,
-      );
       previousAttentionSampleRef.current = attentionSample;
 
       const avgEAR = attentionSample.avgEAR;
@@ -702,12 +700,38 @@ export function MediaPipeCameraPreview({
         box: faceBox,
         facePresent: result.facePresent,
       });
-      const sampleAccepted =
-        attentionCalibrationRef.current.acceptedSamples > previousAcceptedSamples &&
+      const meetsRecognitionSampleCriteria =
+        result.facePresent &&
         result.landmarksCount >= MIN_RECOGNITION_LANDMARKS &&
+        result.confidence >= RECOGNITION_CONFIDENCE_THRESHOLD &&
+        avgEAR != null &&
+        avgEAR >= MIN_ACCEPTED_EAR &&
+        gazeDeviation != null &&
+        gazeDeviation <= MAX_ACCEPTED_GAZE_DEVIATION &&
         distanceState.level !== 'far' &&
         motionState.level !== 'moving' &&
         !headAway;
+      let sampleAccepted = false;
+
+      if (meetsRecognitionSampleCriteria) {
+        const lastAcceptedAt = lastAcceptedSampleAtRef.current;
+        if (
+          lastAcceptedAt != null &&
+          result.timestampMs - lastAcceptedAt > MAX_CALIBRATION_SAMPLE_GAP_MS
+        ) {
+          attentionCalibrationRef.current = createInitialAttentionCalibration();
+          acceptedSamplesRef.current = 0;
+          calibrationAnchorSnapshotRef.current = null;
+        }
+
+        const previousAcceptedSamples = attentionCalibrationRef.current.acceptedSamples;
+        attentionCalibrationRef.current = updateAttentionCalibration(
+          attentionCalibrationRef.current,
+          attentionSample,
+        );
+        sampleAccepted =
+          attentionCalibrationRef.current.acceptedSamples > previousAcceptedSamples;
+      }
 
       if (result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000) {
         console.warn('[student-app face-debug]', {
@@ -722,6 +746,7 @@ export function MediaPipeCameraPreview({
           gazeDeviation,
           headAway,
           landmarksCount: result.landmarksCount,
+          meetsRecognitionSampleCriteria,
           motionLevel: motionState.level,
           motionReasons: motionState.reasons,
           pluginStatus: result.pluginStatus,
@@ -730,31 +755,22 @@ export function MediaPipeCameraPreview({
       }
 
       if (sampleAccepted) {
-        const lastAcceptedAt = lastAcceptedSampleAtRef.current;
-        if (
-          lastAcceptedAt != null &&
-          result.timestampMs - lastAcceptedAt > MAX_CALIBRATION_SAMPLE_GAP_MS
-        ) {
-          attentionCalibrationRef.current = createInitialAttentionCalibration();
-          previousAttentionSampleRef.current = undefined;
-          acceptedSamplesRef.current = 0;
-          calibrationStartedAtRef.current = result.timestampMs;
-          calibrationAnchorSnapshotRef.current = motionSnapshot;
-        }
-        const calibrationStartedAt =
-          calibrationStartedAtRef.current ??
-          attentionCalibrationRef.current.startedAtMs ??
-          result.timestampMs;
-        calibrationStartedAtRef.current = calibrationStartedAt;
         calibrationAnchorSnapshotRef.current ??= motionSnapshot;
         lastAcceptedSampleAtRef.current = result.timestampMs;
         acceptedSamplesRef.current = attentionCalibrationRef.current.acceptedSamples;
-        const elapsedMs = result.timestampMs - calibrationStartedAt;
+        const progress =
+          acceptedSamplesRef.current / CALIBRATION_MIN_ACCEPTED_SAMPLES;
+        const estimatedRemainingSeconds = Math.ceil(
+          Math.max(
+            CALIBRATION_MIN_ACCEPTED_SAMPLES - acceptedSamplesRef.current,
+            0,
+          ) / RECOGNITION_TARGET_FPS,
+        );
         updateFaceGuide({
           box: faceBox,
           facePresent: result.facePresent,
-          progress: elapsedMs / CALIBRATION_MS,
-          remainingSeconds: Math.ceil((CALIBRATION_MS - elapsedMs) / 1000),
+          progress,
+          remainingSeconds: estimatedRemainingSeconds,
         });
         updateStatusText(
           collectingStatusText({
@@ -765,7 +781,7 @@ export function MediaPipeCameraPreview({
         );
 
         if (
-          isAttentionCalibrationReady(attentionCalibrationRef.current, result.timestampMs)
+          acceptedSamplesRef.current >= CALIBRATION_MIN_ACCEPTED_SAMPLES
         ) {
           onRecognized({
             confidence: result.confidence,
@@ -781,7 +797,6 @@ export function MediaPipeCameraPreview({
         result.timestampMs - lastAcceptedAt > MAX_CALIBRATION_SAMPLE_GAP_MS
       ) {
         acceptedSamplesRef.current = 0;
-        calibrationStartedAtRef.current = null;
         lastAcceptedSampleAtRef.current = null;
         calibrationAnchorSnapshotRef.current = null;
         attentionCalibrationRef.current = createInitialAttentionCalibration();
@@ -828,7 +843,7 @@ export function MediaPipeCameraPreview({
         return;
       }
 
-      runAtTargetFps(12, () => {
+      runAtTargetFps(RECOGNITION_TARGET_FPS, () => {
         'worklet';
 
         const now = Date.now();

@@ -44,7 +44,7 @@ const SESSION_OPTIONS: SessionOption[] = [
         hint: '방금 본 것을 기억해요',
       },
       {
-        area: '언어 인지',
+        area: '언어',
         game: '어휘 맥락 이해',
         hint: '밑줄 친 단어의 뜻을 맞춰봐요',
       },
@@ -69,7 +69,7 @@ const SESSION_OPTIONS: SessionOption[] = [
         hint: '반짝인 자리를 기억해요',
       },
       {
-        area: '언어 인지',
+        area: '언어',
         game: '추론 질문 답하기',
         hint: '상황의 이유를 생각해요',
       },
@@ -94,7 +94,7 @@ const SESSION_OPTIONS: SessionOption[] = [
         hint: '들은 순서를 거꾸로 떠올려요',
       },
       {
-        area: '언어 인지',
+        area: '언어',
         game: '상황에 맞는 말하기',
         hint: '그림을 보고 알맞게 말해요',
       },
