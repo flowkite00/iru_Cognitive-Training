@@ -26,6 +26,11 @@ import {
 } from 'recharts';
 
 import {
+  ChartLineMultiple,
+  type ChartLineMultipleDatum,
+} from '@/components/chart-line-multiple';
+import { Badge } from '@/components/ui/badge';
+import {
   Card,
   CardContent,
 } from '@/components/ui/card';
@@ -35,6 +40,16 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from '@/components/ui/chart';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemHeader,
+  ItemTitle,
+} from '@/components/ui/item';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Tabs,
   TabsContent,
@@ -155,6 +170,14 @@ function formatFullDate(date: Date) {
   return fullDateFormatter.format(date);
 }
 
+function formatCompactDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}.${month}.${day}`;
+}
+
 const radarMaxScore = 100;
 const learningChartConfig = {
   score: {
@@ -174,6 +197,63 @@ type LearningRadarDatum = {
   area: string;
   score: number;
 };
+
+type RoundScoreTrendDatum = ChartLineMultipleDatum;
+
+type WrongGameItem = {
+  area: string;
+  detail: string;
+  game: string;
+  score: string;
+};
+
+const roundScoreChartConfig = {
+  attentionScore: {
+    color: 'var(--chart-1)',
+    label: '집중도',
+  },
+  correctRate: {
+    color: 'var(--chart-2)',
+    label: '정답률',
+  },
+} satisfies ChartConfig;
+
+const roundScoreTrendData: RoundScoreTrendDatum[] = [
+  { attentionScore: 76, correctRate: 68, problem: '1' },
+  { attentionScore: 82, correctRate: 72, problem: '2' },
+  { attentionScore: 70, correctRate: 64, problem: '3' },
+  { attentionScore: 88, correctRate: 84, problem: '4' },
+  { attentionScore: 74, correctRate: 71, problem: '5' },
+  { attentionScore: 79, correctRate: 78, problem: '6' },
+];
+
+const wrongGameItems: WrongGameItem[] = [
+  {
+    area: '주의력',
+    detail: 'NO-GO 자극에서 2회 터치',
+    game: 'GO / NO-GO',
+    score: '정답률 72점',
+  },
+  {
+    area: '기억력',
+    detail: '3-back 문항에서 이전 위치 혼동',
+    game: 'N-Back',
+    score: '정답률 75점',
+  },
+  {
+    area: '문제해결',
+    detail: '규칙 전환 문항에서 선택 지연',
+    game: '하노이탑',
+    score: '완료율 80점',
+  },
+];
+
+const aiAnalysisSpecItems = [
+  '하루 총평',
+  '강점 영역',
+  '반복 오답 패턴',
+  '다음 회차 제안',
+] as const;
 
 function clampRadarScore(score: number) {
   return Math.min(Math.max(score, 0), radarMaxScore);
@@ -198,10 +278,7 @@ function LearningRadarChart({ data }: { data: LearningRadarDatum[] }) {
       <CardContent className="p-6">
         <ChartContainer config={learningChartConfig} className="radar-chart-shell mx-auto">
           <RadarChart data={chartData} margin={{ bottom: 26, left: 42, right: 42, top: 26 }}>
-            <ChartTooltip
-              content={<ChartTooltipContent formatter={(value) => [`${value}점`, '점수']} />}
-              cursor={false}
-            />
+            <ChartTooltip content={<ChartTooltipContent />} cursor={false} />
             <PolarAngleAxis
               dataKey="area"
               tick={{ fill: 'var(--text)', fontSize: 13, fontWeight: 700 }}
@@ -369,6 +446,156 @@ function TrainingCalendarCard({
   );
 }
 
+type RoundScoreChartCardProps = {
+  selectedDate: Date;
+};
+
+function RoundScoreChartCard({ selectedDate }: RoundScoreChartCardProps) {
+  return (
+    <Card className="model-card round-stat-card" aria-label="회차 통계 그래프">
+      <CardContent className="round-stat-content">
+        <div className="round-card-header">
+          <div>
+            <Typography as="p" className="round-card-eyebrow" variant="small">
+              {formatCompactDate(selectedDate)}
+            </Typography>
+            <Typography as="h2" className="round-card-title" variant="h2">
+              문항별 정오답률 점수
+            </Typography>
+          </div>
+          <span className="round-score-badge">82점</span>
+        </div>
+
+        <div className="round-chart-panel">
+          <ChartLineMultiple
+            className="round-trend-chart"
+            config={roundScoreChartConfig}
+            data={roundScoreTrendData}
+            xAxisFormatter={(value) => `${value}번`}
+          />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function WrongGameCard() {
+  return (
+    <AppCard aria-label="오답 게임" className="calendar-card wrong-game-card">
+      <div className="wrong-game-header">
+        <div>
+          <Typography as="p" className="round-card-eyebrow" variant="small">
+            오답게임
+          </Typography>
+          <Typography as="h2" className="round-card-title" variant="h2">
+            다시 볼 문항
+          </Typography>
+        </div>
+        <Badge className="wrong-game-count" variant="outline">
+          {wrongGameItems.length}개
+        </Badge>
+      </div>
+
+      <ScrollArea className="wrong-game-scroll">
+        <ItemGroup className="wrong-game-list">
+          {wrongGameItems.map((item) => (
+            <Item
+              className="wrong-game-item"
+              key={`${item.area}-${item.game}`}
+              variant="outline"
+            >
+              <ItemContent className="wrong-game-item__content">
+                <ItemHeader className="wrong-game-item__topline">
+                  <Badge className="wrong-game-area" variant="secondary">
+                    {item.area}
+                  </Badge>
+                </ItemHeader>
+                <ItemTitle className="wrong-game-title">{item.game}</ItemTitle>
+                <ItemDescription className="wrong-game-detail">{item.detail}</ItemDescription>
+              </ItemContent>
+              <ItemActions className="wrong-game-actions">
+                <Badge className="wrong-game-score" variant="outline">
+                  {item.score}
+                </Badge>
+              </ItemActions>
+            </Item>
+          ))}
+        </ItemGroup>
+      </ScrollArea>
+    </AppCard>
+  );
+}
+
+type RoundStatisticsDashboardProps = {
+  onBack: () => void;
+  selectedDate: Date;
+};
+
+function RoundStatisticsDashboard({
+  onBack,
+  selectedDate,
+}: RoundStatisticsDashboardProps) {
+  return (
+    <section className="overall-dashboard round-dashboard" aria-labelledby="latest-round-title">
+      <header className="dashboard-header round-dashboard-header">
+        <div className="dashboard-title-group">
+          <Typography as="h1" className="dashboard-title" id="latest-round-title" variant="h1">
+            회차 통계
+          </Typography>
+        </div>
+        <Button className="round-back-button" onClick={onBack} variant="outline">
+          <FontAwesomeIcon aria-hidden="true" icon={faArrowLeft} />
+          back
+        </Button>
+      </header>
+
+      <div className="round-dashboard-body">
+        <div className="round-domain-tabs" aria-label="영역별 회차 요약">
+          {areaTabs.map((area, index) => (
+            <span
+              className={`round-domain-tab${index === 0 ? ' is-active' : ''}`}
+              key={area.id}
+            >
+              {area.label}
+            </span>
+          ))}
+        </div>
+
+        <div className="dashboard-content dashboard-content--round">
+          <RoundScoreChartCard selectedDate={selectedDate} />
+          <WrongGameCard />
+        </div>
+      </div>
+
+      <section className="round-analysis-section" aria-labelledby="round-analysis-title">
+        <AppCard className="round-analysis-card">
+          <div className="round-analysis-inner">
+            <Typography as="h2" id="round-analysis-title" variant="h2">
+              분석 결과 확인하기
+            </Typography>
+            <Typography as="p" className="round-analysis-description" variant="muted">
+              AI 분석 프롬프트가 연결되면 이 규격 안에 회차별 종합 분석이 표시됩니다.
+            </Typography>
+
+            <div className="round-analysis-grid" aria-label="AI 분석 결과 규격">
+              {aiAnalysisSpecItems.map((item) => (
+                <div className="round-analysis-slot" key={item}>
+                  <span>{item}</span>
+                  <div className="round-analysis-lines" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </AppCard>
+      </section>
+    </section>
+  );
+}
+
 type AreaNavigationProps = {
   activeArea: string;
   onAreaChange: (areaId: string) => void;
@@ -442,10 +669,6 @@ export function OverallStatisticsPage() {
       ];
     },
     [calendarMonth],
-  );
-  const selectedCalendarMark = useMemo(
-    () => findCalendarMark(selectedDate, calendarMarks),
-    [calendarMarks, selectedDate],
   );
   const handleCalendarSelect = (date: Date) => {
     const calendarMark = findCalendarMark(date, calendarMarks);
@@ -641,33 +864,10 @@ export function OverallStatisticsPage() {
           </TabsContent>
 
           <TabsContent className="statistics-panel" value="latest-round">
-            <section className="overall-dashboard" aria-labelledby="latest-round-title">
-              <header className="dashboard-header">
-                <div className="dashboard-title-group">
-                  <Typography
-                    as="h1"
-                    className="dashboard-title"
-                    id="latest-round-title"
-                    variant="h1"
-                  >
-                    최신 회차 통계
-                  </Typography>
-                  <Typography as="p" variant="muted">
-                    {formatFullDate(selectedDate)} {selectedCalendarMark?.label ?? '선택한 날짜'}의
-                    회차 통계를 확인합니다.
-                  </Typography>
-                </div>
-              </header>
-
-              <AppCard className="round-summary-card">
-                <Typography as="h2" variant="h2">
-                  {formatFullDate(selectedDate)} 회차
-                </Typography>
-                <Typography as="p" variant="muted">
-                  캘린더의 골드 표시 날짜를 선택하면 해당 훈련일의 회차 통계로 이동합니다.
-                </Typography>
-              </AppCard>
-            </section>
+            <RoundStatisticsDashboard
+              onBack={() => setActiveStatisticsTab('overall')}
+              selectedDate={selectedDate}
+            />
           </TabsContent>
 
           <TabsContent className="statistics-panel" value="cumulative">
