@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import {
-  faArrowLeft,
   faBars,
   faBookOpen,
   faBrain,
@@ -10,13 +9,12 @@ import {
   faChartPie,
   faClockRotateLeft,
   faCommentDots,
-  faFloppyDisk,
   faGamepad,
   faPuzzlePiece,
-  faRotateLeft,
   faUserGroup,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { ArrowLeft, RotateCcw, Save } from 'lucide-react';
 import {
   PolarAngleAxis,
   PolarGrid,
@@ -31,8 +29,15 @@ import {
 } from '@/components/chart-line-multiple';
 import { Badge } from '@/components/ui/badge';
 import {
+  Button as ShadButton,
+} from '@/components/ui/button';
+import {
   Card,
+  CardAction,
   CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
 } from '@/components/ui/card';
 import {
   ChartContainer,
@@ -51,11 +56,22 @@ import {
 } from '@/components/ui/item';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from '@/components/ui/tabs';
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from '@/components/ui/toggle-group';
 
 import {
   Button,
@@ -325,61 +341,74 @@ function NextDifficultyPlanner({
 }: NextDifficultyPlannerProps) {
   return (
     <Card className="model-card difficulty-planner-card" aria-label="훈련 난이도 설정">
-      <CardContent className="difficulty-planner-content">
-        <div className="difficulty-planner-header">
-          <div className="difficulty-planner-title-group">
-            <Typography as="h2" className="difficulty-planner-title" variant="h2">
-              훈련 난이도 선택
-            </Typography>
-            <Typography as="p" variant="muted">
-              {formatFullDate(selectedDate)} 미진행 훈련의 다음 게임과 난이도를 선택합니다.
-            </Typography>
-          </div>
-          <Button
+      <CardHeader className="difficulty-planner-header">
+        <div className="difficulty-planner-title-group">
+          <CardTitle className="difficulty-planner-title">훈련 난이도 선택</CardTitle>
+          <CardDescription className="difficulty-planner-description">
+            {formatFullDate(selectedDate)} 미진행 훈련의 다음 게임과 난이도를 선택합니다.
+          </CardDescription>
+        </div>
+        <CardAction>
+          <ShadButton
             aria-label="레이더 차트로 돌아가기"
             className="difficulty-back-button"
             onClick={onBack}
-            variant="outline"
+            size="sm"
+            variant="default"
           >
-            <FontAwesomeIcon aria-hidden="true" icon={faArrowLeft} />
+            <ArrowLeft aria-hidden="true" />
             뒤로
-          </Button>
-        </div>
+          </ShadButton>
+        </CardAction>
+      </CardHeader>
 
+      <CardContent className="difficulty-planner-content">
         <div className="difficulty-setting-grid">
           {difficultyGameOptions.map((item) => (
             <fieldset className="difficulty-setting-card" key={item.id}>
               <legend className="difficulty-setting-card__legend">{item.areaLabel}</legend>
-              <label className="difficulty-field">
-                <span>게임</span>
-                <select
-                  aria-label={`${item.areaLabel} 게임 선택`}
-                  className="difficulty-select"
-                  onChange={(event) => onChange(item.id, 'game', event.target.value)}
+              <div className="difficulty-field">
+                <span className="difficulty-field__label">게임</span>
+                <Select
+                  onValueChange={(value) => onChange(item.id, 'game', value)}
                   value={settings[item.id].game}
                 >
+                  <SelectTrigger
+                    aria-label={`${item.areaLabel} 게임 선택`}
+                    className="difficulty-select"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
                   {item.games.map((game) => (
-                    <option key={game} value={game}>
+                    <SelectItem key={game} value={game}>
                       {game}
-                    </option>
+                    </SelectItem>
                   ))}
-                </select>
-              </label>
-              <label className="difficulty-field">
-                <span>난이도</span>
-                <select
-                  aria-label={`${item.areaLabel} 난이도 선택`}
-                  className="difficulty-select difficulty-select--level"
-                  onChange={(event) => onChange(item.id, 'difficulty', event.target.value)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="difficulty-field">
+                <span className="difficulty-field__label">난이도</span>
+                <Select
+                  onValueChange={(value) => onChange(item.id, 'difficulty', value)}
                   value={settings[item.id].difficulty}
                 >
+                  <SelectTrigger
+                    aria-label={`${item.areaLabel} 난이도 선택`}
+                    className="difficulty-select difficulty-select--level"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
                   {difficultyLevelOptions.map((level) => (
-                    <option key={level} value={level}>
+                    <SelectItem key={level} value={level}>
                       {level}
-                    </option>
+                    </SelectItem>
                   ))}
-                </select>
-              </label>
+                  </SelectContent>
+                </Select>
+              </div>
             </fieldset>
           ))}
         </div>
@@ -389,14 +418,14 @@ function NextDifficultyPlanner({
             {message}
           </Typography>
           <div className="difficulty-action-buttons">
-            <Button className="difficulty-action-button" onClick={onReset} variant="outline">
-              <FontAwesomeIcon aria-hidden="true" icon={faRotateLeft} />
+            <ShadButton className="difficulty-action-button" onClick={onReset} variant="outline">
+              <RotateCcw aria-hidden="true" />
               취소
-            </Button>
-            <Button className="difficulty-action-button" onClick={onSave}>
-              <FontAwesomeIcon aria-hidden="true" icon={faFloppyDisk} />
+            </ShadButton>
+            <ShadButton className="difficulty-action-button" onClick={onSave}>
+              <Save aria-hidden="true" />
               저장
-            </Button>
+            </ShadButton>
           </div>
         </div>
       </CardContent>
@@ -453,19 +482,20 @@ type RoundScoreChartCardProps = {
 function RoundScoreChartCard({ selectedDate }: RoundScoreChartCardProps) {
   return (
     <Card className="model-card round-stat-card" aria-label="회차 통계 그래프">
-      <CardContent className="round-stat-content">
-        <div className="round-card-header">
-          <div>
-            <Typography as="p" className="round-card-eyebrow" variant="small">
-              {formatCompactDate(selectedDate)}
-            </Typography>
-            <Typography as="h2" className="round-card-title" variant="h2">
-              문항별 정오답률 점수
-            </Typography>
-          </div>
-          <span className="round-score-badge">82점</span>
+      <CardHeader className="round-stat-header">
+        <div className="round-stat-heading">
+          <CardDescription className="round-card-eyebrow">
+            {formatCompactDate(selectedDate)}
+          </CardDescription>
+          <CardTitle className="round-card-title">문항별 정오답률 점수</CardTitle>
         </div>
-
+        <CardAction>
+          <Badge className="round-score-badge" variant="outline">
+            82점
+          </Badge>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="round-stat-content">
         <div className="round-chart-panel">
           <ChartLineMultiple
             className="round-trend-chart"
@@ -535,6 +565,8 @@ function RoundStatisticsDashboard({
   onBack,
   selectedDate,
 }: RoundStatisticsDashboardProps) {
+  const [activeRoundArea, setActiveRoundArea] = useState(areaTabs[0].id);
+
   return (
     <section className="overall-dashboard round-dashboard" aria-labelledby="latest-round-title">
       <header className="dashboard-header round-dashboard-header">
@@ -543,23 +575,35 @@ function RoundStatisticsDashboard({
             회차 통계
           </Typography>
         </div>
-        <Button className="round-back-button" onClick={onBack} variant="outline">
-          <FontAwesomeIcon aria-hidden="true" icon={faArrowLeft} />
+        <ShadButton className="round-back-button" onClick={onBack} size="sm" variant="outline">
+          <ArrowLeft aria-hidden="true" />
           back
-        </Button>
+        </ShadButton>
       </header>
 
       <div className="round-dashboard-body">
-        <div className="round-domain-tabs" aria-label="영역별 회차 요약">
-          {areaTabs.map((area, index) => (
-            <span
-              className={`round-domain-tab${index === 0 ? ' is-active' : ''}`}
+        <ToggleGroup
+          aria-label="영역별 회차 요약"
+          className="round-domain-tabs"
+          onValueChange={(value) => {
+            if (value) {
+              setActiveRoundArea(value);
+            }
+          }}
+          type="single"
+          value={activeRoundArea}
+        >
+          {areaTabs.map((area) => (
+            <ToggleGroupItem
+              aria-label={area.label}
+              className="round-domain-tab"
               key={area.id}
+              value={area.id}
             >
               {area.label}
-            </span>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
 
         <div className="dashboard-content dashboard-content--round">
           <RoundScoreChartCard selectedDate={selectedDate} />
