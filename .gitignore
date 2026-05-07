@@ -14,4 +14,10 @@ ml/round_06_safe_attention_model/cache/*
 awesome-codex-subagents
 *.log
 .codex*
+
+# Local UI/browser QA artifacts
+/tmp/chrome-*/
+/tmp/*-check*.png
+/tmp/teacher-web-*.png
+/tmp/round-layout-check.png
 데이터구조.sql
