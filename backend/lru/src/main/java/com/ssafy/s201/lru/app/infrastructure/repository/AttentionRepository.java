@@ -112,7 +112,7 @@ public class AttentionRepository {
                     avg_occlusion_score, sample_count,
                     eye_open_score, gaze_center_score, face_present_score,
                     engagement_score, attention_state, scoring_version, model_version,
-                    created_at, training_session_id2
+                    created_at
                 )
                 VALUES (
                     :trainingSessionId, :sessionGameId, :problemResultId, :childId,
@@ -126,7 +126,7 @@ public class AttentionRepository {
                     :avgOcclusionScore, :sampleCount,
                     :eyeOpenScore, :gazeCenterScore, :facePresentScore,
                     :engagementScore, :attentionState, :scoringVersion, :modelVersion,
-                    CAST(:createdAt AS timestamp), :trainingSessionId
+                    CAST(:createdAt AS timestamp)
                 )
                 """;
 
