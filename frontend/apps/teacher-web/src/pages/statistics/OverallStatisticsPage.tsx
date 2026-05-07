@@ -18,11 +18,20 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Line,
+  LineChart,
   PolarAngleAxis,
   PolarGrid,
   PolarRadiusAxis,
   Radar,
   RadarChart,
+  ReferenceDot,
+  ReferenceLine,
+  XAxis,
+  YAxis,
 } from 'recharts';
 
 import {
@@ -74,7 +83,11 @@ const areaTabs = [
   { color: flexPrimary, id: 'memory', icon: faBookOpen, label: '기억력' },
   { color: flexPrimary, id: 'language', icon: faCommentDots, label: '언어' },
   { color: flexPrimary, id: 'problem-solving', icon: faPuzzlePiece, label: '문제해결' },
-];
+] as const;
+
+type AreaId = (typeof areaTabs)[number]['id'];
+type AreaGameFilterId = 'all' | 'game-1' | 'game-2' | 'game-3';
+type SpecificAreaGameFilterId = Exclude<AreaGameFilterId, 'all'>;
 
 const statisticsTabs = [
   { icon: faGamepad, id: 'next-difficulty', label: '다음 게임 난이도' },
@@ -193,6 +206,225 @@ const learningRadarData: LearningRadarDatum[] = [
   { area: '시각추론', score: 70 },
 ];
 
+const areaGameFilters = [
+  { id: 'all', label: '전체' },
+  { id: 'game-1', label: '게임 1' },
+  { id: 'game-2', label: '게임 2' },
+  { id: 'game-3', label: '게임 3' },
+] as const satisfies readonly { id: AreaGameFilterId; label: string }[];
+
+const areaGameNames: Record<AreaId, Record<SpecificAreaGameFilterId, string>> = {
+  attention: {
+    'game-1': 'GO&NO-GO',
+    'game-2': '소리나면 탭하기',
+    'game-3': '그림자 찾기',
+  },
+  memory: {
+    'game-1': 'N-Back',
+    'game-2': '별 위치 기억하기',
+    'game-3': '숫자 기억하기',
+  },
+  language: {
+    'game-1': '어휘 맥락 이해',
+    'game-2': '추론 말하기',
+    'game-3': '상황에 맞는 말하기',
+  },
+  'problem-solving': {
+    'game-1': '하노이탑',
+    'game-2': '레이븐 매트릭스',
+    'game-3': '퍼즐 맞추기',
+  },
+};
+
+function getAreaGameFilterLabel(areaId: AreaId, gameId: AreaGameFilterId) {
+  if (gameId === 'all') {
+    return '전체';
+  }
+
+  return areaGameNames[areaId][gameId];
+}
+
+const areaDetailChartConfig = {
+  accuracy: {
+    color: '#6675dd',
+    label: '정오답률',
+  },
+  concentration: {
+    color: '#55783e',
+    label: '집중도',
+  },
+  reactionTime: {
+    color: '#d2aa55',
+    label: '반응 속도',
+  },
+  gameAverage: {
+    color: '#191919',
+    label: '평균 성과',
+  },
+  robustRange: {
+    color: '#efe4cf',
+    label: '집중 이탈 기준',
+  },
+  warning: {
+    color: '#c9983f',
+    label: '이상 구간',
+  },
+} satisfies ChartConfig;
+
+const areaDetailMeta: Record<AreaId, { label: string; summary: string }> = {
+  attention: {
+    label: '주의력',
+    summary: '회차마다 50문항 평균을 계산해 정답률, 집중도, 반응 속도의 누적 변화를 봅니다.',
+  },
+  memory: {
+    label: '기억력',
+    summary: '회차별 50문항 평균으로 기억 수행과 집중 흐름을 비교합니다.',
+  },
+  language: {
+    label: '언어',
+    summary: '언어 과제의 회차별 평균 정답률, 집중도, 반응 속도를 게임별로 확인합니다.',
+  },
+  'problem-solving': {
+    label: '문제해결',
+    summary: '추론 과제의 회차별 평균 수행과 주의 포인트를 함께 살펴봅니다.',
+  },
+};
+
+const areaOffsetById: Record<AreaId, number> = {
+  attention: 0,
+  memory: -4,
+  language: 3,
+  'problem-solving': 6,
+};
+
+const gameOffsetById: Record<AreaGameFilterId, number> = {
+  all: 0,
+  'game-1': 4,
+  'game-2': -3,
+  'game-3': 2,
+};
+
+type AreaDetailDatum = {
+  accuracy: number;
+  awayCount: number;
+  concentration: number;
+  focusDropCount: number;
+  questionCount: number;
+  reactionTime: number;
+  round: string;
+  tooFastResponseCount: number;
+};
+
+type AreaRobustSummary = {
+  accuracyRate: number;
+  awayCount: number;
+  concentrationOutlier?: AreaDetailDatum;
+  focusDropCount: number;
+  meanConcentration: number;
+  meanReactionTime: number;
+  questionCount: number;
+  roundCount: number;
+  tooFastResponseCount: number;
+};
+
+type AreaRoundTooltipProps = {
+  active?: boolean;
+  label?: string | number;
+  payload?: Array<{
+    color?: string;
+    dataKey?: string | number;
+    payload?: AreaDetailDatum;
+    value?: string | number | Array<string | number>;
+  }>;
+};
+
+function clampMetric(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function buildRoundAverageDatum(areaId: AreaId, gameId: AreaGameFilterId, round: number): AreaDetailDatum {
+  const areaOffset = areaOffsetById[areaId];
+  const gameOffset = gameOffsetById[gameId];
+  let correctCount = 0;
+  let concentrationTotal = 0;
+  let awayCount = 0;
+  let focusDropCount = 0;
+  let reactionTotal = 0;
+  let tooFastResponseCount = 0;
+  const questionCount = 50;
+
+  Array.from({ length: questionCount }, (_, index) => {
+    const question = index + 1;
+    const wave = Math.sin((question + round * 1.3 + areaOffset) * 0.38);
+    const roundTrend = round * 0.55;
+    const roundReactionShift =
+      Math.sin(round * 0.78 + areaOffset * 0.18) * 58 +
+      Math.cos(round * 0.42 + gameOffset * 0.12) * 28;
+    const questionType = question % 5 === 0 ? 'no-go' : 'go';
+    const isCorrect =
+      questionType === 'no-go'
+        ? Math.cos(question * 0.52 + round * 0.16 + areaOffset) > -0.58
+        : Math.sin(question * 0.44 + round * 0.12 + gameOffset) > -0.72;
+    const isTooFastResponse = (question + round + Math.abs(areaOffset) + Math.abs(gameOffset)) % 23 === 0;
+    const reactionTime = isTooFastResponse
+      ? 160 + ((question + round) % 4) * 10
+      : Math.round(
+          clampMetric(
+            640 - round * 3 + areaOffset * 4 - gameOffset * 6 + roundReactionShift + wave * 45 + (question % 9) * 5,
+            310,
+            1250,
+          ),
+        );
+    const concentration = Math.round(
+      clampMetric(
+        44 + roundTrend + areaOffset * 0.38 - gameOffset * 0.28 + Math.cos(question * 0.24 + round * 0.18) * 10,
+        18,
+        82,
+      ),
+    );
+    const isAway = concentration < 30 || (question + round * 2 + Math.abs(areaOffset)) % 19 === 0;
+
+    correctCount += isCorrect ? 1 : 0;
+    awayCount += isAway ? 1 : 0;
+    concentrationTotal += concentration;
+    focusDropCount += concentration < 38 ? 1 : 0;
+    reactionTotal += reactionTime;
+    tooFastResponseCount += reactionTime <= 200 ? 1 : 0;
+  });
+
+  return {
+    accuracy: Math.round((correctCount / questionCount) * 100),
+    awayCount,
+    concentration: Math.round(concentrationTotal / questionCount),
+    focusDropCount,
+    questionCount,
+    reactionTime: Math.round(reactionTotal / questionCount),
+    round: `${round}`,
+    tooFastResponseCount,
+  };
+}
+
+function buildAreaDetailData(areaId: AreaId, gameId: AreaGameFilterId): AreaDetailDatum[] {
+  return Array.from({ length: 18 }, (_, index) => buildRoundAverageDatum(areaId, gameId, index + 1));
+}
+
+function buildAreaRobustSummary(data: AreaDetailDatum[]): AreaRobustSummary {
+  const latest = data[data.length - 1];
+  const concentrationOutlier = data.find((item) => item.focusDropCount >= 8);
+
+  return {
+    accuracyRate: latest.accuracy,
+    awayCount: latest.awayCount,
+    concentrationOutlier,
+    focusDropCount: latest.focusDropCount,
+    meanConcentration: latest.concentration,
+    meanReactionTime: latest.reactionTime,
+    questionCount: latest.questionCount,
+    roundCount: data.length,
+    tooFastResponseCount: latest.tooFastResponseCount,
+  };
+}
+
 type LearningRadarDatum = {
   area: string;
   score: number;
@@ -297,6 +529,258 @@ function LearningRadarChart({ data }: { data: LearningRadarDatum[] }) {
         </ChartContainer>
       </CardContent>
     </Card>
+  );
+}
+
+function AreaRoundTooltip({ active, label, payload }: AreaRoundTooltipProps) {
+  const datum = payload?.[0]?.payload;
+
+  if (!active || !datum) {
+    return null;
+  }
+
+  return (
+    <div className="area-round-tooltip">
+      <div className="area-round-tooltip__title">{label}회차</div>
+      <div className="area-round-tooltip__rows">
+        <div>
+          <span className="area-round-tooltip__dot area-round-tooltip__dot--accuracy" />
+          <span>정답률</span>
+          <strong>{datum.accuracy}%</strong>
+        </div>
+        <div>
+          <span className="area-round-tooltip__dot area-round-tooltip__dot--concentration" />
+          <span>평균 집중도</span>
+          <strong>{datum.concentration}점</strong>
+        </div>
+        <div>
+          <span className="area-round-tooltip__dot area-round-tooltip__dot--reaction" />
+          <span>평균 반응</span>
+          <strong>{datum.reactionTime}ms</strong>
+        </div>
+        <div>
+          <span className="area-round-tooltip__dot area-round-tooltip__dot--warning" />
+          <span>200ms 이하</span>
+          <strong>{datum.tooFastResponseCount}문항</strong>
+        </div>
+        <div>
+          <span className="area-round-tooltip__dot area-round-tooltip__dot--warning" />
+          <span>Away</span>
+          <strong>{datum.awayCount}문항</strong>
+        </div>
+        <div>
+          <span className="area-round-tooltip__dot area-round-tooltip__dot--warning" />
+          <span>집중 이탈</span>
+          <strong>{datum.focusDropCount}문항</strong>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type AreaDetailChartsProps = {
+  areaId: AreaId;
+  onBack: () => void;
+};
+
+function AreaDetailCharts({ areaId, onBack }: AreaDetailChartsProps) {
+  const [activeGame, setActiveGame] = useState<AreaGameFilterId>('all');
+  const areaMeta = areaDetailMeta[areaId];
+  const chartData = useMemo(() => buildAreaDetailData(areaId, activeGame), [activeGame, areaId]);
+  const robustSummary = useMemo(() => buildAreaRobustSummary(chartData), [chartData]);
+
+  return (
+    <section className="area-detail" aria-labelledby="area-detail-title">
+      <header className="area-detail__toolbar">
+        <div className="area-detail__title-pill" id="area-detail-title">
+          {areaMeta.label}
+        </div>
+
+        <div className="area-detail__filters" aria-label={`${areaMeta.label} 게임 필터`}>
+          {areaGameFilters.map((filter) => (
+            <Button
+              aria-pressed={activeGame === filter.id}
+              className="area-detail__filter-button"
+              key={filter.id}
+              onClick={() => setActiveGame(filter.id)}
+              variant={activeGame === filter.id ? 'default' : 'outline'}
+            >
+              {getAreaGameFilterLabel(areaId, filter.id)}
+            </Button>
+          ))}
+        </div>
+
+        <Button className="area-detail__back-button" onClick={onBack} variant="outline">
+          <FontAwesomeIcon aria-hidden="true" icon={faArrowLeft} />
+          back
+        </Button>
+      </header>
+
+      <Typography as="p" className="area-detail__summary" variant="muted">
+        {areaMeta.summary}
+      </Typography>
+
+      <div className="area-detail__charts">
+        <Card
+          className="area-chart-card area-chart-card--wide area-chart-card--combined"
+          aria-label="정오답률과 집중도 통합 추이"
+        >
+          <CardContent className="area-chart-card__content">
+            <div className="area-chart-card__top">
+              <div className="area-chart-card__legend" aria-hidden="true">
+                <span>
+                  <i className="area-chart-card__legend-dot area-chart-card__legend-dot--accuracy" />
+                  회차 평균 정답률
+                </span>
+                <span>
+                  <i className="area-chart-card__legend-dot area-chart-card__legend-dot--concentration" />
+                  집중도
+                </span>
+                <span>
+                  <i className="area-chart-card__legend-dot area-chart-card__legend-dot--reaction" />
+                  반응 속도
+                </span>
+              </div>
+
+              <div className="area-metric-strip" aria-label={`${areaMeta.label} 최근 지표`}>
+                <span>
+                  <small>최근 정답률</small>
+                  <strong>{robustSummary.accuracyRate}%</strong>
+                </span>
+                <span>
+                  <small>최근 평균 집중도</small>
+                  <strong>{robustSummary.meanConcentration}점</strong>
+                </span>
+                <span>
+                  <small>최근 평균 반응</small>
+                  <strong>{robustSummary.meanReactionTime}ms</strong>
+                </span>
+                <span>
+                  <small>누적 회차</small>
+                  <strong>{robustSummary.roundCount}회</strong>
+                </span>
+              </div>
+            </div>
+
+            <ChartContainer config={areaDetailChartConfig} className="area-line-chart">
+              <LineChart data={chartData} margin={{ bottom: 8, left: 8, right: 30, top: 18 }}>
+                <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
+                <XAxis
+                  axisLine={false}
+                  dataKey="round"
+                  padding={{ left: 8, right: 18 }}
+                  tick={{ fill: 'var(--muted)', fontSize: 12, fontWeight: 700 }}
+                  tickLine={false}
+                />
+                <YAxis
+                  axisLine={false}
+                  domain={[0, 100]}
+                  tick={{ fill: 'var(--muted)', fontSize: 12, fontWeight: 700 }}
+                  tickLine={false}
+                  width={34}
+                />
+                <ChartTooltip
+                  content={<AreaRoundTooltip />}
+                  cursor={{ stroke: 'var(--border-strong)', strokeDasharray: '4 4' }}
+                />
+                <ReferenceLine
+                  stroke="rgb(25 25 25 / 0.18)"
+                  strokeDasharray="5 5"
+                  y={65}
+                />
+                {robustSummary.concentrationOutlier ? (
+                  <ReferenceDot
+                    fill="var(--surface)"
+                    r={5}
+                    stroke="var(--color-warning)"
+                    strokeWidth={2.5}
+                    x={robustSummary.concentrationOutlier.round}
+                    y={robustSummary.concentrationOutlier.concentration ?? 0}
+                  />
+                ) : null}
+                <Line
+                  dataKey="accuracy"
+                  dot={{ r: 3 }}
+                  stroke="var(--color-accuracy)"
+                  strokeWidth={2.4}
+                  type="monotone"
+                />
+                <Line
+                  dataKey="concentration"
+                  dot={{ r: 3 }}
+                  stroke="var(--color-concentration)"
+                  strokeWidth={2.4}
+                  type="monotone"
+                />
+              </LineChart>
+            </ChartContainer>
+
+            <section
+              className="area-response-section"
+              aria-label="반응 속도 추이"
+              style={{ '--latest-reaction-ratio': `${Math.min((robustSummary.meanReactionTime / 1000) * 100, 100)}%` } as CSSProperties}
+            >
+              <div className="area-response-section__header">
+                <Typography as="h2" className="area-response-section__title" variant="h2">
+                  반응속도 추이
+                </Typography>
+                <div className="area-response-section__chips" aria-label="반응속도 요약">
+                  <span>최근 {robustSummary.meanReactionTime}ms</span>
+                  <span>안정 추이</span>
+                  <span>200ms 이하 {robustSummary.tooFastResponseCount}문항</span>
+                </div>
+              </div>
+              <div className="area-response-meter" aria-hidden="true">
+                <span />
+              </div>
+              <ChartContainer config={areaDetailChartConfig} className="area-response-chart area-response-chart--stacked">
+                <AreaChart data={chartData} margin={{ bottom: 4, left: 4, right: 16, top: 8 }}>
+                  <defs>
+                    <linearGradient id="reactionTimeFill" x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="5%" stopColor="var(--color-reactionTime)" stopOpacity={0.16} />
+                      <stop offset="95%" stopColor="var(--color-reactionTime)" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" strokeOpacity={0.42} vertical={false} />
+                  <XAxis
+                    axisLine={false}
+                    dataKey="round"
+                    interval={2}
+                    padding={{ left: 8, right: 18 }}
+                    tick={{ fill: 'var(--muted)', fontSize: 11, fontWeight: 700 }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    domain={[0, 1000]}
+                    ticks={[0, 500, 1000]}
+                    tick={{ fill: 'var(--muted)', fontSize: 11, fontWeight: 700 }}
+                    tickLine={false}
+                    width={38}
+                  />
+                  <ReferenceLine
+                    stroke="var(--text-h)"
+                    strokeDasharray="4 4"
+                    strokeOpacity={0.32}
+                    strokeWidth={1}
+                    y={robustSummary.meanReactionTime}
+                  />
+                  <Area
+                    activeDot={false}
+                    dataKey="reactionTime"
+                    fill="url(#reactionTimeFill)"
+                    stroke="var(--color-reactionTime)"
+                    strokeOpacity={0.86}
+                    strokeWidth={1.8}
+                    type="monotone"
+                  />
+                </AreaChart>
+              </ChartContainer>
+            </section>
+          </CardContent>
+        </Card>
+      </div>
+    </section>
   );
 }
 
@@ -597,8 +1081,8 @@ function RoundStatisticsDashboard({
 }
 
 type AreaNavigationProps = {
-  activeArea: string;
-  onAreaChange: (areaId: string) => void;
+  activeArea: AreaId;
+  onAreaChange: (areaId: AreaId) => void;
 };
 
 function AreaNavigation({ activeArea, onAreaChange }: AreaNavigationProps) {
@@ -632,7 +1116,7 @@ export function OverallStatisticsPage() {
   const [isChildListOpen, setIsChildListOpen] = useState(false);
   const [isNavbarCollapsed, setIsNavbarCollapsed] = useState(false);
   const [activeStatisticsTab, setActiveStatisticsTab] = useState<StatisticsTabId>('overall');
-  const [activeArea, setActiveArea] = useState('problem-solving');
+  const [activeArea, setActiveArea] = useState<AreaId>('problem-solving');
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => {
     const today = new Date();
@@ -705,6 +1189,13 @@ export function OverallStatisticsPage() {
   };
   const saveDifficultySettings = () => {
     setDifficultySaveMessage('다음 게임 난이도를 저장했습니다.');
+  };
+  const openAreaDetail = (areaId: AreaId) => {
+    setActiveArea(areaId);
+    setActiveStatisticsTab('cumulative');
+  };
+  const closeAreaDetail = () => {
+    setActiveStatisticsTab('overall');
   };
 
   if (isChildListOpen) {
@@ -833,7 +1324,7 @@ export function OverallStatisticsPage() {
                 />
               </div>
 
-              <AreaNavigation activeArea={activeArea} onAreaChange={setActiveArea} />
+              <AreaNavigation activeArea={activeArea} onAreaChange={openAreaDetail} />
             </section>
           </TabsContent>
 
@@ -859,7 +1350,7 @@ export function OverallStatisticsPage() {
                 />
               </div>
 
-              <AreaNavigation activeArea={activeArea} onAreaChange={setActiveArea} />
+              <AreaNavigation activeArea={activeArea} onAreaChange={openAreaDetail} />
             </section>
           </TabsContent>
 
@@ -871,20 +1362,7 @@ export function OverallStatisticsPage() {
           </TabsContent>
 
           <TabsContent className="statistics-panel" value="cumulative">
-            <section className="overall-dashboard" aria-labelledby="cumulative-title">
-              <header className="dashboard-header">
-                <div className="dashboard-title-group">
-                  <Typography
-                    as="h1"
-                    className="dashboard-title"
-                    id="cumulative-title"
-                    variant="h1"
-                  >
-                    누적 통계
-                  </Typography>
-                </div>
-              </header>
-            </section>
+            <AreaDetailCharts areaId={activeArea} onBack={closeAreaDetail} />
           </TabsContent>
         </div>
       </Tabs>
