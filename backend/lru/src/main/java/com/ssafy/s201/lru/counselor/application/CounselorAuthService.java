@@ -1,0 +1,124 @@
+package com.ssafy.s201.lru.counselor.application;
+
+import com.ssafy.s201.lru.counselor.infrastructure.CounselorAuthRepository;
+import com.ssafy.s201.lru.counselor.infrastructure.CounselorAuthRepository.CounselorRow;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.CheckEmailResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.SignUpRequest;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.SignUpResponse;
+import com.ssafy.s201.lru.global.exception.BusinessException;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class CounselorAuthService {
+
+    private static final int MIN_PASSWORD_LENGTH = 8;
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    private static final Pattern LETTER_PATTERN = Pattern.compile("[A-Za-z]");
+    private static final Pattern DIGIT_PATTERN = Pattern.compile("\\d");
+    private static final Pattern SPECIAL_CHARACTER_PATTERN = Pattern.compile("[^A-Za-z0-9]");
+
+    private final CounselorAuthRepository repository;
+    private final PasswordEncoder passwordEncoder;
+
+    public CounselorAuthService(
+            CounselorAuthRepository repository,
+            PasswordEncoder passwordEncoder
+    ) {
+        this.repository = repository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Transactional
+    public SignUpResponse signUp(SignUpRequest request) {
+        validateSignUpRequest(request);
+
+        String email = normalizeEmail(request.email());
+        if (repository.existsByEmail(email)) {
+            throw emailAlreadyExists();
+        }
+
+        String passwordHash = passwordEncoder.encode(request.password());
+        CounselorRow counselor = repository.insert(email, passwordHash);
+
+        return new SignUpResponse(
+                counselor.counselorId(),
+                counselor.email(),
+                counselor.createdAt()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public CheckEmailResponse checkEmail(String email) {
+        validateEmail(email);
+
+        boolean exists = repository.existsByEmail(normalizeEmail(email));
+        return new CheckEmailResponse(!exists);
+    }
+
+    private void validateSignUpRequest(SignUpRequest request) {
+        if (request == null) {
+            throw validationError("body", "required");
+        }
+        validateEmail(request.email());
+        validatePassword(request.password());
+    }
+
+    private void validateEmail(String email) {
+        if (isBlank(email)) {
+            throw validationError("email", "required");
+        }
+        if (!EMAIL_PATTERN.matcher(email.trim()).matches()) {
+            throw validationError("email", "invalid_format");
+        }
+    }
+
+    private void validatePassword(String password) {
+        if (isBlank(password)) {
+            throw validationError("password", "required");
+        }
+        if (password.length() < MIN_PASSWORD_LENGTH) {
+            throw validationError("password", "too_short");
+        }
+        if (!LETTER_PATTERN.matcher(password).find()) {
+            throw validationError("password", "letter_required");
+        }
+        if (!DIGIT_PATTERN.matcher(password).find()) {
+            throw validationError("password", "digit_required");
+        }
+        if (!SPECIAL_CHARACTER_PATTERN.matcher(password).find()) {
+            throw validationError("password", "special_character_required");
+        }
+    }
+
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase();
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private BusinessException validationError(String field, String reason) {
+        return new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Invalid request value.",
+                List.of(Map.of("field", field, "reason", reason))
+        );
+    }
+
+    private BusinessException emailAlreadyExists() {
+        return new BusinessException(
+                HttpStatus.CONFLICT,
+                "COUNSELOR_EMAIL_ALREADY_EXISTS",
+                "Counselor email already exists.",
+                List.of(Map.of("field", "email", "reason", "already_exists"))
+        );
+    }
+}
