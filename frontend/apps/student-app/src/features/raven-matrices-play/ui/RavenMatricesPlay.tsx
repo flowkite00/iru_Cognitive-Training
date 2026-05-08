@@ -5,22 +5,25 @@ import {
   LayoutChangeEvent,
   PanResponder,
   Pressable,
-  StyleSheet,
   Text,
   View,
   type ImageSourcePropType,
   type PanResponderGestureState,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 
+import { styles } from './RavenMatricesPlay.styles';
 import type { RavenMatricesOption } from '../model/types';
 import type { UseRavenMatricesPlayResult } from '../model/useRavenMatricesPlay';
 
-const TILE_SIZE = 116;
-const TILE_GAP = 10;
-const BOARD_FRAME_SIZE = TILE_SIZE * 3 + TILE_GAP * 2 + 36;
-const OPTION_TILE_SIZE = Math.floor((BOARD_FRAME_SIZE - TILE_GAP) / 2);
-const OPTION_FRAME_WIDTH = OPTION_TILE_SIZE * 2 + TILE_GAP;
 const DROP_TARGET_HIT_SLOP = 24;
+
+type RavenMatricesPlayProps = UseRavenMatricesPlayResult & {
+  optionPanelStyle?: StyleProp<ViewStyle>;
+  showInstruction?: boolean;
+  startPractice?: () => void;
+};
 
 type DropTargetRect = {
   height: number;
@@ -46,10 +49,13 @@ export function RavenMatricesPlay({
   isInteractionLocked,
   isPreparingAssets,
   isSessionComplete,
+  optionPanelStyle,
   phase,
   placedChoiceId,
+  showInstruction = false,
   startGame,
-}: UseRavenMatricesPlayResult) {
+  startPractice,
+}: RavenMatricesPlayProps) {
   const dropTargetRef = useRef<View>(null);
   const contentRef = useRef<View>(null);
   const dropTargetRectRef = useRef<DropTargetRect | null>(null);
@@ -125,6 +131,7 @@ export function RavenMatricesPlay({
         boardImage={boardImage}
         isPreparingAssets={isPreparingAssets}
         onStart={startGame}
+        onStartPractice={startPractice}
         optionImages={introOptionImages}
       />
     );
@@ -146,12 +153,14 @@ export function RavenMatricesPlay({
         dropTargetRef={dropTargetRef}
         isDropTargetActive={isDropTargetActive}
         onLayout={measureDropTarget}
+        showInstruction={showInstruction}
       />
       <RavenMatricesOptionSection
         dragScale={dragScale}
         isInteractionLocked={isInteractionLocked}
         onDragStateChange={handleDragStateChange}
         onOptionDrop={handleOptionDrop}
+        panelStyle={optionPanelStyle}
         options={currentProblem.options}
         placedChoiceId={placedChoiceId}
       />
@@ -163,6 +172,7 @@ type RavenMatricesIntroSectionProps = {
   boardImage: ImageSourcePropType;
   isPreparingAssets: boolean;
   onStart: () => void;
+  onStartPractice?: () => void;
   optionImages: readonly ImageSourcePropType[];
 };
 
@@ -170,6 +180,7 @@ function RavenMatricesIntroSection({
   boardImage,
   isPreparingAssets,
   onStart,
+  onStartPractice,
   optionImages,
 }: RavenMatricesIntroSectionProps) {
   return (
@@ -202,6 +213,21 @@ function RavenMatricesIntroSection({
         </View>
       </View>
 
+      <View style={styles.introButtonRow}>
+        {onStartPractice ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={isPreparingAssets}
+            onPress={onStartPractice}
+            style={({ pressed }) => [
+              styles.secondaryButton,
+              isPreparingAssets && styles.startButtonDisabled,
+              pressed && !isPreparingAssets && styles.buttonPressed,
+            ]}
+          >
+            <Text style={styles.secondaryButtonText}>연습문제</Text>
+          </Pressable>
+        ) : null}
       <Pressable
         accessibilityLabel="start raven matrices game"
         accessibilityRole="button"
@@ -218,6 +244,7 @@ function RavenMatricesIntroSection({
           {isPreparingAssets ? '준비 중...' : KOREAN_TEXT.start}
         </Text>
       </Pressable>
+      </View>
     </View>
   );
 }
@@ -227,6 +254,7 @@ type RavenMatricesBoardSectionProps = {
   dropTargetRef: RefObject<View | null>;
   isDropTargetActive: boolean;
   onLayout: () => void;
+  showInstruction?: boolean;
 };
 
 function RavenMatricesBoardSection({
@@ -234,12 +262,17 @@ function RavenMatricesBoardSection({
   dropTargetRef,
   isDropTargetActive,
   onLayout,
+  showInstruction = false,
 }: RavenMatricesBoardSectionProps) {
   return (
     <View style={styles.leftPanel}>
-      <View style={styles.titleBlock}>
-        <Text style={styles.title}>{KOREAN_TEXT.instruction}</Text>
-      </View>
+      {showInstruction ? (
+        <View style={styles.titleBlock}>
+          <Text style={styles.title}>{KOREAN_TEXT.instruction}</Text>
+        </View>
+      ) : (
+        <View style={styles.practiceTitleSpacer} />
+      )}
 
       <View
         collapsable={false}
@@ -266,6 +299,7 @@ type RavenMatricesOptionSectionProps = {
   onDragStateChange: (isDragging: boolean, gestureState?: PanResponderGestureState) => void;
   onOptionDrop: (option: RavenMatricesOption, gestureState: PanResponderGestureState) => boolean;
   options: readonly RavenMatricesOption[];
+  panelStyle?: StyleProp<ViewStyle>;
   placedChoiceId: number | null;
 };
 
@@ -275,10 +309,11 @@ function RavenMatricesOptionSection({
   onDragStateChange,
   onOptionDrop,
   options,
+  panelStyle,
   placedChoiceId,
 }: RavenMatricesOptionSectionProps) {
   return (
-    <View style={styles.rightPanel}>
+    <View style={[styles.rightPanel, panelStyle]}>
       <View style={styles.optionGrid}>
         {options.map((option) => (
           <RavenMatricesOptionCard
@@ -413,222 +448,3 @@ function isPointInsideDropTarget(x: number, y: number, target: DropTargetRect | 
     y <= target.y + target.height + DROP_TARGET_HIT_SLOP
   );
 }
-
-const styles = StyleSheet.create({
-  boardCard: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#fffef8',
-    borderColor: '#2b2b29',
-    borderRadius: 26,
-    borderWidth: 2,
-    height: BOARD_FRAME_SIZE,
-    justifyContent: 'center',
-    marginLeft: 40,
-    overflow: 'hidden',
-    padding: 18,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    width: BOARD_FRAME_SIZE,
-  },
-  boardCardDropActive: {
-    backgroundColor: '#fff8d7',
-    borderColor: '#d9a548',
-    shadowOpacity: 0.16,
-  },
-  boardImage: {
-    height: '100%',
-    width: '100%',
-  },
-  boardImageFrame: {
-    flex: 1,
-    position: 'relative',
-  },
-  buttonPressed: {
-    opacity: 0.75,
-    transform: [{ scale: 0.98 }],
-  },
-  content: {
-    alignItems: 'flex-start',
-    columnGap: 18,
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingBottom: 20,
-    paddingHorizontal: 32,
-    paddingTop: 16,
-  },
-  introAreaText: {
-    color: '#8a7f53',
-    fontSize: 18,
-    fontWeight: '800',
-    marginBottom: 10,
-  },
-  introBoardImage: {
-    height: '100%',
-    width: '100%',
-  },
-  introContainer: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 48,
-    paddingVertical: 28,
-  },
-  introDescription: {
-    color: '#4d4d4d',
-    fontSize: 18,
-    fontWeight: '600',
-    lineHeight: 28,
-    marginBottom: 26,
-    maxWidth: 700,
-    textAlign: 'center',
-  },
-  introPreviewBoard: {
-    backgroundColor: '#fffef8',
-    borderColor: '#2b2b29',
-    borderRadius: 22,
-    borderWidth: 2,
-    height: 220,
-    overflow: 'hidden',
-    padding: 12,
-    width: 220,
-  },
-  introPreviewOptionCard: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#2f2c24',
-    borderRadius: 20,
-    borderWidth: 2,
-    height: 128,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    width: 128,
-  },
-  introPreviewOptionImage: {
-    height: '100%',
-    width: '100%',
-  },
-  introPreviewOptions: {
-    flexDirection: 'row',
-    gap: 18,
-  },
-  introPreviewRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 28,
-    marginBottom: 30,
-  },
-  introTitle: {
-    color: '#1d1d1b',
-    fontSize: 34,
-    fontWeight: '900',
-    marginBottom: 14,
-    textAlign: 'center',
-  },
-  leftPanel: {
-    gap: 16,
-    width: BOARD_FRAME_SIZE,
-  },
-  optionBadge: {
-    alignItems: 'center',
-    backgroundColor: '#f2eddc',
-    borderRadius: 999,
-    height: 28,
-    justifyContent: 'center',
-    left: 12,
-    position: 'absolute',
-    top: 12,
-    width: 28,
-    zIndex: 1,
-  },
-  optionBadgePlaced: {
-    backgroundColor: '#ffe98f',
-  },
-  optionBadgeText: {
-    color: '#2f2c24',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  optionBadgeTextPlaced: {
-    color: '#2f2c24',
-  },
-  optionCard: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#2f2c24',
-    borderRadius: 22,
-    borderWidth: 2,
-    height: OPTION_TILE_SIZE,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    position: 'relative',
-    width: OPTION_TILE_SIZE,
-  },
-  optionCardLocked: {
-    opacity: 0.35,
-  },
-  optionCardDragging: {
-    elevation: 8,
-    shadowColor: '#2f2c24',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    zIndex: 10,
-  },
-  optionCardPlaced: {
-    backgroundColor: '#2f2c24',
-    borderColor: '#f4de7f',
-    borderWidth: 5,
-    shadowColor: '#2f2c24',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.18,
-    shadowRadius: 18,
-  },
-  optionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: TILE_GAP,
-    width: OPTION_FRAME_WIDTH,
-  },
-  optionImage: {
-    height: '100%',
-    position: 'absolute',
-    width: '100%',
-  },
-  optionImagePlaced: {
-    opacity: 0.98,
-  },
-  rightPanel: {
-    alignSelf: 'flex-start',
-    marginTop: 52,
-    transform: [{ translateX: -30 }],
-    width: OPTION_FRAME_WIDTH,
-  },
-  startButton: {
-    alignItems: 'center',
-    backgroundColor: '#242424',
-    borderRadius: 16,
-    minWidth: 200,
-    paddingHorizontal: 28,
-    paddingVertical: 16,
-  },
-  startButtonDisabled: {
-    opacity: 0.58,
-  },
-  startButtonText: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  title: {
-    color: '#1d1d1b',
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  titleBlock: {
-    gap: 4,
-    paddingLeft: 40,
-  },
-});

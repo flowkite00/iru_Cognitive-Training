@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 
+import puzzleIntroBoardImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 문제.png';
+import puzzleIntroOptionAnswerImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 선택지1(정답).png';
+import puzzleIntroOptionImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 선택지2.png';
 import { readBackendImageChoiceProblems } from '@/src/features/session-flow/model/imageChoicePayload';
 import { getBackendTrainingGameLevels } from '@/src/features/session-flow/model/store';
 import { useBackendImageChoiceGame } from '@/src/features/session-flow/model/useBackendImageChoiceGame';
@@ -13,6 +16,11 @@ import type {
 } from './types';
 
 const OPTION_SCALE = 1;
+const INTRO_BOARD_IMAGE = puzzleIntroBoardImage as ImageSourcePropType;
+const INTRO_OPTION_IMAGES = [
+  puzzleIntroOptionAnswerImage,
+  puzzleIntroOptionImage,
+] as readonly ImageSourcePropType[];
 
 export type UsePuzzleMatchPlayResult = {
   boardImage: ImageSourcePropType;
@@ -31,7 +39,6 @@ export type UsePuzzleMatchPlayResult = {
 
 export function usePuzzleMatchPlay(): UsePuzzleMatchPlayResult {
   const problems = useMemo(() => readBackendRavenPuzzleProblems(), []);
-  const fixedIntroProblem = useMemo(() => getFixedIntroProblem(problems), [problems]);
   const game = useBackendImageChoiceGame<PuzzleMatchOption, PuzzleMatchProblem>({
     areaId: 'problem-solving',
     problems,
@@ -39,27 +46,9 @@ export function usePuzzleMatchPlay(): UsePuzzleMatchPlayResult {
 
   return {
     ...game,
-    boardImage: fixedIntroProblem.boardImage,
-    introOptionImages: fixedIntroProblem.options.slice(0, 2).map((option) => option.image),
+    boardImage: INTRO_BOARD_IMAGE,
+    introOptionImages: INTRO_OPTION_IMAGES,
   };
-}
-
-function getFixedIntroProblem(problems: readonly PuzzleMatchProblem[]): PuzzleMatchProblem {
-  return [...problems].sort(comparePuzzleMatchProblemsForIntro)[0] ?? problems[0];
-}
-
-function comparePuzzleMatchProblemsForIntro(
-  first: PuzzleMatchProblem,
-  second: PuzzleMatchProblem,
-) {
-  const firstId = Number(first.questionId);
-  const secondId = Number(second.questionId);
-
-  if (Number.isFinite(firstId) && Number.isFinite(secondId)) {
-    return firstId - secondId;
-  }
-
-  return first.questionId.localeCompare(second.questionId);
 }
 
 function readBackendRavenPuzzleProblems(): PuzzleMatchProblem[] {

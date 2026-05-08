@@ -1,0 +1,444 @@
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioSource,
+  type AudioStatus,
+} from 'expo-audio';
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+
+import yellowStarImage from '@/assets/images/star-position/yellow-star.png';
+import starPositionCorrectAudio from '@/assets/sounds/practice/star-position/correct.mp3';
+import starPositionMemorizeGuideAudio from '@/assets/sounds/practice/star-position/memorize-guide.mp3';
+import starPositionRecallGuideAudio from '@/assets/sounds/practice/star-position/recall-guide.mp3';
+import starPositionWrongAudio from '@/assets/sounds/practice/star-position/wrong.mp3';
+import { GameLayout } from '@/src/widgets/game-layout';
+
+import { styles } from './StarPositionMemoryPlay.styles';
+
+type PracticePhase = 'memorize' | 'recall' | 'feedback' | 'complete';
+type PracticeInstructionKey = 'memorize' | 'recall';
+
+type PracticeFeedback = {
+  audio: AudioSource | null;
+  isCorrect: boolean;
+  message: string;
+};
+
+const STAR_POSITION_GAME_ROUTE = '/games/memory/star-position' as Href;
+
+const PRACTICE_SLOT_INDICES = [0, 1, 2] as const;
+const PRACTICE_TARGET_SLOT_INDICES = [0, 2, 1] as const;
+const CUE_DISPLAY_MS = 1000;
+const CUE_GAP_MS = 260;
+
+const STAR_POSITION_MEMORIZE_AUDIO: AudioSource = starPositionMemorizeGuideAudio;
+const STAR_POSITION_RECALL_AUDIO: AudioSource = starPositionRecallGuideAudio;
+const STAR_POSITION_CORRECT_AUDIO: AudioSource = starPositionCorrectAudio;
+const STAR_POSITION_WRONG_AUDIO: AudioSource = starPositionWrongAudio;
+
+const KOREAN_TEXT = {
+  area: '기억력',
+  completeBody:
+    '별 3개의 위치를 순서대로 잘 기억했어요. 이제 게임으로 돌아가서 별 위치 기억하기를 시작해볼게요.',
+  completeTitle: '연습 완료',
+  correctMessage: '별이 있던 자리를 순서대로 잘 눌렀어요.',
+  correctTitle: '맞았어요!',
+  goToGame: '게임으로 돌아가기',
+  recallGuide: '별이 있던 자리를 순서대로 눌러보세요.',
+  retry: '다시 해보기',
+  wrongMessage: '괜찮아요. 반짝이는 정답 별을 다시 눌러보세요.',
+  wrongTitle: '다시 눌러볼게요',
+} as const;
+
+export function StarPositionMemoryPracticeScreen() {
+  const [phase, setPhase] = useState<PracticePhase>('memorize');
+  const [cueStep, setCueStep] = useState(0);
+  const [selectedSlotIndices, setSelectedSlotIndices] = useState<number[]>([]);
+  const [correctionSlotIndex, setCorrectionSlotIndex] = useState<number | null>(null);
+  const [completedInstructionKeys, setCompletedInstructionKeys] = useState<
+    Partial<Record<PracticeInstructionKey, boolean>>
+  >({});
+  const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
+  const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
+  const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
+  const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
+
+  const currentInstructionKey = useMemo<PracticeInstructionKey | null>(() => {
+    if (phase === 'memorize' && !completedInstructionKeys.memorize) {
+      return 'memorize';
+    }
+
+    if (phase === 'recall' && !completedInstructionKeys.recall) {
+      return 'recall';
+    }
+
+    return null;
+  }, [completedInstructionKeys, phase]);
+
+  const currentInstructionAudio = useMemo(() => {
+    if (currentInstructionKey === 'memorize') {
+      return STAR_POSITION_MEMORIZE_AUDIO;
+    }
+
+    if (currentInstructionKey === 'recall') {
+      return STAR_POSITION_RECALL_AUDIO;
+    }
+
+    return null;
+  }, [currentInstructionKey]);
+
+  const isInstructionComplete =
+    currentInstructionKey == null ||
+    currentInstructionAudio == null ||
+    completedInstructionKeys[currentInstructionKey] === true;
+  const visibleCueSlotIndex =
+    phase === 'memorize' && cueStep % 2 === 0
+      ? PRACTICE_TARGET_SLOT_INDICES[Math.floor(cueStep / 2)]
+      : null;
+  const expectedSlotIndex = PRACTICE_TARGET_SLOT_INDICES[selectedSlotIndices.length];
+  const remainingCount = phase === 'complete' ? 0 : 1;
+
+  const returnToGame = useCallback(() => {
+    router.replace(STAR_POSITION_GAME_ROUTE);
+  }, []);
+
+  const restartPractice = useCallback(() => {
+    setPhase('memorize');
+    setCueStep(0);
+    setSelectedSlotIndices([]);
+    setCorrectionSlotIndex(null);
+    setCompletedInstructionKeys({});
+    setFeedback(null);
+    setIsFeedbackAudioComplete(true);
+  }, []);
+
+  const completeInstruction = useCallback((instructionKey: PracticeInstructionKey) => {
+    setCompletedInstructionKeys((currentKeys) => ({
+      ...currentKeys,
+      [instructionKey]: true,
+    }));
+  }, []);
+
+  const showFeedback = useCallback((nextFeedback: PracticeFeedback) => {
+    setFeedback(nextFeedback);
+    setIsFeedbackAudioComplete(nextFeedback.audio == null);
+    setPhase('feedback');
+  }, []);
+
+  const retryCurrentSlot = useCallback(() => {
+    setFeedback(null);
+    setPhase('recall');
+  }, []);
+
+  const handleSlotPress = useCallback(
+    (slotIndex: number) => {
+      if (phase !== 'recall' || !isInstructionComplete || expectedSlotIndex == null) {
+        return;
+      }
+
+      if (slotIndex !== expectedSlotIndex) {
+        setCorrectionSlotIndex(expectedSlotIndex);
+        showFeedback({
+          audio: STAR_POSITION_WRONG_AUDIO,
+          isCorrect: false,
+          message: KOREAN_TEXT.wrongMessage,
+        });
+        return;
+      }
+
+      const nextSelectedSlotIndices = [...selectedSlotIndices, slotIndex];
+      setSelectedSlotIndices(nextSelectedSlotIndices);
+      setCorrectionSlotIndex(null);
+
+      if (nextSelectedSlotIndices.length >= PRACTICE_TARGET_SLOT_INDICES.length) {
+        showFeedback({
+          audio: STAR_POSITION_CORRECT_AUDIO,
+          isCorrect: true,
+          message: KOREAN_TEXT.correctMessage,
+        });
+      }
+    },
+    [
+      expectedSlotIndex,
+      isInstructionComplete,
+      phase,
+      selectedSlotIndices,
+      showFeedback,
+    ],
+  );
+
+  const completePractice = useCallback(() => {
+    setFeedback(null);
+    setPhase('complete');
+  }, []);
+
+  useEffect(() => {
+    instructionAudioPlayerRef.current?.remove();
+    instructionAudioPlayerRef.current = null;
+
+    if (currentInstructionKey == null) {
+      return undefined;
+    }
+
+    if (currentInstructionAudio == null) {
+      return undefined;
+    }
+
+    void setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+    });
+
+    const player = createAudioPlayer(currentInstructionAudio, {
+      keepAudioSessionActive: true,
+      updateInterval: 250,
+    });
+    let hasCompletedInstruction = false;
+    const markInstructionComplete = () => {
+      if (hasCompletedInstruction) {
+        return;
+      }
+
+      hasCompletedInstruction = true;
+      completeInstruction(currentInstructionKey);
+    };
+    const subscription = player.addListener(
+      'playbackStatusUpdate',
+      (status: AudioStatus) => {
+        if (
+          status.didJustFinish ||
+          (status.duration > 0 && status.currentTime >= status.duration)
+        ) {
+          markInstructionComplete();
+        }
+      },
+    );
+
+    instructionAudioPlayerRef.current = player;
+    player.play();
+
+    return () => {
+      subscription.remove();
+      if (instructionAudioPlayerRef.current === player) {
+        instructionAudioPlayerRef.current = null;
+      }
+      player.remove();
+    };
+  }, [completeInstruction, currentInstructionAudio, currentInstructionKey]);
+
+  useEffect(() => {
+    if (phase !== 'memorize' || !isInstructionComplete) {
+      return undefined;
+    }
+
+    const totalCueSteps = PRACTICE_TARGET_SLOT_INDICES.length * 2;
+    if (cueStep >= totalCueSteps) {
+      const timeout = setTimeout(() => {
+        setPhase('recall');
+      }, CUE_GAP_MS);
+
+      return () => clearTimeout(timeout);
+    }
+
+    const timeout = setTimeout(() => {
+      setCueStep((currentStep) => currentStep + 1);
+    }, cueStep % 2 === 0 ? CUE_DISPLAY_MS : CUE_GAP_MS);
+
+    return () => clearTimeout(timeout);
+  }, [cueStep, isInstructionComplete, phase]);
+
+  useEffect(() => {
+    feedbackAudioPlayerRef.current?.remove();
+    feedbackAudioPlayerRef.current = null;
+
+    if (phase !== 'feedback' || feedback?.audio == null) {
+      return undefined;
+    }
+
+    void setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+    });
+
+    const player = createAudioPlayer(feedback.audio, {
+      keepAudioSessionActive: true,
+      updateInterval: 250,
+    });
+    let hasCompletedFeedback = false;
+    const completeFeedbackAudio = () => {
+      if (hasCompletedFeedback) {
+        return;
+      }
+
+      hasCompletedFeedback = true;
+      setIsFeedbackAudioComplete(true);
+    };
+    const subscription = player.addListener(
+      'playbackStatusUpdate',
+      (status: AudioStatus) => {
+        if (
+          status.didJustFinish ||
+          (status.duration > 0 && status.currentTime >= status.duration)
+        ) {
+          completeFeedbackAudio();
+        }
+      },
+    );
+
+    feedbackAudioPlayerRef.current = player;
+    player.play();
+
+    return () => {
+      subscription.remove();
+      if (feedbackAudioPlayerRef.current === player) {
+        feedbackAudioPlayerRef.current = null;
+      }
+      player.remove();
+    };
+  }, [feedback?.audio, phase]);
+
+  return (
+    <GameLayout
+      activeGameId="star-position"
+      areaId="memory"
+      isAttentionMonitoringActive={false}
+      isAreaComplete={false}
+      onPracticeExit={phase === 'complete' ? undefined : returnToGame}
+      practiceExitLabel={KOREAN_TEXT.goToGame}
+      questionTimer={undefined}
+      remainingQuestionCount={remainingCount}
+      showTimer={false}
+      skin="attention"
+      totalTimer={undefined}
+    >
+      <View style={styles.gameShell}>
+        <View style={styles.boardFrame}>
+          {phase === 'memorize' || phase === 'recall' || phase === 'feedback' ? (
+            <>
+              <Text style={styles.guideText}>
+                {phase === 'memorize'
+                  ? '별이 나오는 자리를 잘 기억해보세요.'
+                  : KOREAN_TEXT.recallGuide}
+              </Text>
+
+              <View style={styles.slotRow}>
+                {PRACTICE_SLOT_INDICES.map((slotIndex) => {
+                  const isVisibleCue = visibleCueSlotIndex === slotIndex;
+                  const isSelected = selectedSlotIndices.includes(slotIndex);
+                  const isCorrectionSlot = correctionSlotIndex === slotIndex;
+                  const shouldShowSelected = isSelected && correctionSlotIndex == null;
+                  const isInputEnabled =
+                    phase === 'recall' && isInstructionComplete && feedback == null;
+
+                  return (
+                    <Pressable
+                      accessibilityLabel={`star position slot ${slotIndex + 1}`}
+                      accessibilityRole="button"
+                      disabled={!isInputEnabled}
+                      key={slotIndex}
+                      onPress={() => handleSlotPress(slotIndex)}
+                      style={({ pressed }) => [
+                        styles.slotButton,
+                        pressed && isInputEnabled && styles.buttonPressed,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.slotDiamond,
+                          phase !== 'memorize' && styles.slotDiamondRecall,
+                        ]}
+                      >
+                        <View style={styles.slotDiamondInner}>
+                          <View
+                            style={[
+                              styles.slotImageAligner,
+                              (isVisibleCue || shouldShowSelected || isCorrectionSlot) &&
+                                styles.slotImageGlow,
+                              isCorrectionSlot && styles.slotImageCorrectionGlow,
+                            ]}
+                          >
+                            <Image
+                              contentFit="contain"
+                              source={yellowStarImage}
+                              style={[
+                                styles.slotImage,
+                                isVisibleCue && styles.slotImageActive,
+                                shouldShowSelected && styles.slotImageSelected,
+                                isCorrectionSlot && styles.slotImageCorrection,
+                              ]}
+                            />
+                          </View>
+                        </View>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
+
+          {phase === 'feedback' && feedback ? (
+            <View
+              style={[
+                styles.feedbackPanel,
+                feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.feedbackTitle,
+                  feedback.isCorrect ? styles.correctText : styles.wrongText,
+                ]}
+              >
+                {feedback.isCorrect ? KOREAN_TEXT.correctTitle : KOREAN_TEXT.wrongTitle}
+              </Text>
+              <Text style={styles.feedbackMessage}>{feedback.message}</Text>
+              <Pressable
+                disabled={!isFeedbackAudioComplete}
+                onPress={feedback.isCorrect ? completePractice : retryCurrentSlot}
+                style={({ pressed }) => [
+                  styles.startButton,
+                  !isFeedbackAudioComplete && styles.startButtonDisabled,
+                  pressed && isFeedbackAudioComplete && styles.buttonPressed,
+                ]}
+              >
+                <Text style={styles.startButtonText}>
+                  {feedback.isCorrect ? KOREAN_TEXT.completeTitle : '정답 다시 누르기'}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {phase === 'complete' ? (
+            <View style={styles.centerContent}>
+              <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
+              <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>
+              <Text style={styles.description}>{KOREAN_TEXT.completeBody}</Text>
+              <View style={styles.actionRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={restartPractice}
+                  style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                >
+                  <Text style={styles.secondaryButtonText}>{KOREAN_TEXT.retry}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={returnToGame}
+                  style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+                >
+                  <Text style={styles.startButtonText}>{KOREAN_TEXT.goToGame}</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </GameLayout>
+  );
+}

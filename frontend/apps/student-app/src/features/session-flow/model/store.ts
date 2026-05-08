@@ -84,6 +84,7 @@ export type PrivacyConsentState = {
 };
 
 type PersistedSessionFlowState = {
+  affiliation: string | null;
   ageSession: AgeSession | null;
   attentionUploadPayload: SessionAttentionUploadPayload | null;
   faceRecognitionResult: FaceRecognitionResult | null;
@@ -96,6 +97,7 @@ const STORAGE_FILE_NAME = 'student-session-flow.json';
 export const PRIVACY_CONSENT_VERSION = 'student-app-privacy-v1';
 const persistedState = readPersistedSessionFlowState();
 
+let currentAffiliation: string | null = persistedState.affiliation;
 let currentAgeSession: AgeSession | null = persistedState.ageSession;
 let currentLearningSessionSelection: LearningSessionSelection | null =
   persistedState.learningSessionSelection;
@@ -144,6 +146,7 @@ export type TrainingFlowCompletionTarget =
     };
 
 export function saveAgeSession(session: AgeSession) {
+  currentAffiliation = normalizeAffiliation(session.affiliation);
   currentAgeSession = session;
   currentLearningSessionSelection = null;
   currentFaceRecognitionResult = null;
@@ -154,6 +157,15 @@ export function saveAgeSession(session: AgeSession) {
 
 export function getAgeSession() {
   return currentAgeSession;
+}
+
+export function saveAffiliation(affiliation: string | null) {
+  currentAffiliation = normalizeAffiliation(affiliation);
+  persistSessionFlowState();
+}
+
+export function getSavedAffiliation() {
+  return currentAffiliation;
 }
 
 export function clearAgeSession() {
@@ -780,8 +792,12 @@ function readPersistedSessionFlowState(): PersistedSessionFlowState {
     }
 
     const storedState = JSON.parse(file.textSync()) as Partial<PersistedSessionFlowState>;
+    const restoredAffiliation =
+      normalizeAffiliation(storedState.affiliation) ??
+      normalizeAffiliation(storedState.ageSession?.affiliation ?? null);
 
     return {
+      affiliation: restoredAffiliation,
       ageSession: storedState.ageSession ?? null,
       attentionUploadPayload: storedState.attentionUploadPayload ?? null,
       faceRecognitionResult: storedState.faceRecognitionResult ?? null,
@@ -814,6 +830,7 @@ function persistSessionFlowState() {
 
     file.write(
       JSON.stringify({
+        affiliation: currentAffiliation,
         ageSession: currentAgeSession,
         attentionUploadPayload: currentAttentionUploadPayload,
         faceRecognitionResult: currentFaceRecognitionResult,
@@ -833,6 +850,7 @@ function getSessionFlowFile() {
 
 function createEmptyPersistedSessionFlowState(): PersistedSessionFlowState {
   return {
+    affiliation: null,
     ageSession: null,
     attentionUploadPayload: null,
     faceRecognitionResult: null,
@@ -840,4 +858,10 @@ function createEmptyPersistedSessionFlowState(): PersistedSessionFlowState {
     privacyConsent: null,
     trainingFlow: null,
   };
+}
+
+function normalizeAffiliation(affiliation: string | null | undefined) {
+  const trimmedAffiliation = affiliation?.trim();
+
+  return trimmedAffiliation ? trimmedAffiliation : null;
 }

@@ -1,19 +1,36 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 
 import targetImage from '@/assets/images/games/attention/sound-tap/candy.png';
 import nonTargetImage from '@/assets/images/games/attention/sound-tap/icecream.png';
 
+import { styles } from './SoundTapPlay.styles';
 import type { UseSoundTapPlayResult } from '../model/useSoundTapPlay';
+
+type SoundTapPlayProps = UseSoundTapPlayResult & {
+  introMode?: 'game' | 'practice';
+  returnToGame?: () => void;
+  startPractice?: () => void;
+};
 
 const KOREAN_TEXT = {
   area: '주의력',
-  title: '소리 나면 탭하기',
-  start: '시작하기',
-  waiting: '소리를 기다려요',
-  target: '표적',
-  nonTarget: '비표적',
-  tapNow: '지금 톡!',
   hold: '기다려요',
+  nonTarget: '아이스크림',
+  start: '시작하기',
+  tapNow: '지금 탭!',
+  target: '사탕',
+  title: '소리나면 탭하기',
+  waiting: '소리를 기다려요',
+} as const;
+
+const PRACTICE_TEXT = {
+  completeBody: '소리를 듣고 언제 눌러야 하는지 연습했어요. 이제 실제 게임으로 돌아갈 수 있어요.',
+  completeTitle: '연습 완료',
+  description: '소리가 나오면 바로 사탕을 눌러요. 아이스크림이 나오면 누르지 않고 기다려요.',
+  goToGame: '게임으로 돌아가기',
+  retry: '다시해보기',
+  start: '연습 시작',
+  title: '소리나면 탭하기 연습문제',
 } as const;
 
 const TARGET_IMAGE = targetImage;
@@ -23,61 +40,130 @@ export function SoundTapPlay({
   currentTrial,
   handleTap,
   isGoSignal,
+  introMode = 'game',
+  lastFeedback,
   phase,
+  returnToGame,
   startGame,
+  startPractice,
   targetPosition,
-}: UseSoundTapPlayResult) {
-  const showTarget = phase === 'signal';
+}: SoundTapPlayProps) {
+  const showSignal = phase === 'signal';
   const showWaitingDot = phase === 'waiting' || phase === 'transition';
   const signalImage = isGoSignal ? TARGET_IMAGE : NON_TARGET_IMAGE;
 
   return (
-    <Pressable onPress={handleTap} style={({ pressed }) => [styles.container, pressed && styles.fieldPressed]}>
+    <Pressable
+      onPress={handleTap}
+      style={({ pressed }) => [styles.container, pressed && styles.fieldPressed]}
+    >
       {phase === 'intro' ? (
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
-          <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
+          <Text style={styles.title}>
+            {introMode === 'practice' ? PRACTICE_TEXT.title : KOREAN_TEXT.title}
+          </Text>
           <Text style={styles.description}>
-            <Text>소리가 들리면 </Text>
-            <Text style={styles.targetObjectText}>사탕</Text>
-            <Text>을 톡 </Text>
-            <Text style={styles.targetText}>눌러요</Text>
-            <Text>. </Text>
-            <Text style={styles.nonTargetObjectText}>아이스크림</Text>
-            <Text>이 나오면 </Text>
-            <Text style={styles.nonTargetText}>누르지 말고</Text>
-            <Text> 기다려요.{'\n'}소리가 나기 전에 먼저 누르지 않도록 해요.</Text>
+            {introMode === 'practice' ? (
+              PRACTICE_TEXT.description
+            ) : (
+              <>
+                <Text>소리가 나면 </Text>
+                <Text style={styles.targetObjectText}>{KOREAN_TEXT.target}</Text>
+                <Text>은 </Text>
+                <Text style={styles.targetText}>바로 탭</Text>
+                <Text>, </Text>
+                <Text style={styles.nonTargetObjectText}>{KOREAN_TEXT.nonTarget}</Text>
+                <Text>은 </Text>
+                <Text style={styles.nonTargetText}>누르지 않고 기다려요</Text>
+                <Text>.{'\n'}소리가 난 뒤 그림을 보고 빠르게 판단해요.</Text>
+              </>
+            )}
           </Text>
 
-          <View style={styles.demoRow}>
-            <Image source={TARGET_IMAGE} style={styles.demoImage} resizeMode="contain" />
-            <Image source={NON_TARGET_IMAGE} style={styles.demoImage} resizeMode="contain" />
-          </View>
+          {introMode === 'practice' ? <PracticeGuide /> : <DemoImages />}
 
-          <Pressable onPress={startGame} style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}>
-            <Text style={styles.startButtonText}>{KOREAN_TEXT.start}</Text>
-          </Pressable>
+          <View style={styles.actionRow}>
+            {introMode === 'practice' && returnToGame ? (
+              <Pressable
+                onPress={returnToGame}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.goToGame}</Text>
+              </Pressable>
+            ) : null}
+            {introMode === 'game' && startPractice ? (
+              <Pressable
+                onPress={startPractice}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.secondaryButtonText}>연습문제</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={startGame}
+              style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.startButtonText}>
+                {introMode === 'practice' ? PRACTICE_TEXT.start : KOREAN_TEXT.start}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      {phase === 'done' && introMode === 'practice' ? (
+        <View style={styles.centerContent}>
+          <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
+          <Text style={styles.title}>{PRACTICE_TEXT.completeTitle}</Text>
+          <Text style={styles.description}>{PRACTICE_TEXT.completeBody}</Text>
+          <View style={styles.actionRow}>
+            <Pressable
+              onPress={startGame}
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.retry}</Text>
+            </Pressable>
+            {returnToGame ? (
+              <Pressable
+                onPress={returnToGame}
+                style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.startButtonText}>{PRACTICE_TEXT.goToGame}</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
       ) : null}
 
       {phase === 'waiting' || phase === 'signal' || phase === 'transition' ? (
         <View style={styles.playField}>
-          <View style={styles.guideBadge}>
-            <Text style={styles.guideText}>
-              {phase === 'signal' ? (isGoSignal ? KOREAN_TEXT.tapNow : KOREAN_TEXT.hold) : KOREAN_TEXT.waiting}
-            </Text>
-          </View>
-
           {showWaitingDot ? <View style={styles.readyDot} /> : null}
 
-          {showTarget && currentTrial ? (
-            <Image
-              source={signalImage}
+          {introMode === 'practice' && phase === 'transition' && lastFeedback ? (
+            <View
               style={[
-                styles.signalImage,
-                { left: targetPosition.left, top: targetPosition.top },
+                styles.feedbackPanel,
+                lastFeedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
               ]}
+            >
+              <Text
+                style={[
+                  styles.feedbackTitle,
+                  lastFeedback.isCorrect ? styles.correctText : styles.wrongText,
+                ]}
+              >
+                {lastFeedback.isCorrect ? '정답!' : '괜찮아요'}
+              </Text>
+              <Text style={styles.feedbackMessage}>{lastFeedback.message}</Text>
+            </View>
+          ) : null}
+
+          {showSignal && currentTrial ? (
+            <Image
               resizeMode="contain"
+              source={signalImage}
+              style={[styles.signalImage, { left: targetPosition.left, top: targetPosition.top }]}
             />
           ) : null}
         </View>
@@ -86,112 +172,44 @@ export function SoundTapPlay({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  centerContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  areaText: {
-    color: '#6b9d3e',
-    fontSize: 17,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  title: {
-    color: '#242424',
-    fontSize: 32,
-    fontWeight: '900',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  description: {
-    color: '#4d4d4d',
-    fontSize: 17,
-    fontWeight: '600',
-    lineHeight: 26,
-    marginBottom: 24,
-    maxWidth: 620,
-    textAlign: 'center',
-  },
-  targetText: {
-    color: '#1d5fd7',
-  },
-  targetObjectText: {
-    color: '#1d5fd7',
-    fontWeight: '900',
-  },
-  nonTargetText: {
-    color: '#d92d20',
-  },
-  nonTargetObjectText: {
-    color: '#d92d20',
-    fontWeight: '900',
-  },
-  demoRow: {
-    flexDirection: 'row',
-    gap: 24,
-    marginBottom: 28,
-  },
-  demoImage: {
-    height: 180,
-    width: 180,
-  },
-  startButton: {
-    alignItems: 'center',
-    backgroundColor: '#242424',
-    borderRadius: 14,
-    minWidth: 180,
-    paddingHorizontal: 28,
-    paddingVertical: 15,
-  },
-  startButtonText: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  playField: {
-    flex: 1,
-    position: 'relative',
-  },
-  guideBadge: {
-    alignSelf: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 999,
-    borderWidth: 2,
-    marginTop: 18,
-    paddingHorizontal: 22,
-    paddingVertical: 8,
-  },
-  guideText: {
-    color: '#242424',
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  readyDot: {
-    alignSelf: 'center',
-    backgroundColor: '#d6ead0',
-    borderRadius: 999,
-    height: 18,
-    marginTop: 88,
-    width: 18,
-  },
-  signalImage: {
-    height: '48%',
-    position: 'absolute',
-    width: '48%',
-  },
-  buttonPressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.98 }],
-  },
-  fieldPressed: {
-    opacity: 0.96,
-  },
-});
+function DemoImages() {
+  return (
+    <View style={styles.demoRow}>
+      <Image
+        resizeMode="contain"
+        source={TARGET_IMAGE}
+        style={styles.demoImage}
+      />
+      <Image
+        resizeMode="contain"
+        source={NON_TARGET_IMAGE}
+        style={styles.demoImage}
+      />
+    </View>
+  );
+}
 
+function PracticeGuide() {
+  return (
+    <View style={styles.practiceRuleRow}>
+      <View style={styles.practiceRuleCard}>
+        <Image
+          resizeMode="contain"
+          source={TARGET_IMAGE}
+          style={styles.practiceRuleImage}
+        />
+        <Text style={[styles.practiceRuleTitle, styles.targetText]}>사탕</Text>
+        <Text style={styles.practiceRuleText}>보이면 바로 탭해요.</Text>
+      </View>
+      <View style={styles.practiceRuleCard}>
+        <Image
+          resizeMode="contain"
+          source={NON_TARGET_IMAGE}
+          style={styles.practiceRuleImage}
+        />
+        <Text style={[styles.practiceRuleTitle, styles.nonTargetText]}>아이스크림</Text>
+        <Text style={styles.practiceRuleText}>누르지 않고 기다려요.</Text>
+      </View>
+    </View>
+  );
+}

@@ -24,18 +24,19 @@ import {
   submitAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
 import type { GameLayoutTimerState } from '@/src/features/session-flow/types';
-import {
-  GAME_STAGE_HEIGHT,
-  GAME_STAGE_WIDTH,
-  ResponsiveStage,
-} from '@/src/shared/ui';
+import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { GAME_STAGE_HEIGHT, GAME_STAGE_WIDTH, ResponsiveStage } from '@/src/shared/ui';
 
 type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
   activeGameId?: TrainingGameId;
   isAreaComplete?: boolean;
   isAttentionMonitoringActive?: boolean;
+  guideTextOverride?: string;
+  onPracticeExit?: () => void;
+  practiceExitLabel?: string;
   questionTimer?: GameLayoutTimerConfig;
+  showTimer?: boolean;
   skin?: TrainingLayoutSkin;
   totalTimer?: GameLayoutTimerConfig;
   remainingQuestionCount?: number;
@@ -45,28 +46,31 @@ type GameLayoutTimerConfig = GameLayoutTimerState;
 
 const MAIN_ROUTE = '/main' as Href;
 const COMPLETE_ROUTE = '/complete' as Href;
+const SHOW_DEBUG_SKIP_BUTTON = true;
 const KOREAN_TEXT = {
   completeBody: '이 영역의 게임을 마쳤어요.',
   completeButton: '다음으로',
   completeButtonPending: '저장 중...',
   completeTitle: '좋아요!',
-  resultSaveError:
-    '결과와 집중도 데이터를 저장하지 못했어요.',
+  resultSaveError: '결과와 집중도 데이터를 저장하지 못했어요.',
   selectGuideTitle: '배정된 게임을 준비하고 있어요.',
-  selectGuideBody:
-    '메인 화면에서 현재 영역을 선택하면 게임이 시작됩니다.',
-  placeholderBody:
-    '이 위치에 실제 게임 화면이 들어갑니다.',
+  selectGuideBody: '메인 화면에서 현재 영역을 선택하면 게임이 시작됩니다.',
+  placeholderBody: '이 위치에 실제 게임 화면이 들어갑니다.',
   remainingLabel: '남은 문제',
+  debugSkip: '스킵',
 } as const;
 
 export function GameLayout({
   areaId,
   activeGameId,
   children,
+  guideTextOverride,
   isAreaComplete = false,
   isAttentionMonitoringActive,
+  onPracticeExit,
+  practiceExitLabel = '게임으로 가기',
   questionTimer,
+  showTimer = true,
   skin,
   totalTimer,
   remainingQuestionCount = 0,
@@ -79,20 +83,10 @@ export function GameLayout({
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
   const layoutSkin = skin ?? area.skin;
-  const questionDurationMs = normalizeTimerDuration(questionTimer?.durationMs);
-  const questionRemainingMs = useCountdownTimer(questionTimer);
   const totalDurationMs = normalizeTimerDuration(totalTimer?.durationMs);
   const totalRemainingMs = useCountdownTimer(totalTimer);
-  const displayedQuestionRemainingMs = isAreaComplete
-    ? 0
-    : questionRemainingMs ?? questionDurationMs;
-  const displayedTotalRemainingMs = isAreaComplete
-    ? 0
-    : totalRemainingMs ?? totalDurationMs;
-  const timeProgress =
-    questionDurationMs > 0
-      ? clamp(displayedQuestionRemainingMs / questionDurationMs, 0, 1)
-      : 0;
+  const displayedTotalRemainingMs = isAreaComplete ? 0 : (totalRemainingMs ?? totalDurationMs);
+  const guideText = guideTextOverride ?? activeGame?.guideText ?? KOREAN_TEXT.selectGuideBody;
   const shouldShowCompletionOverlay = isAreaComplete || (!!activeGame && !children);
   const monitorGameId = activeGame?.id ?? assignedGame?.id;
   const isGamePlayActive =
@@ -105,6 +99,8 @@ export function GameLayout({
     isGamePlayActive &&
     isPlayableArea &&
     !shouldShowCompletionOverlay;
+  const shouldShowDebugSkip =
+    SHOW_DEBUG_SKIP_BUTTON && flowState != null && activeGame != null && isPlayableArea;
 
   useFocusEffect(
     useCallback(() => {
@@ -133,13 +129,7 @@ export function GameLayout({
     if (activeGameId && !activeGame) {
       router.replace(MAIN_ROUTE);
     }
-  }, [
-    activeGame,
-    activeGameId,
-    assignedGame,
-    flowState?.completedAt,
-    isPlayableArea,
-  ]);
+  }, [activeGame, activeGameId, assignedGame, flowState?.completedAt, isPlayableArea]);
 
   const handleCompletionPress = async () => {
     if (isCompleting) {
@@ -174,6 +164,12 @@ export function GameLayout({
     }
   };
 
+  const handleDebugSkipPress = () => {
+    const target = completeTrainingArea(areaId);
+
+    router.replace(target.status === 'all-complete' ? COMPLETE_ROUTE : MAIN_ROUTE);
+  };
+
   if ((activeGameId && !activeGame) || flowState?.completedAt || !isPlayableArea) {
     return null;
   }
@@ -186,15 +182,52 @@ export function GameLayout({
         width={GAME_STAGE_WIDTH}
       >
         <View style={styles.header}>
-          <View style={styles.timeBar}>
-            <View style={[styles.timeBarFill, { width: `${timeProgress * 100}%` }]} />
+          <View style={styles.guideBar}>
+            <Text
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              numberOfLines={2}
+              style={styles.guideText}
+            >
+              {keepKoreanWordsTogether(guideText)}
+            </Text>
           </View>
-          <View style={styles.timeBox}>
-            <Text style={styles.timeText}>{formatTimer(displayedTotalRemainingMs)}</Text>
+          {showTimer ? (
+              <View style={styles.timeBox}>
+                <Text style={styles.timeText}>{formatTimerSeconds(displayedTotalRemainingMs)}</Text>
+              </View>
+          ) : (
+            <View style={styles.timeBoxPlaceholder} />
+          )}
+          <View style={styles.headerRemainingBox}>
+            <Text style={styles.remainingLabel}>{KOREAN_TEXT.remainingLabel}</Text>
+            <Text style={styles.remainingCount}>{remainingQuestionCount}</Text>
           </View>
         </View>
 
         <View style={styles.playArea}>
+          {onPracticeExit ? (
+            <Pressable
+              accessibilityLabel={practiceExitLabel}
+              accessibilityRole="button"
+              onPress={onPracticeExit}
+              style={({ pressed }) => [styles.practiceExitButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.practiceExitButtonText}>{practiceExitLabel}</Text>
+            </Pressable>
+          ) : null}
+
+          {shouldShowDebugSkip ? (
+            <Pressable
+              accessibilityLabel="debug skip current game"
+              accessibilityRole="button"
+              onPress={handleDebugSkipPress}
+              style={({ pressed }) => [styles.debugSkipButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.debugSkipButtonText}>{KOREAN_TEXT.debugSkip}</Text>
+            </Pressable>
+          ) : null}
+
           {children ?? (
             <View style={styles.placeholderGame}>
               <Text style={styles.placeholderArea}>{area.label}</Text>
@@ -206,11 +239,6 @@ export function GameLayout({
               </Text>
             </View>
           )}
-
-          <View style={styles.remainingBox}>
-            <Text style={styles.remainingLabel}>{KOREAN_TEXT.remainingLabel}</Text>
-            <Text style={styles.remainingCount}>{remainingQuestionCount}</Text>
-          </View>
 
           {shouldShowCompletionOverlay ? (
             <View style={styles.completionOverlay}>
@@ -237,7 +265,6 @@ export function GameLayout({
               ) : null}
             </View>
           ) : null}
-
         </View>
 
         {shouldMonitorAttention ? (
@@ -303,18 +330,24 @@ const styles = StyleSheet.create({
     gap: 24,
     height: '10%',
   },
-  timeBar: {
+  guideBar: {
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
     borderColor: '#242424',
     borderRadius: 6,
     borderWidth: 2,
     flex: 1,
-    height: '68%',
+    height: '82%',
     justifyContent: 'center',
-    overflow: 'hidden',
+    paddingHorizontal: 18,
   },
-  timeBarFill: {
-    backgroundColor: '#8ccf5f',
-    height: '100%',
+  guideText: {
+    color: '#242424',
+    fontSize: 20,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 25,
+    textAlign: 'center',
   },
   timeBox: {
     alignItems: 'center',
@@ -327,8 +360,44 @@ const styles = StyleSheet.create({
   },
   timeText: {
     color: '#242424',
-    fontSize: 16,
+    fontSize: 20,
     fontWeight: '700',
+  },
+  timeBoxPlaceholder: {
+    width: 72,
+  },
+  headerRemainingBox: {
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderColor: '#242424',
+    borderRadius: 7,
+    borderWidth: 2,
+    height: '78%',
+    justifyContent: 'center',
+    width: 72,
+  },
+  debugSkipButton: {
+    alignItems: 'center',
+    backgroundColor: '#242424',
+    borderColor: '#242424',
+    borderRadius: 10,
+    borderWidth: 2,
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 78,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    position: 'absolute',
+    right: '2.5%',
+    top: '5%',
+    zIndex: 60,
+  },
+  debugSkipButtonText: {
+    color: '#ffffff',
+    fontSize: 17,
+    fontWeight: '900',
+    lineHeight: 22,
+    textAlign: 'center',
   },
   playArea: {
     borderColor: '#242424',
@@ -338,6 +407,30 @@ const styles = StyleSheet.create({
     marginTop: '3%',
     position: 'relative',
   },
+  practiceExitButton: {
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderColor: '#242424',
+    borderRadius: 10,
+    borderWidth: 2,
+    justifyContent: 'center',
+    left: '2.5%',
+    minHeight: 44,
+    minWidth: 120,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    position: 'absolute',
+    top: '5%',
+    zIndex: 60,
+  },
+  practiceExitButtonText: {
+    color: '#242424',
+    fontSize: 16,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
   placeholderGame: {
     alignItems: 'center',
     flex: 1,
@@ -346,48 +439,35 @@ const styles = StyleSheet.create({
   },
   placeholderArea: {
     color: '#5e8f35',
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '800',
     marginBottom: 8,
   },
   placeholderTitle: {
     color: '#242424',
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: '800',
     marginBottom: 8,
     textAlign: 'center',
   },
   placeholderGuide: {
     color: '#4d4d4d',
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: '600',
     textAlign: 'center',
   },
-  remainingBox: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 10,
-    borderWidth: 2,
-    justifyContent: 'center',
-    paddingVertical: 8,
-    position: 'absolute',
-    right: '2.5%',
-    top: '5%',
-    width: 78,
-  },
   remainingLabel: {
     color: '#242424',
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600',
-    lineHeight: 16,
+    lineHeight: 17,
     textAlign: 'center',
   },
   remainingCount: {
     color: '#242424',
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: '800',
-    lineHeight: 22,
+    lineHeight: 25,
   },
   completionOverlay: {
     alignItems: 'center',
@@ -415,10 +495,10 @@ const styles = StyleSheet.create({
   },
   completionBody: {
     color: '#4d4d4d',
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: '700',
     letterSpacing: 0,
-    lineHeight: 25,
+    lineHeight: 28,
     marginBottom: 20,
     textAlign: 'center',
   },
@@ -436,18 +516,18 @@ const styles = StyleSheet.create({
   },
   completionButtonText: {
     color: '#ffffff',
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 23,
+    lineHeight: 25,
     textAlign: 'center',
   },
   completionErrorText: {
     color: '#b42318',
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '800',
     letterSpacing: 0,
-    lineHeight: 18,
+    lineHeight: 20,
     marginTop: 12,
     textAlign: 'center',
   },
@@ -516,14 +596,8 @@ function normalizeTimerDuration(value: number | null | undefined) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-function formatTimer(milliseconds: number) {
+function formatTimerSeconds(milliseconds: number) {
   const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+  return `${totalSeconds}초`;
 }
 
-function clamp(value: number, min: number, max: number) {
-  return Math.max(min, Math.min(value, max));
-}

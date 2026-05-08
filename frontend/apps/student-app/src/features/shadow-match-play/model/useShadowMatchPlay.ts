@@ -2,6 +2,22 @@ import { Image as ExpoImage } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 
+import shadowLevel1OptionA from '@/assets/images/shadow/level1/option_A_waterdrop.png';
+import shadowLevel1OptionB from '@/assets/images/shadow/level1/option_B_heart.png';
+import shadowLevel1OptionC from '@/assets/images/shadow/level1/option_C_spade.png';
+import shadowLevel1OptionD from '@/assets/images/shadow/level1/option_D_shield.png';
+import shadowLevel1Problem from '@/assets/images/shadow/level1/problem.png';
+import shadowLevel2Angle from '@/assets/images/shadow/level2/angle.png';
+import shadowLevel2OptionA from '@/assets/images/shadow/level2/option_a.png';
+import shadowLevel2OptionB from '@/assets/images/shadow/level2/option_b.png';
+import shadowLevel2OptionC from '@/assets/images/shadow/level2/option_c.png';
+import shadowLevel2OptionD from '@/assets/images/shadow/level2/option_d.png';
+import shadowLevel2Problem from '@/assets/images/shadow/level2/problem.png';
+import shadowLevel4OptionA from '@/assets/images/shadow/level4/option_a.png';
+import shadowLevel4OptionB from '@/assets/images/shadow/level4/option_b.png';
+import shadowLevel4OptionC from '@/assets/images/shadow/level4/option_c.png';
+import shadowLevel4OptionD from '@/assets/images/shadow/level4/option_d.png';
+import shadowLevel4Problem from '@/assets/images/shadow/level4/problem.png';
 import {
   getPayloadLevels,
   optionalNumber,
@@ -30,6 +46,34 @@ import type { ShadowMatchLevel, ShadowMatchOption, ShadowMatchPhase } from './ty
 
 const MIN_SHADOW_ANSWER_TIME_MS = 8000;
 const SHADOW_ASSET_PREFETCH_TIMEOUT_MS = 5000;
+const LOCAL_SHADOW_INTRO_LEVELS: ShadowMatchLevel[] = [
+  createLocalShadowIntroLevel({
+    answerIndex: 1,
+    difficultyLevel: 1,
+    id: 'intro-shadow-level-1',
+    options: [shadowLevel1OptionA, shadowLevel1OptionB, shadowLevel1OptionC, shadowLevel1OptionD],
+    problemImage: shadowLevel1Problem,
+    questionId: 'intro-1',
+  }),
+  createLocalShadowIntroLevel({
+    answerIndex: 0,
+    difficultyLevel: 2,
+    helperImage: shadowLevel2Angle,
+    helperImagePosition: 'side',
+    id: 'intro-shadow-level-2',
+    options: [shadowLevel2OptionA, shadowLevel2OptionB, shadowLevel2OptionC, shadowLevel2OptionD],
+    problemImage: shadowLevel2Problem,
+    questionId: 'intro-2',
+  }),
+  createLocalShadowIntroLevel({
+    answerIndex: 0,
+    difficultyLevel: 2,
+    id: 'intro-shadow-level-4',
+    options: [shadowLevel4OptionA, shadowLevel4OptionB, shadowLevel4OptionC, shadowLevel4OptionD],
+    problemImage: shadowLevel4Problem,
+    questionId: 'intro-4',
+  }),
+];
 
 export type UseShadowMatchPlayResult = {
   currentLevel: ShadowMatchLevel;
@@ -293,7 +337,9 @@ function toShadowLevel(
 function createShadowIntroGuideItems(
   sequence: readonly ShadowMatchLevel[],
 ): ShadowIntroGuideItem[] {
-  const stableSequence = [...sequence].sort(compareShadowLevelsForIntroGuide);
+  const stableSequence = LOCAL_SHADOW_INTRO_LEVELS.length > 0
+    ? LOCAL_SHADOW_INTRO_LEVELS
+    : [...sequence].sort(compareShadowLevelsForIntroGuide);
   const findByType = (type: ShadowIntroGuideItem['type']) =>
     stableSequence.find((level) => getShadowGuideType(level) === type);
   const fallbackLevel = stableSequence[0] ?? sequence[0];
@@ -318,6 +364,46 @@ function createShadowIntroGuideItems(
       type: 'rotate',
     },
   ];
+}
+
+function createLocalShadowIntroLevel({
+  answerIndex,
+  difficultyLevel,
+  helperImage,
+  helperImagePosition,
+  id,
+  options,
+  problemImage,
+  questionId,
+}: {
+  answerIndex: number;
+  difficultyLevel: number;
+  helperImage?: ImageSourcePropType;
+  helperImagePosition?: ShadowMatchLevel['helperImagePosition'];
+  id: string;
+  options: readonly ImageSourcePropType[];
+  problemImage: ImageSourcePropType;
+  questionId: string;
+}): ShadowMatchLevel {
+  const answerId = `intro-option-${answerIndex + 1}`;
+
+  return {
+    answerId,
+    answerTimeMs: MIN_SHADOW_ANSWER_TIME_MS,
+    difficultyLevel,
+    helperImage,
+    helperImagePosition,
+    id,
+    options: options.map((image, index) => ({
+      id: `intro-option-${index + 1}`,
+      image,
+      isAnswer: index === answerIndex,
+      label: String(index + 1),
+      optionOrder: index,
+    })),
+    problemImage,
+    questionId,
+  };
 }
 
 function compareShadowLevelsForIntroGuide(first: ShadowMatchLevel, second: ShadowMatchLevel) {

@@ -76,10 +76,10 @@ export const styles = StyleSheet.create({
   },
   uploadNoticeText: {
     color: '#5c4d32',
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: '800',
     letterSpacing: 0,
-    lineHeight: 21,
+    lineHeight: 23,
     textAlign: 'center',
   },
   uploadNoticeTextError: {
@@ -97,10 +97,10 @@ export const styles = StyleSheet.create({
   },
   retryButtonText: {
     color: '#ffffff',
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 22,
+    lineHeight: 24,
     textAlign: 'center',
   },
   celebrationLayer: {
@@ -168,18 +168,18 @@ export const styles = StyleSheet.create({
   },
   restartButtonText: {
     color: '#ffffff',
-    fontSize: 22,
+    fontSize: 23,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 30,
+    lineHeight: 32,
     textAlign: 'center',
   },
   secondaryButtonText: {
     color: '#242424',
-    fontSize: 22,
+    fontSize: 23,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 30,
+    lineHeight: 32,
     textAlign: 'center',
   },
   buttonPressed: {

@@ -12,36 +12,33 @@ import {
 } from 'react-native';
 
 import elephantImage from '@/assets/images/elephant.png';
-import {
-  ONBOARDING_STAGE_HEIGHT,
-  ONBOARDING_STAGE_WIDTH,
-  ResponsiveStage,
-} from '@/src/shared/ui';
+import { ONBOARDING_STAGE_HEIGHT, ONBOARDING_STAGE_WIDTH, ResponsiveStage } from '@/src/shared/ui';
 
 import { styles } from './AgeEntryScreen.styles';
 import { authenticateAge, createChild, sanitizeAgeInput } from '../api';
-import { saveAgeSession } from '../model/store';
+import { getSavedAffiliation, saveAffiliation, saveAgeSession } from '../model/store';
 
 const POST_LOGIN_ROUTE = '/session' as Href;
 const SCREEN_TEXT = {
   accessibilityAge: '나이',
+  accessibilityAffiliation: '소속기관',
   accessibilityStart: '시작하기',
-  errorInvalidAge:
-    '6세부터 15세까지 입력할 수 있어요.',
+  errorInvalidAge: '6세부터 15세까지 입력할 수 있어요.',
   errorMissingAge: '나이를 입력해주세요.',
-  errorSaveChild:
-    '아동 정보를 저장하지 못했어요.',
-  placeholder: '나이를 입력해주세요',
+  errorSaveChild: '아동 정보를 저장하지 못했어요.',
+  agePlaceholder: '나이를 입력해주세요',
+  affiliationPlaceholder: '소속기관을 입력해주세요 (선택)',
   startButton: '시작하기',
-  subtitle:
-    '학습을 시작할 나이를 입력해주세요(만 나이)',
+  subtitle: '학습을 시작할 나이와 소속기관을 입력해주세요',
   title: '나이 입력',
 } as const;
 
 export function AgeEntryScreen() {
   const [ageInput, setAgeInput] = useState('');
+  const [affiliationInput, setAffiliationInput] = useState(() => getSavedAffiliation() ?? '');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isAgeInputFocused, setIsAgeInputFocused] = useState(false);
+  const [isAffiliationInputFocused, setIsAffiliationInputFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const canSubmit = useMemo(
@@ -52,6 +49,11 @@ export function AgeEntryScreen() {
   const handleAgeChange = (value: string) => {
     setAgeInput(sanitizeAgeInput(value));
     setErrorMessage(null);
+  };
+
+  const handleAffiliationChange = (value: string) => {
+    setAffiliationInput(value);
+    saveAffiliation(value);
   };
 
   const handleSubmit = async () => {
@@ -69,8 +71,10 @@ export function AgeEntryScreen() {
 
     setIsSubmitting(true);
     try {
-      const child = await createChild(result.session.age);
+      const affiliation = affiliationInput.trim() || null;
+      const child = await createChild(result.session.age, affiliation);
       saveAgeSession({
+        affiliation,
         age: child.age,
         childId: child.childId,
         verifiedAt: result.session.verifiedAt,
@@ -84,7 +88,10 @@ export function AgeEntryScreen() {
   };
 
   return (
-    <TouchableWithoutFeedback accessible={false} onPress={Keyboard.dismiss}>
+    <TouchableWithoutFeedback
+      accessible={false}
+      onPress={Keyboard.dismiss}
+    >
       <View style={styles.screen}>
         <ResponsiveStage
           height={ONBOARDING_STAGE_HEIGHT}
@@ -96,7 +103,10 @@ export function AgeEntryScreen() {
           <View style={styles.leafTop} />
           <View style={styles.leafBottom} />
 
-          <View pointerEvents="none" style={styles.mascotAnchor}>
+          <View
+            pointerEvents="none"
+            style={styles.mascotAnchor}
+          >
             <Image
               accessibilityIgnoresInvertColors
               source={elephantImage}
@@ -114,8 +124,11 @@ export function AgeEntryScreen() {
               <View style={styles.inputGroup}>
                 <View style={[styles.inputShell, errorMessage && styles.inputError]}>
                   {!ageInput && !isAgeInputFocused ? (
-                    <Text pointerEvents="none" style={styles.inputPlaceholder}>
-                      {SCREEN_TEXT.placeholder}
+                    <Text
+                      pointerEvents="none"
+                      style={styles.inputPlaceholder}
+                    >
+                      {SCREEN_TEXT.agePlaceholder}
                     </Text>
                   ) : null}
                   <TextInput
@@ -131,6 +144,30 @@ export function AgeEntryScreen() {
                     style={styles.input}
                     textContentType="none"
                     value={ageInput}
+                  />
+                </View>
+
+                <View style={styles.inputShell}>
+                  {!affiliationInput && !isAffiliationInputFocused ? (
+                    <Text
+                      pointerEvents="none"
+                      style={styles.inputPlaceholder}
+                    >
+                      {SCREEN_TEXT.affiliationPlaceholder}
+                    </Text>
+                  ) : null}
+                  <TextInput
+                    accessibilityLabel={SCREEN_TEXT.accessibilityAffiliation}
+                    autoCapitalize="none"
+                    maxLength={30}
+                    onBlur={() => setIsAffiliationInputFocused(false)}
+                    onChangeText={handleAffiliationChange}
+                    onFocus={() => setIsAffiliationInputFocused(true)}
+                    onSubmitEditing={handleSubmit}
+                    returnKeyType="done"
+                    style={styles.input}
+                    textContentType="organizationName"
+                    value={affiliationInput}
                   />
                 </View>
 

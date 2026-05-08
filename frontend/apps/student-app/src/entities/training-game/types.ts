@@ -37,6 +37,7 @@ export type TrainingGameRoute =
   | '/games/problem-solving/puzzle-match';
 
 export type TrainingGame = {
+  guideText: string;
   id: TrainingGameId;
   order: 1 | 2 | 3;
   title: string;

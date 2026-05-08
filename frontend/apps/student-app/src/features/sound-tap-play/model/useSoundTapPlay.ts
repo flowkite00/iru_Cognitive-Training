@@ -66,10 +66,16 @@ export type SoundTapSummary = {
   meanReactionTimeMs: number | null;
 };
 
+export type SoundTapFeedback = {
+  isCorrect: boolean;
+  message: string;
+};
+
 export type UseSoundTapPlayResult = {
   currentTrial: SoundTapTrial | null;
   layoutTimer: GameLayoutTimerStatePair;
   phase: SoundTapPhase;
+  lastFeedback: SoundTapFeedback | null;
   remainingCount: number;
   responseTimeMs: number;
   targetPosition: TargetPosition;
@@ -77,6 +83,13 @@ export type UseSoundTapPlayResult = {
   summary: SoundTapSummary;
   startGame: () => void;
   handleTap: () => void;
+};
+
+export type UseSoundTapPlayOptions = {
+  disableResponseLimit?: boolean;
+  persistResults?: boolean;
+  session?: SoundTapSession;
+  transitionMs?: number;
 };
 
 const randomPercent = () =>
@@ -170,13 +183,23 @@ const createSummary = (results: SoundTapTrialResult[]): SoundTapSummary => {
   };
 };
 
-export function useSoundTapPlay(): UseSoundTapPlayResult {
-  const session = useMemo(() => readBackendSoundTapSession(), []);
+export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundTapPlayResult {
+  const {
+    disableResponseLimit = false,
+    persistResults = true,
+    session: sessionOverride,
+    transitionMs = TRANSITION_MS,
+  } = options;
+  const session = useMemo(
+    () => sessionOverride ?? readBackendSoundTapSession(),
+    [sessionOverride],
+  );
   const [phase, setPhase] = useState<SoundTapPhase>('intro');
   const [trials, setTrials] = useState<SoundTapTrial[]>(session.trials);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [targetPosition, setTargetPosition] = useState<TargetPosition>(() => createTargetPosition());
   const [results, setResults] = useState<TimedSoundTapTrialResult[]>([]);
+  const [lastFeedback, setLastFeedback] = useState<SoundTapFeedback | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const signalStartedAtRef = useRef<number | null>(null);
   const trialStartedAtRef = useRef<number | null>(null);
@@ -218,6 +241,7 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
         return prevIndex;
       }
 
+      setLastFeedback(null);
       setTargetPosition(createTargetPosition());
       trialStartedAtRef.current = Date.now();
       setPhase('waiting');
@@ -232,6 +256,7 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
 
     hasRespondedRef.current = true;
     appendResult(result);
+    setLastFeedback(toFeedback(result));
     clearScheduledStep();
     setPhase('transition');
   };
@@ -254,7 +279,10 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     setTrials(session.trials);
     setCurrentIndex(0);
     setResults([]);
-    saveAssignedTrainingGameResults('attention', []);
+    setLastFeedback(null);
+    if (persistResults) {
+      saveAssignedTrainingGameResults('attention', []);
+    }
     setTargetPosition(createTargetPosition());
     hasRespondedRef.current = false;
     signalStartedAtRef.current = null;
@@ -324,7 +352,7 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
-    isRunning: phase !== 'intro' && phase !== 'done',
+    isRunning: !disableResponseLimit && phase !== 'intro' && phase !== 'done',
     onExpire: finishSessionDueToTime,
     resetKey: 'sound-tap-session',
   });
@@ -359,6 +387,10 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     }
 
     if (phase === 'signal') {
+      if (disableResponseLimit && currentTrial.go) {
+        return clearScheduledStep;
+      }
+
       timeoutRef.current = setTimeout(() => {
         completeTrial({
           correct: !currentTrial.go,
@@ -374,11 +406,11 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     }
 
     if (phase === 'transition') {
-      timeoutRef.current = setTimeout(moveToNextTrial, TRANSITION_MS);
+      timeoutRef.current = setTimeout(moveToNextTrial, transitionMs);
     }
 
     return clearScheduledStep;
-  }, [currentTrial, phase]);
+  }, [currentTrial, disableResponseLimit, phase, transitionMs]);
 
   useEffect(() => {
     return () => {
@@ -390,12 +422,16 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
 
   useEffect(() => {
     if (phase === 'done') {
-      saveAssignedTrainingGameResults(
-        'attention',
-        results.map((result, index) => toSoundTapProblemResult(result, index, gameStartedAtRef.current)),
-      );
+      if (persistResults) {
+        saveAssignedTrainingGameResults(
+          'attention',
+          results.map((result, index) =>
+            toSoundTapProblemResult(result, index, gameStartedAtRef.current),
+          ),
+        );
+      }
     }
-  }, [phase, results]);
+  }, [persistResults, phase, results]);
 
   const summary = useMemo(() => createSummary(results), [results]);
 
@@ -403,13 +439,13 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     currentTrial,
     layoutTimer: {
       question: {
-        durationMs: currentTrial?.responseTimeMs ?? session.responseTimeMs,
-        isRunning: phase === 'signal',
+        durationMs: disableResponseLimit ? null : currentTrial?.responseTimeMs ?? session.responseTimeMs,
+        isRunning: !disableResponseLimit && phase === 'signal',
         resetKey: `${currentIndex}-signal`,
       },
       total: {
-        durationMs: session.totalTimeLimitMs,
-        isRunning: phase !== 'intro' && phase !== 'done',
+        durationMs: disableResponseLimit ? null : session.totalTimeLimitMs,
+        isRunning: !disableResponseLimit && phase !== 'intro' && phase !== 'done',
         resetKey: 'sound-tap-session',
       },
     },
@@ -418,9 +454,45 @@ export function useSoundTapPlay(): UseSoundTapPlayResult {
     responseTimeMs: currentTrial?.responseTimeMs ?? session.responseTimeMs,
     targetPosition,
     isGoSignal: currentTrial?.go ?? true,
+    lastFeedback,
     summary,
     startGame,
     handleTap,
+  };
+}
+
+function toFeedback(result: SoundTapTrialResult): SoundTapFeedback {
+  if (result.correct && result.go) {
+    return {
+      isCorrect: true,
+      message: '맞았어요! 사탕 소리가 나면 바로 탭해요.',
+    };
+  }
+
+  if (result.correct && !result.go) {
+    return {
+      isCorrect: true,
+      message: '맞았어요! 아이스크림 소리는 탭하지 않고 기다려요.',
+    };
+  }
+
+  if (result.errorType === 'premature') {
+    return {
+      isCorrect: false,
+      message: '아직 소리가 나기 전이에요. 소리를 듣고 탭해요.',
+    };
+  }
+
+  if (result.errorType === 'false_alarm') {
+    return {
+      isCorrect: false,
+      message: '아이스크림 소리에는 탭하지 않고 기다려요.',
+    };
+  }
+
+  return {
+    isCorrect: false,
+    message: '사탕 소리가 나면 바로 탭해요.',
   };
 }
 
