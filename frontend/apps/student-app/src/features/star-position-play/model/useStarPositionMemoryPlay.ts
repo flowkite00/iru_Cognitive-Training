@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import blueStarImage from '@/assets/images/star-position/blue-star.png';
-import greenStarImage from '@/assets/images/star-position/green-star.png';
-import purpleStarImage from '@/assets/images/star-position/purple-star.png';
-import redStarImage from '@/assets/images/star-position/red-star.png';
 import yellowStarImage from '@/assets/images/star-position/yellow-star.png';
 import {
   getPayloadLevels,
@@ -31,20 +27,24 @@ import type {
 import type { Phase, RoundCue, RoundState } from './types';
 
 const STAR_IMAGES = [
-  redStarImage,
   yellowStarImage,
-  greenStarImage,
-  blueStarImage,
-  purpleStarImage,
 ] as const;
 
 const CUE_GAP_MS = 260;
 const RESULT_DELAY_MS = 2500;
 const SLOT_COUNT = 5;
 
-type StarPositionSession = {
+export type StarPositionSession = {
   rounds: RoundState[];
   totalSessionMs: number;
+};
+
+export type UseStarPositionMemoryPlayOptions = {
+  allowCorrection?: boolean;
+  disableResponseLimit?: boolean;
+  persistResults?: boolean;
+  resultDelayMs?: number;
+  session?: StarPositionSession;
 };
 
 export type UseStarPositionMemoryPlayResult = {
@@ -52,6 +52,7 @@ export type UseStarPositionMemoryPlayResult = {
   handleRestart: () => void;
   handleSlotPress: (slotIndex: number) => void;
   highlightedSlotIndex: number | null;
+  correctionSlotIndex: number | null;
   layoutTimer: GameLayoutTimerStatePair;
   phase: Phase;
   remainingCount: number;
@@ -63,9 +64,22 @@ export type UseStarPositionMemoryPlayResult = {
   visibleCue: RoundCue | null;
 };
 
-export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
-  const session = useMemo(() => readBackendStarPositionSession(), []);
+export function useStarPositionMemoryPlay(
+  options: UseStarPositionMemoryPlayOptions = {},
+): UseStarPositionMemoryPlayResult {
+  const {
+    allowCorrection = false,
+    disableResponseLimit = false,
+    persistResults = true,
+    resultDelayMs = RESULT_DELAY_MS,
+    session: sessionOverride,
+  } = options;
+  const session = useMemo(
+    () => sessionOverride ?? readBackendStarPositionSession(),
+    [sessionOverride],
+  );
   const [sessionRemainingMs, setSessionRemainingMs] = useState(session.totalSessionMs);
+  const [sessionCompleted, setSessionCompleted] = useState(false);
   const [roundIndex, setRoundIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>('intro');
   const [round, setRound] = useState<RoundState>(() => session.rounds[0]);
@@ -74,6 +88,7 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
   const [mistakeCount, setMistakeCount] = useState(0);
   const [roundOutcome, setRoundOutcome] = useState<'failed' | 'success' | null>(null);
   const [highlightedSlotIndex, setHighlightedSlotIndex] = useState<number | null>(null);
+  const [correctionSlotIndex, setCorrectionSlotIndex] = useState<number | null>(null);
 
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nextRoundTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -89,7 +104,7 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
     () => Array.from({ length: round.slotCount }, (_, index) => index),
     [round.slotCount],
   );
-  const sessionEnded = sessionRemainingMs <= 0;
+  const sessionEnded = sessionCompleted || sessionRemainingMs <= 0;
   const remainingCount = sessionEnded ? 0 : Math.max(session.rounds.length - roundIndex, 0);
   const hasNextRound = roundIndex < session.rounds.length - 1;
   const guideText =
@@ -150,24 +165,29 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
       selectedSlotIndicesRef.current = [];
       mistakeCountRef.current = 0;
       setRound(nextRound);
+      setSessionCompleted(false);
       setPhase('memorize');
       setMemorizeStep(0);
       setSelectedSlotIndices([]);
       setMistakeCount(0);
       setRoundOutcome(null);
       setHighlightedSlotIndex(null);
+      setCorrectionSlotIndex(null);
     },
     [clearTimers, session.rounds],
   );
 
   const resetSession = useCallback(() => {
     resultHistoryRef.current = [];
-    saveAssignedTrainingGameResults('memory', []);
+    if (persistResults) {
+      saveAssignedTrainingGameResults('memory', []);
+    }
     gameStartedAtRef.current = Date.now();
     setSessionRemainingMs(session.totalSessionMs);
+    setSessionCompleted(false);
     setRoundIndex(0);
     prepareRound(0);
-  }, [prepareRound, session.totalSessionMs]);
+  }, [persistResults, prepareRound, session.totalSessionMs]);
 
   const completeRound = useCallback(
     (outcome: 'failed' | 'success') => {
@@ -196,22 +216,27 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
 
       nextRoundTimeoutRef.current = setTimeout(() => {
         if (roundIndex >= session.rounds.length - 1) {
-          saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+          if (persistResults) {
+            saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+          }
+          setSessionCompleted(true);
           setSessionRemainingMs(0);
           return;
         }
 
         if (sessionRemainingRef.current <= 0) {
-          saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+          if (persistResults) {
+            saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+          }
           return;
         }
 
         const nextRoundIndex = roundIndex + 1;
         setRoundIndex(nextRoundIndex);
         prepareRound(nextRoundIndex);
-      }, RESULT_DELAY_MS);
+      }, resultDelayMs);
     },
-    [prepareRound, round, roundIndex, session.rounds.length],
+    [persistResults, prepareRound, resultDelayMs, round, roundIndex, session.rounds.length],
   );
 
   const finishSessionDueToTime = useCallback(() => {
@@ -241,13 +266,15 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
       setRoundOutcome('failed');
     }
 
-    saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+    if (persistResults) {
+      saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+    }
     setSessionRemainingMs(0);
-  }, [clearTimers, phase, round, sessionEnded]);
+  }, [clearTimers, persistResults, phase, round, sessionEnded]);
 
   useTotalTimeLimit({
     durationMs: session.totalSessionMs,
-    isRunning: phase !== 'intro' && !sessionEnded,
+    isRunning: !disableResponseLimit && phase !== 'intro' && !sessionEnded,
     onExpire: finishSessionDueToTime,
     resetKey: 'star-position-session',
   });
@@ -278,21 +305,33 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
     }, 1000);
 
     const expectedSlotIndex = round.targetSlotIndices[currentSelectionCount];
-    const nextSelections = [...selectedSlotIndicesRef.current, slotIndex];
     const isCorrectSelection = slotIndex === expectedSlotIndex;
     const nextMistakeCount = mistakeCountRef.current + (isCorrectSelection ? 0 : 1);
 
-    selectedSlotIndicesRef.current = nextSelections;
     mistakeCountRef.current = nextMistakeCount;
-    setSelectedSlotIndices(nextSelections);
     setMistakeCount(nextMistakeCount);
 
+    if (!isCorrectSelection && allowCorrection) {
+      setCorrectionSlotIndex(expectedSlotIndex);
+      return;
+    }
+
+    const nextSelections = [...selectedSlotIndicesRef.current, slotIndex];
+
+    selectedSlotIndicesRef.current = nextSelections;
+    setSelectedSlotIndices(nextSelections);
+    setCorrectionSlotIndex(null);
+
     if (nextSelections.length >= targetSelectionCount) {
-      completeRound(nextMistakeCount === 0 ? 'success' : 'failed');
+      completeRound(allowCorrection || nextMistakeCount === 0 ? 'success' : 'failed');
     }
   };
 
   useEffect(() => {
+    if (disableResponseLimit) {
+      return undefined;
+    }
+
     if (phase === 'intro' || sessionEnded) {
       clearTimers();
       return;
@@ -303,7 +342,7 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [clearTimers, phase, sessionEnded]);
+  }, [clearTimers, disableResponseLimit, phase, sessionEnded]);
 
   useEffect(() => {
     if (phase !== 'memorize' || sessionEnded) {
@@ -329,7 +368,7 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
   }, [memorizeStep, phase, round.cues.length, round.displayTimeMs, sessionEnded]);
 
   useEffect(() => {
-    if (phase !== 'recall' || roundOutcome || sessionEnded) {
+    if (disableResponseLimit || phase !== 'recall' || roundOutcome || sessionEnded) {
       return;
     }
 
@@ -338,7 +377,15 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
     }, round.responseTimeMs);
 
     return () => clearTimeout(recallTimeout);
-  }, [completeRound, phase, round.id, round.responseTimeMs, roundOutcome, sessionEnded]);
+  }, [
+    completeRound,
+    disableResponseLimit,
+    phase,
+    round.id,
+    round.responseTimeMs,
+    roundOutcome,
+    sessionEnded,
+  ]);
 
   useEffect(() => {
     if (sessionEnded) {
@@ -362,24 +409,27 @@ export function useStarPositionMemoryPlay(): UseStarPositionMemoryPlayResult {
         setRoundOutcome('failed');
       }
 
-      saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+      if (persistResults) {
+        saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
+      }
     }
-  }, [phase, round, sessionEnded]);
+  }, [persistResults, phase, round, sessionEnded]);
 
   return {
     guideText,
     handleRestart,
     handleSlotPress,
     highlightedSlotIndex,
+    correctionSlotIndex,
     layoutTimer: {
       question: {
-        durationMs: round.responseTimeMs,
-        isRunning: phase === 'recall' && !sessionEnded && !roundOutcome,
+        durationMs: disableResponseLimit ? null : round.responseTimeMs,
+        isRunning: !disableResponseLimit && phase === 'recall' && !sessionEnded && !roundOutcome,
         resetKey: round.id,
       },
       total: {
-        durationMs: session.totalSessionMs,
-        isRunning: phase !== 'intro' && !sessionEnded,
+        durationMs: disableResponseLimit ? null : session.totalSessionMs,
+        isRunning: !disableResponseLimit && phase !== 'intro' && !sessionEnded,
         resetKey: 'star-position-session',
       },
     },

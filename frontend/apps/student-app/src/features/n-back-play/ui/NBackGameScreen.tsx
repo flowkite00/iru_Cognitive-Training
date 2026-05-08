@@ -1,8 +1,14 @@
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback } from 'react';
+
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { NBackPlay } from './NBackPlay';
 import { useNBackPlay } from '../model/useNBackPlay';
+
+const N_BACK_PRACTICE_ROUTE = '/games/memory/n-back-practice' as Href;
 
 export function NBackGameScreen() {
   return (
@@ -14,6 +20,9 @@ export function NBackGameScreen() {
 
 function NBackGameContent() {
   const nBackState = useNBackPlay();
+  const startPractice = useCallback(() => {
+    router.push(N_BACK_PRACTICE_ROUTE);
+  }, []);
 
   return (
     <GameLayout
@@ -28,7 +37,7 @@ function NBackGameContent() {
       skin="attention"
       totalTimer={nBackState.layoutTimer.total}
     >
-      <NBackPlay {...nBackState} />
+      <NBackPlay {...nBackState} startPractice={startPractice} />
     </GameLayout>
   );
 }

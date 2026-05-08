@@ -1,9 +1,23 @@
-import { PrivacyPage } from './pages/privacy/PrivacyPage';
+import { DataDeletionPage, PrivacyPolicyPage } from './pages/privacy';
 import { OverallStatisticsPage } from './pages/statistics/OverallStatisticsPage';
 
+const normalizePath = (path: string): string => {
+  const normalized = path.replace(/\/+$/, '');
+  return normalized === '' ? '/' : normalized;
+};
+
 function App() {
-  if (window.location.pathname === '/privacy') {
-    return <PrivacyPage />;
+  const currentPath = normalizePath(window.location.pathname);
+
+  if (currentPath === '/privacy') {
+    return <PrivacyPolicyPage />;
+  }
+
+  if (
+    currentPath === '/privacy/data-delete' ||
+    currentPath === '/privacy/data-deletion'
+  ) {
+    return <DataDeletionPage />;
   }
 
   return <OverallStatisticsPage />;

@@ -1,8 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
-import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 
+import { styles } from './DigitSpanMemoryPlay.styles';
 import type { GameMode } from '../model/types';
 import type { UseDigitSpanMemoryPlayResult } from '../model/useDigitSpanMemoryPlay';
+
+type DigitSpanMemoryPlayProps = UseDigitSpanMemoryPlayResult & {
+  startPractice?: () => void;
+};
 
 type GameSize = {
   height: number;
@@ -17,7 +22,6 @@ const DIGIT_ROWS = [
 const DIGIT_BUTTON_WIDTH = 134;
 const DIGIT_BUTTON_HEIGHT = 88;
 const KEYPAD_GAP = 16;
-const KEYPAD_GRID_WIDTH = DIGIT_BUTTON_WIDTH * 3 + KEYPAD_GAP * 2;
 const RESPONSIVE_BASE_WIDTH = 560;
 const RESPONSIVE_BASE_HEIGHT = 620;
 const MIN_UI_SCALE = 0.72;
@@ -51,6 +55,7 @@ export function DigitSpanMemoryPlay({
   currentProblem,
   enteredDigits,
   expectedDigits,
+  handleCheckPress,
   handleDeletePress,
   handleDigitPress,
   inputLocked,
@@ -59,9 +64,10 @@ export function DigitSpanMemoryPlay({
   outcome,
   pressedDigit,
   startGame,
+  startPractice,
   stage,
   transitionRemainingSeconds,
-}: UseDigitSpanMemoryPlayResult) {
+}: DigitSpanMemoryPlayProps) {
   const [gameSize, setGameSize] = useState<GameSize>({ height: 0, width: 0 });
   const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
 
@@ -92,17 +98,28 @@ export function DigitSpanMemoryPlay({
           <Text style={styles.title}>{INTRO_TEXT.title}</Text>
           <Text style={styles.description}>{INTRO_TEXT.description}</Text>
 
-          <Pressable
-            accessibilityLabel="start digit span session"
-            accessibilityRole="button"
-            onPress={startGame}
-            style={({ pressed }) => [
-              styles.startButton,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <Text style={styles.startButtonText}>{INTRO_TEXT.start}</Text>
-          </Pressable>
+          <View style={styles.introButtonRow}>
+            {startPractice ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={startPractice}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.secondaryButtonText}>연습문제</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityLabel="start digit span session"
+              accessibilityRole="button"
+              onPress={startGame}
+              style={({ pressed }) => [
+                styles.startButton,
+                pressed && styles.buttonPressed,
+              ]}
+            >
+              <Text style={styles.startButtonText}>{INTRO_TEXT.start}</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     );
@@ -186,6 +203,7 @@ export function DigitSpanMemoryPlay({
                 })}
               </View>
             ))}
+            <View style={[styles.practiceControlRow, responsiveStyles.practiceControlRow]}>
             <Pressable
               accessibilityLabel="delete last digit"
               accessibilityRole="button"
@@ -202,6 +220,27 @@ export function DigitSpanMemoryPlay({
                 지우기
               </Text>
             </Pressable>
+              <Pressable
+                accessibilityLabel="check digit span answer"
+                accessibilityRole="button"
+                disabled={inputLocked || enteredDigits.length !== expectedDigits.length}
+                onPress={handleCheckPress}
+                style={({ pressed }) => [
+                  styles.checkButton,
+                  responsiveStyles.checkButton,
+                  (inputLocked || enteredDigits.length !== expectedDigits.length) &&
+                    styles.digitButtonDisabled,
+                  pressed &&
+                    !inputLocked &&
+                    enteredDigits.length === expectedDigits.length &&
+                    styles.buttonPressed,
+                ]}
+              >
+                <Text style={[styles.checkButtonText, responsiveStyles.checkButtonText]}>
+                  확인
+                </Text>
+              </Pressable>
+            </View>
           </View>
         </View>
 
@@ -237,6 +276,7 @@ function createResponsiveStyles(size: GameSize) {
   const digitButtonHeight = scaleValue(DIGIT_BUTTON_HEIGHT, scale);
   const keypadGap = scaleValue(KEYPAD_GAP, scale);
   const keypadGridWidth = digitButtonWidth * 3 + keypadGap * 2;
+  const controlButtonWidth = Math.floor((keypadGridWidth - keypadGap) / 2);
 
   return {
     answerSlot: {
@@ -279,9 +319,19 @@ function createResponsiveStyles(size: GameSize) {
       borderWidth: Math.max(2, scaleValue(2, scale)),
       height: scaleValue(66, scale),
       shadowRadius: scaleValue(7, scale),
-      width: keypadGridWidth,
+      width: controlButtonWidth,
     },
     deleteButtonText: {
+      fontSize: scaleValue(24, scale),
+    },
+    checkButton: {
+      borderRadius: scaleValue(12, scale),
+      borderWidth: Math.max(2, scaleValue(2, scale)),
+      height: scaleValue(66, scale),
+      shadowRadius: scaleValue(7, scale),
+      width: controlButtonWidth,
+    },
+    checkButtonText: {
       fontSize: scaleValue(24, scale),
     },
     gameShell: {
@@ -319,6 +369,10 @@ function createResponsiveStyles(size: GameSize) {
     keypadRow: {
       gap: keypadGap,
     },
+    practiceControlRow: {
+      gap: keypadGap,
+      width: keypadGridWidth,
+    },
     overlay: {
       borderRadius: scaleValue(14, scale),
       minWidth: scaleValue(260, scale),
@@ -355,289 +409,3 @@ function scaleValue(value: number, scale: number) {
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(value, max));
 }
-
-const styles = StyleSheet.create({
-  answerSlot: {
-    alignItems: 'center',
-    backgroundColor: '#fbfdff',
-    borderColor: '#bdd3e5',
-    borderRadius: 10,
-    borderWidth: 2,
-    elevation: 2,
-    height: 60,
-    justifyContent: 'center',
-    shadowColor: '#7da7c7',
-    shadowOffset: { height: 2, width: 0 },
-    shadowOpacity: 0.14,
-    shadowRadius: 4,
-    width: 64,
-  },
-  answerSlotFailed: {
-    backgroundColor: '#fff0ef',
-    borderColor: '#e38179',
-  },
-  answerSlotFilled: {
-    backgroundColor: '#fff4dc',
-    borderColor: '#d5a655',
-  },
-  answerSlotSuccess: {
-    backgroundColor: '#edf8e7',
-    borderColor: '#79a95a',
-  },
-  answerSlotText: {
-    color: '#242424',
-    fontSize: 28,
-    fontWeight: '900',
-  },
-  answerSlots: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    flexShrink: 0,
-    gap: 14,
-    justifyContent: 'center',
-    minHeight: 68,
-    width: KEYPAD_GRID_WIDTH,
-  },
-  board: {
-    alignItems: 'center',
-    backgroundColor: 'transparent',
-    borderRadius: 14,
-    borderWidth: 0,
-    flex: 1,
-    gap: 14,
-    justifyContent: 'flex-start',
-    marginTop: 0,
-    overflow: 'hidden',
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-    position: 'relative',
-  },
-  boardHeader: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.44)',
-    borderColor: 'rgba(139, 178, 207, 0.26)',
-    borderRadius: 14,
-    borderWidth: 1,
-    justifyContent: 'center',
-    minHeight: 42,
-    paddingHorizontal: 12,
-    paddingVertical: 2,
-    width: '100%',
-  },
-  buttonPressed: {
-    opacity: 0.78,
-    transform: [{ scale: 0.98 }],
-  },
-  areaText: {
-    color: '#6b9d3e',
-    fontSize: 17,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  centerContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  demoCircle: {
-    alignItems: 'center',
-    borderColor: '#242424',
-    borderRadius: 999,
-    borderWidth: 2,
-    height: 84,
-    justifyContent: 'center',
-    width: 84,
-  },
-  demoCircleText: {
-    color: '#242424',
-    fontSize: 24,
-    fontWeight: '900',
-  },
-  demoRow: {
-    flexDirection: 'row',
-    gap: 24,
-    marginBottom: 28,
-  },
-  description: {
-    color: '#4d4d4d',
-    fontSize: 17,
-    fontWeight: '600',
-    lineHeight: 26,
-    marginBottom: 24,
-    maxWidth: 620,
-    textAlign: 'center',
-  },
-  digitButton: {
-    alignItems: 'center',
-    backgroundColor: '#fff0d8',
-    borderColor: '#d3a15e',
-    borderRadius: 12,
-    borderWidth: 2,
-    elevation: 5,
-    height: DIGIT_BUTTON_HEIGHT,
-    justifyContent: 'center',
-    shadowColor: '#9c6b33',
-    shadowOffset: { height: 5, width: 0 },
-    shadowOpacity: 0.24,
-    shadowRadius: 7,
-    width: DIGIT_BUTTON_WIDTH,
-  },
-  digitButtonActive: {
-    backgroundColor: '#ffe19d',
-    borderColor: '#9f6a22',
-    shadowColor: '#f1bd54',
-    shadowOpacity: 0.36,
-  },
-  digitButtonDisabled: {
-    opacity: 0.56,
-  },
-  digitText: {
-    color: '#6f4117',
-    fontSize: 40,
-    fontWeight: '900',
-  },
-  digitTextActive: {
-    color: '#51300e',
-  },
-  deleteButton: {
-    alignItems: 'center',
-    backgroundColor: '#f7fbff',
-    borderColor: '#8eb1cf',
-    borderRadius: 12,
-    borderWidth: 2,
-    elevation: 4,
-    height: 66,
-    justifyContent: 'center',
-    shadowColor: '#6e93b1',
-    shadowOffset: { height: 4, width: 0 },
-    shadowOpacity: 0.18,
-    shadowRadius: 7,
-    width: KEYPAD_GRID_WIDTH,
-  },
-  deleteButtonText: {
-    color: '#31536d',
-    fontSize: 24,
-    fontWeight: '900',
-  },
-  gameShell: {
-    flex: 1,
-    overflow: 'hidden',
-    padding: 10,
-  },
-  introArea: {
-    color: '#6d91ad',
-    fontSize: 18,
-    fontWeight: '900',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  introContent: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.78)',
-    borderColor: 'rgba(139, 178, 207, 0.34)',
-    borderRadius: 20,
-    borderWidth: 1,
-    justifyContent: 'center',
-    marginTop: '8%',
-    maxWidth: 640,
-    paddingHorizontal: 28,
-    paddingVertical: 24,
-  },
-  introDescription: {
-    color: '#4b5560',
-    fontSize: 18,
-    fontWeight: '700',
-    lineHeight: 27,
-    marginBottom: 24,
-    textAlign: 'center',
-  },
-  introTitle: {
-    color: '#253b4c',
-    fontSize: 32,
-    fontWeight: '900',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  inputLabel: {
-    color: '#253b4c',
-    fontSize: 30,
-    fontWeight: '900',
-    textAlign: 'center',
-  },
-  keypad: {
-    alignItems: 'center',
-    flexDirection: 'column',
-    gap: KEYPAD_GAP,
-    width: KEYPAD_GRID_WIDTH,
-  },
-  keypadFrame: {
-    alignItems: 'center',
-    borderRadius: 20,
-    justifyContent: 'center',
-    marginTop: 0,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  keypadRow: {
-    flexDirection: 'row',
-    gap: KEYPAD_GAP,
-  },
-  overlay: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderColor: '#242424',
-    borderRadius: 14,
-    borderWidth: 2,
-    justifyContent: 'center',
-    minWidth: 260,
-    paddingHorizontal: 28,
-    paddingVertical: 22,
-    position: 'absolute',
-    top: '28%',
-    zIndex: 10,
-  },
-  overlayCount: {
-    color: '#31536d',
-    fontSize: 44,
-    fontWeight: '900',
-    marginTop: 8,
-  },
-  overlayBody: {
-    color: '#4d5e70',
-    fontSize: 16,
-    fontWeight: '700',
-    lineHeight: 22,
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  overlayTitle: {
-    color: '#242424',
-    fontSize: 24,
-    fontWeight: '900',
-    textAlign: 'center',
-  },
-  startButton: {
-    alignItems: 'center',
-    backgroundColor: '#242424',
-    borderRadius: 14,
-    justifyContent: 'center',
-    minWidth: 180,
-    paddingHorizontal: 28,
-    paddingVertical: 15,
-  },
-  startButtonText: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  title: {
-    color: '#242424',
-    fontSize: 32,
-    fontWeight: '900',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-});

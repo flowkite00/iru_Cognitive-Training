@@ -1,10 +1,17 @@
 import { Image } from 'expo-image';
 import { useCallback, useMemo, useState } from 'react';
-import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 
 import xImage from '@/assets/images/star-position/x.png';
 
+import { styles } from './StarPositionMemoryPlay.styles';
 import type { UseStarPositionMemoryPlayResult } from '../model/useStarPositionMemoryPlay';
+
+type StarPositionMemoryPlayProps = UseStarPositionMemoryPlayResult & {
+  introMode?: 'game' | 'practice';
+  returnToGame?: () => void;
+  startPractice?: () => void;
+};
 
 type GameSize = {
   height: number;
@@ -36,18 +43,33 @@ const INTRO_TEXT = {
   start: '시작하기',
 } as const;
 
+const PRACTICE_TEXT = {
+  completeBody: '별 3개의 위치와 순서를 기억해서 눌러봤어요. 이제 실제 게임으로 돌아갈 수 있어요.',
+  completeTitle: '연습 완료',
+  description:
+    '반짝이는 별 3개의 위치를 순서대로 기억해요. 별이 사라지면 처음 봤던 순서대로 눌러보세요.',
+  goToGame: '게임으로 돌아가기',
+  retry: '다시해보기',
+  start: '연습 시작',
+  title: '별 위치 기억하기 연습문제',
+} as const;
+
 export function StarPositionMemoryPlay({
   guideText,
   handleSlotPress,
   highlightedSlotIndex,
+  correctionSlotIndex,
   phase,
   round,
   roundOutcome,
   sessionEnded,
   slotIndices,
   startGame,
+  introMode = 'game',
+  returnToGame,
+  startPractice,
   visibleCue,
-}: UseStarPositionMemoryPlayResult) {
+}: StarPositionMemoryPlayProps) {
   const [gameSize, setGameSize] = useState<GameSize>({ height: 0, width: 0 });
   const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
 
@@ -71,11 +93,19 @@ export function StarPositionMemoryPlay({
       >
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
-          <Text style={styles.title}>{INTRO_TEXT.title}</Text>
+          <Text style={styles.title}>
+            {introMode === 'practice' ? PRACTICE_TEXT.title : INTRO_TEXT.title}
+          </Text>
           <Text style={styles.description}>
-            <Text>반짝이는 별의 위치와 순서를 기억했다가 같은 순서로 눌러요.{'\n'}</Text>
-            <Text style={styles.distractorText}>X</Text>
-            <Text>가 나오면 누르지 말고 지나가요.</Text>
+            {introMode === 'practice' ? (
+              PRACTICE_TEXT.description
+            ) : (
+              <>
+                <Text>반짝이는 별의 위치와 순서를 기억했다가 같은 순서로 눌러요.{'\n'}</Text>
+                <Text style={styles.distractorText}>X</Text>
+                <Text>가 나오면 누르지 말고 지나가요.</Text>
+              </>
+            )}
           </Text>
 
           <View style={styles.demoRow}>
@@ -107,19 +137,60 @@ export function StarPositionMemoryPlay({
                 </View>
               </View>
             ))}
+            {introMode === 'practice' ? (
+              <View style={styles.practiceDistractorGuide}>
+                <View style={[styles.slotButton, responsiveStyles.slotButton]}>
+                  <View style={[styles.slotDiamond, responsiveStyles.slotDiamond]}>
+                    <View style={styles.slotDiamondInner}>
+                      <View style={styles.slotImageAligner}>
+                        <Image
+                          contentFit="contain"
+                          source={xImage}
+                          style={[
+                            styles.slotImage,
+                            responsiveStyles.slotImage,
+                            styles.slotImageDistractor,
+                          ]}
+                        />
+                      </View>
+                    </View>
+                  </View>
+                </View>
+                <Text style={styles.practiceDistractorText}>X는 누르지 않아요</Text>
+              </View>
+            ) : null}
           </View>
 
-          <Pressable
-            accessibilityLabel="start star position memory session"
-            accessibilityRole="button"
-            onPress={startGame}
-            style={({ pressed }) => [
-              styles.startButton,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <Text style={styles.startButtonText}>{INTRO_TEXT.start}</Text>
-          </Pressable>
+          <View style={styles.actionRow}>
+            {introMode === 'practice' && returnToGame ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={returnToGame}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.goToGame}</Text>
+              </Pressable>
+            ) : null}
+            {introMode === 'game' && startPractice ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={startPractice}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.secondaryButtonText}>연습문제</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityLabel="start star position memory session"
+              accessibilityRole="button"
+              onPress={startGame}
+              style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.startButtonText}>
+                {introMode === 'practice' ? PRACTICE_TEXT.start : INTRO_TEXT.start}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     );
@@ -150,6 +221,62 @@ export function StarPositionMemoryPlay({
           <Text style={[styles.guideText, responsiveStyles.guideText]}>{guideText}</Text>
         ) : null}
 
+        {sessionEnded && introMode === 'practice' ? (
+          <View style={styles.centerContent}>
+            <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
+            <Text style={styles.title}>{PRACTICE_TEXT.completeTitle}</Text>
+            <Text style={styles.description}>{PRACTICE_TEXT.completeBody}</Text>
+            <View style={styles.actionRow}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={startGame}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.retry}</Text>
+              </Pressable>
+              {returnToGame ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={returnToGame}
+                  style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+                >
+                  <Text style={styles.startButtonText}>{PRACTICE_TEXT.goToGame}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+
+        {introMode === 'practice' && roundOutcome ? (
+          <View
+            style={[
+              styles.feedbackPanel,
+              roundOutcome === 'success' ? styles.correctPanel : styles.wrongPanel,
+            ]}
+          >
+            <Text
+              style={[
+                styles.feedbackTitle,
+                roundOutcome === 'success' ? styles.correctText : styles.wrongText,
+              ]}
+            >
+              {roundOutcome === 'success' ? '정답!' : '괜찮아요'}
+            </Text>
+            <Text style={styles.feedbackMessage}>
+              {roundOutcome === 'success'
+                ? '별 3개의 위치와 순서를 잘 기억했어요.'
+                : '빛나는 별이 이번에 눌러야 했던 정답이에요. 빛나는 별을 다시 눌러보아요.'}
+            </Text>
+          </View>
+        ) : null}
+
+        {introMode === 'practice' && !roundOutcome && correctionSlotIndex !== null ? (
+          <View style={[styles.feedbackPanel, styles.wrongPanel]}>
+            <Text style={styles.feedbackMessage}>빛나는 별이 이번에 눌러야 했던 정답이에요.</Text>
+            <Text style={styles.feedbackMessage}>빛나는 별을 다시 눌러보아요.</Text>
+          </View>
+        ) : null}
+
         {!sessionEnded ? (
           <View
             style={[
@@ -160,6 +287,8 @@ export function StarPositionMemoryPlay({
           >
             {slotIndices.map((slotIndex) => {
               const isSelected = highlightedSlotIndex === slotIndex;
+              const isCorrectionSlot =
+                introMode === 'practice' && !roundOutcome && correctionSlotIndex === slotIndex;
               const isVisibleCue = visibleCue?.slotIndex === slotIndex;
               const isDistractorCue = visibleCue?.type === 'distractor' && isVisibleCue;
 
@@ -173,10 +302,7 @@ export function StarPositionMemoryPlay({
                   style={({ pressed }) => [
                     styles.slotButton,
                     responsiveStyles.slotButton,
-                    pressed &&
-                      phase === 'recall' &&
-                      !roundOutcome &&
-                      styles.buttonPressed,
+                    pressed && phase === 'recall' && !roundOutcome && styles.buttonPressed,
                   ]}
                 >
                   <View
@@ -191,9 +317,11 @@ export function StarPositionMemoryPlay({
                       <View
                         style={[
                           styles.slotImageAligner,
-                          ((isVisibleCue && !isDistractorCue) || isSelected) && styles.slotImageGlow,
-                          ((isVisibleCue && !isDistractorCue) || isSelected) &&
+                          ((isVisibleCue && !isDistractorCue) || isSelected || isCorrectionSlot) &&
+                            styles.slotImageGlow,
+                          ((isVisibleCue && !isDistractorCue) || isSelected || isCorrectionSlot) &&
                             responsiveStyles.slotImageGlow,
+                          isCorrectionSlot && styles.slotImageCorrectionGlow,
                         ]}
                       >
                         <Image
@@ -205,6 +333,7 @@ export function StarPositionMemoryPlay({
                             isVisibleCue && !isDistractorCue && styles.slotImageActive,
                             isDistractorCue && styles.slotImageDistractor,
                             isSelected && styles.slotImageSelected,
+                            isCorrectionSlot && styles.slotImageCorrection,
                           ]}
                         />
                       </View>
@@ -215,11 +344,9 @@ export function StarPositionMemoryPlay({
             })}
           </View>
         ) : null}
-
       </View>
     </View>
   );
-
 }
 
 function createResponsiveStyles(size: GameSize) {
@@ -297,193 +424,3 @@ function scaleValue(value: number, scale: number) {
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(value, max));
 }
-
-const styles = StyleSheet.create({
-  boardFrame: {
-    backgroundColor: 'transparent',
-    borderRadius: 28,
-    borderWidth: 0,
-    flex: 1,
-    marginTop: 12,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  buttonPressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.98 }],
-  },
-  areaText: {
-    color: '#6b9d3e',
-    fontSize: 17,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  centerContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  demoRow: {
-    flexDirection: 'row',
-    gap: 24,
-    marginBottom: 28,
-  },
-  description: {
-    color: '#4d4d4d',
-    fontSize: 17,
-    fontWeight: '600',
-    lineHeight: 26,
-    marginBottom: 24,
-    maxWidth: 620,
-    textAlign: 'center',
-  },
-  distractorText: {
-    color: '#d92d20',
-    fontWeight: '900',
-  },
-  gameShell: {
-    flex: 1,
-    overflow: 'hidden',
-    padding: 10,
-  },
-  guideText: {
-    alignSelf: 'center',
-    color: '#335b7d',
-    fontSize: 24,
-    fontWeight: '900',
-    marginTop: 44,
-    textAlign: 'center',
-    zIndex: 5,
-  },
-  introArea: {
-    color: '#6e98b8',
-    fontSize: 18,
-    fontWeight: '900',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  introCard: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderColor: '#8aa7c4',
-    borderRadius: 24,
-    borderWidth: 2,
-    justifyContent: 'center',
-    maxWidth: 640,
-    paddingHorizontal: 30,
-    paddingVertical: 26,
-    position: 'absolute',
-    top: '24%',
-    zIndex: 15,
-  },
-  introDescription: {
-    color: '#4d5e70',
-    fontSize: 18,
-    fontWeight: '700',
-    lineHeight: 27,
-    marginBottom: 24,
-    textAlign: 'center',
-  },
-  introTitle: {
-    color: '#203448',
-    fontSize: 32,
-    fontWeight: '900',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  slotButton: {
-    alignItems: 'center',
-    height: 154,
-    justifyContent: 'center',
-    width: 132,
-  },
-  slotDiamond: {
-    alignItems: 'center',
-    backgroundColor: 'transparent',
-    borderColor: 'transparent',
-    borderRadius: 999,
-    borderWidth: 0,
-    height: 150,
-    justifyContent: 'center',
-    transform: [{ rotate: '45deg' }],
-    width: 150,
-  },
-  slotDiamondDistractor: {
-    backgroundColor: 'transparent',
-    borderColor: 'transparent',
-  },
-  slotDiamondInner: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    transform: [{ rotate: '-45deg' }],
-  },
-  slotDiamondRecall: {
-    backgroundColor: 'transparent',
-  },
-  slotImage: {
-    height: 102,
-    opacity: 0.18,
-    width: 102,
-  },
-  slotImageAligner: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  slotImageGlow: {
-    shadowColor: '#f6c94f',
-    shadowOffset: { height: 0, width: 0 },
-    shadowOpacity: 0.92,
-    shadowRadius: 28,
-  },
-  slotImageActive: {
-    opacity: 1,
-    transform: [{ scale: 1.34 }],
-  },
-  slotImageDistractor: {
-    opacity: 0.94,
-    transform: [{ scale: 1.12 }],
-  },
-  slotImageSelected: {
-    opacity: 1,
-    transform: [{ scale: 1.2 }],
-  },
-  slotRow: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-evenly',
-    marginTop: 78,
-    width: '96%',
-  },
-  slotRowWide: {
-    width: '100%',
-  },
-  startButton: {
-    alignItems: 'center',
-    backgroundColor: '#242424',
-    borderRadius: 14,
-    justifyContent: 'center',
-    minWidth: 180,
-    paddingHorizontal: 28,
-    paddingVertical: 15,
-  },
-  startButtonText: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  title: {
-    color: '#242424',
-    fontSize: 32,
-    fontWeight: '900',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  sparkle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    borderRadius: 999,
-    position: 'absolute',
-  },
-});

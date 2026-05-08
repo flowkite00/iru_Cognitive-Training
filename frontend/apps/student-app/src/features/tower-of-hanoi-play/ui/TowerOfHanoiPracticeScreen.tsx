@@ -1,0 +1,206 @@
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioSource,
+  type AudioStatus,
+} from 'expo-audio';
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import hanoiBigToTargetAudio from '@/assets/sounds/practice/tower-of-hanoi/big-to-target.mp3';
+import hanoiRuleGuideAudio from '@/assets/sounds/practice/tower-of-hanoi/rule-guide.mp3';
+import hanoiSmallToMiddleAudio from '@/assets/sounds/practice/tower-of-hanoi/small-to-middle.mp3';
+import hanoiSmallToTargetAudio from '@/assets/sounds/practice/tower-of-hanoi/small-to-target.mp3';
+import { GameLayout } from '@/src/widgets/game-layout';
+
+import { TowerOfHanoiPlay } from './TowerOfHanoiPlay';
+import type { HanoiPuzzleConfig } from '../model/types';
+import { useTowerOfHanoiPlay } from '../model/useTowerOfHanoiPlay';
+
+const TOWER_OF_HANOI_GAME_ROUTE = '/games/problem-solving/tower-of-hanoi' as Href;
+
+const HANOI_RULE_GUIDE_AUDIO: AudioSource = hanoiRuleGuideAudio;
+const HANOI_MOVE_SMALL_TO_MIDDLE_AUDIO: AudioSource = hanoiSmallToMiddleAudio;
+const HANOI_MOVE_BIG_TO_TARGET_AUDIO: AudioSource = hanoiBigToTargetAudio;
+const HANOI_MOVE_SMALL_TO_TARGET_AUDIO: AudioSource = hanoiSmallToTargetAudio;
+
+type PracticeInstructionKey = 'rule' | 'move-0' | 'move-1' | 'move-2';
+
+const PRACTICE_INSTRUCTIONS: Record<
+  PracticeInstructionKey,
+  {
+    audio: AudioSource | null;
+    stepNumber: number | null;
+    text: string;
+    title: string;
+  }
+> = {
+  rule: {
+    audio: HANOI_RULE_GUIDE_AUDIO,
+    stepNumber: null,
+    text: '작은 원반 위에 큰 원반을 올릴 수 없어요. 안내하는 원반을 안내하는 기둥으로 옮겨보세요.',
+    title: '연습 규칙',
+  },
+  'move-0': {
+    audio: HANOI_MOVE_SMALL_TO_MIDDLE_AUDIO,
+    stepNumber: 1,
+    text: '작은 원반을 가운데 기둥으로 옮겨보세요.',
+    title: '이번에 옮길 원반',
+  },
+  'move-1': {
+    audio: HANOI_MOVE_BIG_TO_TARGET_AUDIO,
+    stepNumber: 2,
+    text: '큰 원반을 오른쪽 기둥으로 옮겨보세요.',
+    title: '이번에 옮길 원반',
+  },
+  'move-2': {
+    audio: HANOI_MOVE_SMALL_TO_TARGET_AUDIO,
+    stepNumber: 3,
+    text: '작은 원반을 오른쪽 기둥으로 옮겨보세요.',
+    title: '이번에 옮길 원반',
+  },
+};
+
+const PRACTICE_CONFIG: HanoiPuzzleConfig = {
+  difficultyLevel: 1,
+  diskCount: 2,
+  disks: [
+    { color: '#7db7a5', id: 'practice-large', size: 2 },
+    { color: '#f4c36a', id: 'practice-small', size: 1 },
+  ],
+  minMoves: 3,
+  mode: 'forward',
+  startPeg: 'a',
+  targetPeg: 'c',
+  timeLimitMs: 90_000,
+};
+
+export function TowerOfHanoiPracticeScreen() {
+  const [completedInstructionKeys, setCompletedInstructionKeys] = useState<
+    Partial<Record<PracticeInstructionKey, boolean>>
+  >({});
+  const guideAudioPlayerRef = useRef<AudioPlayer | null>(null);
+  const guideAudioSubscriptionRef = useRef<{ remove: () => void } | null>(null);
+  const didAutoStartRef = useRef(false);
+  const hanoiState = useTowerOfHanoiPlay({
+    config: PRACTICE_CONFIG,
+    disableTimeLimit: true,
+    guidedMoves: true,
+    persistResults: false,
+  });
+  const { startGame } = hanoiState;
+  const shouldPlayRuleInstruction =
+    hanoiState.phase === 'playing' &&
+    HANOI_RULE_GUIDE_AUDIO != null &&
+    !completedInstructionKeys.rule;
+  const instructionKey: PracticeInstructionKey = shouldPlayRuleInstruction
+    ? 'rule'
+    : (`move-${Math.min(hanoiState.moveCount, 2)}` as PracticeInstructionKey);
+  const currentInstruction = PRACTICE_INSTRUCTIONS[instructionKey];
+  const isInstructionComplete =
+    currentInstruction.audio == null || completedInstructionKeys[instructionKey] === true;
+  const canMove =
+    hanoiState.phase === 'playing' && instructionKey !== 'rule' && isInstructionComplete;
+  const startPracticeGame = useCallback(() => {
+    setCompletedInstructionKeys({});
+    startGame();
+  }, [startGame]);
+  const returnToGame = useCallback(() => {
+    router.replace(TOWER_OF_HANOI_GAME_ROUTE);
+  }, []);
+
+  useEffect(() => {
+    if (didAutoStartRef.current || hanoiState.phase !== 'intro') {
+      return;
+    }
+
+    didAutoStartRef.current = true;
+    startPracticeGame();
+  }, [hanoiState.phase, startPracticeGame]);
+
+  useEffect(() => {
+    guideAudioSubscriptionRef.current?.remove();
+    guideAudioSubscriptionRef.current = null;
+    guideAudioPlayerRef.current?.remove();
+    guideAudioPlayerRef.current = null;
+
+    if (hanoiState.phase !== 'playing' || !currentInstruction.audio) {
+      return undefined;
+    }
+
+    void setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+    });
+
+    const player = createAudioPlayer(currentInstruction.audio, {
+      keepAudioSessionActive: true,
+      updateInterval: 250,
+    });
+    let hasCompletedInstruction = false;
+    const completeInstruction = () => {
+      if (hasCompletedInstruction) {
+        return;
+      }
+
+      hasCompletedInstruction = true;
+      guideAudioSubscriptionRef.current?.remove();
+      guideAudioSubscriptionRef.current = null;
+      setCompletedInstructionKeys((current) => ({
+        ...current,
+        [instructionKey]: true,
+      }));
+    };
+
+    guideAudioSubscriptionRef.current = player.addListener(
+      'playbackStatusUpdate',
+      (status: AudioStatus) => {
+        if (
+          status.didJustFinish ||
+          (status.duration > 0 && status.currentTime >= status.duration)
+        ) {
+          completeInstruction();
+        }
+      },
+    );
+    guideAudioPlayerRef.current = player;
+    player.play();
+
+    return () => {
+      guideAudioSubscriptionRef.current?.remove();
+      guideAudioSubscriptionRef.current = null;
+      if (guideAudioPlayerRef.current === player) {
+        guideAudioPlayerRef.current = null;
+      }
+      player.remove();
+    };
+  }, [currentInstruction.audio, hanoiState.phase, instructionKey]);
+
+  return (
+    <GameLayout
+      activeGameId="tower-of-hanoi"
+      areaId="problem-solving"
+      isAttentionMonitoringActive={false}
+      isAreaComplete={false}
+      onPracticeExit={hanoiState.phase === 'playing' ? returnToGame : undefined}
+      practiceExitLabel="게임으로 가기"
+      questionTimer={hanoiState.layoutTimer.question}
+      remainingQuestionCount={hanoiState.phase === 'timed-out' ? 1 : hanoiState.remainingCount}
+      showTimer={false}
+      totalTimer={hanoiState.layoutTimer.total}
+    >
+      <TowerOfHanoiPlay
+        {...hanoiState}
+        introMode="practice"
+        practiceCanMove={canMove}
+        practiceGuideStep={currentInstruction.stepNumber}
+        practiceGuideText={currentInstruction.text}
+        practiceGuideTitle={currentInstruction.title}
+        returnToGame={returnToGame}
+        startGame={startPracticeGame}
+      />
+    </GameLayout>
+  );
+}

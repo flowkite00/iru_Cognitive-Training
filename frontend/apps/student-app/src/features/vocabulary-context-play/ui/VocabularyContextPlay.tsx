@@ -1,6 +1,13 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
+import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+
+import { styles } from './VocabularyContextPlay.styles';
 import type { UseVocabularyContextPlayResult } from '../model/useVocabularyContextPlay';
+
+type VocabularyContextPlayProps = UseVocabularyContextPlayResult & {
+  startPractice?: () => void;
+};
 
 const KOREAN_TEXT = {
   title: '어휘 맥락 이해 - 무슨 뜻일까요',
@@ -19,25 +26,39 @@ export function VocabularyContextPlay({
   phase,
   selectOption,
   startGame,
+  startPractice,
   sttSecondsLeft,
   sttText,
-}: UseVocabularyContextPlayResult) {
+}: VocabularyContextPlayProps) {
   return (
     <View style={styles.container}>
       {phase === 'intro' ? (
         <View style={styles.centerContent}>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
-          <Text style={styles.description}>{KOREAN_TEXT.intro}</Text>
-          <Pressable onPress={startGame} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
-            <Text style={styles.primaryButtonText}>{KOREAN_TEXT.start}</Text>
-          </Pressable>
+          <Text style={styles.description}>{keepKoreanWordsTogether(KOREAN_TEXT.intro)}</Text>
+          <View style={styles.introButtonRow}>
+            {startPractice ? (
+              <Pressable
+                onPress={startPractice}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.secondaryButtonText}>연습문제</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={startGame}
+              style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.primaryButtonText}>{KOREAN_TEXT.start}</Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
 
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
           <View style={styles.promptCard}>
-            <Text style={styles.passage}>{currentQuestion.passage}</Text>
+            <Text style={styles.passage}>{keepKoreanWordsTogether(currentQuestion.passage)}</Text>
             <Text style={styles.question}>
               {renderTextWithTargetWord(currentQuestion.question, currentQuestion.targetWord)}
             </Text>
@@ -50,7 +71,7 @@ export function VocabularyContextPlay({
                 onPress={() => selectOption(option.id)}
                 style={({ pressed }) => [styles.optionButton, pressed && styles.pressed]}
               >
-                <Text style={styles.optionText}>{option.text}</Text>
+                <Text style={styles.optionText}>{keepKoreanWordsTogether(option.text)}</Text>
               </Pressable>
             ))}
           </View>
@@ -61,11 +82,11 @@ export function VocabularyContextPlay({
         <View style={styles.centerContent}>
           <View style={styles.sttCard}>
             <Text style={styles.sttPrompt}>{KOREAN_TEXT.sttPrompt}</Text>
-            <Text style={styles.sttGuide}>{KOREAN_TEXT.sttGuide}</Text>
+            <Text style={styles.sttGuide}>{keepKoreanWordsTogether(KOREAN_TEXT.sttGuide)}</Text>
             <Text style={styles.sttTimer}>
-              {KOREAN_TEXT.sttTime} {sttSecondsLeft}s
+              {KOREAN_TEXT.sttTime} {sttSecondsLeft}초
             </Text>
-            <Text style={styles.sttText}>{sttText}</Text>
+            <Text style={styles.sttText}>{keepKoreanWordsTogether(sttText)}</Text>
           </View>
 
           <Pressable onPress={finishSttStep} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
@@ -82,161 +103,14 @@ function renderTextWithTargetWord(text: string, targetWord: string) {
   const targetIndex = target ? text.indexOf(target) : -1;
 
   if (targetIndex < 0) {
-    return text;
+    return keepKoreanWordsTogether(text);
   }
 
   return (
     <>
-      {text.slice(0, targetIndex)}
-      <Text style={styles.targetWord}>{target}</Text>
-      {text.slice(targetIndex + target.length)}
+      {keepKoreanWordsTogether(text.slice(0, targetIndex))}
+      <Text style={styles.targetWord}>{keepKoreanWordsTogether(target)}</Text>
+      {keepKoreanWordsTogether(text.slice(targetIndex + target.length))}
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  centerContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 36,
-  },
-  title: {
-    color: '#242424',
-    fontSize: 34,
-    fontWeight: '900',
-    marginBottom: 14,
-    textAlign: 'center',
-  },
-  description: {
-    color: '#4d4d4d',
-    fontSize: 18,
-    fontWeight: '600',
-    lineHeight: 28,
-    marginBottom: 26,
-    maxWidth: 620,
-    textAlign: 'center',
-  },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: '#242424',
-    borderRadius: 14,
-    minWidth: 168,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-  },
-  primaryButtonText: {
-    color: '#ffffff',
-    fontSize: 19,
-    fontWeight: '800',
-  },
-  questionContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 48,
-  },
-  promptCard: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 18,
-    borderWidth: 2,
-    marginBottom: 18,
-    maxWidth: 860,
-    paddingHorizontal: 24,
-    paddingVertical: 20,
-    width: '92%',
-  },
-  passage: {
-    color: '#242424',
-    fontSize: 22,
-    fontWeight: '700',
-    lineHeight: 33,
-    marginBottom: 16,
-    textAlign: 'center',
-  },
-  targetWord: {
-    color: '#242424',
-    fontWeight: '900',
-    textDecorationLine: 'underline',
-  },
-  question: {
-    color: '#5b5b5b',
-    fontSize: 20,
-    fontWeight: '800',
-    lineHeight: 30,
-    textAlign: 'center',
-  },
-  optionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 18,
-    justifyContent: 'space-between',
-    maxWidth: 920,
-    width: '92%',
-  },
-  optionButton: {
-    alignItems: 'center',
-    backgroundColor: '#fff5df',
-    borderColor: '#242424',
-    borderRadius: 14,
-    borderWidth: 2,
-    justifyContent: 'center',
-    minHeight: 78,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    width: '48%',
-  },
-  optionText: {
-    color: '#242424',
-    fontSize: 19,
-    fontWeight: '800',
-    lineHeight: 27,
-    textAlign: 'center',
-  },
-  sttCard: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 18,
-    borderWidth: 2,
-    marginBottom: 22,
-    paddingHorizontal: 28,
-    paddingVertical: 26,
-  },
-  sttPrompt: {
-    color: '#242424',
-    fontSize: 26,
-    fontWeight: '900',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  sttGuide: {
-    color: '#555555',
-    fontSize: 18,
-    fontWeight: '700',
-    lineHeight: 25,
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  sttTimer: {
-    color: '#8b5e23',
-    fontSize: 22,
-    fontWeight: '900',
-    marginBottom: 8,
-  },
-  sttText: {
-    color: '#242424',
-    fontSize: 19,
-    fontWeight: '700',
-    marginBottom: 8,
-  },
-  pressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.98 }],
-  },
-});

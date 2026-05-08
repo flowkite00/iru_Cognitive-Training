@@ -1,4 +1,5 @@
 export type AgeSession = {
+  affiliation: string | null;
   age: number;
   childId: number;
   verifiedAt: number;

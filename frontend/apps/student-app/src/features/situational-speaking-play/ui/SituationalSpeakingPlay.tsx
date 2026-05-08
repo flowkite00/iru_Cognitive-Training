@@ -4,13 +4,14 @@ import {
   Animated,
   LayoutChangeEvent,
   PanResponder,
-  Pressable,
-  StyleSheet,
-  Text,
+  Pressable,  Text,
   View,
   type PanResponderGestureState,
 } from 'react-native';
 
+import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+
+import { styles } from './SituationalSpeakingPlay.styles';
 import type { SituationalSpeakingChoice } from '../model/types';
 import type { UseSituationalSpeakingPlayResult } from '../model/useSituationalSpeakingPlay';
 
@@ -28,9 +29,14 @@ type GameSize = {
 
 type ResponsiveStyles = ReturnType<typeof createResponsiveStyles>;
 
+type SituationalSpeakingPlayProps = UseSituationalSpeakingPlayResult & {
+  startPractice?: () => void;
+};
+
 type DraggableChoiceProps = {
   choice: SituationalSpeakingChoice;
   disabled: boolean;
+  dragScale: number;
   index: number;
   isSelected: boolean;
   onDrop: (choice: SituationalSpeakingChoice, gestureState: PanResponderGestureState) => void;
@@ -62,13 +68,16 @@ export function SituationalSpeakingPlay({
   selectedChoiceId,
   sessionEnded,
   startGame,
-}: UseSituationalSpeakingPlayResult) {
+  startPractice,
+}: SituationalSpeakingPlayProps) {
   const [isDropTargetActive, setIsDropTargetActive] = useState(false);
   const [gameSize, setGameSize] = useState<GameSize>({ height: 0, width: 0 });
+  const [dragScale, setDragScale] = useState(1);
 
   const isDropTargetActiveRef = useRef(false);
   const dropTargetRectRef = useRef<DropTargetRect | null>(null);
   const dropTargetRef = useRef<View>(null);
+  const gameShellRef = useRef<View>(null);
   const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
   const situationText = currentProblem.situation.trim();
   const speakerBubbleText =
@@ -136,6 +145,15 @@ export function SituationalSpeakingPlay({
         ? current
         : { height: nextHeight, width: nextWidth },
     );
+
+    requestAnimationFrame(() => {
+      gameShellRef.current?.measureInWindow((_x, _y, measuredWidth) => {
+        const nextDragScale = width > 0 ? measuredWidth / width : 1;
+        setDragScale(currentScale =>
+          Math.abs(currentScale - nextDragScale) > 0.001 ? nextDragScale : currentScale,
+        );
+      });
+    });
   }, []);
 
   if (sessionEnded) {
@@ -145,14 +163,26 @@ export function SituationalSpeakingPlay({
   if (phase === 'intro') {
     return (
       <View
+        collapsable={false}
         onLayout={handleGameLayout}
+        ref={gameShellRef}
         style={[styles.gameShell, responsiveStyles.gameShell]}
       >
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>{INTRO_TEXT.title}</Text>
-          <Text style={styles.description}>{INTRO_TEXT.description}</Text>
+          <Text style={styles.description}>{keepKoreanWordsTogether(INTRO_TEXT.description)}</Text>
 
+          <View style={styles.actionRow}>
+            {startPractice ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={startPractice}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.secondaryButtonText}>연습문제</Text>
+              </Pressable>
+            ) : null}
           <Pressable
             accessibilityLabel="start situational speaking session"
             accessibilityRole="button"
@@ -169,6 +199,7 @@ export function SituationalSpeakingPlay({
               {isPreparingAssets ? '준비 중...' : INTRO_TEXT.start}
             </Text>
           </Pressable>
+          </View>
         </View>
       </View>
     );
@@ -176,7 +207,9 @@ export function SituationalSpeakingPlay({
 
   return (
     <View
+      collapsable={false}
       onLayout={handleGameLayout}
+      ref={gameShellRef}
       style={[styles.gameShell, responsiveStyles.gameShell]}
     >
       <View style={[styles.board, responsiveStyles.board]}>
@@ -187,7 +220,7 @@ export function SituationalSpeakingPlay({
                 <Text style={[styles.speechBadgeText, responsiveStyles.speechBadgeText]}>A</Text>
               </View>
               <Text style={[styles.speechText, responsiveStyles.speechText]}>
-                {speakerBubbleText}
+                {keepKoreanWordsTogether(speakerBubbleText)}
               </Text>
             </View>
 
@@ -223,7 +256,7 @@ export function SituationalSpeakingPlay({
                   selectedChoice ? responsiveStyles.speechText : responsiveStyles.dropPlaceholder,
                 ]}
               >
-                {selectedChoice?.text ?? '?'}
+                {selectedChoice ? keepKoreanWordsTogether(selectedChoice.text) : '?'}
               </Text>
             </View>
 
@@ -232,6 +265,7 @@ export function SituationalSpeakingPlay({
                 <DraggableChoice
                   choice={choice}
                   disabled={!isQuestionReady || !!selectedChoiceId || sessionEnded}
+                  dragScale={dragScale}
                   index={index}
                   isSelected={selectedChoiceId === choice.id}
                   key={choice.id}
@@ -252,6 +286,7 @@ export function SituationalSpeakingPlay({
 function DraggableChoice({
   choice,
   disabled,
+  dragScale,
   index,
   isSelected,
   onDragStateChange,
@@ -282,7 +317,11 @@ function DraggableChoice({
           onDragStateChange(true);
         },
         onPanResponderMove: (_, gestureState) => {
-          pan.setValue({ x: gestureState.dx, y: gestureState.dy });
+          const coordinateScale = dragScale > 0 ? dragScale : 1;
+          pan.setValue({
+            x: gestureState.dx / coordinateScale,
+            y: gestureState.dy / coordinateScale,
+          });
           onDragStateChange(true, gestureState);
         },
         onPanResponderRelease: (_, gestureState) => {
@@ -298,7 +337,7 @@ function DraggableChoice({
         },
         onStartShouldSetPanResponder: () => !disabled,
       }),
-    [choice, disabled, onDragStateChange, onDrop, pan, resetPosition],
+    [choice, disabled, dragScale, onDragStateChange, onDrop, pan, resetPosition],
   );
 
   return (
@@ -314,7 +353,7 @@ function DraggableChoice({
       ]}
     >
       <Text style={[styles.choiceText, responsiveStyles.choiceText]}>
-        {index + 1}. {choice.text}
+        {index + 1}. {keepKoreanWordsTogether(choice.text)}
       </Text>
     </Animated.View>
   );
@@ -428,252 +467,3 @@ function scaleValue(value: number, scale: number) {
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(value, max));
 }
-
-const styles = StyleSheet.create({
-  bSpeechBadge: {
-    backgroundColor: '#e4e3f1',
-  },
-  board: {
-    backgroundColor: 'transparent',
-    borderRadius: 26,
-    borderWidth: 0,
-    flex: 1,
-    overflow: 'hidden',
-    padding: 18,
-    position: 'relative',
-  },
-  buttonPressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.98 }],
-  },
-  areaText: {
-    color: '#6b9d3e',
-    fontSize: 17,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  choiceCard: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderColor: '#d6d3e9',
-    borderRadius: 16,
-    borderWidth: 2,
-    elevation: 3,
-    justifyContent: 'center',
-    minHeight: 62,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    shadowColor: '#7c74a3',
-    shadowOffset: { height: 3, width: 0 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    zIndex: 2,
-  },
-  choiceCardDisabled: {
-    opacity: 0.78,
-  },
-  choiceCardDragging: {
-    elevation: 9,
-    opacity: 0.96,
-    shadowOpacity: 0.28,
-    transform: [{ scale: 1.02 }],
-    zIndex: 20,
-  },
-  choiceCardSelected: {
-    backgroundColor: '#fff0c9',
-    borderColor: '#c78d2c',
-  },
-  choiceColumn: {
-    flex: 1,
-    gap: 12,
-    justifyContent: 'center',
-    paddingRight: 10,
-  },
-  choiceText: {
-    color: '#171717',
-    fontSize: 17,
-    fontWeight: '900',
-    lineHeight: 24,
-    textAlign: 'left',
-  },
-  centerContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  demoCircle: {
-    alignItems: 'center',
-    borderColor: '#242424',
-    borderRadius: 999,
-    borderWidth: 2,
-    height: 84,
-    justifyContent: 'center',
-    width: 84,
-  },
-  demoCircleText: {
-    color: '#242424',
-    fontSize: 24,
-    fontWeight: '900',
-  },
-  demoRow: {
-    flexDirection: 'row',
-    gap: 24,
-    marginBottom: 28,
-  },
-  description: {
-    color: '#4d4d4d',
-    fontSize: 17,
-    fontWeight: '600',
-    lineHeight: 26,
-    marginBottom: 24,
-    maxWidth: 620,
-    textAlign: 'center',
-  },
-  dialogColumn: {
-    flex: 1,
-    gap: 14,
-    minHeight: 0,
-  },
-  dialogGrid: {
-    flex: 1,
-    flexDirection: 'row',
-    gap: 18,
-    minHeight: 0,
-  },
-  dropBubble: {
-    borderColor: '#8f89a7',
-    borderStyle: 'dashed',
-  },
-  dropBubbleActive: {
-    backgroundColor: '#fff4ce',
-    borderColor: '#c78d2c',
-    borderStyle: 'solid',
-  },
-  dropBubbleFilled: {
-    backgroundColor: '#fff4ce',
-    borderColor: '#c78d2c',
-    borderStyle: 'solid',
-  },
-  dropPlaceholder: {
-    color: '#242424',
-    flex: 1,
-    fontSize: 40,
-    fontWeight: '900',
-    lineHeight: 46,
-    textAlign: 'center',
-  },
-  gameShell: {
-    flex: 1,
-    overflow: 'hidden',
-    padding: 10,
-  },
-  introArea: {
-    color: '#9f78a8',
-    fontSize: 18,
-    fontWeight: '900',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  introCard: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderColor: '#d6d3e9',
-    borderRadius: 22,
-    borderWidth: 2,
-    justifyContent: 'center',
-    maxWidth: 640,
-    paddingHorizontal: 30,
-    paddingVertical: 26,
-    position: 'absolute',
-    top: '25%',
-    zIndex: 20,
-  },
-  introDescription: {
-    color: '#4d465f',
-    fontSize: 18,
-    fontWeight: '700',
-    lineHeight: 27,
-    marginBottom: 24,
-    textAlign: 'center',
-  },
-  introTitle: {
-    color: '#242424',
-    fontSize: 32,
-    fontWeight: '900',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  sceneImage: {
-    height: '100%',
-    width: '100%',
-  },
-  scenePanel: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    minHeight: 0,
-  },
-  speechBadge: {
-    alignItems: 'center',
-    backgroundColor: '#f5d8d1',
-    borderRadius: 999,
-    height: 42,
-    justifyContent: 'center',
-    marginRight: 12,
-    width: 42,
-  },
-  speechBadgeText: {
-    color: '#9f78a8',
-    fontSize: 22,
-    fontWeight: '900',
-  },
-  speechBubble: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#e4dfeb',
-    borderRadius: 20,
-    borderWidth: 2,
-    elevation: 3,
-    flexDirection: 'row',
-    minHeight: 104,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    shadowColor: '#7c74a3',
-    shadowOffset: { height: 3, width: 0 },
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-  },
-  speechText: {
-    color: '#111111',
-    flex: 1,
-    fontSize: 20,
-    fontWeight: '900',
-    lineHeight: 28,
-  },
-  startButton: {
-    alignItems: 'center',
-    backgroundColor: '#242424',
-    borderRadius: 14,
-    justifyContent: 'center',
-    minWidth: 180,
-    paddingHorizontal: 28,
-    paddingVertical: 15,
-  },
-  startButtonDisabled: {
-    opacity: 0.58,
-  },
-  startButtonText: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  title: {
-    color: '#242424',
-    fontSize: 32,
-    fontWeight: '900',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-});

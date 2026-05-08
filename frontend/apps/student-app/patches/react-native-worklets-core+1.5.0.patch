@@ -39,22 +39,59 @@ index f2268a5..dd05516 100644
  
    defaultConfig {
      minSdkVersion getExtOrIntegerDefault("minSdkVersion")
-diff --git a/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsPackage.java b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
-similarity index 96%
-rename from node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsPackage.java
-rename to node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
-index 8c6393c..4103be0 100644
---- a/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsPackage.java
+diff --git a/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
+new file mode 100644
+index 0000000..4103be0
+--- /dev/null
 +++ b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
-@@ -13,7 +13,7 @@ import com.facebook.react.turbomodule.core.interfaces.TurboModule;
- import java.util.HashMap;
- import java.util.Map;
- 
--public class WorkletsPackage extends TurboReactPackage {
+@@ -0,0 +1,43 @@
++package com.worklets;
++
++import androidx.annotation.Nullable;
++
++import com.facebook.react.bridge.NativeModule;
++import com.facebook.react.bridge.ReactApplicationContext;
++import com.facebook.react.module.annotations.ReactModule;
++import com.facebook.react.module.model.ReactModuleInfo;
++import com.facebook.react.module.model.ReactModuleInfoProvider;
++import com.facebook.react.TurboReactPackage;
++import com.facebook.react.turbomodule.core.interfaces.TurboModule;
++
++import java.util.HashMap;
++import java.util.Map;
++
 +public class WorkletsCorePackage extends TurboReactPackage {
- 
-   @Nullable
-   @Override
++
++  @Nullable
++  @Override
++  public NativeModule getModule(String name, ReactApplicationContext reactContext) {
++    if (name.equals(WorkletsModule.NAME)) {
++      return new WorkletsModule(reactContext);
++    } else {
++      return null;
++    }
++  }
++
++  @Override
++  public ReactModuleInfoProvider getReactModuleInfoProvider() {
++    return () -> {
++      final Map<String, ReactModuleInfo> moduleInfos = new HashMap<>();
++      Class<? extends NativeModule> moduleClass = WorkletsModule.class;
++      ReactModule reactModule = moduleClass.getAnnotation(ReactModule.class);
++      moduleInfos.put(
++              reactModule.name(),
++              new ReactModuleInfo(
++                  reactModule.name(),
++                  moduleClass.getName(),
++                  true,
++                  reactModule.needsEagerInit(),
++                  reactModule.hasConstants(),
++                  reactModule.isCxxModule(),
++                  TurboModule.class.isAssignableFrom(moduleClass)));
++      return moduleInfos;
++    };
++  }
++}
 diff --git a/node_modules/react-native-worklets-core/lib/commonjs/plugin/index.js b/node_modules/react-native-worklets-core/lib/commonjs/plugin/index.js
 index 71afd5d..620c3e8 100644
 --- a/node_modules/react-native-worklets-core/lib/commonjs/plugin/index.js

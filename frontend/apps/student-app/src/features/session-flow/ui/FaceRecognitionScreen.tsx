@@ -22,7 +22,7 @@ import {
 import { useFaceRecognitionGate } from '../model/useFaceRecognitionGate';
 
 const NEXT_ROUTE = '/main' as Href;
-const DEFAULT_REMAINING_SECONDS = 6;
+const DEFAULT_REMAINING_SECONDS = 4;
 const DEFAULT_STATUS_TEXT = '얼굴을 화면에 맞춰주세요.';
 
 type FaceGuideState = {
@@ -56,18 +56,19 @@ export function FaceRecognitionScreen() {
     setPreviewRotationDegrees((currentDegrees) => {
       switch (currentDegrees) {
         case 0:
-          return 90;
-        case 90:
-          return 180;
-        case 180:
           return 270;
-        case 270:
+        case 90:
           return 0;
+        case 180:
+          return 90;
+        case 270:
+          return 180;
       }
     });
   }, []);
 
   const isRecognized = status === 'recognized';
+  const displayRotationDegrees = previewRotationDegrees === 0 ? 0 : 360 - previewRotationDegrees;
   const guideLayout = useMemo(() => {
     const size = faceGuide.size;
     const width = size * 2.15;
@@ -146,8 +147,8 @@ export function FaceRecognitionScreen() {
               pressed && styles.rotateButtonPressed,
             ]}
           >
-            <Feather color="#ffffff" name="rotate-cw" size={25} />
-            <Text style={styles.rotateButtonText}>회전 {previewRotationDegrees}°</Text>
+            <Feather color="#ffffff" name="rotate-ccw" size={25} />
+            <Text style={styles.rotateButtonText}>회전 {displayRotationDegrees}°</Text>
           </Pressable>
 
           <View style={styles.starLeft}>

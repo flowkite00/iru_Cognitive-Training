@@ -29,7 +29,6 @@ import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
-import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
@@ -78,17 +77,22 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   const [hasStarted, setHasStarted] = useState(false);
   const [isPreparingAssets, setIsPreparingAssets] = useState(false);
   const [isQuestionReady, setIsQuestionReady] = useState(false);
+  const [totalRemainingMs, setTotalRemainingMs] = useState(session.totalTimeLimitMs);
 
   const roundSettledRef = useRef(false);
   const roundTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sessionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectedHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audioPlaybackStartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const roundStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
+  const totalRemainingMsRef = useRef(session.totalTimeLimitMs);
+  const totalTimerStartedAtRef = useRef<number | null>(null);
   const audioPlayerRef = useRef<AudioPlayer | null>(null);
   const audioStatusSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const completeRoundRef = useRef<(choice?: SituationalSpeakingChoice) => void>(() => undefined);
+  const finishSessionDueToTimeRef = useRef<() => void>(() => undefined);
   const preloadedRef = useRef(false);
   const isQuestionReadyRef = useRef(false);
   const sessionEndedRef = useRef(false);
@@ -133,6 +137,45 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     }
   }, []);
 
+  const clearSessionTimer = useCallback(() => {
+    if (sessionTimeoutRef.current) {
+      clearTimeout(sessionTimeoutRef.current);
+      sessionTimeoutRef.current = null;
+    }
+  }, []);
+
+  const pauseTotalTimer = useCallback(() => {
+    clearSessionTimer();
+
+    if (totalTimerStartedAtRef.current === null) {
+      return;
+    }
+
+    const elapsedMs = Date.now() - totalTimerStartedAtRef.current;
+    totalTimerStartedAtRef.current = null;
+    const nextRemainingMs = Math.max(totalRemainingMsRef.current - elapsedMs, 0);
+
+    totalRemainingMsRef.current = nextRemainingMs;
+    setTotalRemainingMs(nextRemainingMs);
+  }, [clearSessionTimer]);
+
+  const startTotalTimer = useCallback(() => {
+    clearSessionTimer();
+
+    if (totalRemainingMsRef.current <= 0) {
+      finishSessionDueToTimeRef.current();
+      return;
+    }
+
+    totalTimerStartedAtRef.current = Date.now();
+    sessionTimeoutRef.current = setTimeout(() => {
+      totalRemainingMsRef.current = 0;
+      totalTimerStartedAtRef.current = null;
+      setTotalRemainingMs(0);
+      finishSessionDueToTimeRef.current();
+    }, totalRemainingMsRef.current);
+  }, [clearSessionTimer]);
+
   const clearAudioPlaybackStartTimeout = useCallback(() => {
     if (audioPlaybackStartTimeoutRef.current) {
       clearTimeout(audioPlaybackStartTimeoutRef.current);
@@ -173,11 +216,12 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
       roundStartedAtRef.current = Date.now();
       updateQuestionReady(true);
+      startTotalTimer();
       roundTimeoutRef.current = setTimeout(() => {
         completeRoundRef.current();
       }, problem.answerTimeMs);
     },
-    [updateQuestionReady],
+    [startTotalTimer, updateQuestionReady],
   );
 
   const playSituationalAudio = useCallback(
@@ -332,6 +376,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
       roundSettledRef.current = true;
       clearTimers();
+      pauseTotalTimer();
       updateQuestionReady(false);
       stopProblemAudio();
       resultHistoryRef.current = [
@@ -358,6 +403,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
       clearTimers,
       currentProblem,
       hasStarted,
+      pauseTotalTimer,
       sessionEnded,
       stopProblemAudio,
       updateQuestionReady,
@@ -370,10 +416,14 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
   const startGameAfterPreload = useCallback(async () => {
     clearTimers();
+    clearSessionTimer();
     setIsPreparingAssets(true);
     await preloadProblemAssets();
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('language', []);
+    totalRemainingMsRef.current = session.totalTimeLimitMs;
+    totalTimerStartedAtRef.current = null;
+    setTotalRemainingMs(session.totalTimeLimitMs);
     setRoundIndex(0);
     setSelectedChoiceId(null);
     setSessionEnded(false);
@@ -385,7 +435,15 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     roundStartedAtRef.current = null;
     playProblemAudio(sessionProblems[0]);
     setIsPreparingAssets(false);
-  }, [clearTimers, playProblemAudio, preloadProblemAssets, sessionProblems, updateQuestionReady]);
+  }, [
+    clearSessionTimer,
+    clearTimers,
+    playProblemAudio,
+    preloadProblemAssets,
+    session.totalTimeLimitMs,
+    sessionProblems,
+    updateQuestionReady,
+  ]);
 
   const startGame = useCallback(() => {
     if (isPreparingAssets) {
@@ -401,6 +459,8 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     }
 
     clearTimers();
+    clearSessionTimer();
+    totalTimerStartedAtRef.current = null;
     updateQuestionReady(false);
     stopProblemAudio();
 
@@ -421,21 +481,27 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     saveAssignedTrainingGameResults('language', resultHistoryRef.current);
     setSelectedChoiceId(null);
     setSessionEnded(true);
-  }, [clearTimers, currentProblem, hasStarted, sessionEnded, stopProblemAudio, updateQuestionReady]);
+  }, [
+    clearSessionTimer,
+    clearTimers,
+    currentProblem,
+    hasStarted,
+    sessionEnded,
+    stopProblemAudio,
+    updateQuestionReady,
+  ]);
 
-  useTotalTimeLimit({
-    durationMs: session.totalTimeLimitMs,
-    isRunning: hasStarted && !sessionEnded,
-    onExpire: finishSessionDueToTime,
-    resetKey: 'situational-speaking-session',
-  });
+  useEffect(() => {
+    finishSessionDueToTimeRef.current = finishSessionDueToTime;
+  }, [finishSessionDueToTime]);
 
   useEffect(
     () => () => {
       clearTimers();
+      clearSessionTimer();
       stopProblemAudio();
     },
-    [clearTimers, stopProblemAudio],
+    [clearSessionTimer, clearTimers, stopProblemAudio],
   );
 
   const phase = !hasStarted ? 'intro' : sessionEnded ? 'done' : 'playing';
@@ -453,8 +519,8 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
         resetKey: currentProblem.id,
       },
       total: {
-        durationMs: session.totalTimeLimitMs,
-        isRunning: phase === 'playing',
+        durationMs: totalRemainingMs,
+        isRunning: phase === 'playing' && isQuestionReady && selectedChoiceId === null,
         resetKey: 'situational-speaking-session',
       },
     },
