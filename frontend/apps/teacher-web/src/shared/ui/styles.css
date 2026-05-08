@@ -417,9 +417,15 @@
   height: 0.35rem;
   border-radius: 999px;
   background: var(--calendar-mark-color, var(--accent));
-  box-shadow: 0 0 0 2px rgb(216 170 54 / 0.18);
+  box-shadow: 0 0 0 2px rgb(25 25 25 / 0.08);
   content: '';
   transform: translateX(-50%);
+}
+
+.ui-calendar__day--mark-ring::after {
+  border: 2px solid var(--calendar-mark-color, var(--accent));
+  background: var(--surface);
+  box-shadow: none;
 }
 
 .ui-calendar__day--selected,
