@@ -627,7 +627,7 @@ function AreaDetailCharts({ areaId, onBack }: AreaDetailChartsProps) {
         </div>
 
         <Button className="area-detail__back-button" onClick={onBack} variant="outline">
-          <FontAwesomeIcon aria-hidden="true" icon={faArrowLeft} />
+          <ArrowLeft aria-hidden="true" />
           back
         </Button>
       </header>
@@ -1049,7 +1049,7 @@ function RoundStatisticsDashboard({
   onBack,
   selectedDate,
 }: RoundStatisticsDashboardProps) {
-  const [activeRoundArea, setActiveRoundArea] = useState(areaTabs[0].id);
+  const [activeRoundArea, setActiveRoundArea] = useState<AreaId>(areaTabs[0].id);
 
   return (
     <section className="overall-dashboard round-dashboard" aria-labelledby="latest-round-title">
@@ -1071,7 +1071,7 @@ function RoundStatisticsDashboard({
           className="round-domain-tabs"
           onValueChange={(value) => {
             if (value) {
-              setActiveRoundArea(value);
+              setActiveRoundArea(value as AreaId);
             }
           }}
           type="single"
