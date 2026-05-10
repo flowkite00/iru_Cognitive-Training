@@ -7,7 +7,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
-} from "@/components/ui/chart"
+} from "@/shared/ui/primitives/chart"
 
 export const description = "A multiple line chart"
 

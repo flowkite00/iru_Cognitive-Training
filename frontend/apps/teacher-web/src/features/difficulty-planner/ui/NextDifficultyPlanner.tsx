@@ -1,0 +1,166 @@
+import { ArrowLeft, KeyRound, RotateCcw, Save } from 'lucide-react';
+
+import {
+  difficultyGameOptions,
+  difficultyLevelOptions,
+  type DifficultySettingField,
+  type DifficultySettingId,
+  type DifficultySettingState,
+} from '../model/difficultySettings';
+
+import { formatFullDate } from '@/shared/lib/date';
+import { Typography } from '@/shared/ui';
+import { Button as ShadButton } from '@/shared/ui/primitives/button';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/shared/ui/primitives/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/ui/primitives/select';
+
+
+import './NextDifficultyPlanner.css';
+
+type NextDifficultyPlannerProps = {
+  isLocked?: boolean;
+  lockReason?: string;
+  message: string;
+  onBack: () => void;
+  onChange: (
+    id: DifficultySettingId,
+    field: DifficultySettingField,
+    value: string,
+  ) => void;
+  onReset: () => void;
+  onSave: () => void;
+  selectedDate: Date;
+  settings: DifficultySettingState;
+};
+
+export function NextDifficultyPlanner({
+  isLocked = false,
+  lockReason,
+  message,
+  onChange,
+  onBack,
+  onReset,
+  onSave,
+  selectedDate,
+  settings,
+}: NextDifficultyPlannerProps) {
+  return (
+    <Card className="model-card difficulty-planner-card" aria-label="훈련 난이도 설정">
+      <CardHeader className="difficulty-planner-header">
+        <div className="difficulty-planner-title-group">
+          <CardTitle className="difficulty-planner-title">훈련 난이도 선택</CardTitle>
+          <CardDescription className="difficulty-planner-description">
+            {formatFullDate(selectedDate)} 훈련의 다음 게임과 난이도를 확인합니다.
+          </CardDescription>
+        </div>
+        <CardAction>
+          <ShadButton
+            aria-label="레이더 차트로 돌아가기"
+            className="difficulty-back-button"
+            onClick={onBack}
+            size="sm"
+            variant="default"
+          >
+            <ArrowLeft aria-hidden="true" />
+            뒤로
+          </ShadButton>
+        </CardAction>
+      </CardHeader>
+
+      <CardContent className="difficulty-planner-content">
+        {isLocked ? (
+          <div className="difficulty-lock-notice" role="status">
+            <KeyRound aria-hidden="true" />
+            <span>{lockReason ?? '진행중인 세션은 난이도를 수정할 수 없습니다.'}</span>
+          </div>
+        ) : null}
+
+        <div className="difficulty-setting-grid">
+          {difficultyGameOptions.map((item) => (
+            <fieldset className="difficulty-setting-card" key={item.id}>
+              <legend className="difficulty-setting-card__legend">{item.areaLabel}</legend>
+              <div className="difficulty-field">
+                <span className="difficulty-field__label">게임</span>
+                <Select
+                  disabled={isLocked}
+                  onValueChange={(value) => onChange(item.id, 'game', value)}
+                  value={settings[item.id].game}
+                >
+                  <SelectTrigger
+                    aria-label={`${item.areaLabel} 게임 선택`}
+                    className="difficulty-select"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {item.games.map((game) => (
+                      <SelectItem key={game} value={game}>
+                        {game}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="difficulty-field">
+                <span className="difficulty-field__label">난이도</span>
+                <Select
+                  disabled={isLocked}
+                  onValueChange={(value) => onChange(item.id, 'difficulty', value)}
+                  value={settings[item.id].difficulty}
+                >
+                  <SelectTrigger
+                    aria-label={`${item.areaLabel} 난이도 선택`}
+                    className="difficulty-select difficulty-select--level"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {difficultyLevelOptions.map((level) => (
+                      <SelectItem key={level} value={level}>
+                        {level}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </fieldset>
+          ))}
+        </div>
+
+        <div className="difficulty-actions">
+          <Typography as="p" className="difficulty-save-message" role="status" variant="muted">
+            {message}
+          </Typography>
+          <div className="difficulty-action-buttons">
+            <ShadButton
+              className="difficulty-action-button"
+              disabled={isLocked}
+              onClick={onReset}
+              variant="outline"
+            >
+              <RotateCcw aria-hidden="true" />
+              취소
+            </ShadButton>
+            <ShadButton className="difficulty-action-button" disabled={isLocked} onClick={onSave}>
+              <Save aria-hidden="true" />
+              저장
+            </ShadButton>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
