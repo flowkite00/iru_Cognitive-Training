@@ -2,6 +2,8 @@ package com.ssafy.s201.lru.counselor.presentation;
 
 import com.ssafy.s201.lru.counselor.application.CounselorAuthService;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.CheckEmailResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.LoginRequest;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.LoginResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.SignUpRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.SignUpResponse;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +26,11 @@ public class CounselorAuthController {
     @PostMapping("/sign-up")
     public SignUpResponse signUp(@RequestBody SignUpRequest request) {
         return service.signUp(request);
+    }
+
+    @PostMapping("/login")
+    public LoginResponse login(@RequestBody LoginRequest request) {
+        return service.login(request);
     }
 
     @GetMapping("/check-email")

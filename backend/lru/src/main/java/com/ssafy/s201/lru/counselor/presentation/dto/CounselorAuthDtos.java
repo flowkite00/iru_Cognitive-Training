@@ -20,6 +20,24 @@ public final class CounselorAuthDtos {
     ) {
     }
 
+    public record LoginRequest(
+            String email,
+            String password
+    ) {
+    }
+
+    public record LoginResponse(
+            CounselorSummary counselor
+    ) {
+    }
+
+    public record CounselorSummary(
+            Long counselorId,
+            String email,
+            LocalDateTime createdAt
+    ) {
+    }
+
     public record CheckEmailResponse(
             Boolean available
     ) {

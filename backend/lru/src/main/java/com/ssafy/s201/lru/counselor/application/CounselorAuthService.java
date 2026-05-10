@@ -1,8 +1,12 @@
 package com.ssafy.s201.lru.counselor.application;
 
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorAuthRepository;
+import com.ssafy.s201.lru.counselor.infrastructure.CounselorAuthRepository.AuthCounselorRow;
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorAuthRepository.CounselorRow;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.CheckEmailResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.CounselorSummary;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.LoginRequest;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.LoginResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.SignUpRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.SignUpResponse;
 import com.ssafy.s201.lru.global.exception.BusinessException;
@@ -54,11 +58,42 @@ public class CounselorAuthService {
     }
 
     @Transactional(readOnly = true)
+    public LoginResponse login(LoginRequest request) {
+        validateLoginRequest(request);
+
+        String email = normalizeEmail(request.email());
+        AuthCounselorRow counselor = repository.findAuthByEmail(email)
+                .orElseThrow(this::invalidCredentials);
+
+        if (!passwordEncoder.matches(request.password(), counselor.passwordHash())) {
+            throw invalidCredentials();
+        }
+
+        return new LoginResponse(
+                new CounselorSummary(
+                        counselor.counselorId(),
+                        counselor.email(),
+                        counselor.createdAt()
+                )
+        );
+    }
+
+    @Transactional(readOnly = true)
     public CheckEmailResponse checkEmail(String email) {
         validateEmail(email);
 
         boolean exists = repository.existsByEmail(normalizeEmail(email));
         return new CheckEmailResponse(!exists);
+    }
+
+    private void validateLoginRequest(LoginRequest request) {
+        if (request == null) {
+            throw validationError("body", "required");
+        }
+        validateEmail(request.email());
+        if (isBlank(request.password())) {
+            throw validationError("password", "required");
+        }
     }
 
     private void validateSignUpRequest(SignUpRequest request) {
@@ -119,6 +154,15 @@ public class CounselorAuthService {
                 "COUNSELOR_EMAIL_ALREADY_EXISTS",
                 "Counselor email already exists.",
                 List.of(Map.of("field", "email", "reason", "already_exists"))
+        );
+    }
+
+    private BusinessException invalidCredentials() {
+        return new BusinessException(
+                HttpStatus.UNAUTHORIZED,
+                "AUTH_INVALID_CREDENTIALS",
+                "Invalid email or password.",
+                List.of()
         );
     }
 }
