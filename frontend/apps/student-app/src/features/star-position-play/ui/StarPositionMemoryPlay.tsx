@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useCallback, useMemo, useState } from 'react';
 import { LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 
+import nightImage from '@/assets/images/star-position/night.png';
 import xImage from '@/assets/images/star-position/x.png';
 
 import { styles } from './StarPositionMemoryPlay.styles';
@@ -199,9 +200,11 @@ export function StarPositionMemoryPlay({
   return (
     <View
       onLayout={handleGameLayout}
-      style={[styles.gameShell, responsiveStyles.gameShell]}
+      style={[styles.gameShell, responsiveStyles.gameShell, styles.playGameShell]}
     >
       <View style={[styles.boardFrame, responsiveStyles.boardFrame]}>
+        <Image contentFit="cover" source={nightImage} style={styles.nightBackground} />
+
         {DECORATIVE_SPARKLES.map((sparkle, index) => (
           <View
             key={`${sparkle.left}-${sparkle.top}-${index}`}
@@ -360,7 +363,7 @@ function createResponsiveStyles(size: GameSize) {
 
   return {
     boardFrame: {
-      borderRadius: scaleValue(28, scale),
+      borderRadius: 0,
       marginTop: 0,
     },
     gameShell: {

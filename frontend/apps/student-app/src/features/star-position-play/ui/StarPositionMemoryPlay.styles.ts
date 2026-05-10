@@ -10,12 +10,16 @@ export const styles = StyleSheet.create({
   },
   boardFrame: {
     backgroundColor: 'transparent',
-    borderRadius: 28,
+    borderRadius: 0,
     borderWidth: 0,
     flex: 1,
     marginTop: 12,
     overflow: 'hidden',
     position: 'relative',
+  },
+  nightBackground: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 0,
   },
   buttonPressed: {
     opacity: 0.82,
@@ -68,13 +72,19 @@ export const styles = StyleSheet.create({
     overflow: 'hidden',
     padding: 10,
   },
+  playGameShell: {
+    padding: 0,
+  },
   guideText: {
     alignSelf: 'center',
-    color: '#335b7d',
+    color: '#ffffff',
     fontSize: 25,
     fontWeight: '900',
     marginTop: 44,
     textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.38)',
+    textShadowOffset: { height: 2, width: 0 },
+    textShadowRadius: 6,
     zIndex: 5,
   },
   introArea: {

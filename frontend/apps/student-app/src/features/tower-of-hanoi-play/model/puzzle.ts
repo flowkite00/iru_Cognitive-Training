@@ -15,9 +15,9 @@ export const LEVELS: Record<Level, { diskCount: number; minMoves: number }> = {
 };
 
 const PAPER_PALETTES = [
-  ['#f28c7c', '#f4c36a', '#7db7a5', '#7f95d1'],
-  ['#e67e6c', '#84c7e4', '#9acb77', '#caa5e8'],
-  ['#ef9a6f', '#9fd5a2', '#f0c36b', '#8cb1e8'],
+  ['#f7b6aa', '#f8d996', '#a9d6c8', '#aebceb'],
+  ['#f2aaa0', '#aadcf0', '#b9dea3', '#d6bfee'],
+  ['#f5b99d', '#c2e5c5', '#f4d999', '#b7cff2'],
 ];
 
 export const POLE_IDS: PoleId[] = ['a', 'b', 'c'];
@@ -45,7 +45,7 @@ const DROP_AREA = {
   top: 0.31,
 } as const;
 
-const DISK_WIDTHS = [88, 124, 160, 196] as const;
+const DISK_WIDTHS = [96, 134, 172, 210] as const;
 
 const DISK_LAYOUT = {
   1: {

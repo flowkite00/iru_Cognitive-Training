@@ -6,6 +6,11 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
     paddingVertical: 20,
+    position: 'relative',
+  },
+  skyBackground: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.72,
   },
   centerContent: {
     alignItems: 'center',
@@ -57,8 +62,8 @@ export const styles = StyleSheet.create({
     width: 210,
   },
   previewImage: {
-    height: 118,
-    width: 88,
+    height: 126,
+    width: 126,
   },
   balloonName: {
     fontSize: 20,
@@ -66,11 +71,11 @@ export const styles = StyleSheet.create({
     marginTop: 8,
     textAlign: 'center',
   },
-  redBalloonName: {
-    color: '#e64b45',
+  wolfName: {
+    color: '#5f6670',
   },
-  blueBalloonName: {
-    color: '#3c78ad',
+  rabbitName: {
+    color: '#8b6d52',
   },
   balloonDescription: {
     color: '#555555',
@@ -123,43 +128,78 @@ export const styles = StyleSheet.create({
     lineHeight: 26,
     textAlign: 'center',
   },
-  fixation: {
-    color: '#242424',
-    fontSize: 72,
-    fontWeight: '900',
-    lineHeight: 88,
-    marginBottom: 12,
-  },
-  helperText: {
-    color: '#646464',
-    fontSize: 19,
-    fontWeight: '600',
-    marginTop: 18,
-    maxWidth: 520,
-    textAlign: 'center',
-  },
-  stimulusButton: {
+  gameStageWrap: {
     alignItems: 'center',
+    flex: 1,
     justifyContent: 'center',
-    minHeight: 420,
-    minWidth: 300,
+    paddingTop: 32,
   },
-  stimulusImage: {
-    height: 390,
-    width: 274,
-  },
-  feedbackStage: {
+  sceneButton: {
     alignItems: 'center',
-    height: 440,
+    height: 560,
     justifyContent: 'center',
-    width: 340,
+    width: 880,
   },
-  feedbackPulse: {
-    backgroundColor: '#8fcf64',
-    borderRadius: 160,
-    height: 300,
+  scene: {
+    height: 560,
+    position: 'relative',
+    transform: [{ translateY: 46 }],
+    width: 880,
+  },
+  grassStage: {
+    bottom: -90,
+    height: 615,
+    left: 30,
     position: 'absolute',
-    width: 300,
+    width: 820,
+    zIndex: 1,
+  },
+  hatBack: {
+    bottom: 160,
+    height: 330,
+    left: 275,
+    position: 'absolute',
+    width: 330,
+    zIndex: 2,
+  },
+  animalWindow: {
+    bottom: 248,
+    height: 370,
+    left: 250,
+    overflow: 'hidden',
+    position: 'absolute',
+    width: 380,
+    zIndex: 3,
+  },
+  animalMotion: {
+    alignItems: 'center',
+    bottom: 0,
+    height: 370,
+    justifyContent: 'flex-end',
+    left: 0,
+    position: 'absolute',
+    width: 380,
+  },
+  animalImage: {
+    height: 348,
+    width: 348,
+  },
+  hatFrontClip: {
+    bottom: 70,
+    borderTopLeftRadius: 140,
+    borderTopRightRadius: 140,
+    height: 390,
+    left: 305,
+    overflow: 'hidden',
+    position: 'absolute',
+    width: 270,
+    zIndex: 4,
+  },
+  hatFrontImage: {
+    height: 390,
+    left: -60,
+    position: 'absolute',
+    width: 390,
   },
   pressed: {
     opacity: 0.85,
