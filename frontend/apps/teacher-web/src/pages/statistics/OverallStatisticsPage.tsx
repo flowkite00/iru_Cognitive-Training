@@ -14,7 +14,7 @@ import {
   faUserGroup,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { ArrowLeft, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, LogOut, RotateCcw, Save } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -1156,7 +1156,11 @@ function AreaNavigation({ activeArea, onAreaChange }: AreaNavigationProps) {
   );
 }
 
-export function OverallStatisticsPage() {
+type OverallStatisticsPageProps = {
+  onBackToLogin: () => void;
+};
+
+export function OverallStatisticsPage({ onBackToLogin }: OverallStatisticsPageProps) {
   const [isChildListOpen, setIsChildListOpen] = useState(false);
   const [isNavbarCollapsed, setIsNavbarCollapsed] = useState(false);
   const [activeStatisticsTab, setActiveStatisticsTab] = useState<StatisticsTabId>('overall');
@@ -1330,6 +1334,18 @@ export function OverallStatisticsPage() {
               </TabsTrigger>
             ))}
           </TabsList>
+
+          <Button
+            aria-label="로그인으로 돌아가기"
+            className="statistics-login-button statistics-nav-button"
+            onClick={onBackToLogin}
+            size="lg"
+            title="로그인으로 돌아가기"
+            variant="outline"
+          >
+            <LogOut aria-hidden="true" className="statistics-nav-icon" />
+            <span className="statistics-nav-label">로그인으로</span>
+          </Button>
         </aside>
 
         <div className="statistics-panels">
