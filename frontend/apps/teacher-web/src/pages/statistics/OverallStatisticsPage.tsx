@@ -27,6 +27,11 @@ const LearningOverviewCard = lazy(() =>
     default: module.LearningOverviewCard,
   })),
 );
+const LearningRecordChart = lazy(() =>
+  import('@/widgets/statistics-dashboard').then((module) => ({
+    default: module.LearningRecordChart,
+  })),
+);
 const RoundStatisticsDashboard = lazy(() =>
   import('@/widgets/statistics-dashboard').then((module) => ({
     default: module.RoundStatisticsDashboard,
@@ -124,6 +129,27 @@ export function OverallStatisticsPage({ onBackToLogin }: OverallStatisticsPagePr
                 activeArea={statisticsDashboard.activeArea}
                 onAreaChange={statisticsDashboard.onAreaChange}
               />
+            </section>
+          </TabsContent>
+
+          <TabsContent className="statistics-panel" value="records">
+            <section className="overall-dashboard" aria-labelledby="records-title">
+              <header className="dashboard-header">
+                <div className="dashboard-title-group">
+                  <Typography as="h1" className="dashboard-title" id="records-title" variant="h1">
+                    <span className="dashboard-child-name">
+                      {childManagement.selectedChildName}
+                    </span>{' '}
+                    아동의 학습 기록
+                  </Typography>
+                </div>
+              </header>
+
+              <div className="dashboard-content dashboard-content--single">
+                <Suspense fallback={<StatisticsPanelFallback />}>
+                  <LearningRecordChart {...statisticsDashboard.learningRecordProps} />
+                </Suspense>
+              </div>
             </section>
           </TabsContent>
 

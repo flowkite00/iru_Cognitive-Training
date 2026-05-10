@@ -51,6 +51,10 @@
   align-items: stretch;
 }
 
+.dashboard-content--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .model-card {
   display: grid;
   width: 100%;

@@ -4,6 +4,7 @@ import type { StatisticsTabId } from './navigation';
 
 import {
   buildMonthlyTrainingMarks,
+  buildLearningRecordData,
   findCalendarMark,
   learningRadarData,
 } from '@/entities/statistics';
@@ -35,6 +36,7 @@ export function useStatisticsDashboard() {
     () => buildMonthlyTrainingMarks(calendarMonth),
     [calendarMonth],
   );
+  const learningRecords = useMemo(() => buildLearningRecordData(calendarMonth), [calendarMonth]);
   const selectedCalendarMark = findCalendarMark(selectedDate, calendarMarks);
   const isDifficultyLocked = selectedCalendarMark?.status === 'inProgress';
 
@@ -120,6 +122,9 @@ export function useStatisticsDashboard() {
     learningOverviewProps: {
       data: learningRadarData,
       settings: difficultySettings,
+    },
+    learningRecordProps: {
+      records: learningRecords,
     },
     onAreaChange: openAreaDetail,
     onCloseAreaDetail: moveToOverall,
