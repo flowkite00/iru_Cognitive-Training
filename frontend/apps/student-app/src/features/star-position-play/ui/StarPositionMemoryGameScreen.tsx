@@ -1,8 +1,14 @@
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback } from 'react';
+
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { StarPositionMemoryPlay } from './StarPositionMemoryPlay';
 import { useStarPositionMemoryPlay } from '../model/useStarPositionMemoryPlay';
+
+const STAR_POSITION_PRACTICE_ROUTE = '/games/memory/star-position-practice' as Href;
 
 export function StarPositionMemoryGameScreen() {
   return (
@@ -14,6 +20,9 @@ export function StarPositionMemoryGameScreen() {
 
 function StarPositionMemoryGameContent() {
   const starPositionState = useStarPositionMemoryPlay();
+  const startPractice = useCallback(() => {
+    router.push(STAR_POSITION_PRACTICE_ROUTE);
+  }, []);
 
   return (
     <GameLayout
@@ -28,7 +37,10 @@ function StarPositionMemoryGameContent() {
       skin="attention"
       totalTimer={starPositionState.layoutTimer.total}
     >
-      <StarPositionMemoryPlay {...starPositionState} />
+      <StarPositionMemoryPlay
+        {...starPositionState}
+        startPractice={startPractice}
+      />
     </GameLayout>
   );
 }

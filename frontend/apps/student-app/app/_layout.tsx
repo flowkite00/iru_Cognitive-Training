@@ -8,6 +8,7 @@ import { MainBgmController } from '@/src/shared/audio';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage';
 
 const ROOT_STACK_SCREEN_OPTIONS = {
+  animation: 'none',
   gestureEnabled: false,
   headerShown: false,
   navigationBarHidden: true,

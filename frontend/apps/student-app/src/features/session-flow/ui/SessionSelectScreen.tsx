@@ -197,12 +197,16 @@ export function SessionSelectScreen() {
                 ]}
               >
                 <Text
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
                   numberOfLines={1}
                   style={styles.sessionButtonPrefix}
                 >
                   {SCREEN_TEXT.session}
                 </Text>
                 <Text
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
                   numberOfLines={1}
                   style={styles.sessionButtonId}
                 >
@@ -223,18 +227,24 @@ export function SessionSelectScreen() {
                   style={styles.detailItem}
                 >
                   <Text
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}
                     numberOfLines={1}
                     style={styles.detailArea}
                   >
                     {item.area}
                   </Text>
                   <Text
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.82}
                     numberOfLines={2}
                     style={styles.detailGame}
                   >
                     {item.game}
                   </Text>
                   <Text
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.82}
                     numberOfLines={2}
                     style={styles.detailHint}
                   >

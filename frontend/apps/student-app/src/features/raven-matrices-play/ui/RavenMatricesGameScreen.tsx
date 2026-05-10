@@ -1,8 +1,13 @@
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { RavenMatricesPlay } from './RavenMatricesPlay';
 import { useRavenMatricesPlay } from '../model/useRavenMatricesPlay';
+
+const RAVEN_MATRICES_PRACTICE_ROUTE = '/games/problem-solving/raven-matrices-practice' as Href;
 
 export function RavenMatricesGameScreen() {
   return (
@@ -14,6 +19,9 @@ export function RavenMatricesGameScreen() {
 
 function RavenMatricesGameContent() {
   const ravenMatricesState = useRavenMatricesPlay();
+  const startPractice = () => {
+    router.push(RAVEN_MATRICES_PRACTICE_ROUTE);
+  };
 
   return (
     <GameLayout
@@ -27,7 +35,10 @@ function RavenMatricesGameContent() {
       remainingQuestionCount={ravenMatricesState.remainingQuestionCount}
       totalTimer={ravenMatricesState.layoutTimer.total}
     >
-      <RavenMatricesPlay {...ravenMatricesState} />
+      <RavenMatricesPlay
+        {...ravenMatricesState}
+        startPractice={startPractice}
+      />
     </GameLayout>
   );
 }

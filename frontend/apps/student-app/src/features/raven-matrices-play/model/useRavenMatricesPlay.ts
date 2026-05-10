@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 
+import ravenIntroBoardImage from '@/assets/images/raven/raven_lv3_q20_board.png';
+import ravenIntroOptionImage1 from '@/assets/images/raven/raven_lv3_q20_option_1.png';
+import ravenIntroOptionImage2 from '@/assets/images/raven/raven_lv3_q20_option_2.png';
 import {
   readBackendImageChoiceProblems,
 } from '@/src/features/session-flow/model/imageChoicePayload';
@@ -21,6 +24,11 @@ const OPTION_DISPLAY: RavenMatricesOptionDisplay = {
   placedOffsetY: 0,
   placedScale: 1.36,
 };
+const INTRO_BOARD_IMAGE = ravenIntroBoardImage as ImageSourcePropType;
+const INTRO_OPTION_IMAGES = [
+  ravenIntroOptionImage1,
+  ravenIntroOptionImage2,
+] as readonly ImageSourcePropType[];
 
 export type UseRavenMatricesPlayResult = {
   boardImage: ImageSourcePropType;
@@ -46,6 +54,8 @@ export function useRavenMatricesPlay(): UseRavenMatricesPlayResult {
 
   return {
     ...game,
+    boardImage: INTRO_BOARD_IMAGE,
+    introOptionImages: INTRO_OPTION_IMAGES,
     phase: game.phase,
     placedChoiceId: game.selectedChoiceId,
   };

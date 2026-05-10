@@ -1,8 +1,14 @@
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback } from 'react';
+
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { ShadowMatchPlay } from './ShadowMatchPlay';
 import { useShadowMatchPlay } from '../model/useShadowMatchPlay';
+
+const SHADOW_MATCH_PRACTICE_ROUTE = '/games/attention/shadow-match-practice' as Href;
 
 export function ShadowMatchGameScreen() {
   return (
@@ -14,11 +20,15 @@ export function ShadowMatchGameScreen() {
 
 function ShadowMatchGameContent() {
   const shadowMatchState = useShadowMatchPlay();
+  const startPractice = useCallback(() => {
+    router.push(SHADOW_MATCH_PRACTICE_ROUTE);
+  }, []);
 
   return (
     <GameLayout
       activeGameId="shadow-match"
       areaId="attention"
+      guideTextOverride={shadowMatchState.currentLevel.guideText}
       isAttentionMonitoringActive={
         shadowMatchState.phase !== 'intro' && shadowMatchState.phase !== 'done'
       }
@@ -27,7 +37,7 @@ function ShadowMatchGameContent() {
       remainingQuestionCount={shadowMatchState.remainingCount}
       totalTimer={shadowMatchState.layoutTimer.total}
     >
-      <ShadowMatchPlay {...shadowMatchState} />
+      <ShadowMatchPlay {...shadowMatchState} startPractice={startPractice} />
     </GameLayout>
   );
 }
