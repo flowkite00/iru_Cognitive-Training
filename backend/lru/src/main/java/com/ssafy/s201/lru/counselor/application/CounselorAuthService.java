@@ -9,7 +9,11 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.LoginRequ
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.LoginResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.SignUpRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.SignUpResponse;
+import com.ssafy.s201.lru.global.auth.AuthContext;
+import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.JwtTokenProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -29,13 +33,16 @@ public class CounselorAuthService {
 
     private final CounselorAuthRepository repository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtTokenProvider jwtTokenProvider;
 
     public CounselorAuthService(
             CounselorAuthRepository repository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            JwtTokenProvider jwtTokenProvider
     ) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtTokenProvider = jwtTokenProvider;
     }
 
     @Transactional
@@ -70,12 +77,18 @@ public class CounselorAuthService {
         }
 
         return new LoginResponse(
-                new CounselorSummary(
-                        counselor.counselorId(),
-                        counselor.email(),
-                        counselor.createdAt()
-                )
+                jwtTokenProvider.generateAccessToken(counselor.counselorId(), counselor.email()),
+                "Bearer",
+                toCounselorSummary(counselor)
         );
+    }
+
+    @Transactional(readOnly = true)
+    public CounselorSummary me(HttpServletRequest request) {
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(request);
+        CounselorRow counselor = repository.findById(authenticatedCounselor.counselorId())
+                .orElseThrow(this::unauthorized);
+        return toCounselorSummary(counselor);
     }
 
     @Transactional(readOnly = true)
@@ -163,6 +176,39 @@ public class CounselorAuthService {
                 "AUTH_INVALID_CREDENTIALS",
                 "Invalid email or password.",
                 List.of()
+        );
+    }
+
+    private BusinessException unauthorized() {
+        return new BusinessException(
+                HttpStatus.UNAUTHORIZED,
+                "AUTH_UNAUTHORIZED",
+                "Authentication is required.",
+                List.of()
+        );
+    }
+
+    private AuthenticatedCounselor currentCounselor(HttpServletRequest request) {
+        Object authenticatedCounselor = request.getAttribute(AuthContext.AUTHENTICATED_COUNSELOR_ATTRIBUTE);
+        if (authenticatedCounselor instanceof AuthenticatedCounselor value) {
+            return value;
+        }
+        throw unauthorized();
+    }
+
+    private CounselorSummary toCounselorSummary(AuthCounselorRow counselor) {
+        return new CounselorSummary(
+                counselor.counselorId(),
+                counselor.email(),
+                counselor.createdAt()
+        );
+    }
+
+    private CounselorSummary toCounselorSummary(CounselorRow counselor) {
+        return new CounselorSummary(
+                counselor.counselorId(),
+                counselor.email(),
+                counselor.createdAt()
         );
     }
 }

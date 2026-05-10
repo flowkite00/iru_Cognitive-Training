@@ -53,6 +53,23 @@ public class CounselorAuthRepository {
         ).stream().findFirst();
     }
 
+    public Optional<CounselorRow> findById(Long counselorId) {
+        String sql = """
+                SELECT
+                    counselor_id,
+                    email,
+                    created_at
+                FROM public.counselors
+                WHERE counselor_id = :counselorId
+                """;
+
+        return jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource("counselorId", counselorId),
+                (rs, rowNum) -> toCounselorRow(rs)
+        ).stream().findFirst();
+    }
+
     public CounselorRow insert(String email, String passwordHash) {
         String sql = """
                 INSERT INTO public.counselors (

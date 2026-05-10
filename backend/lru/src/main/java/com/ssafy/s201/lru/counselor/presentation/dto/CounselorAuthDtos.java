@@ -27,6 +27,8 @@ public final class CounselorAuthDtos {
     }
 
     public record LoginResponse(
+            String accessToken,
+            String tokenType,
             CounselorSummary counselor
     ) {
     }
