@@ -141,6 +141,9 @@ public class CounselorTrainingAssignmentService {
         if (item.gameId() == null) {
             throw validationError("items[" + index + "].gameId", "required");
         }
+        if (item.difficultyLevelSnapshot() == null) {
+            throw validationError("items[" + index + "].difficultyLevelSnapshot", "required");
+        }
     }
 
     private int normalizePageSize(int size) {

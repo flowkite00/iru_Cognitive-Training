@@ -34,9 +34,48 @@ public final class CounselorDashboardDtos {
     }
 
     public record TrainingSessionCalendarItemResponse(
+            String calendarStatus,
+            Long trainingAssignmentId,
             Long trainingSessionId,
+            String executionMode,
+            String sessionStatus,
+            String assignmentStatus,
+            LocalDateTime dueAt,
+            LocalDateTime startedAt,
             LocalDateTime endedAt,
             LocalDateTime createdAt
+    ) {
+    }
+
+    public record TrainingSessionProblemGraphResponse(
+            Long trainingSessionId,
+            Long domainId,
+            Long gameId,
+            Integer mode,
+            LocalDateTime startedAt,
+            LocalDateTime endedAt,
+            List<TrainingSessionProblemGraphGameResponse> games
+    ) {
+    }
+
+    public record TrainingSessionProblemGraphGameResponse(
+            Long sessionGameId,
+            Long domainId,
+            Long gameId,
+            String gameName,
+            List<TrainingSessionProblemGraphPointResponse> points
+    ) {
+    }
+
+    public record TrainingSessionProblemGraphPointResponse(
+            Long problemResultId,
+            Long problemId,
+            Integer orderNo,
+            LocalDateTime startedAt,
+            LocalDateTime submittedAt,
+            Integer durationMs,
+            Double score,
+            Integer overlapWindowCount
     ) {
     }
 
@@ -51,6 +90,56 @@ public final class CounselorDashboardDtos {
             Long domainId,
             String gameCode,
             String gameName
+    ) {
+    }
+
+    public record DomainGameStatisticsResponse(
+            Long childId,
+            Long domainId,
+            Long gameId,
+            String gameName,
+            List<DomainGameResponse> games,
+            DomainGameStatisticsSummaryResponse summary,
+            List<DomainGameDifficultyBoundaryResponse> difficultyBoundaries,
+            List<DomainGameStatisticsRoundResponse> rounds
+    ) {
+    }
+
+    public record DomainGameStatisticsSummaryResponse(
+            Double latestAccuracyPercent,
+            Double latestAvgFocusScore,
+            Double latestAvgReactionMs,
+            Integer cumulativeRoundCount,
+            Integer fast200MsCount,
+            Integer awayCount,
+            Integer focusLapseCount,
+            Double averageAccuracyPercent,
+            Double averageFocusScore,
+            Double averageReactionMs
+    ) {
+    }
+
+    public record DomainGameStatisticsRoundResponse(
+            Integer roundNo,
+            Long trainingSessionId,
+            Long sessionGameId,
+            LocalDateTime measuredAt,
+            Double accuracyPercent,
+            Double avgFocusScore,
+            Double avgReactionMs,
+            String difficultyLabel,
+            Integer fast200MsCount,
+            Integer awayCount,
+            Integer focusLapseCount
+    ) {
+    }
+
+    public record DomainGameDifficultyBoundaryResponse(
+            Integer difficultyLevel,
+            Integer startedRoundNo,
+            String label,
+            Long startedTrainingSessionId,
+            LocalDateTime startedAt
     ) {
     }
 

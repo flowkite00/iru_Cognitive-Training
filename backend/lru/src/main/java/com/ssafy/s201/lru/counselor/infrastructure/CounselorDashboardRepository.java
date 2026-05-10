@@ -1,7 +1,10 @@
 package com.ssafy.s201.lru.counselor.infrastructure;
 
-import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionCalendarItemResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameDifficultyBoundaryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsRoundResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionCalendarItemResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphPointResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -84,22 +87,75 @@ public class CounselorDashboardRepository {
         );
     }
 
-    public List<TrainingSessionCalendarItemResponse> findCompletedSessionsForCalendar(
+    public List<TrainingSessionCalendarItemResponse> findCalendarItems(
             long childId,
             LocalDate monthStart,
             LocalDate nextMonthStart
     ) {
         String sql = """
-                SELECT
-                    training_session_id,
-                    ended_at,
-                    created_at
-                FROM public.training_sessions
-                WHERE child_id = :childId
-                  AND status = 'COMPLETED'
-                  AND ended_at >= :monthStart
-                  AND ended_at < :nextMonthStart
-                ORDER BY ended_at ASC, training_session_id ASC
+                WITH session_items AS (
+                    SELECT
+                        CASE
+                            WHEN UPPER(s.status) = 'COMPLETED' AND UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
+                                THEN 'COMPLETED_HOME'
+                            WHEN UPPER(s.status) = 'COMPLETED'
+                                THEN 'COMPLETED_CENTER'
+                            ELSE 'PROGRESSING'
+                        END AS calendar_status,
+                        a.training_assignment_id,
+                        s.training_session_id,
+                        a.execution_mode,
+                        s.status AS session_status,
+                        a.status AS assignment_status,
+                        a.due_at,
+                        s.started_at,
+                        s.ended_at,
+                        s.created_at,
+                        COALESCE(s.ended_at, s.started_at, s.created_at) AS display_at
+                    FROM public.training_sessions s
+                    LEFT JOIN public.training_assignments a
+                        ON a.training_assignment_id = s.training_assignment_id
+                    WHERE s.child_id = :childId
+                      AND (
+                          (
+                              UPPER(s.status) = 'COMPLETED'
+                              AND s.ended_at >= :monthStart
+                              AND s.ended_at < :nextMonthStart
+                          )
+                          OR (
+                              UPPER(s.status) <> 'COMPLETED'
+                              AND COALESCE(s.started_at, s.created_at) >= :monthStart
+                              AND COALESCE(s.started_at, s.created_at) < :nextMonthStart
+                          )
+                      )
+                ),
+                assignment_items AS (
+                    SELECT
+                        'ASSIGNED' AS calendar_status,
+                        a.training_assignment_id,
+                        NULL::integer AS training_session_id,
+                        a.execution_mode,
+                        NULL::varchar AS session_status,
+                        a.status AS assignment_status,
+                        a.due_at,
+                        NULL::timestamp AS started_at,
+                        NULL::timestamp AS ended_at,
+                        a.created_at,
+                        COALESCE(a.due_at, a.created_at) AS display_at
+                    FROM public.training_assignments a
+                    LEFT JOIN public.training_sessions s
+                        ON s.training_assignment_id = a.training_assignment_id
+                    WHERE a.child_id = :childId
+                      AND s.training_session_id IS NULL
+                      AND COALESCE(a.due_at, a.created_at) >= :monthStart
+                      AND COALESCE(a.due_at, a.created_at) < :nextMonthStart
+                )
+                SELECT *
+                FROM session_items
+                UNION ALL
+                SELECT *
+                FROM assignment_items
+                ORDER BY display_at ASC, training_assignment_id ASC, training_session_id ASC
                 """;
 
         return jdbcTemplate.query(
@@ -109,7 +165,14 @@ public class CounselorDashboardRepository {
                         .addValue("monthStart", monthStart.atStartOfDay())
                         .addValue("nextMonthStart", nextMonthStart.atStartOfDay()),
                 (rs, rowNum) -> new TrainingSessionCalendarItemResponse(
-                        rs.getLong("training_session_id"),
+                        rs.getString("calendar_status"),
+                        nullableLong(rs, "training_assignment_id"),
+                        nullableLong(rs, "training_session_id"),
+                        rs.getString("execution_mode"),
+                        rs.getString("session_status"),
+                        rs.getString("assignment_status"),
+                        localDateTime(rs, "due_at"),
+                        localDateTime(rs, "started_at"),
                         localDateTime(rs, "ended_at"),
                         localDateTime(rs, "created_at")
                 )
@@ -137,6 +200,299 @@ public class CounselorDashboardRepository {
                         rs.getLong("domain_id"),
                         rs.getString("game_code"),
                         rs.getString("name_ko")
+                )
+        );
+    }
+
+    public List<DomainGameStatisticsRoundResponse> findDomainGameStatisticsRounds(
+            long childId,
+            long domainId
+    ) {
+        String sql = """
+                SELECT
+                    round_no,
+                    training_session_id,
+                    NULL::integer AS session_game_id,
+                    session_ended_at AS measured_at,
+                    accuracy_percent,
+                    avg_focus_score,
+                    avg_reaction_ms,
+                    difficulty_label,
+                    fast_200ms_count,
+                    away_count,
+                    focus_lapse_count
+                FROM public.v_front_child_round_domain_stats
+                WHERE child_id = :childId
+                  AND domain_id = :domainId
+                ORDER BY round_no ASC, training_session_id ASC
+                """;
+
+        return jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("childId", childId)
+                        .addValue("domainId", domainId),
+                (rs, rowNum) -> new DomainGameStatisticsRoundResponse(
+                        rs.getInt("round_no"),
+                        rs.getLong("training_session_id"),
+                        nullableLong(rs, "session_game_id"),
+                        localDateTime(rs, "measured_at"),
+                        nullableDouble(rs, "accuracy_percent"),
+                        nullableDouble(rs, "avg_focus_score"),
+                        nullableDouble(rs, "avg_reaction_ms"),
+                        rs.getString("difficulty_label"),
+                        nullableInteger(rs, "fast_200ms_count"),
+                        nullableInteger(rs, "away_count"),
+                        nullableInteger(rs, "focus_lapse_count")
+                )
+        );
+    }
+
+    public List<DomainGameStatisticsRoundResponse> findGameStatisticsRounds(
+            long childId,
+            long domainId,
+            long gameId
+    ) {
+        String sql = """
+                SELECT
+                    round_no,
+                    training_session_id,
+                    session_game_id,
+                    game_ended_at AS measured_at,
+                    accuracy_percent,
+                    avg_focus_score,
+                    avg_reaction_ms,
+                    difficulty_label,
+                    fast_200ms_count,
+                    away_count,
+                    focus_lapse_count
+                FROM public.v_front_child_round_game_stats
+                WHERE child_id = :childId
+                  AND domain_id = :domainId
+                  AND game_id = :gameId
+                ORDER BY round_no ASC, training_session_id ASC, session_game_id ASC
+                """;
+
+        return jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("childId", childId)
+                        .addValue("domainId", domainId)
+                        .addValue("gameId", gameId),
+                (rs, rowNum) -> new DomainGameStatisticsRoundResponse(
+                        rs.getInt("round_no"),
+                        rs.getLong("training_session_id"),
+                        nullableLong(rs, "session_game_id"),
+                        localDateTime(rs, "measured_at"),
+                        nullableDouble(rs, "accuracy_percent"),
+                        nullableDouble(rs, "avg_focus_score"),
+                        nullableDouble(rs, "avg_reaction_ms"),
+                        rs.getString("difficulty_label"),
+                        nullableInteger(rs, "fast_200ms_count"),
+                        nullableInteger(rs, "away_count"),
+                        nullableInteger(rs, "focus_lapse_count")
+                )
+        );
+    }
+
+    public List<DomainGameDifficultyBoundaryResponse> findDifficultyBoundaries(
+            long childId,
+            long domainId,
+            Long gameId
+    ) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT
+                    difficulty_level,
+                    started_round_no,
+                    started_training_session_id,
+                    started_at
+                FROM public.v_front_child_difficulty_boundaries
+                WHERE child_id = :childId
+                  AND domain_id = :domainId
+                """);
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("childId", childId)
+                .addValue("domainId", domainId);
+        if (gameId == null) {
+            sql.append(" AND game_id IS NULL\n");
+        } else {
+            sql.append(" AND game_id = :gameId\n");
+            params.addValue("gameId", gameId);
+        }
+        sql.append(" ORDER BY difficulty_level ASC\n");
+
+        return jdbcTemplate.query(
+                sql.toString(),
+                params,
+                (rs, rowNum) -> {
+                    Integer difficultyLevel = nullableInteger(rs, "difficulty_level");
+                    return new DomainGameDifficultyBoundaryResponse(
+                            difficultyLevel,
+                            nullableInteger(rs, "started_round_no"),
+                            difficultyLevel == null ? null : difficultyLevel + "단계 시작",
+                            nullableLong(rs, "started_training_session_id"),
+                            localDateTime(rs, "started_at")
+                    );
+                }
+        );
+    }
+
+    public Optional<TrainingSessionHeader> findTrainingSessionHeader(long trainingSessionId) {
+        String sql = """
+                SELECT
+                    training_session_id,
+                    started_at,
+                    ended_at
+                FROM public.training_sessions
+                WHERE training_session_id = :trainingSessionId
+                """;
+
+        List<TrainingSessionHeader> sessions = jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource("trainingSessionId", trainingSessionId),
+                (rs, rowNum) -> new TrainingSessionHeader(
+                        rs.getLong("training_session_id"),
+                        localDateTime(rs, "started_at"),
+                        localDateTime(rs, "ended_at")
+                )
+        );
+        return sessions.stream().findFirst();
+    }
+
+    public List<SessionGameHeader> findSessionGames(long trainingSessionId, long domainId, Long gameId) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT
+                    tsg.session_game_id,
+                    tsg.domain_id,
+                    tsg.game_id,
+                    g.name_ko AS game_name
+                FROM public.training_session_games tsg
+                INNER JOIN public.games g
+                    ON g.game_id = tsg.game_id
+                WHERE tsg.training_session_id = :trainingSessionId
+                  AND tsg.domain_id = :domainId
+                """);
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("trainingSessionId", trainingSessionId)
+                .addValue("domainId", domainId);
+        if (gameId != null) {
+            sql.append(" AND tsg.game_id = :gameId\n");
+            params.addValue("gameId", gameId);
+        }
+        sql.append(" ORDER BY tsg.game_order ASC, tsg.session_game_id ASC\n");
+
+        return jdbcTemplate.query(sql.toString(), params, (rs, rowNum) -> new SessionGameHeader(
+                rs.getLong("session_game_id"),
+                rs.getLong("domain_id"),
+                rs.getLong("game_id"),
+                rs.getString("game_name")
+        ));
+    }
+
+    public List<TrainingSessionProblemGraphPointResponse> findProblemGraphPoints(long sessionGameId, int mode) {
+        String sql = """
+                WITH target_items AS (
+                    SELECT
+                        pr.problem_result_id,
+                        pr.problem_id,
+                        pr.order_no,
+                        pr.started_at,
+                        pr.submitted_at,
+                        pr.duration_ms
+                    FROM public.training_session_problem_results pr
+                    WHERE pr.session_game_id = :sessionGameId
+                      AND pr.game_id IN (%s)
+                      AND pr.started_at IS NOT NULL
+                      AND pr.submitted_at IS NOT NULL
+                    UNION ALL
+                    SELECT
+                        pr.problem_result_id,
+                        pr.problem_id,
+                        pr.order_no,
+                        pr.started_at,
+                        pr.submitted_at,
+                        pr.duration_ms
+                    FROM public.training_session_problem_results pr
+                    WHERE pr.session_game_id = :sessionGameId
+                      AND pr.game_id IN (%s)
+                      AND jsonb_typeof(pr.result_payload -> 'trials') IS DISTINCT FROM 'array'
+                      AND pr.started_at IS NOT NULL
+                      AND pr.submitted_at IS NOT NULL
+                    UNION ALL
+                    SELECT
+                        pr.problem_result_id,
+                        pr.problem_id,
+                        COALESCE((trial.value ->> 'orderNo')::int, pr.order_no) AS order_no,
+                        CAST(NULLIF(trial.value ->> 'orderStartedAt', '') AS timestamp) AS started_at,
+                        CAST(NULLIF(trial.value ->> 'orderSubmittedAt', '') AS timestamp) AS submitted_at,
+                        NULLIF(trial.value ->> 'durationMs', '')::int AS duration_ms
+                    FROM public.training_session_problem_results pr
+                    CROSS JOIN LATERAL jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(pr.result_payload -> 'trials') = 'array'
+                                THEN pr.result_payload -> 'trials'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS trial(value)
+                    WHERE pr.session_game_id = :sessionGameId
+                      AND pr.game_id IN (%s)
+                      AND pr.result_type <> 'SPLIT_SOURCE'
+                      AND NULLIF(trial.value ->> 'orderStartedAt', '') IS NOT NULL
+                      AND NULLIF(trial.value ->> 'orderSubmittedAt', '') IS NOT NULL
+                ),
+                scored_items AS (
+                    SELECT
+                        item.problem_result_id,
+                        item.problem_id,
+                        item.order_no,
+                        item.started_at,
+                        item.submitted_at,
+                        item.duration_ms,
+                        AVG(w.engagement_score) AS attention_score,
+                        COUNT(w.window_started_at)::int AS overlap_window_count
+                    FROM target_items item
+                    LEFT JOIN public.training_session_attention_windows w
+                        ON w.session_game_id = :sessionGameId
+                       AND w.window_started_at < item.submitted_at
+                       AND w.window_ended_at > item.started_at
+                    GROUP BY
+                        item.problem_result_id,
+                        item.problem_id,
+                        item.order_no,
+                        item.started_at,
+                        item.submitted_at,
+                        item.duration_ms
+                )
+                SELECT
+                    problem_result_id,
+                    problem_id,
+                    order_no,
+                    started_at,
+                    submitted_at,
+                    (EXTRACT(EPOCH FROM (submitted_at - started_at)) * 1000)::int AS duration_ms,
+                    CASE
+                        WHEN :mode = 2 THEN (EXTRACT(EPOCH FROM (submitted_at - started_at)) * 1000)::double precision
+                        ELSE attention_score
+                    END AS score,
+                    overlap_window_count
+                FROM scored_items
+                ORDER BY started_at ASC, order_no ASC, problem_result_id ASC
+                """.formatted(DIRECT_RESULT_GAME_IDS, GENERATED_GAME_IDS, GENERATED_GAME_IDS);
+
+        return jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("sessionGameId", sessionGameId)
+                        .addValue("mode", mode),
+                (rs, rowNum) -> new TrainingSessionProblemGraphPointResponse(
+                        rs.getLong("problem_result_id"),
+                        nullableLong(rs, "problem_id"),
+                        nullableInteger(rs, "order_no"),
+                        localDateTime(rs, "started_at"),
+                        localDateTime(rs, "submitted_at"),
+                        nullableInteger(rs, "duration_ms"),
+                        nullableDouble(rs, "score"),
+                        nullableInteger(rs, "overlap_window_count")
                 )
         );
     }
@@ -174,6 +530,28 @@ public class CounselorDashboardRepository {
                     ) AS trial(value)
                     WHERE ts.child_id = :childId
                       AND pr.game_id IN (%s)
+                      AND pr.result_type <> 'SPLIT_SOURCE'
+                %s
+                    UNION ALL
+                    SELECT
+                        tsg.domain_id,
+                        gd.domain_code,
+                        COALESCE(ts.started_at, ts.created_at)::date AS measured_date,
+                        COALESCE(ts.started_at, ts.created_at) AS measured_at,
+                        CASE
+                            WHEN pr.is_correct = 1 THEN 1.0
+                            ELSE 0.0
+                        END AS score
+                    FROM public.training_session_problem_results pr
+                    INNER JOIN public.training_session_games tsg
+                        ON tsg.session_game_id = pr.session_game_id
+                    INNER JOIN public.training_sessions ts
+                        ON ts.training_session_id = pr.training_session_id
+                    LEFT JOIN public.game_domains gd
+                        ON gd.domain_id = tsg.domain_id
+                    WHERE ts.child_id = :childId
+                      AND pr.game_id IN (%s)
+                      AND jsonb_typeof(pr.result_payload -> 'trials') IS DISTINCT FROM 'array'
                 %s
                     UNION ALL
                     SELECT
@@ -197,6 +575,8 @@ public class CounselorDashboardRepository {
                 %s
                 )
                 """.formatted(
+                GENERATED_GAME_IDS,
+                generatedDateFilter,
                 GENERATED_GAME_IDS,
                 generatedDateFilter,
                 DIRECT_RESULT_GAME_IDS,
@@ -229,6 +609,16 @@ public class CounselorDashboardRepository {
         return rs.wasNull() ? null : value;
     }
 
+    private Integer nullableInteger(ResultSet rs, String column) throws SQLException {
+        int value = rs.getInt(column);
+        return rs.wasNull() ? null : value;
+    }
+
+    private Long nullableLong(ResultSet rs, String column) throws SQLException {
+        long value = rs.getLong(column);
+        return rs.wasNull() ? null : value;
+    }
+
     private LocalDateTime localDateTime(ResultSet rs, String column) throws SQLException {
         Timestamp timestamp = rs.getTimestamp(column);
         return timestamp == null ? null : timestamp.toLocalDateTime();
@@ -251,6 +641,21 @@ public class CounselorDashboardRepository {
             String domainCode,
             Double score,
             LocalDateTime measuredAt
+    ) {
+    }
+
+    public record TrainingSessionHeader(
+            Long trainingSessionId,
+            LocalDateTime startedAt,
+            LocalDateTime endedAt
+    ) {
+    }
+
+    public record SessionGameHeader(
+            Long sessionGameId,
+            Long domainId,
+            Long gameId,
+            String gameName
     ) {
     }
 

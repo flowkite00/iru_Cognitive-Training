@@ -101,13 +101,9 @@ public class V1TrainingSessionResultService {
             List<V1ProblemResult> results
     ) {
         if (isGeneratedGame(gameId) && !results.isEmpty()) {
-            if (results.size() == 1 && GENERATED_GAME_RESULT_TYPE.equals(results.get(0).resultType())) {
-                return List.of(toGeneratedGameResultRow(trainingSessionId, sessionGameId, gameId, results.get(0)));
-            }
-            if (isDifficultyGroupedGeneratedGame(gameId)) {
-                return toGeneratedGameRowsByDifficulty(trainingSessionId, sessionGameId, gameId, results);
-            }
-            return List.of(toGeneratedGameRow(trainingSessionId, sessionGameId, gameId, results));
+            return results.stream()
+                    .map(result -> toGeneratedTrialRow(trainingSessionId, sessionGameId, gameId, result))
+                    .toList();
         }
 
         return results.stream()
@@ -169,6 +165,36 @@ public class V1TrainingSessionResultService {
                 result.durationMs(),
                 result.answerChangeCount() == null ? 0 : result.answerChangeCount(),
                 writeResultPayload(result.resultPayload())
+        );
+    }
+
+    private V1ProblemResultRow toGeneratedTrialRow(
+            Long trainingSessionId,
+            Long sessionGameId,
+            Long gameId,
+            V1ProblemResult result
+    ) {
+        V1ProblemResultRow row = toRow(trainingSessionId, sessionGameId, gameId, result);
+        if (row.problemId() != null) {
+            return row;
+        }
+
+        Long problemId = resolveGeneratedProblemId(gameId, List.of(result));
+        return new V1ProblemResultRow(
+                row.trainingSessionId(),
+                row.sessionGameId(),
+                row.gameId(),
+                problemId,
+                row.resultType(),
+                row.orderNo(),
+                row.presentedPayload(),
+                row.selectedAnswer(),
+                row.isCorrect(),
+                row.startedAt(),
+                row.submittedAt(),
+                row.durationMs(),
+                row.answerChangeCount(),
+                row.resultPayload()
         );
     }
 

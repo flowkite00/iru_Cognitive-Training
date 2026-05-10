@@ -3,6 +3,7 @@ package com.ssafy.s201.lru.app.infrastructure.repository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.s201.lru.app.presentation.dto.AttentionBatchRequest;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -87,7 +88,8 @@ public class AttentionRepository {
                 )
                 """;
 
-        MapSqlParameterSource[] batchParameters = samples.stream()
+        List<Map<String, Object>> expandedSamples = expandSamplesByProblemResult(trainingSessionId, samples);
+        MapSqlParameterSource[] batchParameters = expandedSamples.stream()
                 .map(sample -> sampleParameters(trainingSessionId, sample))
                 .toArray(MapSqlParameterSource[]::new);
         int[] updatedRows = jdbcTemplate.batchUpdate(sql, batchParameters);
@@ -131,7 +133,7 @@ public class AttentionRepository {
                 """;
 
         int saved = 0;
-        for (Map<String, Object> window : windows) {
+        for (Map<String, Object> window : expandWindowsByProblemResult(trainingSessionId, windows)) {
             jdbcTemplate.update(sql, windowParameters(trainingSessionId, window));
             saved += 1;
         }
@@ -289,6 +291,116 @@ public class AttentionRepository {
                 .addValue("sessionGameId", integer(payload, "session_game_id"))
                 .addValue("problemResultId", integer(payload, "problem_result_id"))
                 .addValue("childId", integer(payload, "child_id"));
+    }
+
+    private List<Map<String, Object>> expandWindowsByProblemResult(
+            String trainingSessionId,
+            List<Map<String, Object>> windows
+    ) {
+        return windows.stream()
+                .flatMap(window -> attachProblemResultIds(
+                        window,
+                        findProblemResultIdsForWindow(
+                                trainingSessionId,
+                                integer(window, "session_game_id"),
+                                text(window, "window_started_at"),
+                                text(window, "window_ended_at")
+                        )
+                ).stream())
+                .toList();
+    }
+
+    private List<Map<String, Object>> expandSamplesByProblemResult(
+            String trainingSessionId,
+            List<Map<String, Object>> samples
+    ) {
+        return samples.stream()
+                .flatMap(sample -> attachProblemResultIds(
+                        sample,
+                        findProblemResultIdsForSample(
+                                trainingSessionId,
+                                integer(sample, "session_game_id"),
+                                text(sample, "sampled_at")
+                        )
+                ).stream())
+                .toList();
+    }
+
+    private List<Map<String, Object>> attachProblemResultIds(
+            Map<String, Object> payload,
+            List<Integer> problemResultIds
+    ) {
+        if (integer(payload, "problem_result_id") != null || problemResultIds.isEmpty()) {
+            return List.of(payload);
+        }
+
+        return problemResultIds.stream()
+                .map(problemResultId -> {
+                    Map<String, Object> copy = new HashMap<>(payload);
+                    copy.put("problem_result_id", problemResultId);
+                    return copy;
+                })
+                .toList();
+    }
+
+    private List<Integer> findProblemResultIdsForWindow(
+            String trainingSessionId,
+            Integer sessionGameId,
+            String windowStartedAt,
+            String windowEndedAt
+    ) {
+        if (windowStartedAt == null || windowEndedAt == null) {
+            return List.of();
+        }
+
+        String sql = """
+                SELECT problem_result_id
+                FROM public.training_session_problem_results
+                WHERE training_session_id = :trainingSessionId
+                  AND (:sessionGameId IS NULL OR session_game_id = :sessionGameId)
+                  AND started_at < CAST(:windowEndedAt AS timestamp)
+                  AND submitted_at > CAST(:windowStartedAt AS timestamp)
+                ORDER BY started_at ASC, problem_result_id ASC
+                """;
+
+        return jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("trainingSessionId", integer(trainingSessionId))
+                        .addValue("sessionGameId", sessionGameId)
+                        .addValue("windowStartedAt", windowStartedAt)
+                        .addValue("windowEndedAt", windowEndedAt),
+                (rs, rowNum) -> rs.getInt("problem_result_id")
+        );
+    }
+
+    private List<Integer> findProblemResultIdsForSample(
+            String trainingSessionId,
+            Integer sessionGameId,
+            String sampledAt
+    ) {
+        if (sampledAt == null) {
+            return List.of();
+        }
+
+        String sql = """
+                SELECT problem_result_id
+                FROM public.training_session_problem_results
+                WHERE training_session_id = :trainingSessionId
+                  AND (:sessionGameId IS NULL OR session_game_id = :sessionGameId)
+                  AND started_at < CAST(:sampledAt AS timestamp) + INTERVAL '500 milliseconds'
+                  AND submitted_at > CAST(:sampledAt AS timestamp)
+                ORDER BY started_at ASC, problem_result_id ASC
+                """;
+
+        return jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("trainingSessionId", integer(trainingSessionId))
+                        .addValue("sessionGameId", sessionGameId)
+                        .addValue("sampledAt", sampledAt),
+                (rs, rowNum) -> rs.getInt("problem_result_id")
+        );
     }
 
     private List<Map<String, Object>> safeList(List<Map<String, Object>> payloads) {
