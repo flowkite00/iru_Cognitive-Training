@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -7,7 +6,6 @@ import {
   Easing,
   ImageBackground,
   ImageSourcePropType,
-  ImageStyle,
   LayoutChangeEvent,
   Pressable,
   StyleProp,
@@ -18,9 +16,14 @@ import {
 
 import backgroundImage from '@/assets/images/background.png';
 import focusSectionImage from '@/assets/images/mainpage/focus-section.png';
+import focusSignImage from '@/assets/images/mainpage/focus.png';
 import languageSectionImage from '@/assets/images/mainpage/language-section.png';
+import languageSignImage from '@/assets/images/mainpage/language.png';
 import memorySectionImage from '@/assets/images/mainpage/memory-section.png';
+import memorySignImage from '@/assets/images/mainpage/memory.png';
+import noBadgeImage from '@/assets/images/mainpage/no.png';
 import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving-section.png';
+import problemSignImage from '@/assets/images/mainpage/problem.png';
 import sunImage from '@/assets/images/mainpage/sun.png';
 import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-game';
 import {
@@ -43,8 +46,10 @@ type MainArea = {
   image: ImageSourcePropType;
   label: string;
   route: TrainingAreaRoute;
+  signImage: ImageSourcePropType;
+  signStyle: StyleProp<ViewStyle>;
   style: StyleProp<ViewStyle>;
-  buildingStyle: StyleProp<ImageStyle>;
+  buildingStyle: StyleProp<ViewStyle>;
 };
 
 const COMPLETE_ROUTE = '/complete' as const;
@@ -74,6 +79,7 @@ export function MainPage() {
   const [, setFocusRevision] = useState(0);
   const [lockedAreaMessage, setLockedAreaMessage] = useState<string | null>(null);
   const sunFloat = useMemo(() => new Animated.Value(0), []);
+  const activeAreaFloat = useMemo(() => new Animated.Value(0), []);
   const guideEntrance = useMemo(() => new Animated.Value(0), []);
   const isCompactGuide = stageWidth > 0 && stageWidth < 640;
 
@@ -113,6 +119,22 @@ export function MainPage() {
       }),
     [sunFloat],
   );
+  const activeAreaTranslateY = useMemo(
+    () =>
+      activeAreaFloat.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, -8],
+      }),
+    [activeAreaFloat],
+  );
+  const activeAreaScale = useMemo(
+    () =>
+      activeAreaFloat.interpolate({
+        inputRange: [0, 1],
+        outputRange: [1, 1.025],
+      }),
+    [activeAreaFloat],
+  );
 
   useEffect(() => {
     void preloadMainPageAssets();
@@ -142,13 +164,31 @@ export function MainPage() {
         }),
       ]),
     );
+    const activeFloatAnimation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(activeAreaFloat, {
+          duration: 1450,
+          easing: Easing.inOut(Easing.sin),
+          toValue: 1,
+          useNativeDriver: true,
+        }),
+        Animated.timing(activeAreaFloat, {
+          duration: 1450,
+          easing: Easing.inOut(Easing.sin),
+          toValue: 0,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
 
     floatAnimation.start();
+    activeFloatAnimation.start();
 
     return () => {
       floatAnimation.stop();
+      activeFloatAnimation.stop();
     };
-  }, [guideEntrance, sunFloat]);
+  }, [activeAreaFloat, guideEntrance, sunFloat]);
 
   useEffect(() => {
     if (flowState?.completedAt) {
@@ -220,30 +260,6 @@ export function MainPage() {
               />
             </Animated.View>
             <View style={[styles.sunSpeechBubble, isCompactGuide && styles.sunSpeechBubbleCompact]}>
-              <View
-                style={[
-                  styles.sunSpeechTailBorder,
-                  isCompactGuide && styles.sunSpeechTailBorderCompact,
-                ]}
-              />
-              <View
-                style={[
-                  styles.sunSpeechTailFill,
-                  isCompactGuide && styles.sunSpeechTailFillCompact,
-                ]}
-              />
-              <View
-                style={[
-                  styles.sunSpeechSeamCover,
-                  isCompactGuide && styles.sunSpeechSeamCoverCompact,
-                ]}
-              />
-              <View
-                style={[
-                  styles.sunSpeechTailLowerDot,
-                  isCompactGuide && styles.sunSpeechTailLowerDotCompact,
-                ]}
-              />
               <Text style={[styles.sunSpeechText, isCompactGuide && styles.sunSpeechTextCompact]}>
                 {sunMessage}
               </Text>
@@ -254,6 +270,7 @@ export function MainPage() {
             const isEnabled = !flowState || activeAreaId === area.id;
             const isCompleted = Boolean(flowState?.completedAreaIds.includes(area.id));
             const isLocked = !isEnabled && !isCompleted;
+            const isActive = Boolean(flowState && activeAreaId === area.id && !isCompleted);
 
             return (
               <Pressable
@@ -266,48 +283,63 @@ export function MainPage() {
                 style={({ pressed }) => [
                   styles.area,
                   area.style,
-                  flowState && activeAreaId === area.id && styles.areaActive,
+                  isActive && styles.areaActive,
                   pressed && styles.areaPressed,
                 ]}
               >
-                <Image
-                  cachePolicy="memory-disk"
-                  contentFit="contain"
-                  priority="high"
-                  source={area.image}
+                <Animated.View
                   style={[
-                    styles.building,
-                    area.buildingStyle,
-                    isLocked && styles.buildingLocked,
-                  ]}
-                  transition={0}
-                />
-                {(isCompleted || isLocked) && (
-                  <View
-                    style={[
-                      styles.areaStatusBadge,
-                      isCompleted ? styles.areaStatusBadgeCompleted : styles.areaStatusBadgeLocked,
-                    ]}
-                  >
-                    <Feather
-                      color={isCompleted ? '#2f8f4e' : '#d08a1f'}
-                      name={isCompleted ? 'check-circle' : 'lock'}
-                      size={isCompleted ? 34 : 32}
-                    />
-                  </View>
-                )}
-                <Text
-                  style={[
-                    styles.areaLabel,
-                    isCompleted && styles.areaLabelCompleted,
-                    isLocked && styles.areaLabelDisabled,
+                    styles.areaContent,
+                    isActive && {
+                      transform: [
+                        { translateY: activeAreaTranslateY },
+                        { scale: activeAreaScale },
+                      ],
+                    },
                   ]}
                 >
-                  {area.label}
-                </Text>
-                {flowState && isEnabled && (
-                  <Text style={styles.areaStartLabel}>{MAIN_PAGE_TEXT.gameStart}</Text>
-                )}
+                  <View style={[styles.building, area.buildingStyle]}>
+                    <Image
+                      cachePolicy="memory-disk"
+                      contentFit="contain"
+                      priority="high"
+                      source={area.image}
+                      style={[styles.buildingImage, isLocked && styles.buildingImageLocked]}
+                      transition={0}
+                    />
+                    {isLocked && (
+                      <Image
+                        cachePolicy="memory-disk"
+                        contentFit="contain"
+                        pointerEvents="none"
+                        priority="high"
+                        source={area.image}
+                        style={[styles.buildingImage, styles.buildingLockedTint]}
+                        tintColor="#d4bd55"
+                        transition={0}
+                      />
+                    )}
+                  </View>
+                  <Image
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
+                    pointerEvents="none"
+                    priority="high"
+                    source={area.signImage}
+                    style={[styles.areaSign, area.signStyle, isLocked && styles.areaSignLocked]}
+                    transition={0}
+                  />
+                  {isLocked && (
+                    <Image
+                      cachePolicy="memory-disk"
+                      contentFit="contain"
+                      priority="high"
+                      source={noBadgeImage}
+                      style={[styles.areaStatusBadge, styles.areaStatusBadgeLocked]}
+                      transition={0}
+                    />
+                  )}
+                </Animated.View>
               </Pressable>
             );
           })}
@@ -324,6 +356,8 @@ const MAIN_AREAS: MainArea[] = [
     image: focusSectionImage,
     label: MAIN_PAGE_TEXT.attention,
     route: '/areas/attention',
+    signImage: focusSignImage,
+    signStyle: styles.topLeftSign,
     style: styles.topLeftArea,
     buildingStyle: styles.topLeftBuilding,
   },
@@ -333,6 +367,8 @@ const MAIN_AREAS: MainArea[] = [
     image: memorySectionImage,
     label: MAIN_PAGE_TEXT.memory,
     route: '/areas/memory',
+    signImage: memorySignImage,
+    signStyle: styles.topRightSign,
     style: styles.topRightArea,
     buildingStyle: styles.topRightBuilding,
   },
@@ -342,6 +378,8 @@ const MAIN_AREAS: MainArea[] = [
     image: languageSectionImage,
     label: MAIN_PAGE_TEXT.language,
     route: '/areas/language',
+    signImage: languageSignImage,
+    signStyle: styles.bottomLeftSign,
     style: styles.bottomLeftArea,
     buildingStyle: styles.bottomLeftBuilding,
   },
@@ -351,6 +389,8 @@ const MAIN_AREAS: MainArea[] = [
     image: problemSolvingSectionImage,
     label: MAIN_PAGE_TEXT.problemSolving,
     route: '/areas/problem-solving',
+    signImage: problemSignImage,
+    signStyle: styles.bottomRightSign,
     style: styles.bottomRightArea,
     buildingStyle: styles.bottomRightBuilding,
   },
