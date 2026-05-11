@@ -30,21 +30,28 @@ export {
   aiAnalysisSpecItems,
   buildRoundGameStats,
   roundScoreTrendData,
+  wrongGameItemByArea,
   wrongGameItems,
 } from './model/roundStats';
 export type {
   RoundGameStats,
   RoundScoreTrendDatum,
   RoundStatsAreaId,
+  WrongGameAnswer,
   WrongGameItem,
 } from './model/roundStats';
 export {
   buildMonthlyTrainingMarks,
+  createPendingTrainingCalendarMark,
+  createTrainingCalendarMark,
   findCalendarMark,
   isSameCalendarDay,
+  mergeTrainingCalendarMarks,
 } from './model/trainingCalendar';
 export type {
   CalendarMarkVariant,
+  PendingTrainingStatus,
+  PlannedTrainingStatus,
   TrainingCalendarMark,
   TrainingDateStatus,
 } from './model/trainingCalendar';

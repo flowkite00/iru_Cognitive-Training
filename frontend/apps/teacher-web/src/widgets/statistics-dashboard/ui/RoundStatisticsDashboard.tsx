@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 
 import { areaTabs } from '../model/navigation';
@@ -9,18 +9,16 @@ import {
   buildRoundGameStats,
   type AreaId,
   type RoundGameStats,
+  type WrongGameItem,
 } from '@/entities/statistics';
 import type { AiAnalysisDashboard, AiReportItem } from '@/features/ai-analysis';
 import {
-  difficultyGameOptions,
-  getDifficultyMeterWidth,
-  getGameDifficulty,
-  type DifficultySettingId,
   type DifficultySettingState,
 } from '@/features/difficulty-planner';
 import { formatCompactDate } from '@/shared/lib/date';
 import { Card as AppCard, Typography } from '@/shared/ui';
 import { ChartLineMultiple } from '@/shared/ui/chart-line-multiple';
+import type { ChartLineDataKey } from '@/shared/ui/chart-line-multiple';
 import { Badge } from '@/shared/ui/primitives/badge';
 import { Button as ShadButton } from '@/shared/ui/primitives/button';
 import {
@@ -32,15 +30,6 @@ import {
   CardTitle,
 } from '@/shared/ui/primitives/card';
 import type { ChartConfig } from '@/shared/ui/primitives/chart';
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemHeader,
-  ItemTitle,
-} from '@/shared/ui/primitives/item';
 import { ScrollArea } from '@/shared/ui/primitives/scroll-area';
 import {
   ToggleGroup,
@@ -55,9 +44,9 @@ const roundScoreChartConfig = {
     color: 'var(--chart-1)',
     label: '집중도',
   },
-  correctRate: {
+  reactionSpeed: {
     color: 'var(--chart-2)',
-    label: '정답률',
+    label: '반응속도',
   },
 } satisfies ChartConfig;
 
@@ -66,6 +55,14 @@ const aiReportFallbackItems: AiReportItem[] = aiAnalysisSpecItems.map((item) => 
   evidence: 'pending',
   title: item,
 }));
+
+type RoundChartMode = 'attention' | 'both' | 'reaction';
+
+const roundChartModeOptions: { label: string; value: RoundChartMode }[] = [
+  { label: '같이 보기', value: 'both' },
+  { label: '집중도', value: 'attention' },
+  { label: '반응속도', value: 'reaction' },
+];
 
 function getQualityLabel(level?: string) {
   switch (level) {
@@ -110,6 +107,12 @@ function getReportCards(analysis: AiAnalysisDashboard | null): AiReportItem[] {
   ];
 }
 
+function getAverageScore(roundStats: RoundGameStats, dataKey: ChartLineDataKey) {
+  const total = roundStats.trend.reduce((sum, item) => sum + (item[dataKey] ?? 0), 0);
+
+  return Math.round(total / roundStats.trend.length);
+}
+
 type RoundScoreChartCardProps = {
   difficulty: string;
   roundStats: RoundGameStats;
@@ -117,6 +120,26 @@ type RoundScoreChartCardProps = {
 };
 
 function RoundScoreChartCard({ difficulty, roundStats, selectedDate }: RoundScoreChartCardProps) {
+  const [chartMode, setChartMode] = useState<RoundChartMode>('both');
+  const seriesKeys: ChartLineDataKey[] =
+    chartMode === 'attention'
+      ? ['attentionScore']
+      : chartMode === 'reaction'
+        ? ['reactionSpeed']
+        : ['attentionScore', 'reactionSpeed'];
+  const chartTitle =
+    chartMode === 'attention'
+      ? '문항별 집중도'
+      : chartMode === 'reaction'
+        ? '문항별 반응속도'
+        : '문항별 집중도 / 반응속도';
+  const scoreLabel =
+    chartMode === 'attention'
+      ? `${getAverageScore(roundStats, 'attentionScore')}점`
+      : chartMode === 'reaction'
+        ? `${getAverageScore(roundStats, 'reactionSpeed')}점`
+        : `집중 ${getAverageScore(roundStats, 'attentionScore')}점 · 반응 ${getAverageScore(roundStats, 'reactionSpeed')}점`;
+
   return (
     <Card className="model-card round-stat-card" aria-label="회차 통계 그래프">
       <CardHeader className="round-stat-header">
@@ -124,23 +147,44 @@ function RoundScoreChartCard({ difficulty, roundStats, selectedDate }: RoundScor
           <CardDescription className="round-card-eyebrow">
             {formatCompactDate(selectedDate)} · {roundStats.game} · {difficulty}
           </CardDescription>
-          <CardTitle className="round-card-title">문항별 정오답률 점수</CardTitle>
+          <CardTitle className="round-card-title">{chartTitle}</CardTitle>
         </div>
         <CardAction>
           <Badge className="round-score-badge" variant="outline">
-            {roundStats.averageScore}점
+            {scoreLabel}
           </Badge>
         </CardAction>
       </CardHeader>
       <CardContent className="round-stat-content">
+        <ToggleGroup
+          aria-label="회차 그래프 지표 선택"
+          className="round-metric-toggle"
+          onValueChange={(value) => {
+            if (value) {
+              setChartMode(value as RoundChartMode);
+            }
+          }}
+          type="single"
+          value={chartMode}
+        >
+          {roundChartModeOptions.map((option) => (
+            <ToggleGroupItem
+              className="round-metric-toggle__item"
+              key={option.value}
+              value={option.value}
+            >
+              {option.label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
         <div className="round-stat-summary">
+          <div>
+            <span>정오답률</span>
+            <strong>{roundStats.averageScore}점</strong>
+          </div>
           <div>
             <span>완료율</span>
             <strong>{roundStats.completionRate}%</strong>
-          </div>
-          <div>
-            <span>집중 유지</span>
-            <strong>{roundStats.focusScore}점</strong>
           </div>
           <p>{roundStats.insight}</p>
         </div>
@@ -149,6 +193,7 @@ function RoundScoreChartCard({ difficulty, roundStats, selectedDate }: RoundScor
             className="round-trend-chart"
             config={roundScoreChartConfig}
             data={roundStats.trend}
+            seriesKeys={seriesKeys}
             xAxisFormatter={(value) => `${value}번`}
           />
         </div>
@@ -157,7 +202,92 @@ function RoundScoreChartCard({ difficulty, roundStats, selectedDate }: RoundScor
   );
 }
 
-function WrongGameCard({ items }: { items: RoundGameStats['wrongItems'] }) {
+function WrongGameDetail({ item }: { item: WrongGameItem }) {
+  if (item.type === 'observation') {
+    return (
+      <div className="wrong-game-observation">
+        <p className="wrong-game-detail">{item.summary}</p>
+        <ul className="wrong-game-insight-list" aria-label="자율 제공 정보">
+          {item.insightItems.map((insight) => (
+            <li key={insight}>{insight}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  if (item.answers.length === 0) {
+    return (
+      <p className="wrong-game-detail">
+        API가 연결되면 이 영역에 훈련의 전체 문항 풀이가 표시됩니다.
+      </p>
+    );
+  }
+
+  return (
+    <ol className="wrong-game-answer-list" aria-label={`${item.game} 전체 문항 풀이`}>
+      {item.answers.map((answer) => (
+        <li className="wrong-game-answer-row" key={`${item.game}-${answer.problemNumber}`}>
+          <div className="wrong-game-answer-row__header">
+            <span>{answer.problemNumber}번 문제</span>
+            <Badge
+              className={`wrong-game-result-badge ${
+                answer.isCorrect ? 'is-correct' : 'is-wrong'
+              }`}
+              variant="outline"
+            >
+              {answer.isCorrect ? '정답' : '오답'}
+            </Badge>
+          </div>
+          <dl className="wrong-game-answer-grid" aria-label={`${answer.problemNumber}번 문항 정보`}>
+            <div className={answer.isCorrect ? 'is-correct' : 'is-wrong'}>
+              <dt>정오답 여부</dt>
+              <dd>{answer.isCorrect ? '정답' : '오답'}</dd>
+            </div>
+            <div>
+              <dt>문제</dt>
+              <dd>{answer.problem}</dd>
+            </div>
+            <div>
+              <dt>아이가 고른 것</dt>
+              <dd>{answer.childAnswer}</dd>
+            </div>
+            <div>
+              <dt>정답</dt>
+              <dd>{answer.correctAnswer}</dd>
+            </div>
+          </dl>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function WrongGameEntry({ item }: { item: WrongGameItem }) {
+  return (
+    <article className="wrong-game-entry">
+      <div className="wrong-game-entry__header">
+        <div className="wrong-game-entry__title-group">
+          <Badge className="wrong-game-area" variant="secondary">
+            {item.area}
+          </Badge>
+          <Typography as="h3" className="wrong-game-title" variant="h3">
+            {item.game}
+          </Typography>
+        </div>
+        <Badge className="wrong-game-score" variant="outline">
+          {item.correctRateScore}
+        </Badge>
+      </div>
+      <WrongGameDetail item={item} />
+    </article>
+  );
+}
+
+function WrongGameCard({ items }: { items: readonly WrongGameItem[] }) {
+  const firstItem = items[0];
+  const title = firstItem ? `${firstItem.area} 게임 풀이` : '영역별 게임 풀이';
+
   return (
     <AppCard aria-label="오답 게임" className="wrong-game-card">
       <div className="wrong-game-header">
@@ -166,86 +296,22 @@ function WrongGameCard({ items }: { items: RoundGameStats['wrongItems'] }) {
             오답게임
           </Typography>
           <Typography as="h2" className="round-card-title" variant="h2">
-            다시 볼 문항
+            {title}
           </Typography>
         </div>
         <Badge className="wrong-game-count" variant="outline">
-          {items.length}개
+          정오답률 점수
         </Badge>
       </div>
 
       <ScrollArea className="wrong-game-scroll">
-        <ItemGroup className="wrong-game-list">
-          {items.map((item) => (
-            <Item
-              className="wrong-game-item"
-              key={`${item.area}-${item.game}`}
-              variant="outline"
-            >
-              <ItemContent className="wrong-game-item__content">
-                <ItemHeader className="wrong-game-item__topline">
-                  <Badge className="wrong-game-area" variant="secondary">
-                    {item.area}
-                  </Badge>
-                </ItemHeader>
-                <ItemTitle className="wrong-game-title">{item.game}</ItemTitle>
-                <ItemDescription className="wrong-game-detail">{item.detail}</ItemDescription>
-              </ItemContent>
-              <ItemActions className="wrong-game-actions">
-                <Badge className="wrong-game-score" variant="outline">
-                  {item.score}
-                </Badge>
-              </ItemActions>
-            </Item>
+        <div className="wrong-game-list" aria-label={`${title} 문제별 풀이`}>
+          {items.map((item, index) => (
+            <WrongGameEntry item={item} key={`${item.areaId}-${item.game}-${index}`} />
           ))}
-        </ItemGroup>
+        </div>
       </ScrollArea>
     </AppCard>
-  );
-}
-
-type RoundGameDifficultyPanelProps = {
-  activeArea: DifficultySettingId;
-  activeGame: string;
-  onGameChange: (game: string) => void;
-  settings: DifficultySettingState;
-};
-
-function RoundGameDifficultyPanel({
-  activeArea,
-  activeGame,
-  onGameChange,
-  settings,
-}: RoundGameDifficultyPanelProps) {
-  const areaOption = difficultyGameOptions.find((item) => item.id === activeArea);
-
-  if (!areaOption) {
-    return null;
-  }
-
-  return (
-    <div className="round-game-difficulty-panel" aria-label="게임별 난이도">
-      {areaOption.games.map((game, gameIndex) => {
-        const difficulty = getGameDifficulty(activeArea, game, gameIndex, settings);
-        const isActive = activeGame === game;
-
-        return (
-          <button
-            aria-pressed={isActive}
-            className={`round-game-chip${isActive ? ' is-active' : ''}`}
-            key={game}
-            onClick={() => onGameChange(game)}
-            type="button"
-          >
-            <span>{game}</span>
-            <strong>{difficulty}</strong>
-            <i aria-hidden="true">
-              <b style={{ width: getDifficultyMeterWidth(difficulty) }} />
-            </i>
-          </button>
-        );
-      })}
-    </div>
   );
 }
 
@@ -267,27 +333,14 @@ export function RoundStatisticsDashboard({
   selectedDate,
 }: RoundStatisticsDashboardProps) {
   const [activeRoundArea, setActiveRoundArea] = useState<AreaId>(areaTabs[0].id);
-  const [activeGame, setActiveGame] = useState(difficultySettings[areaTabs[0].id].game);
   const attentionQuality = aiAnalysis?.attentionQuality;
   const reportCards = getReportCards(aiAnalysis);
-  const activeAreaOption = difficultyGameOptions.find((item) => item.id === activeRoundArea);
-  const activeDifficulty =
-    activeGame === difficultySettings[activeRoundArea].game
-      ? difficultySettings[activeRoundArea].difficulty
-      : getGameDifficulty(
-          activeRoundArea,
-          activeGame,
-          activeAreaOption?.games.findIndex((game) => game === activeGame) ?? 0,
-          difficultySettings,
-        );
+  const activeGame = difficultySettings[activeRoundArea].game;
+  const activeDifficulty = difficultySettings[activeRoundArea].difficulty;
   const roundStats = useMemo(
     () => buildRoundGameStats(activeRoundArea, activeGame, activeDifficulty),
     [activeDifficulty, activeGame, activeRoundArea],
   );
-
-  useEffect(() => {
-    setActiveGame(difficultySettings[activeRoundArea].game);
-  }, [activeRoundArea, difficultySettings]);
 
   return (
     <section className="overall-dashboard round-dashboard" aria-labelledby="latest-round-title">
@@ -326,13 +379,6 @@ export function RoundStatisticsDashboard({
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-
-        <RoundGameDifficultyPanel
-          activeArea={activeRoundArea}
-          activeGame={activeGame}
-          onGameChange={setActiveGame}
-          settings={difficultySettings}
-        />
 
         <div className="dashboard-content dashboard-content--round">
           <RoundScoreChartCard

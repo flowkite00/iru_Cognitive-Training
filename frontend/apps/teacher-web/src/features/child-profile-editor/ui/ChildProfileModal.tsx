@@ -117,16 +117,6 @@ export function ChildProfileModal({
               />
             </label>
 
-            <label className="child-form-field">
-              <span>임시 시리얼 유효기간</span>
-              <input
-                onChange={(event) => onChange('serialValidUntil', event.target.value)}
-                required
-                type="date"
-                value={values.serialValidUntil}
-              />
-            </label>
-
             <label className="child-form-field child-form-field--wide">
               <span>메모</span>
               <textarea
@@ -144,13 +134,12 @@ export function ChildProfileModal({
               <div>
                 <strong>임시 시리얼 관리</strong>
                 <p>
-                  생성 또는 수정 후 아이 카드에서 임시 시리얼 번호를 확인하고 재발급할 수 있습니다.
+                  아이 기본 정보를 저장한 뒤 상세 카드에서 임시 시리얼 번호와 유효기간을 설정합니다.
                 </p>
               </div>
             </div>
             <p className="child-modal-guide__warning">
-              임시 시리얼 번호와 유효기간은 앱 등록 전에 보호자에게 안내되는 값입니다.
-              유효기간이 지나면 재발급 버튼으로 새 번호를 발급하세요.
+              설정 전에는 아이 상세 카드에 임시 시리얼 번호 설정 필요 상태가 표시됩니다.
             </p>
           </aside>
 

@@ -54,7 +54,6 @@ export const emptyChildFormValues: ChildFormValues = {
   guardianPhone: '',
   memo: '',
   name: '',
-  serialValidUntil: '',
 };
 
 export function formatProfileDate(value: string) {
@@ -63,24 +62,6 @@ export function formatProfileDate(value: string) {
   }
 
   return value.replaceAll('-', '.');
-}
-
-export function createSerialNumber(date = new Date()) {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  const code = String(Math.floor(1000 + Math.random() * 9000));
-
-  return `LRU-${month}${day}-${code}`;
-}
-
-export function getDefaultSerialValidUntil(baseDate = new Date()) {
-  const date = new Date(baseDate);
-  date.setDate(date.getDate() + 14);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
 }
 
 export function createRegisteredAt(date = new Date()) {
@@ -97,10 +78,7 @@ export function createExternalSerialNumber(profileCount: number) {
 
 export function createChildFormValues(profile?: ChildProfile): ChildFormValues {
   if (!profile) {
-    return {
-      ...emptyChildFormValues,
-      serialValidUntil: getDefaultSerialValidUntil(),
-    };
+    return emptyChildFormValues;
   }
 
   return {
@@ -110,6 +88,5 @@ export function createChildFormValues(profile?: ChildProfile): ChildFormValues {
     guardianPhone: profile.guardianPhone,
     memo: profile.memo,
     name: profile.name,
-    serialValidUntil: profile.serialValidUntil,
   };
 }

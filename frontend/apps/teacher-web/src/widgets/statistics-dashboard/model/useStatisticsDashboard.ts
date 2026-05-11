@@ -3,12 +3,20 @@ import { useEffect, useMemo, useState } from 'react';
 import type { StatisticsTabId } from './navigation';
 
 import {
-  buildMonthlyTrainingMarks,
   buildLearningRecordData,
+  buildMonthlyTrainingMarks,
+  createPendingTrainingCalendarMark,
   findCalendarMark,
+  isSameCalendarDay,
   learningRadarData,
+  mergeTrainingCalendarMarks,
 } from '@/entities/statistics';
-import type { AreaId, TrainingCalendarMark } from '@/entities/statistics';
+import type { AreaId, PlannedTrainingStatus, TrainingCalendarMark } from '@/entities/statistics';
+import {
+  getLatestAiAnalysis,
+  type AiAnalysisDashboard,
+  type TrainingRecommendationItem,
+} from '@/features/ai-analysis';
 import {
   createDifficultySettings,
   findPlannerGame,
@@ -16,15 +24,15 @@ import {
   type DifficultySettingField,
   type DifficultySettingId,
 } from '@/features/difficulty-planner';
-import {
-  getLatestAiAnalysis,
-  type AiAnalysisDashboard,
-  type TrainingRecommendationItem,
-} from '@/features/ai-analysis';
 
 const difficultyLockedMessage =
   '진행 중인 세션은 완료 처리 전까지 난이도를 수정할 수 없습니다.';
 const defaultChildId = 1;
+
+const plannedTrainingStatusLabel: Record<PlannedTrainingStatus, string> = {
+  center: '상담센터',
+  homework: '숙제',
+};
 
 export function useStatisticsDashboard() {
   const [isNavbarCollapsed, setIsNavbarCollapsed] = useState(false);
@@ -39,9 +47,12 @@ export function useStatisticsDashboard() {
   });
   const [difficultySettings, setDifficultySettings] = useState(createDifficultySettings);
   const [difficultySaveMessage, setDifficultySaveMessage] = useState('');
+  const [plannedTrainingStatus, setPlannedTrainingStatus] =
+    useState<PlannedTrainingStatus>('center');
+  const [savedTrainingMarks, setSavedTrainingMarks] = useState<TrainingCalendarMark[]>([]);
   const [aiAnalysis, setAiAnalysis] = useState<AiAnalysisDashboard | null>(null);
   const [aiError, setAiError] = useState('');
-  const [isAiLoading, setIsAiLoading] = useState(false);
+  const [isAiLoading, setIsAiLoading] = useState(true);
 
   const loadAiAnalysis = () => {
     setIsAiLoading(true);
@@ -63,8 +74,8 @@ export function useStatisticsDashboard() {
   };
 
   const calendarMarks = useMemo<TrainingCalendarMark[]>(
-    () => buildMonthlyTrainingMarks(calendarMonth),
-    [calendarMonth],
+    () => mergeTrainingCalendarMarks(buildMonthlyTrainingMarks(calendarMonth), savedTrainingMarks),
+    [calendarMonth, savedTrainingMarks],
   );
   const learningRecords = useMemo(() => buildLearningRecordData(calendarMonth), [calendarMonth]);
   const selectedCalendarMark = findCalendarMark(selectedDate, calendarMarks);
@@ -72,9 +83,6 @@ export function useStatisticsDashboard() {
 
   useEffect(() => {
     let isMounted = true;
-
-    setIsAiLoading(true);
-    setAiError('');
 
     getLatestAiAnalysis(defaultChildId)
       .then((analysis) => {
@@ -107,6 +115,12 @@ export function useStatisticsDashboard() {
     const calendarMark = findCalendarMark(date, calendarMarks);
 
     setSelectedDate(date);
+
+    if (calendarMark?.plannedStatus) {
+      setPlannedTrainingStatus(calendarMark.plannedStatus);
+    } else if (calendarMark?.status === 'center' || calendarMark?.status === 'homework') {
+      setPlannedTrainingStatus(calendarMark.status);
+    }
 
     if (!calendarMark || calendarMark.status === 'untrained') {
       setActiveStatisticsTab('next-difficulty');
@@ -144,7 +158,22 @@ export function useStatisticsDashboard() {
   };
 
   const saveDifficultySettings = () => {
-    setDifficultySaveMessage('다음 게임 난이도를 저장했습니다.');
+    const currentMark = findCalendarMark(selectedDate, calendarMarks);
+    const isTrainingInProgress = currentMark?.status === 'inProgress';
+    const savedMark = createPendingTrainingCalendarMark(
+      selectedDate,
+      plannedTrainingStatus,
+      isTrainingInProgress,
+    );
+    const visibleStatusLabel = isTrainingInProgress ? '진행중' : '미진행';
+
+    setSavedTrainingMarks((current) => [
+      ...current.filter((mark) => !isSameCalendarDay(mark.date, selectedDate)),
+      savedMark,
+    ]);
+    setDifficultySaveMessage(
+      `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련으로 저장했습니다. 완료 전까지 캘린더에는 ${visibleStatusLabel}으로 표시됩니다.`,
+    );
   };
 
   const applyRecommendationsToSettings = (recommendations: TrainingRecommendationItem[]) => {
@@ -202,8 +231,8 @@ export function useStatisticsDashboard() {
     difficultyPlannerProps: {
       aiAnalysis,
       aiError,
-      isLocked: isDifficultyLocked,
       isAiLoading,
+      isLocked: isDifficultyLocked,
       lockReason: difficultyLockedMessage,
       message: difficultySaveMessage,
       onApplyRecommendation: applyAiRecommendation,
@@ -211,8 +240,10 @@ export function useStatisticsDashboard() {
       onChange: updateDifficultySetting,
       onReset: resetDifficultySettings,
       onSave: saveDifficultySettings,
+      onTrainingStatusChange: setPlannedTrainingStatus,
       selectedDate,
       settings: difficultySettings,
+      trainingStatus: plannedTrainingStatus,
     },
     isNavbarCollapsed,
     latestRoundProps: {
@@ -225,6 +256,7 @@ export function useStatisticsDashboard() {
     },
     learningOverviewProps: {
       data: learningRadarData,
+      records: learningRecords,
       settings: difficultySettings,
     },
     learningRecordProps: {
