@@ -101,10 +101,9 @@ public class V1TrainingSessionResultService {
             List<V1ProblemResult> results
     ) {
         if (isGeneratedGame(gameId) && !results.isEmpty()) {
-            if (isDifficultyGroupedGeneratedGame(gameId)) {
-                return toGeneratedGameRowsByDifficulty(trainingSessionId, sessionGameId, gameId, results);
-            }
-            return List.of(toGeneratedGameRow(trainingSessionId, sessionGameId, gameId, results));
+            return results.stream()
+                    .map(result -> toGeneratedTrialRow(trainingSessionId, sessionGameId, gameId, result))
+                    .toList();
         }
 
         return results.stream()

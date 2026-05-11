@@ -47,6 +47,44 @@ public final class CounselorDashboardDtos {
     ) {
     }
 
+    public record TrainingSessionHistoryResponse(
+            List<TrainingSessionHistoryItemResponse> content,
+            PageResponse page
+    ) {
+    }
+
+    public record TrainingSessionHistoryItemResponse(
+            String calendarStatus,
+            Long trainingAssignmentId,
+            Long trainingSessionId,
+            String executionMode,
+            String sessionStatus,
+            String assignmentStatus,
+            LocalDateTime dueAt,
+            LocalDateTime startedAt,
+            LocalDateTime endedAt,
+            LocalDateTime createdAt,
+            List<TrainingSessionHistoryAssignmentItemResponse> assignmentItems
+    ) {
+    }
+
+    public record TrainingSessionHistoryAssignmentItemResponse(
+            Long assignmentItemId,
+            Long domainId,
+            Long gameId,
+            String gameName,
+            Integer difficultyLevelSnapshot
+    ) {
+    }
+
+    public record PageResponse(
+            int page,
+            int size,
+            long totalElements,
+            int totalPages
+    ) {
+    }
+
     public record TrainingSessionProblemGraphResponse(
             Long trainingSessionId,
             Long domainId,
