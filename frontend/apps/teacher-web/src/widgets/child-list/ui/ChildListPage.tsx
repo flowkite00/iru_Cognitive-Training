@@ -1,16 +1,21 @@
 import {
+  Cake,
   CalendarDays,
   ChevronDown,
   ClipboardEdit,
   KeyRound,
   Plus,
-  RotateCcw,
   Search,
   ShieldCheck,
-  UserRound,
+  X,
 } from 'lucide-react';
+import type { FormEvent } from 'react';
 
-import type { ChildFormValues, ChildProfile } from '@/entities/student';
+import type {
+  ChildFormValues,
+  ChildProfile,
+  ChildTemporarySerialValues,
+} from '@/entities/student';
 import { formatProfileDate } from '@/entities/student';
 import {
   type ChildProfileModalMode,
@@ -27,35 +32,134 @@ type ChildListPageProps = {
   formMode: ChildProfileModalMode;
   formValues: ChildFormValues;
   isModalOpen: boolean;
+  isSerialModalOpen: boolean;
   onChangeForm: (field: keyof ChildFormValues, value: string) => void;
+  onChangeSerialForm: (field: keyof ChildTemporarySerialValues, value: string) => void;
   onCloseModal: () => void;
+  onCloseSerialModal: () => void;
   onCreateChild: () => void;
   onEditChild: (child: ChildProfile) => void;
   onOpenDashboard: (childId: string) => void;
-  onRefreshSerial: (childId: string) => void;
+  onOpenSerialModal: (child: ChildProfile) => void;
   onSearchChange: (value: string) => void;
   onSelectChild: (childId: string) => void;
+  onSubmitSerial: () => void;
   onSubmitChild: () => void;
   profiles: ChildProfile[];
   searchTerm: string;
+  serialFormChildName: string;
+  serialFormValues: ChildTemporarySerialValues;
 };
+
+type TemporarySerialModalProps = {
+  childName: string;
+  onChange: (field: keyof ChildTemporarySerialValues, value: string) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+  values: ChildTemporarySerialValues;
+};
+
+function TemporarySerialModal({
+  childName,
+  onChange,
+  onClose,
+  onSubmit,
+  values,
+}: TemporarySerialModalProps) {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onSubmit();
+  };
+
+  return (
+    <div className="child-modal-backdrop" role="presentation">
+      <section
+        aria-labelledby="temporary-serial-modal-title"
+        aria-modal="true"
+        className="temporary-serial-modal"
+        role="dialog"
+      >
+        <header className="temporary-serial-modal__header">
+          <div>
+            <p className="temporary-serial-modal__eyebrow">임시 시리얼 발급</p>
+            <h2 id="temporary-serial-modal-title">
+              {childName ? `${childName} 임시 시리얼 설정` : '임시 시리얼 설정'}
+            </h2>
+          </div>
+          <ShadButton
+            aria-label="모달 닫기"
+            className="temporary-serial-modal__close"
+            onClick={onClose}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <X aria-hidden="true" />
+          </ShadButton>
+        </header>
+
+        <form className="temporary-serial-modal__body" onSubmit={handleSubmit}>
+          <div className="temporary-serial-settings-box">
+            <label className="temporary-serial-field">
+              <span>임시 시리얼 번호 설정</span>
+              <input
+                autoFocus
+                onChange={(event) => onChange('serialNumber', event.target.value)}
+                placeholder="LRU-0526-1842"
+                required
+                type="text"
+                value={values.serialNumber}
+              />
+            </label>
+
+            <label className="temporary-serial-field">
+              <span>유효기간</span>
+              <input
+                inputMode="numeric"
+                onChange={(event) => onChange('serialValidUntil', event.target.value)}
+                pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"
+                placeholder="2026-06-30"
+                required
+                type="text"
+                value={values.serialValidUntil}
+              />
+            </label>
+          </div>
+
+          <footer className="temporary-serial-modal__actions">
+            <ShadButton onClick={onClose} type="button" variant="outline">
+              취소
+            </ShadButton>
+            <ShadButton type="submit">저장</ShadButton>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
 
 export function ChildListPage({
   expandedChildId,
   formMode,
   formValues,
   isModalOpen,
+  isSerialModalOpen,
   onChangeForm,
+  onChangeSerialForm,
   onCloseModal,
+  onCloseSerialModal,
   onCreateChild,
   onEditChild,
   onOpenDashboard,
-  onRefreshSerial,
+  onOpenSerialModal,
   onSearchChange,
   onSelectChild,
+  onSubmitSerial,
   onSubmitChild,
   profiles,
   searchTerm,
+  serialFormChildName,
+  serialFormValues,
 }: ChildListPageProps) {
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const filteredProfiles = profiles.filter((profile) => {
@@ -129,18 +233,20 @@ export function ChildListPage({
                       <header className="child-detail-panel__header">
                         <div>
                           <p className="child-detail-panel__eyebrow">선택된 아이</p>
-                          <h2>{profile.name}</h2>
+                          <div className="child-detail-panel__title-row">
+                            <h2>{profile.name}</h2>
+                            <Badge className="child-gender-badge" variant="outline">
+                              {profile.gender}
+                            </Badge>
+                          </div>
                         </div>
-                        <Badge className="child-status-badge" variant="outline">
-                          {profile.gender} · {formatProfileDate(profile.birthDate)}
-                        </Badge>
                       </header>
 
                       <div className="child-info-grid">
                         <div className="child-info-item">
-                          <UserRound aria-hidden="true" />
-                          <span>이름</span>
-                          <strong>{profile.name}</strong>
+                          <Cake aria-hidden="true" />
+                          <span>생년월일</span>
+                          <strong>{formatProfileDate(profile.birthDate)}</strong>
                         </div>
                         <div className="child-info-item">
                           <ShieldCheck aria-hidden="true" />
@@ -162,11 +268,15 @@ export function ChildListPage({
                       <section className="child-serial-panel" aria-label="임시 시리얼 번호">
                         <div>
                           <span>임시 시리얼 번호</span>
-                          <strong>{profile.serialNumber}</strong>
+                          <strong>{profile.serialNumber || '설정 전'}</strong>
                         </div>
                         <div>
                           <span>유효기간</span>
-                          <strong>{formatProfileDate(profile.serialValidUntil)}</strong>
+                          <strong>
+                            {profile.serialValidUntil
+                              ? formatProfileDate(profile.serialValidUntil)
+                              : '설정 전'}
+                          </strong>
                         </div>
                       </section>
 
@@ -185,9 +295,9 @@ export function ChildListPage({
                           <ClipboardEdit aria-hidden="true" />
                           수정
                         </ShadButton>
-                        <ShadButton onClick={() => onRefreshSerial(profile.id)} type="button" variant="outline">
-                          <RotateCcw aria-hidden="true" />
-                          코드 재발급
+                        <ShadButton onClick={() => onOpenSerialModal(profile)} type="button" variant="outline">
+                          <KeyRound aria-hidden="true" />
+                          임시 시리얼 발급
                         </ShadButton>
                         <ShadButton onClick={() => onOpenDashboard(profile.id)} type="button">
                           대시보드로
@@ -215,6 +325,16 @@ export function ChildListPage({
           onClose={onCloseModal}
           onSubmit={onSubmitChild}
           values={formValues}
+        />
+      ) : null}
+
+      {isSerialModalOpen ? (
+        <TemporarySerialModal
+          childName={serialFormChildName}
+          onChange={onChangeSerialForm}
+          onClose={onCloseSerialModal}
+          onSubmit={onSubmitSerial}
+          values={serialFormValues}
         />
       ) : null}
     </main>

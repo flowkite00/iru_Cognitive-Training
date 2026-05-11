@@ -17,5 +17,7 @@ export type ChildProfile = {
 
 export type ChildFormValues = Pick<
   ChildProfile,
-  'birthDate' | 'gender' | 'guardianName' | 'guardianPhone' | 'memo' | 'name' | 'serialValidUntil'
+  'birthDate' | 'gender' | 'guardianName' | 'guardianPhone' | 'memo' | 'name'
 >;
+
+export type ChildTemporarySerialValues = Pick<ChildProfile, 'serialNumber' | 'serialValidUntil'>;

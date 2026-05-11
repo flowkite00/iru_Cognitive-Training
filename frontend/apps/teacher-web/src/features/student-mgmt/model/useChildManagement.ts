@@ -4,14 +4,21 @@ import {
   createChildFormValues,
   createExternalSerialNumber,
   createRegisteredAt,
-  createSerialNumber,
   defaultChildName,
-  getDefaultSerialValidUntil,
   initialChildProfiles,
 } from '@/entities/student';
-import type { ChildFormValues, ChildProfile } from '@/entities/student';
+import type {
+  ChildFormValues,
+  ChildProfile,
+  ChildTemporarySerialValues,
+} from '@/entities/student';
 
 type ChildFormMode = 'create' | 'edit';
+
+const emptySerialFormValues: ChildTemporarySerialValues = {
+  serialNumber: '',
+  serialValidUntil: '',
+};
 
 export function useChildManagement() {
   const [isChildListOpen, setIsChildListOpen] = useState(true);
@@ -25,10 +32,16 @@ export function useChildManagement() {
   const [childFormValues, setChildFormValues] = useState<ChildFormValues>(() =>
     createChildFormValues(),
   );
+  const [isSerialModalOpen, setIsSerialModalOpen] = useState(false);
+  const [serialEditingChildId, setSerialEditingChildId] = useState<string | null>(null);
+  const [serialFormValues, setSerialFormValues] = useState<ChildTemporarySerialValues>(
+    emptySerialFormValues,
+  );
 
   const selectedChild =
     childProfiles.find((profile) => profile.id === selectedChildId) ?? childProfiles[0];
   const selectedChildName = selectedChild?.name ?? defaultChildName;
+  const serialEditingChild = childProfiles.find((profile) => profile.id === serialEditingChildId);
 
   const openChildCreateModal = () => {
     setChildFormMode('create');
@@ -77,7 +90,8 @@ export function useChildManagement() {
       id: `child-${Date.now()}`,
       latestTrainingDate: '-',
       registeredAt: createRegisteredAt(),
-      serialNumber: createSerialNumber(),
+      serialNumber: '',
+      serialValidUntil: '',
     };
 
     setChildProfiles((current) => [...current, nextChild]);
@@ -86,18 +100,47 @@ export function useChildManagement() {
     setIsChildModalOpen(false);
   };
 
-  const refreshChildSerial = (childId: string) => {
+  const openSerialModal = (child: ChildProfile) => {
+    setSerialEditingChildId(child.id);
+    setSerialFormValues({
+      serialNumber: child.serialNumber,
+      serialValidUntil: child.serialValidUntil,
+    });
+    setIsSerialModalOpen(true);
+  };
+
+  const closeSerialModal = () => {
+    setIsSerialModalOpen(false);
+    setSerialEditingChildId(null);
+  };
+
+  const updateSerialFormValue = (
+    field: keyof ChildTemporarySerialValues,
+    value: string,
+  ) => {
+    setSerialFormValues((current) => ({
+      ...current,
+      [field]: value,
+    }));
+  };
+
+  const submitSerialForm = () => {
+    if (!serialEditingChildId) {
+      return;
+    }
+
     setChildProfiles((current) =>
       current.map((profile) =>
-        profile.id === childId
+        profile.id === serialEditingChildId
           ? {
               ...profile,
-              serialNumber: createSerialNumber(),
-              serialValidUntil: getDefaultSerialValidUntil(),
+              serialNumber: serialFormValues.serialNumber.trim(),
+              serialValidUntil: serialFormValues.serialValidUntil.trim(),
             }
           : profile,
       ),
     );
+    closeSerialModal();
   };
 
   const openChildDashboard = (childId: string) => {
@@ -115,17 +158,23 @@ export function useChildManagement() {
       formMode: childFormMode,
       formValues: childFormValues,
       isModalOpen: isChildModalOpen,
+      isSerialModalOpen,
       onChangeForm: updateChildFormValue,
+      onChangeSerialForm: updateSerialFormValue,
       onCloseModal: closeChildModal,
+      onCloseSerialModal: closeSerialModal,
       onCreateChild: openChildCreateModal,
       onEditChild: openChildEditModal,
       onOpenDashboard: openChildDashboard,
-      onRefreshSerial: refreshChildSerial,
+      onOpenSerialModal: openSerialModal,
       onSearchChange: setChildSearchTerm,
       onSelectChild: toggleChildDetail,
+      onSubmitSerial: submitSerialForm,
       onSubmitChild: submitChildForm,
       profiles: childProfiles,
       searchTerm: childSearchTerm,
+      serialFormChildName: serialEditingChild?.name ?? '',
+      serialFormValues,
     },
     isChildListOpen,
     openChildList: () => setIsChildListOpen(true),

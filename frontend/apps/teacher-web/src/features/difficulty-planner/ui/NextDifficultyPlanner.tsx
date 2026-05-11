@@ -1,4 +1,4 @@
-import { ArrowLeft, KeyRound, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, Building2, Home, KeyRound, RotateCcw, Save } from 'lucide-react';
 
 import {
   difficultyGameOptions,
@@ -8,6 +8,7 @@ import {
   type DifficultySettingState,
 } from '../model/difficultySettings';
 
+import type { PlannedTrainingStatus } from '@/entities/statistics';
 import { formatFullDate } from '@/shared/lib/date';
 import { Typography } from '@/shared/ui';
 import { Button as ShadButton } from '@/shared/ui/primitives/button';
@@ -26,6 +27,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/primitives/select';
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from '@/shared/ui/primitives/toggle-group';
 
 
 import './NextDifficultyPlanner.css';
@@ -42,9 +47,20 @@ type NextDifficultyPlannerProps = {
   ) => void;
   onReset: () => void;
   onSave: () => void;
+  onTrainingStatusChange: (status: PlannedTrainingStatus) => void;
   selectedDate: Date;
   settings: DifficultySettingState;
+  trainingStatus: PlannedTrainingStatus;
 };
+
+const trainingStatusOptions = [
+  { icon: Building2, label: '상담센터', value: 'center' },
+  { icon: Home, label: '숙제', value: 'homework' },
+] as const satisfies readonly {
+  icon: typeof Building2;
+  label: string;
+  value: PlannedTrainingStatus;
+}[];
 
 export function NextDifficultyPlanner({
   isLocked = false,
@@ -54,8 +70,10 @@ export function NextDifficultyPlanner({
   onBack,
   onReset,
   onSave,
+  onTrainingStatusChange,
   selectedDate,
   settings,
+  trainingStatus,
 }: NextDifficultyPlannerProps) {
   return (
     <Card className="model-card difficulty-planner-card" aria-label="훈련 난이도 설정">
@@ -145,6 +163,33 @@ export function NextDifficultyPlanner({
             {message}
           </Typography>
           <div className="difficulty-action-buttons">
+            <ToggleGroup
+              aria-label="훈련 유형 선택"
+              className="difficulty-training-type-toggle"
+              onValueChange={(value) => {
+                if (value) {
+                  onTrainingStatusChange(value as PlannedTrainingStatus);
+                }
+              }}
+              type="single"
+              value={trainingStatus}
+            >
+              {trainingStatusOptions.map((option) => {
+                const Icon = option.icon;
+
+                return (
+                  <ToggleGroupItem
+                    className="difficulty-training-type-toggle__item"
+                    disabled={isLocked}
+                    key={option.value}
+                    value={option.value}
+                  >
+                    <Icon aria-hidden="true" />
+                    {option.label}
+                  </ToggleGroupItem>
+                );
+              })}
+            </ToggleGroup>
             <ShadButton
               className="difficulty-action-button"
               disabled={isLocked}

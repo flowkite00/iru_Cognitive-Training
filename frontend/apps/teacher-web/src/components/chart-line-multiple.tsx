@@ -11,28 +11,30 @@ import {
 
 export const description = "A multiple line chart"
 
+export type ChartLineDataKey = "attentionScore" | "reactionSpeed"
+
 export type ChartLineMultipleDatum = {
-  attentionScore: number
-  correctRate: number
+  attentionScore?: number
   problem: string
+  reactionSpeed?: number
 }
 
 const chartData: ChartLineMultipleDatum[] = [
-  { attentionScore: 76, correctRate: 68, problem: "1" },
-  { attentionScore: 82, correctRate: 72, problem: "2" },
-  { attentionScore: 70, correctRate: 64, problem: "3" },
-  { attentionScore: 88, correctRate: 84, problem: "4" },
-  { attentionScore: 74, correctRate: 71, problem: "5" },
-  { attentionScore: 79, correctRate: 78, problem: "6" },
+  { attentionScore: 76, problem: "1", reactionSpeed: 62 },
+  { attentionScore: 82, problem: "2", reactionSpeed: 71 },
+  { attentionScore: 70, problem: "3", reactionSpeed: 54 },
+  { attentionScore: 88, problem: "4", reactionSpeed: 83 },
+  { attentionScore: 74, problem: "5", reactionSpeed: 67 },
+  { attentionScore: 79, problem: "6", reactionSpeed: 76 },
 ]
 
 const chartConfig = {
   attentionScore: {
-    label: "집중 유지",
+    label: "집중도",
     color: "var(--chart-1)",
   },
-  correctRate: {
-    label: "정답률",
+  reactionSpeed: {
+    label: "반응속도",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
@@ -41,6 +43,7 @@ type ChartLineMultipleProps = {
   className?: string
   config?: ChartConfig
   data?: ChartLineMultipleDatum[]
+  seriesKeys?: ChartLineDataKey[]
   xAxisFormatter?: (value: string) => string
 }
 
@@ -48,6 +51,7 @@ export function ChartLineMultiple({
   className,
   config = chartConfig,
   data = chartData,
+  seriesKeys = ["attentionScore", "reactionSpeed"],
   xAxisFormatter = (value) => value,
 }: ChartLineMultipleProps) {
   return (
@@ -72,20 +76,16 @@ export function ChartLineMultiple({
           cursor={false}
           content={<ChartTooltipContent />}
         />
-        <Line
-          dataKey="attentionScore"
-          type="monotone"
-          stroke="var(--color-attentionScore)"
-          strokeWidth={2}
-          dot={false}
-        />
-        <Line
-          dataKey="correctRate"
-          type="monotone"
-          stroke="var(--color-correctRate)"
-          strokeWidth={2}
-          dot={false}
-        />
+        {seriesKeys.map((dataKey) => (
+          <Line
+            dataKey={dataKey}
+            dot={false}
+            key={dataKey}
+            stroke={`var(--color-${dataKey})`}
+            strokeWidth={2}
+            type="monotone"
+          />
+        ))}
       </LineChart>
     </ChartContainer>
   )

@@ -24,15 +24,25 @@ export type {
   LearningRecordGame,
   LearningRecordType,
 } from './model/learningRecord';
-export { aiAnalysisSpecItems, roundScoreTrendData, wrongGameItems } from './model/roundStats';
+export {
+  aiAnalysisSpecItems,
+  roundScoreTrendData,
+  wrongGameItemByArea,
+  wrongGameItems,
+} from './model/roundStats';
 export type { RoundScoreTrendDatum, WrongGameItem } from './model/roundStats';
 export {
   buildMonthlyTrainingMarks,
+  createPendingTrainingCalendarMark,
+  createTrainingCalendarMark,
   findCalendarMark,
   isSameCalendarDay,
+  mergeTrainingCalendarMarks,
 } from './model/trainingCalendar';
 export type {
   CalendarMarkVariant,
+  PendingTrainingStatus,
+  PlannedTrainingStatus,
   TrainingCalendarMark,
   TrainingDateStatus,
 } from './model/trainingCalendar';

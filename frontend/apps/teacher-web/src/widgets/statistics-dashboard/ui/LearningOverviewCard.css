@@ -212,7 +212,7 @@
   font-weight: 700;
 }
 
-.learning-difficulty-game.is-active {
+.learning-difficulty-game.is-latest {
   color: var(--text-h);
 }
 
@@ -259,7 +259,7 @@
   background: var(--accent);
 }
 
-.learning-difficulty-game.is-active .learning-difficulty-meter span {
+.learning-difficulty-game.is-latest .learning-difficulty-meter span {
   background: var(--primary);
 }
 
