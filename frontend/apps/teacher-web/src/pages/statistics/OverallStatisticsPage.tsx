@@ -12,6 +12,7 @@ import {
   TabsContent,
 } from '@/shared/ui/primitives/tabs';
 import { AreaNavigation, useStatisticsDashboard } from '@/widgets/statistics-dashboard';
+import { AiAssistantChat } from '@/widgets/ai-assistant-chat';
 import { TrainingCalendarCard } from '@/widgets/training-calendar';
 
 const AreaDetailCharts = lazy(() =>
@@ -124,6 +125,11 @@ export function OverallStatisticsPage({ onBackToLogin }: OverallStatisticsPagePr
                 </Suspense>
                 <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
               </div>
+
+              <AiAssistantChat
+                childId={childManagement.selectedChildApiId}
+                childName={childManagement.selectedChildName}
+              />
 
               <AreaNavigation
                 activeArea={statisticsDashboard.activeArea}
