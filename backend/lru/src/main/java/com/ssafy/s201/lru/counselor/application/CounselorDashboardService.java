@@ -12,8 +12,11 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.Doma
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsRoundResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsSummaryResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.PageResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.PentagonScoreResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionCalendarResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionHistoryItemResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionHistoryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphGameResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphResponse;
 import com.ssafy.s201.lru.global.exception.BusinessException;
@@ -70,6 +73,26 @@ public class CounselorDashboardService {
                 year,
                 month,
                 repository.findCalendarItems(childId, monthStart, monthStart.plusMonths(1))
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public TrainingSessionHistoryResponse getTrainingSessionHistory(Long childId, Integer page, Integer size) {
+        validatePageRequest(childId, page, size);
+        repository.findChild(childId)
+                .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
+
+        long totalElements = repository.countTrainingSessionHistoryItems(childId);
+        List<TrainingSessionHistoryItemResponse> content = repository.findTrainingSessionHistoryItems(
+                childId,
+                page,
+                size
+        );
+        int totalPages = size == 0 ? 0 : (int) Math.ceil((double) totalElements / size);
+
+        return new TrainingSessionHistoryResponse(
+                content,
+                new PageResponse(page, size, totalElements, totalPages)
         );
     }
 
@@ -196,6 +219,24 @@ public class CounselorDashboardService {
         }
         if (month < 1 || month > 12) {
             throw validationError("month", "out_of_range");
+        }
+    }
+
+    private void validatePageRequest(Long childId, Integer page, Integer size) {
+        if (childId == null) {
+            throw validationError("childId", "required");
+        }
+        if (page == null) {
+            throw validationError("page", "required");
+        }
+        if (size == null) {
+            throw validationError("size", "required");
+        }
+        if (page < 0) {
+            throw validationError("page", "must_be_zero_or_positive");
+        }
+        if (size < 1 || size > 100) {
+            throw validationError("size", "out_of_range");
         }
     }
 

@@ -55,24 +55,28 @@ public class V1TrainingSessionResultRepository {
                 """;
 
         MapSqlParameterSource[] params = rows.stream()
-                .map(row -> new MapSqlParameterSource()
-                        .addValue("trainingSessionId", row.trainingSessionId())
-                        .addValue("sessionGameId", row.sessionGameId())
-                        .addValue("gameId", row.gameId())
-                        .addValue("problemId", row.problemId())
-                        .addValue("resultType", row.resultType())
-                        .addValue("orderNo", row.orderNo())
-                        .addValue("presentedPayload", row.presentedPayload())
-                        .addValue("selectedAnswer", row.selectedAnswer())
-                        .addValue("isCorrect", row.isCorrect())
-                        .addValue("startedAt", row.startedAt())
-                        .addValue("submittedAt", row.submittedAt())
-                        .addValue("durationMs", row.durationMs())
-                        .addValue("answerChangeCount", row.answerChangeCount())
-                        .addValue("resultPayload", row.resultPayload()))
+                .map(this::problemResultParameters)
                 .toArray(MapSqlParameterSource[]::new);
 
         jdbcTemplate.batchUpdate(sql, params);
+    }
+
+    private MapSqlParameterSource problemResultParameters(V1ProblemResultRow row) {
+        return new MapSqlParameterSource()
+                .addValue("trainingSessionId", row.trainingSessionId())
+                .addValue("sessionGameId", row.sessionGameId())
+                .addValue("gameId", row.gameId())
+                .addValue("problemId", row.problemId())
+                .addValue("resultType", row.resultType())
+                .addValue("orderNo", row.orderNo())
+                .addValue("presentedPayload", row.presentedPayload())
+                .addValue("selectedAnswer", row.selectedAnswer())
+                .addValue("isCorrect", row.isCorrect())
+                .addValue("startedAt", row.startedAt())
+                .addValue("submittedAt", row.submittedAt())
+                .addValue("durationMs", row.durationMs())
+                .addValue("answerChangeCount", row.answerChangeCount())
+                .addValue("resultPayload", row.resultPayload());
     }
 
     public Optional<Long> findProblemIdByGameAndDifficulty(long gameId, int difficultyLevel) {
@@ -130,4 +134,5 @@ public class V1TrainingSessionResultRepository {
             String resultPayload
     ) {
     }
+
 }

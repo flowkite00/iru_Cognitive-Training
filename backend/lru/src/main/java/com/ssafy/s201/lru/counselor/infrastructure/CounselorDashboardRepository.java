@@ -1,20 +1,27 @@
 package com.ssafy.s201.lru.counselor.infrastructure;
 
-import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameDifficultyBoundaryResponse;
-import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameResponse;
-import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsRoundResponse;
-import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionCalendarItemResponse;
-import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphPointResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameDifficultyBoundaryResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsRoundResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionCalendarItemResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionHistoryAssignmentItemResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionHistoryItemResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphPointResponse;
 
 @Repository
 public class CounselorDashboardRepository {
@@ -177,6 +184,82 @@ public class CounselorDashboardRepository {
                         localDateTime(rs, "created_at")
                 )
         );
+    }
+
+    public long countTrainingSessionHistoryItems(long childId) {
+        String sql = trainingSessionHistoryCte() + """
+                SELECT COUNT(*)
+                FROM history_items
+                """;
+
+        Long total = jdbcTemplate.queryForObject(
+                sql,
+                new MapSqlParameterSource("childId", childId),
+                Long.class
+        );
+        return total == null ? 0L : total;
+    }
+
+    public List<TrainingSessionHistoryItemResponse> findTrainingSessionHistoryItems(
+            long childId,
+            int page,
+            int size
+    ) {
+        String sql = trainingSessionHistoryCte() + """
+                SELECT *
+                FROM history_items
+                ORDER BY display_at DESC, training_assignment_id DESC NULLS LAST, training_session_id DESC NULLS LAST
+                LIMIT :limit OFFSET :offset
+                """;
+
+        List<TrainingSessionHistoryRow> rows = jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("childId", childId)
+                        .addValue("limit", size)
+                        .addValue("offset", page * size),
+                (rs, rowNum) -> new TrainingSessionHistoryRow(
+                        rs.getString("calendar_status"),
+                        nullableLong(rs, "training_assignment_id"),
+                        nullableLong(rs, "training_session_id"),
+                        rs.getString("execution_mode"),
+                        rs.getString("session_status"),
+                        rs.getString("assignment_status"),
+                        localDateTime(rs, "due_at"),
+                        localDateTime(rs, "started_at"),
+                        localDateTime(rs, "ended_at"),
+                        localDateTime(rs, "created_at")
+                )
+        );
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, List<TrainingSessionHistoryAssignmentItemResponse>> itemMap = findHistoryAssignmentItems(
+                rows.stream()
+                        .map(TrainingSessionHistoryRow::trainingAssignmentId)
+                        .filter(assignmentId -> assignmentId != null)
+                        .distinct()
+                        .toList()
+        );
+
+        return rows.stream()
+                .map(row -> new TrainingSessionHistoryItemResponse(
+                        row.calendarStatus(),
+                        row.trainingAssignmentId(),
+                        row.trainingSessionId(),
+                        row.executionMode(),
+                        row.sessionStatus(),
+                        row.assignmentStatus(),
+                        row.dueAt(),
+                        row.startedAt(),
+                        row.endedAt(),
+                        row.createdAt(),
+                        row.trainingAssignmentId() == null
+                                ? List.of()
+                                : itemMap.getOrDefault(row.trainingAssignmentId(), List.of())
+                ))
+                .toList();
     }
 
     public List<DomainGameResponse> findGamesByDomain(long domainId) {
@@ -497,6 +580,105 @@ public class CounselorDashboardRepository {
         );
     }
 
+    private Map<Long, List<TrainingSessionHistoryAssignmentItemResponse>> findHistoryAssignmentItems(
+            List<Long> assignmentIds
+    ) {
+        if (assignmentIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        String sql = """
+                SELECT
+                    i.training_assignment_id,
+                    i.assignment_item_id,
+                    i.domain_id,
+                    i.game_id,
+                    g.name_ko AS game_name,
+                    i.difficulty_level_snapshot
+                FROM public.training_assignment_items i
+                LEFT JOIN public.games g
+                    ON g.game_id = i.game_id
+                WHERE i.training_assignment_id IN (:assignmentIds)
+                ORDER BY
+                    i.training_assignment_id ASC,
+                    i.game_order ASC,
+                    i.assignment_item_id ASC
+                """;
+
+        Map<Long, List<TrainingSessionHistoryAssignmentItemResponse>> result = new LinkedHashMap<>();
+        jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource("assignmentIds", assignmentIds),
+                rs -> {
+                    long assignmentId = rs.getLong("training_assignment_id");
+                    result.computeIfAbsent(assignmentId, key -> new java.util.ArrayList<>())
+                            .add(new TrainingSessionHistoryAssignmentItemResponse(
+                                    rs.getLong("assignment_item_id"),
+                                    rs.getLong("domain_id"),
+                                    rs.getLong("game_id"),
+                                    rs.getString("game_name"),
+                                    nullableInteger(rs, "difficulty_level_snapshot")
+                            ));
+                }
+        );
+        return result;
+    }
+
+    private String trainingSessionHistoryCte() {
+        return """
+                WITH session_items AS (
+                    SELECT
+                        CASE
+                            WHEN UPPER(s.status) = 'COMPLETED' AND UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
+                                THEN 'COMPLETED_HOME'
+                            WHEN UPPER(s.status) = 'COMPLETED'
+                                THEN 'COMPLETED_CENTER'
+                            ELSE 'PROGRESSING'
+                        END AS calendar_status,
+                        a.training_assignment_id,
+                        s.training_session_id,
+                        a.execution_mode,
+                        s.status AS session_status,
+                        a.status AS assignment_status,
+                        a.due_at,
+                        s.started_at,
+                        s.ended_at,
+                        s.created_at,
+                        COALESCE(s.ended_at, s.started_at, s.created_at) AS display_at
+                    FROM public.training_sessions s
+                    LEFT JOIN public.training_assignments a
+                        ON a.training_assignment_id = s.training_assignment_id
+                    WHERE s.child_id = :childId
+                ),
+                assignment_items AS (
+                    SELECT
+                        'ASSIGNED' AS calendar_status,
+                        a.training_assignment_id,
+                        NULL::integer AS training_session_id,
+                        a.execution_mode,
+                        NULL::varchar AS session_status,
+                        a.status AS assignment_status,
+                        a.due_at,
+                        NULL::timestamp AS started_at,
+                        NULL::timestamp AS ended_at,
+                        a.created_at,
+                        COALESCE(a.due_at, a.created_at) AS display_at
+                    FROM public.training_assignments a
+                    LEFT JOIN public.training_sessions s
+                        ON s.training_assignment_id = a.training_assignment_id
+                    WHERE a.child_id = :childId
+                      AND s.training_session_id IS NULL
+                ),
+                history_items AS (
+                    SELECT *
+                    FROM session_items
+                    UNION ALL
+                    SELECT *
+                    FROM assignment_items
+                )
+                """;
+    }
+
     private String domainScoreCte(LocalDate fromDate, LocalDate toDate) {
         StringBuilder generatedDateFilter = new StringBuilder();
         StringBuilder directDateFilter = new StringBuilder();
@@ -656,6 +838,20 @@ public class CounselorDashboardRepository {
             Long domainId,
             Long gameId,
             String gameName
+    ) {
+    }
+
+    private record TrainingSessionHistoryRow(
+            String calendarStatus,
+            Long trainingAssignmentId,
+            Long trainingSessionId,
+            String executionMode,
+            String sessionStatus,
+            String assignmentStatus,
+            LocalDateTime dueAt,
+            LocalDateTime startedAt,
+            LocalDateTime endedAt,
+            LocalDateTime createdAt
     ) {
     }
 

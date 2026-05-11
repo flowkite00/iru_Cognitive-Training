@@ -21,6 +21,7 @@ public class AttentionController {
             "training_session_id",
             "session_game_id",
             "problem_result_id",
+            "result_order_no",
             "child_id",
             "domain_id",
             "game_id"

@@ -89,8 +89,9 @@ public class AttentionRepository {
                 """;
 
         List<Map<String, Object>> expandedSamples = expandSamplesByProblemResult(trainingSessionId, samples);
+        Map<String, Integer> problemResultIdCache = new HashMap<>();
         MapSqlParameterSource[] batchParameters = expandedSamples.stream()
-                .map(sample -> sampleParameters(trainingSessionId, sample))
+                .map(sample -> sampleParameters(trainingSessionId, sample, problemResultIdCache))
                 .toArray(MapSqlParameterSource[]::new);
         int[] updatedRows = jdbcTemplate.batchUpdate(sql, batchParameters);
 
@@ -133,8 +134,9 @@ public class AttentionRepository {
                 """;
 
         int saved = 0;
+        Map<String, Integer> problemResultIdCache = new HashMap<>();
         for (Map<String, Object> window : expandWindowsByProblemResult(trainingSessionId, windows)) {
-            jdbcTemplate.update(sql, windowParameters(trainingSessionId, window));
+            jdbcTemplate.update(sql, windowParameters(trainingSessionId, window, problemResultIdCache));
             saved += 1;
         }
         return saved;
@@ -162,8 +164,9 @@ public class AttentionRepository {
                 """;
 
         int saved = 0;
+        Map<String, Integer> problemResultIdCache = new HashMap<>();
         for (Map<String, Object> summary : summaries) {
-            jdbcTemplate.update(sql, summaryParameters(trainingSessionId, summary));
+            jdbcTemplate.update(sql, summaryParameters(trainingSessionId, summary, problemResultIdCache));
             saved += 1;
         }
         return saved;
@@ -171,9 +174,10 @@ public class AttentionRepository {
 
     private MapSqlParameterSource windowParameters(
             String trainingSessionId,
-            Map<String, Object> window
+            Map<String, Object> window,
+            Map<String, Integer> problemResultIdCache
     ) {
-        return baseParameters(trainingSessionId, window)
+        return baseParameters(trainingSessionId, window, problemResultIdCache)
                 .addValue("domainId", integer(window, "domain_id"))
                 .addValue("gameId", integer(window, "game_id"))
                 .addValue("windowStartedAt", text(window, "window_started_at"))
@@ -208,9 +212,10 @@ public class AttentionRepository {
 
     private MapSqlParameterSource sampleParameters(
             String trainingSessionId,
-            Map<String, Object> sample
+            Map<String, Object> sample,
+            Map<String, Integer> problemResultIdCache
     ) {
-        return baseParameters(trainingSessionId, sample)
+        return baseParameters(trainingSessionId, sample, problemResultIdCache)
                 .addValue("domainId", integer(sample, "domain_id"))
                 .addValue("gameId", integer(sample, "game_id"))
                 .addValue("sampledAt", text(sample, "sampled_at"))
@@ -261,9 +266,10 @@ public class AttentionRepository {
 
     private MapSqlParameterSource summaryParameters(
             String trainingSessionId,
-            Map<String, Object> summary
+            Map<String, Object> summary,
+            Map<String, Integer> problemResultIdCache
     ) {
-        return baseParameters(trainingSessionId, summary)
+        return baseParameters(trainingSessionId, summary, problemResultIdCache)
                 .addValue("domainId", integer(summary, "domain_id"))
                 .addValue("gameId", integer(summary, "game_id"))
                 .addValue("scopeType", text(summary, "scope_type"))
@@ -284,13 +290,61 @@ public class AttentionRepository {
 
     private MapSqlParameterSource baseParameters(
             String trainingSessionId,
-            Map<String, Object> payload
+            Map<String, Object> payload,
+            Map<String, Integer> problemResultIdCache
     ) {
         return new MapSqlParameterSource()
                 .addValue("trainingSessionId", integer(trainingSessionId))
                 .addValue("sessionGameId", integer(payload, "session_game_id"))
-                .addValue("problemResultId", integer(payload, "problem_result_id"))
+                .addValue("problemResultId", resolveProblemResultId(trainingSessionId, payload, problemResultIdCache))
                 .addValue("childId", integer(payload, "child_id"));
+    }
+
+    private Integer resolveProblemResultId(
+            String trainingSessionId,
+            Map<String, Object> payload,
+            Map<String, Integer> problemResultIdCache
+    ) {
+        Integer explicitProblemResultId = integer(payload, "problem_result_id");
+        if (explicitProblemResultId != null) {
+            return explicitProblemResultId;
+        }
+
+        Integer resultOrderNo = integer(payload, "result_order_no");
+        Integer sessionGameId = integer(payload, "session_game_id");
+        if (resultOrderNo == null || sessionGameId == null) {
+            return null;
+        }
+
+        String cacheKey = sessionGameId + ":" + resultOrderNo;
+        if (problemResultIdCache.containsKey(cacheKey)) {
+            return problemResultIdCache.get(cacheKey);
+        }
+
+        String sql = """
+                SELECT problem_result_id
+                FROM public.training_session_problem_results
+                WHERE training_session_id = :trainingSessionId
+                  AND session_game_id = :sessionGameId
+                  AND order_no = :resultOrderNo
+                ORDER BY
+                    CASE WHEN result_type = 'TRIAL' THEN 0 ELSE 1 END,
+                    created_at DESC,
+                    problem_result_id DESC
+                LIMIT 1
+                """;
+
+        List<Integer> ids = jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("trainingSessionId", integer(trainingSessionId))
+                        .addValue("sessionGameId", sessionGameId)
+                        .addValue("resultOrderNo", resultOrderNo),
+                (rs, rowNum) -> rs.getInt("problem_result_id")
+        );
+        Integer problemResultId = ids.stream().findFirst().orElse(null);
+        problemResultIdCache.put(cacheKey, problemResultId);
+        return problemResultId;
     }
 
     private List<Map<String, Object>> expandWindowsByProblemResult(
@@ -298,15 +352,20 @@ public class AttentionRepository {
             List<Map<String, Object>> windows
     ) {
         return windows.stream()
-                .flatMap(window -> attachProblemResultIds(
-                        window,
-                        findProblemResultIdsForWindow(
-                                trainingSessionId,
-                                integer(window, "session_game_id"),
-                                text(window, "window_started_at"),
-                                text(window, "window_ended_at")
-                        )
-                ).stream())
+                .flatMap(window -> {
+                    if (integer(window, "problem_result_id") != null || integer(window, "result_order_no") != null) {
+                        return List.of(window).stream();
+                    }
+                    return attachProblemResultIds(
+                            window,
+                            findProblemResultIdsForWindow(
+                                    trainingSessionId,
+                                    integer(window, "session_game_id"),
+                                    text(window, "window_started_at"),
+                                    text(window, "window_ended_at")
+                            )
+                    ).stream();
+                })
                 .toList();
     }
 
@@ -315,14 +374,19 @@ public class AttentionRepository {
             List<Map<String, Object>> samples
     ) {
         return samples.stream()
-                .flatMap(sample -> attachProblemResultIds(
-                        sample,
-                        findProblemResultIdsForSample(
-                                trainingSessionId,
-                                integer(sample, "session_game_id"),
-                                text(sample, "sampled_at")
-                        )
-                ).stream())
+                .flatMap(sample -> {
+                    if (integer(sample, "problem_result_id") != null || integer(sample, "result_order_no") != null) {
+                        return List.of(sample).stream();
+                    }
+                    return attachProblemResultIds(
+                            sample,
+                            findProblemResultIdsForSample(
+                                    trainingSessionId,
+                                    integer(sample, "session_game_id"),
+                                    text(sample, "sampled_at")
+                            )
+                    ).stream();
+                })
                 .toList();
     }
 

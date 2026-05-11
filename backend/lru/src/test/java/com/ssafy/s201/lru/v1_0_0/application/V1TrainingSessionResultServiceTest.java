@@ -20,7 +20,7 @@ class V1TrainingSessionResultServiceTest {
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
     @Test
-    void generatedGameResultsAreStoredAsSingleGameResultRow() throws Exception {
+    void generatedGameResultsAreStoredAsTrialRows() throws Exception {
         FakeResultRepository repository = new FakeResultRepository();
         V1TrainingSessionResultService service = new V1TrainingSessionResultService(repository, objectMapper);
 
@@ -34,23 +34,24 @@ class V1TrainingSessionResultServiceTest {
 
         service.saveGameResults(10L, 20L, request);
 
-        assertEquals(1, repository.insertedRows.size());
+        assertEquals(2, repository.insertedRows.size());
         V1ProblemResultRow row = repository.insertedRows.get(0);
         assertEquals(10L, row.trainingSessionId());
         assertEquals(20L, row.sessionGameId());
         assertEquals(4L, row.gameId());
         assertEquals(242L, row.problemId());
-        assertEquals("GAME_RESULT", row.resultType());
+        assertEquals("TRIAL", row.resultType());
         assertEquals(1, row.orderNo());
-        assertEquals(0, row.isCorrect());
+        assertEquals(1, row.isCorrect());
 
         JsonNode resultPayload = objectMapper.readTree(row.resultPayload());
-        assertEquals(2, resultPayload.path("summary").path("totalTrials").asInt());
-        assertEquals(1, resultPayload.path("summary").path("correctCount").asInt());
-        assertEquals(2, resultPayload.path("trials").size());
+        assertEquals(500, resultPayload.path("reactionTimeMs").asInt());
 
         JsonNode presentedPayload = objectMapper.readTree(row.presentedPayload());
-        assertEquals(2, presentedPayload.path("trials").size());
+        assertEquals("A", presentedPayload.path("stimulus").asText());
+        assertEquals("TRIAL", repository.insertedRows.get(1).resultType());
+        assertEquals(2, repository.insertedRows.get(1).orderNo());
+        assertEquals(0, repository.insertedRows.get(1).isCorrect());
         assertNotNull(repository.completedSessionGame);
     }
 
