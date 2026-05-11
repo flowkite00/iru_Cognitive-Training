@@ -65,6 +65,33 @@ const gameOffsetById: Record<AreaGameFilterId, number> = {
   'game-3': 2,
 };
 
+const difficultyTransitionRounds = {
+  attention: {
+    all: [4, 8, 12, 15],
+    'game-1': [3, 7, 11, 14],
+    'game-2': [4, 8, 12, 16],
+    'game-3': [5, 9, 13, 17],
+  },
+  memory: {
+    all: [4, 8, 12, 15],
+    'game-1': [3, 7, 10, 14],
+    'game-2': [4, 8, 11, 15],
+    'game-3': [5, 9, 13, 16],
+  },
+  language: {
+    all: [5, 9, 12, 16],
+    'game-1': [4, 8, 12, 15],
+    'game-2': [5, 10, 13, 17],
+    'game-3': [3, 7, 11, 15],
+  },
+  'problem-solving': {
+    all: [4, 8, 12, 16],
+    'game-1': [3, 6, 10, 14],
+    'game-2': [4, 9, 12, 16],
+    'game-3': [5, 8, 13, 17],
+  },
+} satisfies Record<AreaId, Record<AreaGameFilterId, readonly number[]>>;
+
 export type AreaDetailDatum = {
   accuracy: number;
   awayCount: number;
@@ -74,6 +101,12 @@ export type AreaDetailDatum = {
   reactionTime: number;
   round: string;
   tooFastResponseCount: number;
+};
+
+export type AreaDifficultyTransition = {
+  label: string;
+  level: 2 | 3 | 4 | 5;
+  round: string;
 };
 
 export type AreaRobustSummary = {
@@ -94,6 +127,25 @@ export function getAreaGameFilterLabel(areaId: AreaId, gameId: AreaGameFilterId)
   }
 
   return areaGameNames[areaId][gameId];
+}
+
+export function getAreaDifficultyTransitions(
+  areaId: AreaId,
+  gameId: AreaGameFilterId,
+): AreaDifficultyTransition[] {
+  if (gameId === 'all') {
+    return [];
+  }
+
+  return difficultyTransitionRounds[areaId][gameId].map((round, index) => {
+    const level = (index + 2) as AreaDifficultyTransition['level'];
+
+    return {
+      label: `${level}단계 시작`,
+      level,
+      round: `${round}`,
+    };
+  });
 }
 
 function clampMetric(value: number, min: number, max: number) {

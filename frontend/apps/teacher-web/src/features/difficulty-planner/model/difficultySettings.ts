@@ -76,3 +76,19 @@ export function getDifficultyMeterWidth(difficulty: string) {
 
   return `${(level / difficultyLevelOptions.length) * 100}%`;
 }
+
+export function toDifficultyOption(level: number) {
+  return `${level}단계`;
+}
+
+export function findPlannerGame(
+  settingId: DifficultySettingId,
+  recommendationGameName: string,
+) {
+  const option = difficultyGameOptions.find((item) => item.id === settingId);
+  if (!option) {
+    return recommendationGameName;
+  }
+
+  return option.games.find((game) => game === recommendationGameName) ?? option.defaultGame;
+}

@@ -1,6 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { CSSProperties } from 'react';
 import {
   Area,
   AreaChart,
@@ -258,11 +257,6 @@ export function AreaDetailCharts({ areaId, onBack }: AreaDetailChartsProps) {
             <section
               className="area-response-section"
               aria-label="반응 속도 추이"
-              style={
-                {
-                  '--latest-reaction-ratio': `${Math.min((robustSummary.meanReactionTime / 1000) * 100, 100)}%`,
-                } as CSSProperties
-              }
             >
               <div className="area-response-section__header">
                 <Typography as="h2" className="area-response-section__title" variant="h2">
@@ -273,9 +267,6 @@ export function AreaDetailCharts({ areaId, onBack }: AreaDetailChartsProps) {
                   <span>안정 추이</span>
                   <span>200ms 이하 {robustSummary.tooFastResponseCount}문항</span>
                 </div>
-              </div>
-              <div className="area-response-meter" aria-hidden="true">
-                <span />
               </div>
               <ChartContainer config={areaDetailChartConfig} className="area-response-chart area-response-chart--stacked">
                 <AreaChart data={chartData} margin={{ bottom: 4, left: 4, right: 16, top: 8 }}>
