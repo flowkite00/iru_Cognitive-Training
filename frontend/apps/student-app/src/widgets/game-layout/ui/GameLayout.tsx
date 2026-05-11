@@ -405,6 +405,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     flex: 1,
     marginTop: '3%',
+    overflow: 'hidden',
     position: 'relative',
   },
   practiceExitButton: {

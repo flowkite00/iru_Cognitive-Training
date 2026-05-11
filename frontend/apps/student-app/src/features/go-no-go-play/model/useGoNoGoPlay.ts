@@ -20,7 +20,8 @@ import type {
 
 import type { GoNoGoPhase, GoNoGoTrial } from './types';
 
-const TAP_FEEDBACK_MS = 260;
+const HIDE_ANIMATION_MS = 360;
+const NEXT_TRIAL_DELAY_MS = 140;
 
 export type UseGoNoGoPlayResult = {
   currentTrial: GoNoGoTrial | null;
@@ -147,14 +148,14 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
         }
 
         recordTrialResult(false);
-        moveToNextTrial();
+        setPhase('feedback');
       }, currentTrial.stimulusMs ?? session.stimulusMs);
     }
 
     if (phase === 'feedback') {
       timeoutRef.current = setTimeout(() => {
         moveToNextTrial();
-      }, TAP_FEEDBACK_MS);
+      }, HIDE_ANIMATION_MS + NEXT_TRIAL_DELAY_MS);
     }
 
     return clearScheduledStep;

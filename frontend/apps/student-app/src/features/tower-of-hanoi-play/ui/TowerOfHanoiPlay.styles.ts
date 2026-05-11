@@ -489,7 +489,7 @@ export const styles = StyleSheet.create({
     borderColor: 'rgba(112, 82, 50, 0.34)',
     borderRadius: 999,
     borderWidth: 2.5,
-    height: 28,
+    height: 30,
     justifyContent: 'center',
     overflow: 'hidden',
     position: 'absolute',
