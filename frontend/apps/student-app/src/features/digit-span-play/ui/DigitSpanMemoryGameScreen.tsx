@@ -1,8 +1,14 @@
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback } from 'react';
+
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { DigitSpanMemoryPlay } from './DigitSpanMemoryPlay';
 import { useDigitSpanMemoryPlay } from '../model/useDigitSpanMemoryPlay';
+
+const DIGIT_SPAN_PRACTICE_ROUTE = '/games/memory/digit-span-practice' as Href;
 
 export function DigitSpanMemoryGameScreen() {
   return (
@@ -14,6 +20,9 @@ export function DigitSpanMemoryGameScreen() {
 
 function DigitSpanMemoryGameContent() {
   const digitSpanState = useDigitSpanMemoryPlay();
+  const startPractice = useCallback(() => {
+    router.push(DIGIT_SPAN_PRACTICE_ROUTE);
+  }, []);
 
   return (
     <GameLayout
@@ -27,7 +36,7 @@ function DigitSpanMemoryGameContent() {
       remainingQuestionCount={digitSpanState.remainingCount}
       totalTimer={digitSpanState.layoutTimer.total}
     >
-      <DigitSpanMemoryPlay {...digitSpanState} />
+      <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />
     </GameLayout>
   );
 }

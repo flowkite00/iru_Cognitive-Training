@@ -1,8 +1,14 @@
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback } from 'react';
+
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { InferenceSpeakingPlay } from './InferenceSpeakingPlay';
 import { useInferenceSpeakingPlay } from '../model/useInferenceSpeakingPlay';
+
+const INFERENCE_SPEAKING_PRACTICE_ROUTE = '/games/language/inference-speaking-practice' as Href;
 
 export function InferenceSpeakingGameScreen() {
   return (
@@ -14,6 +20,9 @@ export function InferenceSpeakingGameScreen() {
 
 function InferenceSpeakingGameContent() {
   const inferenceState = useInferenceSpeakingPlay();
+  const startPractice = useCallback(() => {
+    router.push(INFERENCE_SPEAKING_PRACTICE_ROUTE);
+  }, []);
 
   return (
     <GameLayout
@@ -27,7 +36,7 @@ function InferenceSpeakingGameContent() {
       remainingQuestionCount={inferenceState.remainingCount}
       totalTimer={inferenceState.layoutTimer.total}
     >
-      <InferenceSpeakingPlay {...inferenceState} />
+      <InferenceSpeakingPlay {...inferenceState} startPractice={startPractice} />
     </GameLayout>
   );
 }

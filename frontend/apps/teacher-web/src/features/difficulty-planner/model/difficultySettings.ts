@@ -1,0 +1,78 @@
+export const difficultyLevelOptions = ['1단계', '2단계', '3단계', '4단계', '5단계'] as const;
+
+export const difficultyGameOptions = [
+  {
+    areaLabel: '주의력',
+    defaultDifficulty: '3단계',
+    defaultGame: 'GO&NO/GO',
+    games: ['GO&NO/GO', '소리 나면 탭하기', '패턴 찾기'],
+    id: 'attention',
+  },
+  {
+    areaLabel: '기억력',
+    defaultDifficulty: '2단계',
+    defaultGame: 'N-Back',
+    games: ['N-Back', '별 위치 기억하기', '숫자 기억 순방향/역방향'],
+    id: 'memory',
+  },
+  {
+    areaLabel: '언어',
+    defaultDifficulty: '4단계',
+    defaultGame: '어휘 맥락 이해 게임',
+    games: ['어휘 맥락 이해 게임', '추론 말하기', '상황에 맞는 말하기'],
+    id: 'language',
+  },
+  {
+    areaLabel: '문제해결',
+    defaultDifficulty: '4단계',
+    defaultGame: '하노이탑',
+    games: ['하노이탑', '레이븐의 점진적 매트릭스', '퍼즐 맞추기'],
+    id: 'problem-solving',
+  },
+] as const;
+
+export type DifficultySettingId = (typeof difficultyGameOptions)[number]['id'];
+export type DifficultySettingState = Record<DifficultySettingId, { difficulty: string; game: string }>;
+export type DifficultySettingField = keyof DifficultySettingState[DifficultySettingId];
+
+const gameDifficultyFallbacks = {
+  attention: ['3단계', '2단계', '3단계'],
+  language: ['4단계', '3단계', '3단계'],
+  memory: ['2단계', '3단계', '2단계'],
+  'problem-solving': ['4단계', '3단계', '3단계'],
+} satisfies Record<DifficultySettingId, readonly string[]>;
+
+export function createDifficultySettings(): DifficultySettingState {
+  return difficultyGameOptions.reduce((settings, item) => {
+    settings[item.id] = {
+      difficulty: item.defaultDifficulty,
+      game: item.defaultGame,
+    };
+
+    return settings;
+  }, {} as DifficultySettingState);
+}
+
+export function getGameDifficulty(
+  areaId: DifficultySettingId,
+  game: string,
+  gameIndex: number,
+  settings: DifficultySettingState,
+) {
+  if (settings[areaId].game === game) {
+    return settings[areaId].difficulty;
+  }
+
+  return (
+    gameDifficultyFallbacks[areaId][gameIndex] ??
+    difficultyGameOptions.find((item) => item.id === areaId)?.defaultDifficulty ??
+    '1단계'
+  );
+}
+
+export function getDifficultyMeterWidth(difficulty: string) {
+  const index = difficultyLevelOptions.findIndex((level) => level === difficulty);
+  const level = index >= 0 ? index + 1 : 1;
+
+  return `${(level / difficultyLevelOptions.length) * 100}%`;
+}

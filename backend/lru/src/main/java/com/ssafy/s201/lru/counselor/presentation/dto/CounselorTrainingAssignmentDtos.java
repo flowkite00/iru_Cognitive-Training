@@ -18,10 +18,7 @@ public final class CounselorTrainingAssignmentDtos {
     public record CreateTrainingAssignmentItemRequest(
             Long domainId,
             Long gameId,
-            Integer difficultyLevelSnapshot,
-            Integer problemCountSnapshot,
-            Integer timeLimitSecondsOverride,
-            Object generatedPayload
+            Integer difficultyLevelSnapshot
     ) {
     }
 

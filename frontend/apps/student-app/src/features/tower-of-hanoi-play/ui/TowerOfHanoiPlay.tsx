@@ -3,26 +3,36 @@ import { useMemo, type ReactNode } from 'react';
 import {
   Animated,
   PanResponder,
-  Pressable,
-  StyleSheet,
-  Text,
+  Pressable,  Text,
   View,
 } from 'react-native';
 
 import hanoiBoardImage from '@/assets/images/hanoi/hanoi.png';
 import { GAME_STAGE_WIDTH } from '@/src/shared/ui';
 
+import { styles } from './TowerOfHanoiPlay.styles';
 import { POLE_IDS, POLE_LANE_POSITIONS, diskBottom, diskWidth } from '../model/puzzle';
-import type { Disk, Level } from '../model/types';
+import type { Disk, Level, PoleId, PuzzleState } from '../model/types';
 import type { UseTowerOfHanoiPlayResult } from '../model/useTowerOfHanoiPlay';
 
 type ResponsiveStyles = ReturnType<typeof createResponsiveStyles>;
+
+type TowerOfHanoiPlayProps = UseTowerOfHanoiPlayResult & {
+  introMode?: 'game' | 'practice';
+  practiceCanMove?: boolean;
+  practiceGuideStep?: number | null;
+  practiceGuideText?: string;
+  practiceGuideTitle?: string;
+  returnToGame?: () => void;
+  startPractice?: () => void;
+};
 
 type DraggableDiskProps = {
   canDrag: boolean;
   dragScale: number;
   disk: Disk;
   draggingDiskId: string | null;
+  isPracticeHint?: boolean;
   level: Level;
   onDragEnd: (moveX: number, moveY: number) => void;
   onDragStart: () => void;
@@ -35,6 +45,12 @@ type DraggableDiskProps = {
 const RESPONSIVE_BASE_BOARD_WIDTH = 1000;
 const MIN_UI_SCALE = 0.66;
 const MAX_UI_SCALE = 1.22;
+const DISK_TOUCH_HIT_SLOP = {
+  bottom: 18,
+  left: 28,
+  right: 28,
+  top: 18,
+} as const;
 
 const INTRO_TEXT = {
   area: '문제해결',
@@ -44,6 +60,22 @@ const INTRO_TEXT = {
   ruleSmall: '작은 원반 위에 큰 원반은 안 돼요',
   ruleGoal: '도착 기둥에 모두 모아요',
   start: '시작하기',
+} as const;
+
+const PRACTICE_TEXT = {
+  completeBody: '원반 2개를 목표 기둥으로 옮겼어요. 이제 실제 게임으로 돌아갈 수 있어요.',
+  completeTitle: '연습 완료',
+  description:
+    '원반 2개로 하노이 탑을 연습해요. 한 번에 맨 위 원반 하나만 옮기고, 작은 원반 위에는 큰 원반을 올릴 수 없어요.',
+  goToGame: '게임으로 돌아가기',
+  retry: '다시해보기',
+  start: '연습 시작',
+  stepOne: '작은 원반을 가운데 기둥으로 옮겨요.',
+  stepThree: '작은 원반을 목표 기둥으로 옮겨요.',
+  stepTwo: '큰 원반을 목표 기둥으로 옮겨요.',
+  timeoutBody: '아직 원반을 모두 옮기지 못했어요. 순서를 보면서 다시 연습해볼 수 있어요.',
+  timeoutTitle: '시간 종료',
+  title: '하노이 탑 연습문제',
 } as const;
 
 export function TowerOfHanoiPlay({
@@ -58,15 +90,86 @@ export function TowerOfHanoiPlay({
   moveCount,
   phase,
   phaseCleared,
+  practiceCanMove = true,
+  practiceGuideStep,
+  practiceGuideText,
+  practiceGuideTitle,
   puzzle,
+  returnToGame,
   startGame,
   startDiskDrag,
+  startPractice,
+  introMode = 'game',
   warningMessage,
-}: UseTowerOfHanoiPlayResult) {
+}: TowerOfHanoiPlayProps) {
   const responsiveStyles = useMemo(
     () => createResponsiveStyles(GAME_STAGE_WIDTH),
     [],
   );
+  const practiceHint = useMemo(
+    () => (introMode === 'practice' ? getPracticeMoveHint(puzzle) : null),
+    [introMode, puzzle],
+  );
+
+  if (phase === 'cleared' && introMode === 'practice') {
+    return (
+      <View style={[styles.gameShell, responsiveStyles.gameShell]}>
+        <View style={styles.centerContent}>
+          <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
+          <Text style={styles.title}>{PRACTICE_TEXT.completeTitle}</Text>
+          <Text style={styles.description}>{PRACTICE_TEXT.completeBody}</Text>
+          <View style={styles.actionRow}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={startGame}
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.retry}</Text>
+            </Pressable>
+            {returnToGame ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={returnToGame}
+                style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.startButtonText}>{PRACTICE_TEXT.goToGame}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  if (phase === 'timed-out' && introMode === 'practice') {
+    return (
+      <View style={[styles.gameShell, responsiveStyles.gameShell]}>
+        <View style={styles.centerContent}>
+          <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
+          <Text style={styles.title}>{PRACTICE_TEXT.timeoutTitle}</Text>
+          <Text style={styles.description}>{PRACTICE_TEXT.timeoutBody}</Text>
+          <View style={styles.actionRow}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={startGame}
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.retry}</Text>
+            </Pressable>
+            {returnToGame ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={returnToGame}
+                style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.startButtonText}>{PRACTICE_TEXT.goToGame}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   if (phase === 'cleared' || phase === 'timed-out') {
     return <View style={[styles.gameShell, responsiveStyles.gameShell]} />;
@@ -77,21 +180,47 @@ export function TowerOfHanoiPlay({
       <View style={[styles.gameShell, responsiveStyles.gameShell]}>
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
-          <Text style={styles.title}>{INTRO_TEXT.title}</Text>
-          <Text style={styles.description}>{INTRO_TEXT.description}</Text>
-          <MiniHanoiGuide />
+          <Text style={styles.title}>
+            {introMode === 'practice' ? PRACTICE_TEXT.title : INTRO_TEXT.title}
+          </Text>
+          <Text style={styles.description}>
+            {introMode === 'practice' ? PRACTICE_TEXT.description : INTRO_TEXT.description}
+          </Text>
+          {introMode === 'practice' ? <PracticeHanoiGuide /> : <MiniHanoiGuide />}
 
-          <Pressable
-            accessibilityLabel="start tower of hanoi session"
-            accessibilityRole="button"
-            onPress={startGame}
-            style={({ pressed }) => [
-              styles.startButton,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <Text style={styles.startButtonText}>{INTRO_TEXT.start}</Text>
-          </Pressable>
+          <View style={styles.actionRow}>
+            {introMode === 'practice' && returnToGame ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={returnToGame}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.goToGame}</Text>
+              </Pressable>
+            ) : null}
+            {introMode === 'game' && startPractice ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={startPractice}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.secondaryButtonText}>연습문제</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityLabel="start tower of hanoi session"
+              accessibilityRole="button"
+              onPress={startGame}
+              style={({ pressed }) => [
+                styles.startButton,
+                pressed && styles.buttonPressed,
+              ]}
+            >
+              <Text style={styles.startButtonText}>
+                {introMode === 'practice' ? PRACTICE_TEXT.start : INTRO_TEXT.start}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     );
@@ -113,8 +242,23 @@ export function TowerOfHanoiPlay({
           </View>
         </View>
 
+        {introMode === 'practice' ? (
+          <PracticePlayingGuide
+            guideText={practiceGuideText}
+            moveCount={moveCount}
+            stepNumber={practiceGuideStep}
+            title={practiceGuideTitle}
+          />
+        ) : null}
+
         {warningMessage ? (
-          <View style={[styles.warningBanner, responsiveStyles.warningBanner]}>
+          <View
+            style={[
+              styles.warningBanner,
+              responsiveStyles.warningBanner,
+              introMode === 'practice' && styles.practiceWarningBanner,
+            ]}
+          >
             <Text style={[styles.warningText, responsiveStyles.warningText]}>{warningMessage}</Text>
           </View>
         ) : null}
@@ -157,16 +301,29 @@ export function TowerOfHanoiPlay({
               style={[styles.poleLane, POLE_LANE_POSITIONS[poleId]]}
             >
               <View style={styles.diskStack}>
+                {practiceHint?.targetPole === poleId ? (
+                  <HintDisk
+                    disk={practiceHint.disk}
+                    level={level}
+                    positionIndex={stack.length}
+                    responsiveStyles={responsiveStyles}
+                  />
+                ) : null}
                 {stack.map((disk, index) => {
                   const isTop = disk.id === topDiskId;
 
                   return (
                     <DraggableDisk
                       key={disk.id}
-                      canDrag={isTop}
+                      canDrag={
+                        isTop &&
+                        (introMode !== 'practice' ||
+                          (practiceCanMove && practiceHint?.disk.id === disk.id))
+                      }
                       dragScale={boardDragScale}
                       disk={disk}
                       draggingDiskId={draggingDiskId}
+                      isPracticeHint={practiceHint?.disk.id === disk.id && isTop}
                       level={level}
                       onDragEnd={finishDrag}
                       onDragStart={() => startDiskDrag(poleId, disk.id)}
@@ -232,6 +389,146 @@ function MiniHanoiGuide() {
   );
 }
 
+function PracticeHanoiGuide() {
+  return (
+    <View style={styles.practiceGuideWrap}>
+      <View style={styles.practiceRuleCard}>
+        <Text style={styles.practiceRuleTitle}>원반 2개는 3번 움직이면 끝나요.</Text>
+        <Text style={styles.practiceRuleText}>작은 원반을 잠깐 다른 기둥에 두고, 큰 원반을 먼저 목표 기둥으로 옮겨요.</Text>
+      </View>
+
+      <View style={styles.practiceStepRow}>
+        <PracticeStep number="1" text={PRACTICE_TEXT.stepOne} />
+        <PracticeStep number="2" text={PRACTICE_TEXT.stepTwo} />
+        <PracticeStep number="3" text={PRACTICE_TEXT.stepThree} />
+      </View>
+    </View>
+  );
+}
+
+function PracticeStep({ number, text }: { number: string; text: string }) {
+  return (
+    <View style={styles.practiceStepCard}>
+      <View style={styles.practiceStepBadge}>
+        <Text style={styles.practiceStepNumber}>{number}</Text>
+      </View>
+      <Text style={styles.practiceStepText}>{text}</Text>
+    </View>
+  );
+}
+
+function PracticePlayingGuide({
+  guideText: providedGuideText,
+  moveCount,
+  stepNumber,
+  title,
+}: {
+  guideText?: string;
+  moveCount: number;
+  stepNumber?: number | null;
+  title?: string;
+}) {
+  const currentStep = Math.min(moveCount, 2);
+  const guideText = [
+    '작은 원반을 가운데 기둥으로 옮겨요.',
+    '큰 원반을 목표 기둥으로 옮겨요.',
+    '작은 원반을 목표 기둥으로 옮겨요.',
+  ][currentStep];
+  const displayedGuideText = providedGuideText ?? guideText;
+  const displayedStepNumber = stepNumber == null ? '!' : stepNumber;
+
+  return (
+    <View pointerEvents="none" style={styles.practicePlayingGuide}>
+      <View style={styles.practicePlayingBadge}>
+        <Text style={styles.practicePlayingBadgeText}>{displayedStepNumber}</Text>
+      </View>
+      <View style={styles.practicePlayingCopy}>
+        <Text style={styles.practicePlayingTitle}>{title ?? '이번에 옮길 원반'}</Text>
+        <Text style={styles.practicePlayingStepText}>{displayedGuideText}</Text>
+      </View>
+    </View>
+  );
+}
+
+function HintDisk({
+  disk,
+  level,
+  positionIndex,
+  responsiveStyles,
+}: {
+  disk: Disk;
+  level: Level;
+  positionIndex: number;
+  responsiveStyles: ResponsiveStyles;
+}) {
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.disk,
+        styles.practiceGhostDisk,
+        {
+          backgroundColor: disk.color,
+          bottom: diskBottom(positionIndex, level, responsiveStyles.scale),
+          width: diskWidth(disk.size, level, responsiveStyles.scale),
+        },
+        responsiveStyles.disk,
+      ]}
+    >
+      <View style={[styles.diskHole, responsiveStyles.diskHole]} />
+    </View>
+  );
+}
+
+function getPracticeMoveHint(puzzle: PuzzleState) {
+  const targetPole: PoleId = 'c';
+  const largeDisk = findDiskBySize(puzzle, 2);
+  const smallDisk = findDiskBySize(puzzle, 1);
+
+  if (!largeDisk || !smallDisk) {
+    return null;
+  }
+
+  if (largeDisk.pole !== targetPole) {
+    if (smallDisk.pole === largeDisk.pole || smallDisk.pole === targetPole) {
+      return {
+        disk: smallDisk.disk,
+        targetPole: getSparePole(largeDisk.pole, targetPole),
+      };
+    }
+
+    return {
+      disk: largeDisk.disk,
+      targetPole,
+    };
+  }
+
+  if (smallDisk.pole !== targetPole) {
+    return {
+      disk: smallDisk.disk,
+      targetPole,
+    };
+  }
+
+  return null;
+}
+
+function findDiskBySize(puzzle: PuzzleState, size: number) {
+  for (const poleId of POLE_IDS) {
+    const disk = puzzle.poles[poleId].find((currentDisk) => currentDisk.size === size);
+
+    if (disk) {
+      return { disk, pole: poleId };
+    }
+  }
+
+  return null;
+}
+
+function getSparePole(firstPole: PoleId, secondPole: PoleId) {
+  return POLE_IDS.find((poleId) => poleId !== firstPole && poleId !== secondPole) ?? 'b';
+}
+
 type MiniPoleProps = {
   children?: ReactNode;
   label?: string;
@@ -279,6 +576,7 @@ function DraggableDisk({
   dragScale,
   disk,
   draggingDiskId,
+  isPracticeHint,
   level,
   onDragEnd,
   onDragStart,
@@ -319,6 +617,7 @@ function DraggableDisk({
   return (
     <Animated.View
       {...(canDrag ? responder.panHandlers : {})}
+      hitSlop={DISK_TOUCH_HIT_SLOP}
       style={[
         styles.disk,
         {
@@ -327,6 +626,7 @@ function DraggableDisk({
           width: diskWidth(disk.size, level, responsiveStyles.scale),
         },
         responsiveStyles.disk,
+        isPracticeHint && styles.practiceHintDisk,
         canDrag && styles.draggableDisk,
         canDrag && responsiveStyles.draggableDisk,
         draggingDiskId === disk.id && {
@@ -444,377 +744,3 @@ function scaleValue(value: number, scale: number) {
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(value, max));
 }
-
-const styles = StyleSheet.create({
-  gameShell: {
-    flex: 1,
-    overflow: 'hidden',
-    padding: 10,
-  },
-  topRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 12,
-    justifyContent: 'space-between',
-    left: 0,
-    minHeight: 40,
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    zIndex: 30,
-  },
-  centerInfo: {
-    alignItems: 'center',
-    flex: 1,
-    flexDirection: 'row',
-    gap: 10,
-    justifyContent: 'center',
-    minWidth: 0,
-  },
-  infoText: {
-    color: '#5a5a4d',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  buttonPressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.98 }],
-  },
-  areaText: {
-    color: '#6b9d3e',
-    fontSize: 17,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  board: {
-    flex: 1,
-    marginTop: 0,
-    overflow: 'hidden',
-    position: 'relative',
-    width: '100%',
-  },
-  centerContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  description: {
-    color: '#4d4d4d',
-    fontSize: 17,
-    fontWeight: '600',
-    lineHeight: 26,
-    marginBottom: 18,
-    maxWidth: 620,
-    textAlign: 'center',
-  },
-  arrowText: {
-    color: '#242424',
-    fontSize: 24,
-    fontWeight: '900',
-    lineHeight: 28,
-  },
-  arrowWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 28,
-  },
-  guideWrap: {
-    alignItems: 'center',
-    marginBottom: 22,
-    width: '100%',
-  },
-  miniBase: {
-    backgroundColor: '#242424',
-    borderRadius: 999,
-    height: 6,
-    width: 136,
-  },
-  miniBoard: {
-    alignItems: 'center',
-    borderColor: '#242424',
-    borderRadius: 18,
-    borderWidth: 2,
-    justifyContent: 'center',
-    marginBottom: 12,
-    maxWidth: 780,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    width: '96%',
-  },
-  miniDisk: {
-    alignItems: 'center',
-    borderColor: 'rgba(36, 36, 36, 0.28)',
-    borderRadius: 999,
-    borderWidth: 1.5,
-    height: 22,
-    justifyContent: 'center',
-    marginTop: -2,
-    overflow: 'hidden',
-  },
-  miniDiskGloss: {
-    backgroundColor: 'rgba(255, 255, 255, 0.32)',
-    borderRadius: 999,
-    height: 7,
-    left: 12,
-    position: 'absolute',
-    right: 12,
-    top: 4,
-  },
-  miniDiskStack: {
-    alignItems: 'center',
-    bottom: 32,
-    flexDirection: 'column-reverse',
-    justifyContent: 'flex-start',
-    minHeight: 80,
-    position: 'absolute',
-    width: 140,
-  },
-  miniPole: {
-    alignItems: 'center',
-    height: 136,
-    justifyContent: 'flex-end',
-    position: 'relative',
-    width: 142,
-  },
-  guideExamples: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 18,
-    justifyContent: 'space-between',
-    width: '100%',
-  },
-  miniPoleLabel: {
-    color: '#4d4d4d',
-    fontSize: 14,
-    fontWeight: '800',
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  miniRod: {
-    backgroundColor: '#242424',
-    borderRadius: 999,
-    bottom: 32,
-    height: 92,
-    position: 'absolute',
-    width: 7,
-  },
-  correctExample: {},
-  completeExample: {},
-  exampleCaption: {
-    color: '#4d4d4d',
-    fontSize: 14,
-    fontWeight: '800',
-    lineHeight: 20,
-    marginTop: 8,
-    minHeight: 24,
-    textAlign: 'center',
-  },
-  exampleTitle: {
-    color: '#242424',
-    fontSize: 16,
-    fontWeight: '900',
-    lineHeight: 22,
-    marginBottom: 4,
-    textAlign: 'center',
-    width: '100%',
-  },
-  ruleExample: {
-    alignItems: 'center',
-    flexGrow: 0,
-    flexShrink: 0,
-    justifyContent: 'center',
-    height: 224,
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-    width: 198,
-  },
-  wrongExample: {},
-  ruleRow: {
-    alignItems: 'stretch',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    justifyContent: 'center',
-    maxWidth: 620,
-  },
-  ruleText: {
-    borderColor: '#242424',
-    borderRadius: 14,
-    borderWidth: 2,
-    color: '#4d4d4d',
-    fontSize: 14,
-    fontWeight: '800',
-    lineHeight: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    textAlign: 'center',
-  },
-  targetPole: {
-  },
-  targetPoleLabel: {
-    color: '#242424',
-  },
-  introArea: {
-    color: '#8c6b3f',
-    fontSize: 17,
-    fontWeight: '900',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  introCard: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderColor: '#c7a56d',
-    borderRadius: 18,
-    borderWidth: 2,
-    justifyContent: 'center',
-    maxWidth: 620,
-    paddingHorizontal: 28,
-    paddingVertical: 24,
-    position: 'absolute',
-    top: '18%',
-    zIndex: 40,
-  },
-  introDescription: {
-    color: '#5b4a35',
-    fontSize: 17,
-    fontWeight: '700',
-    lineHeight: 25,
-    marginBottom: 22,
-    textAlign: 'center',
-  },
-  introTitle: {
-    color: '#4c3821',
-    fontSize: 30,
-    fontWeight: '900',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  warningBanner: {
-    alignSelf: 'center',
-    backgroundColor: '#fff2e8',
-    borderColor: '#ff9c6e',
-    borderRadius: 14,
-    borderWidth: 2,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    position: 'absolute',
-    top: 52,
-    zIndex: 30,
-  },
-  warningText: {
-    color: '#ad4e00',
-    fontSize: 13,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  boardImage: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 0,
-  },
-  poleLane: {
-    alignItems: 'center',
-    bottom: '29%',
-    justifyContent: 'flex-end',
-    position: 'absolute',
-    top: '31%',
-    width: '7%',
-    zIndex: 10,
-  },
-  poleHeader: {
-    alignItems: 'center',
-    borderColor: '#722ed1',
-    borderWidth: 1,
-    position: 'absolute',
-    top: 0,
-  },
-  poleLabel: {
-    alignItems: 'center',
-    position: 'absolute',
-    top: '20%',
-    width: '7%',
-  },
-  poleHint: {
-    color: '#5b4a35',
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  startButton: {
-    alignItems: 'center',
-    backgroundColor: '#242424',
-    borderRadius: 14,
-    justifyContent: 'center',
-    minWidth: 180,
-    paddingHorizontal: 28,
-    paddingVertical: 15,
-  },
-  startButtonText: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  title: {
-    color: '#242424',
-    fontSize: 32,
-    fontWeight: '900',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  diskStack: {
-    alignItems: 'center',
-    bottom: '-5%',
-    left: 0,
-    position: 'absolute',
-    right: 0,
-    top: 0,
-  },
-  disk: {
-    alignItems: 'center',
-    borderColor: 'rgba(112, 82, 50, 0.34)',
-    borderRadius: 999,
-    borderWidth: 2.5,
-    height: 28,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    position: 'absolute',
-  },
-  draggableDisk: {
-    shadowColor: '#604328',
-    shadowOffset: { height: 4, width: 0 },
-    shadowOpacity: 0.22,
-    shadowRadius: 5,
-  },
-  diskShade: {
-    backgroundColor: 'rgba(0, 0, 0, 0.08)',
-    borderRadius: 999,
-    bottom: 1,
-    left: 6,
-    position: 'absolute',
-    right: 6,
-    top: 10,
-  },
-  diskGloss: {
-    backgroundColor: 'rgba(255, 255, 255, 0.26)',
-    borderRadius: 999,
-    height: 7,
-    left: 10,
-    position: 'absolute',
-    right: 10,
-    top: 4,
-  },
-  diskHole: {
-    backgroundColor: '#fff6dc',
-    borderRadius: 999,
-    height: 10,
-    width: 30,
-  },
-  diskHoleInner: {
-    backgroundColor: 'rgba(184, 142, 98, 0.22)',
-    borderRadius: 999,
-    height: 4,
-    position: 'absolute',
-    width: 18,
-  },
-});

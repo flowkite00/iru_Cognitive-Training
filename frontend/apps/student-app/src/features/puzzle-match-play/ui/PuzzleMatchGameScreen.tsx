@@ -1,8 +1,13 @@
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { PuzzleMatchPlay } from './PuzzleMatchPlay';
 import { usePuzzleMatchPlay } from '../model/usePuzzleMatchPlay';
+
+const PUZZLE_MATCH_PRACTICE_ROUTE = '/games/problem-solving/puzzle-match-practice' as Href;
 
 export function PuzzleMatchGameScreen() {
   return (
@@ -14,6 +19,9 @@ export function PuzzleMatchGameScreen() {
 
 function PuzzleMatchGameContent() {
   const puzzleMatchState = usePuzzleMatchPlay();
+  const startPractice = () => {
+    router.push(PUZZLE_MATCH_PRACTICE_ROUTE);
+  };
 
   return (
     <GameLayout
@@ -27,7 +35,10 @@ function PuzzleMatchGameContent() {
       remainingQuestionCount={puzzleMatchState.remainingQuestionCount}
       totalTimer={puzzleMatchState.layoutTimer.total}
     >
-      <PuzzleMatchPlay {...puzzleMatchState} />
+      <PuzzleMatchPlay
+        {...puzzleMatchState}
+        startPractice={startPractice}
+      />
     </GameLayout>
   );
 }

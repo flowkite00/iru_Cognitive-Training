@@ -50,35 +50,38 @@ export function ResponsiveStage({
 
   const scaledWidth = width * scale;
   const scaledHeight = height * scale;
+  const isMeasured = containerSize.width > 0 && containerSize.height > 0;
 
   return (
     <View onLayout={handleLayout} style={styles.host}>
-      <View
-        style={[
-          styles.viewport,
-          {
-            height: scaledHeight,
-            width: scaledWidth,
-          },
-        ]}
-      >
+      {isMeasured ? (
         <View
-          onLayout={onStageLayout}
           style={[
-            stageStyle,
+            styles.viewport,
             {
-              height,
-              maxHeight: height,
-              maxWidth: width,
-              transform: [{ scale }],
-              transformOrigin: 'top left',
-              width,
+              height: scaledHeight,
+              width: scaledWidth,
             },
           ]}
         >
-          {children}
+          <View
+            onLayout={onStageLayout}
+            style={[
+              stageStyle,
+              {
+                height,
+                maxHeight: height,
+                maxWidth: width,
+                transform: [{ scale }],
+                transformOrigin: 'top left',
+                width,
+              },
+            ]}
+          >
+            {children}
+          </View>
         </View>
-      </View>
+      ) : null}
     </View>
   );
 }

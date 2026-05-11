@@ -90,8 +90,15 @@ export function sanitizeAgeInput(ageInput: string) {
   return ageInput.replace(/\D/g, '').slice(0, 2);
 }
 
-export async function createChild(age: number): Promise<ChildCreationResponse> {
-  const data = await postJson<ChildCreationResponse>('/children', { age });
+export async function createChild(
+  age: number,
+  affiliation?: string | null,
+): Promise<ChildCreationResponse> {
+  const normalizedAffiliation = affiliation?.trim() || null;
+  const data = await postJson<ChildCreationResponse>('/children', {
+    affiliation: normalizedAffiliation,
+    age,
+  });
   assertNumber(data.childId, 'childId');
   assertNumber(data.age, 'age');
   return data;

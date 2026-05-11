@@ -3,7 +3,9 @@ package com.ssafy.s201.lru.counselor.presentation;
 import com.ssafy.s201.lru.counselor.application.CounselorDashboardService;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DashboardResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGamesResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionCalendarResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphResponse;
 import java.time.LocalDate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,5 +46,24 @@ public class CounselorDashboardController {
             @RequestParam Long domainId
     ) {
         return service.getGamesByDomain(domainId);
+    }
+
+    @GetMapping("/children/{childId}/domains/{domainId}/game-statistics")
+    public DomainGameStatisticsResponse getDomainGameStatistics(
+            @PathVariable Long childId,
+            @PathVariable Long domainId,
+            @RequestParam(required = false) Long gameId
+    ) {
+        return service.getDomainGameStatistics(childId, domainId, gameId);
+    }
+
+    @GetMapping("/training-sessions/{sessionId}/problem-graph")
+    public TrainingSessionProblemGraphResponse getTrainingSessionProblemGraph(
+            @PathVariable Long sessionId,
+            @RequestParam(required = false) Long domainId,
+            @RequestParam(required = false) Long gameId,
+            @RequestParam(required = false) Integer mode
+    ) {
+        return service.getTrainingSessionProblemGraph(sessionId, domainId, gameId, mode);
     }
 }

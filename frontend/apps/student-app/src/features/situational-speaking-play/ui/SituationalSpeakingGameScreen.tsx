@@ -1,3 +1,5 @@
+import { router } from 'expo-router';
+
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -14,6 +16,9 @@ export function SituationalSpeakingGameScreen() {
 
 function SituationalSpeakingGameContent() {
   const situationalSpeakingState = useSituationalSpeakingPlay();
+  const startPractice = () => {
+    router.push('/games/language/situational-speaking-practice');
+  };
 
   return (
     <GameLayout
@@ -25,7 +30,7 @@ function SituationalSpeakingGameContent() {
       remainingQuestionCount={situationalSpeakingState.remainingCount}
       totalTimer={situationalSpeakingState.layoutTimer.total}
     >
-      <SituationalSpeakingPlay {...situationalSpeakingState} />
+      <SituationalSpeakingPlay {...situationalSpeakingState} startPractice={startPractice} />
     </GameLayout>
   );
 }

@@ -56,10 +56,10 @@ export const styles = StyleSheet.create({
   },
   subtitle: {
     color: '#3b2d22',
-    fontSize: 21,
+    fontSize: 22,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 28,
+    lineHeight: 30,
     marginTop: 10,
     textAlign: 'center',
     textShadowColor: 'rgba(255, 255, 255, 0.55)',
@@ -122,10 +122,10 @@ export const styles = StyleSheet.create({
   },
   timerText: {
     color: '#2d69a9',
-    fontSize: 24,
+    fontSize: 25,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 30,
+    lineHeight: 32,
     textAlign: 'center',
   },
   rotateButton: {
@@ -156,10 +156,10 @@ export const styles = StyleSheet.create({
   },
   rotateButtonText: {
     color: '#ffffff',
-    fontSize: 19,
+    fontSize: 21,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 25,
+    lineHeight: 27,
     textAlign: 'center',
   },
   faceGuide: {
@@ -203,10 +203,10 @@ export const styles = StyleSheet.create({
   },
   statusHintText: {
     color: '#3b2d22',
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 24,
+    lineHeight: 26,
     textAlign: 'center',
   },
   promptBox: {
@@ -238,14 +238,14 @@ export const styles = StyleSheet.create({
     color: '#ffd35d',
     fontSize: 25,
     fontWeight: '900',
-    lineHeight: 28,
+    lineHeight: 30,
   },
   promptText: {
     color: '#ffffff',
-    fontSize: 22,
+    fontSize: 23,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 28,
+    lineHeight: 30,
     textAlign: 'center',
   },
   completeBadge: {
@@ -260,10 +260,10 @@ export const styles = StyleSheet.create({
   },
   completeBadgeText: {
     color: '#ffffff',
-    fontSize: 22,
+    fontSize: 23,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 28,
+    lineHeight: 30,
     textAlign: 'center',
   },
   modalBackdrop: {
@@ -297,10 +297,10 @@ export const styles = StyleSheet.create({
   },
   modalDescription: {
     color: '#3b2d22',
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 28,
+    lineHeight: 30,
     marginTop: 12,
     textAlign: 'center',
   },
@@ -322,10 +322,10 @@ export const styles = StyleSheet.create({
   },
   modalButtonText: {
     color: '#ffffff',
-    fontSize: 24,
+    fontSize: 25,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 30,
+    lineHeight: 32,
     textAlign: 'center',
   },
 });

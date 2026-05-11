@@ -1,8 +1,14 @@
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback } from 'react';
+
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { TowerOfHanoiPlay } from './TowerOfHanoiPlay';
 import { useTowerOfHanoiPlay } from '../model/useTowerOfHanoiPlay';
+
+const TOWER_OF_HANOI_PRACTICE_ROUTE = '/games/problem-solving/tower-of-hanoi-practice' as Href;
 
 export function TowerOfHanoiGameScreen() {
   return (
@@ -14,6 +20,9 @@ export function TowerOfHanoiGameScreen() {
 
 function TowerOfHanoiGameContent() {
   const hanoiState = useTowerOfHanoiPlay();
+  const startPractice = useCallback(() => {
+    router.push(TOWER_OF_HANOI_PRACTICE_ROUTE);
+  }, []);
 
   return (
     <GameLayout
@@ -25,7 +34,7 @@ function TowerOfHanoiGameContent() {
       remainingQuestionCount={hanoiState.remainingCount}
       totalTimer={hanoiState.layoutTimer.total}
     >
-      <TowerOfHanoiPlay {...hanoiState} />
+      <TowerOfHanoiPlay {...hanoiState} startPractice={startPractice} />
     </GameLayout>
   );
 }

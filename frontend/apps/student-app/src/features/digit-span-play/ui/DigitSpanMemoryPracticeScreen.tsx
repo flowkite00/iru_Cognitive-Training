@@ -1,0 +1,603 @@
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioSource,
+  type AudioStatus,
+} from 'expo-audio';
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LayoutChangeEvent, Pressable, Text, View } from 'react-native';
+
+import backwardAudio from '@/assets/sounds/practice/digit-span/backward-5-3.m4a';
+import backwardGuideAudio from '@/assets/sounds/practice/digit-span/backward-guide.mp3';
+import correctFeedbackAudio from '@/assets/sounds/practice/digit-span/correct.mp3';
+import forwardAudio from '@/assets/sounds/practice/digit-span/forward-1-6.m4a';
+import forwardGuideAudio from '@/assets/sounds/practice/digit-span/forward-guide.mp3';
+import listenGuideAudio from '@/assets/sounds/practice/digit-span/listen-and-remember.mp3';
+import retryFeedbackAudio from '@/assets/sounds/practice/digit-span/retry.mp3';
+import { GameLayout } from '@/src/widgets/game-layout';
+
+import { styles } from './DigitSpanMemoryPlay.styles';
+import type { GameMode } from '../model/types';
+
+type PracticePhase = 'listen' | 'input' | 'feedback' | 'complete';
+
+type PracticeTrial = {
+  answerSequence: number[];
+  audio: AudioSource;
+  guide: string;
+  guideAudios: AudioSource[];
+  mode: GameMode;
+  title: string;
+};
+
+type PracticeFeedback = {
+  isCorrect: boolean;
+  message: string;
+  title: string;
+};
+
+const DIGIT_SPAN_GAME_ROUTE = '/games/memory/digit-span' as Href;
+const AUDIO_FALLBACK_MS = 4200;
+const DIGIT_BUTTON_WIDTH = 134;
+const DIGIT_BUTTON_HEIGHT = 88;
+const KEYPAD_GAP = 16;
+const RESPONSIVE_BASE_WIDTH = 560;
+const RESPONSIVE_BASE_HEIGHT = 620;
+const MIN_UI_SCALE = 0.66;
+const MAX_UI_SCALE = 1.08;
+const FORWARD_AUDIO: AudioSource = forwardAudio;
+const BACKWARD_AUDIO: AudioSource = backwardAudio;
+const LISTEN_GUIDE_AUDIO: AudioSource = listenGuideAudio;
+const FORWARD_GUIDE_AUDIO: AudioSource = forwardGuideAudio;
+const BACKWARD_GUIDE_AUDIO: AudioSource = backwardGuideAudio;
+const CORRECT_FEEDBACK_AUDIO: AudioSource = correctFeedbackAudio;
+const RETRY_FEEDBACK_AUDIO: AudioSource = retryFeedbackAudio;
+const DIGIT_ROWS = [
+  [1, 2, 3],
+  [4, 5, 6],
+  [7, 8, 9],
+] as const;
+
+const PRACTICE_TRIALS: PracticeTrial[] = [
+  {
+    answerSequence: [1, 6],
+    audio: FORWARD_AUDIO,
+    guide: '먼저 들은 숫자를 순서대로 눌러보세요.',
+    guideAudios: [LISTEN_GUIDE_AUDIO, FORWARD_GUIDE_AUDIO],
+    mode: 'forward',
+    title: '순서대로 기억하기',
+  },
+  {
+    answerSequence: [3, 5],
+    audio: BACKWARD_AUDIO,
+    guide: '이번에는 들은 숫자를 거꾸로 눌러보세요.',
+    guideAudios: [BACKWARD_GUIDE_AUDIO],
+    mode: 'backward',
+    title: '거꾸로 기억하기',
+  },
+];
+
+const KOREAN_TEXT = {
+  check: '확인',
+  completeBody:
+    '숫자를 순서대로 누르는 방법과 거꾸로 누르는 방법을 모두 연습했어요. 이제 진짜 게임으로 돌아가볼게요.',
+  completeTitle: '연습 완료',
+  correctMessage: '잘했어요. 들은 숫자를 알맞은 순서로 눌렀어요.',
+  correctTitle: '맞았어요!',
+  delete: '지우기',
+  goToNext: '다음 연습',
+  guide: '숫자를 잘 기억해서 순서대로 누르고, 다음에는 거꾸로 눌러요.',
+  listenStatus: '숫자를 잘 들어보세요.',
+  retry: '다시 해보기',
+  returnToGame: '게임으로 돌아가기',
+  wrongMessage:
+    '다시 들어볼게요. 숫자가 나온 순서를 잘 기억하고, 거꾸로 문제는 반대로 눌러보세요.',
+  wrongTitle: '다시 생각해볼게요',
+} as const;
+
+export function DigitSpanMemoryPracticeScreen() {
+  const [phase, setPhase] = useState<PracticePhase>('listen');
+  const [trialIndex, setTrialIndex] = useState(0);
+  const [enteredDigits, setEnteredDigits] = useState<number[]>([]);
+  const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
+  const [gameSize, setGameSize] = useState({ height: 0, width: 0 });
+  const audioPlayerRef = useRef<AudioPlayer | null>(null);
+  const audioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
+
+  const currentTrial = PRACTICE_TRIALS[trialIndex] ?? PRACTICE_TRIALS[0];
+  const isLastTrial = trialIndex >= PRACTICE_TRIALS.length - 1;
+  const inputLocked = phase !== 'input';
+  const remainingCount =
+    phase === 'complete' ? 0 : Math.max(PRACTICE_TRIALS.length - trialIndex, 0);
+
+  const expectedDigits = currentTrial.answerSequence;
+  const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
+
+  const handleGameLayout = useCallback((event: LayoutChangeEvent) => {
+    const { height, width } = event.nativeEvent.layout;
+    const nextHeight = Math.round(height);
+    const nextWidth = Math.round(width);
+
+    setGameSize((currentSize) =>
+      currentSize.height === nextHeight && currentSize.width === nextWidth
+        ? currentSize
+        : { height: nextHeight, width: nextWidth },
+    );
+  }, []);
+
+  const returnToGame = useCallback(() => {
+    router.replace(DIGIT_SPAN_GAME_ROUTE);
+  }, []);
+
+  const restartPractice = useCallback(() => {
+    setTrialIndex(0);
+    setEnteredDigits([]);
+    setFeedback(null);
+    setPhase('listen');
+  }, []);
+
+  const retryTrial = useCallback(() => {
+    setEnteredDigits([]);
+    setFeedback(null);
+    setPhase('listen');
+  }, []);
+
+  const completePractice = useCallback(() => {
+    setFeedback(null);
+    setPhase('complete');
+  }, []);
+
+  const moveToNextTrial = useCallback(() => {
+    if (isLastTrial) {
+      completePractice();
+      return;
+    }
+
+    setTrialIndex((currentIndex) => currentIndex + 1);
+    setEnteredDigits([]);
+    setFeedback(null);
+    setPhase('listen');
+  }, [completePractice, isLastTrial]);
+
+  const showFeedback = useCallback((isCorrect: boolean) => {
+    setFeedback({
+      isCorrect,
+      message: isCorrect ? KOREAN_TEXT.correctMessage : KOREAN_TEXT.wrongMessage,
+      title: isCorrect ? KOREAN_TEXT.correctTitle : KOREAN_TEXT.wrongTitle,
+    });
+    setPhase('feedback');
+  }, []);
+
+  const handleDigitPress = useCallback(
+    (digit: number) => {
+      if (inputLocked || enteredDigits.length >= expectedDigits.length) {
+        return;
+      }
+
+      setEnteredDigits((currentDigits) => [...currentDigits, digit]);
+    },
+    [enteredDigits.length, expectedDigits.length, inputLocked],
+  );
+
+  const handleDeletePress = useCallback(() => {
+    if (inputLocked || enteredDigits.length === 0) {
+      return;
+    }
+
+    setEnteredDigits((currentDigits) => currentDigits.slice(0, -1));
+  }, [enteredDigits.length, inputLocked]);
+
+  const handleCheckPress = useCallback(() => {
+    if (inputLocked || enteredDigits.length !== expectedDigits.length) {
+      return;
+    }
+
+    showFeedback(areSameDigits(enteredDigits, expectedDigits));
+  }, [enteredDigits, expectedDigits, inputLocked, showFeedback]);
+
+  useEffect(() => {
+    audioSubscriptionRef.current?.remove();
+    audioSubscriptionRef.current = null;
+    audioPlayerRef.current?.remove();
+    audioPlayerRef.current = null;
+
+    if (phase !== 'listen') {
+      return undefined;
+    }
+
+    let isCleanedUp = false;
+    let didComplete = false;
+    let clipFallbackTimeout: ReturnType<typeof setTimeout> | null = null;
+    let audioIndex = 0;
+    const audioQueue = [...currentTrial.guideAudios, currentTrial.audio];
+
+    const completeListening = () => {
+      if (didComplete || isCleanedUp) {
+        return;
+      }
+
+      didComplete = true;
+      audioSubscriptionRef.current?.remove();
+      audioSubscriptionRef.current = null;
+      audioPlayerRef.current?.remove();
+      audioPlayerRef.current = null;
+      setPhase('input');
+    };
+
+    const clearCurrentClip = () => {
+      if (clipFallbackTimeout) {
+        clearTimeout(clipFallbackTimeout);
+        clipFallbackTimeout = null;
+      }
+
+      audioSubscriptionRef.current?.remove();
+      audioSubscriptionRef.current = null;
+      audioPlayerRef.current?.remove();
+      audioPlayerRef.current = null;
+    };
+
+    const playNextAudio = () => {
+      if (isCleanedUp || didComplete) {
+        return;
+      }
+
+      clearCurrentClip();
+      const audioSource = audioQueue[audioIndex];
+      audioIndex += 1;
+
+      if (!audioSource) {
+        completeListening();
+        return;
+      }
+
+      const player = createAudioPlayer(audioSource, {
+        downloadFirst: true,
+        keepAudioSessionActive: true,
+        updateInterval: 200,
+      });
+
+      audioSubscriptionRef.current = player.addListener(
+        'playbackStatusUpdate',
+        (status: AudioStatus) => {
+          if (
+            status.didJustFinish ||
+            (status.duration > 0 && status.currentTime >= status.duration)
+          ) {
+            playNextAudio();
+          }
+        },
+      );
+      audioPlayerRef.current = player;
+      player.play();
+      clipFallbackTimeout = setTimeout(playNextAudio, AUDIO_FALLBACK_MS);
+    };
+
+    void setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+    });
+
+    playNextAudio();
+
+    return () => {
+      isCleanedUp = true;
+      clearCurrentClip();
+    };
+  }, [currentTrial.audio, currentTrial.guideAudios, phase, trialIndex]);
+
+  useEffect(() => {
+    if (phase !== 'feedback' || !feedback) {
+      return undefined;
+    }
+
+    audioSubscriptionRef.current?.remove();
+    audioSubscriptionRef.current = null;
+    audioPlayerRef.current?.remove();
+    audioPlayerRef.current = null;
+
+    const player = createAudioPlayer(
+      feedback.isCorrect ? CORRECT_FEEDBACK_AUDIO : RETRY_FEEDBACK_AUDIO,
+      {
+        downloadFirst: true,
+        keepAudioSessionActive: true,
+        updateInterval: 200,
+      },
+    );
+
+    audioPlayerRef.current = player;
+    void setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+    });
+    player.play();
+
+    return () => {
+      if (audioPlayerRef.current === player) {
+        audioPlayerRef.current = null;
+      }
+      player.remove();
+    };
+  }, [feedback, phase]);
+
+  return (
+    <GameLayout
+      activeGameId="digit-span"
+      areaId="memory"
+      guideTextOverride={KOREAN_TEXT.guide}
+      isAttentionMonitoringActive={false}
+      isAreaComplete={false}
+      onPracticeExit={phase === 'complete' ? undefined : returnToGame}
+      practiceExitLabel={KOREAN_TEXT.returnToGame}
+      questionTimer={undefined}
+      remainingQuestionCount={remainingCount}
+      showTimer={false}
+      totalTimer={undefined}
+    >
+      {phase !== 'complete' ? (
+        <View onLayout={handleGameLayout} style={[styles.gameShell, responsiveStyles.gameShell]}>
+          <View style={[styles.board, responsiveStyles.board]}>
+            <View style={[styles.practiceGuideCard, responsiveStyles.practiceGuideCard]}>
+              <Text style={[styles.practiceGuideTitle, responsiveStyles.practiceGuideTitle]}>
+                {currentTrial.title}
+              </Text>
+              <Text style={[styles.practiceGuideText, responsiveStyles.practiceGuideText]}>
+                {phase === 'listen' ? KOREAN_TEXT.listenStatus : currentTrial.guide}
+              </Text>
+            </View>
+
+            <View style={[styles.answerSlots, responsiveStyles.answerSlots]}>
+              {expectedDigits.map((_, index) => {
+                const digit = enteredDigits[index];
+
+                return (
+                  <View
+                    key={`${currentTrial.mode}-slot-${index}`}
+                    style={[
+                      styles.answerSlot,
+                      responsiveStyles.answerSlot,
+                      digit !== undefined && styles.answerSlotFilled,
+                    ]}
+                  >
+                    <Text style={[styles.answerSlotText, responsiveStyles.answerSlotText]}>
+                      {digit ?? ''}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+
+            <View style={[styles.keypadFrame, responsiveStyles.keypadFrame]}>
+              <View style={[styles.keypad, responsiveStyles.keypad]}>
+                {DIGIT_ROWS.map((row) => (
+                  <View key={row.join('-')} style={[styles.keypadRow, responsiveStyles.keypadRow]}>
+                    {row.map((digit) => (
+                      <Pressable
+                        accessibilityLabel={`digit ${digit}`}
+                        accessibilityRole="button"
+                        disabled={inputLocked}
+                        key={digit}
+                        onPress={() => handleDigitPress(digit)}
+                        style={({ pressed }) => [
+                          styles.digitButton,
+                          responsiveStyles.digitButton,
+                          inputLocked && styles.digitButtonDisabled,
+                          pressed && !inputLocked && styles.buttonPressed,
+                        ]}
+                      >
+                        <Text style={[styles.digitText, responsiveStyles.digitText]}>
+                          {digit}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ))}
+                <View style={[styles.practiceControlRow, responsiveStyles.practiceControlRow]}>
+                  <Pressable
+                    accessibilityLabel="delete last digit"
+                    accessibilityRole="button"
+                    disabled={inputLocked || enteredDigits.length === 0}
+                    onPress={handleDeletePress}
+                    style={({ pressed }) => [
+                      styles.deleteButton,
+                      responsiveStyles.deleteButton,
+                      (inputLocked || enteredDigits.length === 0) && styles.digitButtonDisabled,
+                      pressed && !inputLocked && enteredDigits.length > 0 && styles.buttonPressed,
+                    ]}
+                  >
+                    <Text style={[styles.deleteButtonText, responsiveStyles.deleteButtonText]}>
+                      {KOREAN_TEXT.delete}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel="check digit span answer"
+                    accessibilityRole="button"
+                    disabled={inputLocked || enteredDigits.length !== expectedDigits.length}
+                    onPress={handleCheckPress}
+                    style={({ pressed }) => [
+                      styles.checkButton,
+                      responsiveStyles.checkButton,
+                      (inputLocked || enteredDigits.length !== expectedDigits.length) &&
+                        styles.digitButtonDisabled,
+                      pressed &&
+                        !inputLocked &&
+                        enteredDigits.length === expectedDigits.length &&
+                        styles.buttonPressed,
+                    ]}
+                  >
+                    <Text style={[styles.checkButtonText, responsiveStyles.checkButtonText]}>
+                      {KOREAN_TEXT.check}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </View>
+
+          {phase === 'feedback' && feedback ? (
+            <View style={styles.feedbackOverlay}>
+              <View
+                style={[
+                  styles.feedbackPanel,
+                  feedback.isCorrect ? styles.feedbackPanelCorrect : styles.feedbackPanelWrong,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.feedbackTitle,
+                    feedback.isCorrect ? styles.feedbackTitleCorrect : styles.feedbackTitleWrong,
+                  ]}
+                >
+                  {feedback.title}
+                </Text>
+                <Text style={styles.feedbackMessage}>{feedback.message}</Text>
+                <Pressable
+                  onPress={feedback.isCorrect ? moveToNextTrial : retryTrial}
+                  style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+                >
+                  <Text style={styles.startButtonText}>
+                    {feedback.isCorrect
+                      ? isLastTrial
+                        ? KOREAN_TEXT.completeTitle
+                        : KOREAN_TEXT.goToNext
+                      : KOREAN_TEXT.retry}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {phase === 'complete' ? (
+        <View style={styles.centerContent}>
+          <Text style={styles.areaText}>기억력</Text>
+          <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>
+          <Text style={styles.description}>{KOREAN_TEXT.completeBody}</Text>
+          <View style={styles.actionRow}>
+            <Pressable
+              onPress={restartPractice}
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.secondaryButtonText}>{KOREAN_TEXT.retry}</Text>
+            </Pressable>
+            <Pressable
+              onPress={returnToGame}
+              style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+            >
+              <Text style={styles.startButtonText}>{KOREAN_TEXT.returnToGame}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+    </GameLayout>
+  );
+}
+
+function areSameDigits(left: readonly number[], right: readonly number[]) {
+  return left.length === right.length && left.every((digit, index) => digit === right[index]);
+}
+
+function createResponsiveStyles(size: { height: number; width: number }) {
+  const availableWidth = Math.max(size.width - 20, 1);
+  const availableHeight = Math.max(size.height - 20, 1);
+  const rawScale =
+    size.width > 0 && size.height > 0
+      ? Math.min(availableWidth / RESPONSIVE_BASE_WIDTH, availableHeight / RESPONSIVE_BASE_HEIGHT)
+      : 1;
+  const scale = clamp(rawScale, MIN_UI_SCALE, MAX_UI_SCALE);
+  const digitButtonWidth = scaleValue(DIGIT_BUTTON_WIDTH, scale);
+  const digitButtonHeight = scaleValue(DIGIT_BUTTON_HEIGHT, scale);
+  const keypadGap = scaleValue(KEYPAD_GAP, scale);
+  const digitGridWidth = digitButtonWidth * 3 + keypadGap * 2;
+  const controlButtonWidth = Math.floor((digitGridWidth - keypadGap) / 2);
+  const keypadGridWidth = digitGridWidth;
+
+  return {
+    answerSlot: {
+      borderRadius: scaleValue(10, scale),
+      height: scaleValue(58, scale),
+      width: scaleValue(64, scale),
+    },
+    answerSlotText: {
+      fontSize: scaleValue(28, scale),
+    },
+    answerSlots: {
+      gap: scaleValue(14, scale),
+      minHeight: scaleValue(64, scale),
+      width: keypadGridWidth,
+    },
+    board: {
+      gap: scaleValue(10, scale),
+      paddingHorizontal: scaleValue(18, scale),
+      paddingVertical: scaleValue(6, scale),
+    },
+    checkButtonText: {
+      fontSize: scaleValue(23, scale),
+    },
+    checkButton: {
+      borderRadius: scaleValue(12, scale),
+      height: scaleValue(62, scale),
+      width: controlButtonWidth,
+    },
+    deleteButton: {
+      borderRadius: scaleValue(12, scale),
+      height: scaleValue(62, scale),
+      width: controlButtonWidth,
+    },
+    deleteButtonText: {
+      fontSize: scaleValue(23, scale),
+    },
+    digitButton: {
+      borderRadius: scaleValue(12, scale),
+      height: digitButtonHeight,
+      width: digitButtonWidth,
+    },
+    digitText: {
+      fontSize: scaleValue(40, scale),
+    },
+    gameShell: {
+      padding: scaleValue(8, scale),
+    },
+    keypad: {
+      gap: keypadGap,
+      width: digitGridWidth,
+    },
+    keypadFrame: {
+      borderRadius: scaleValue(20, scale),
+      paddingHorizontal: scaleValue(12, scale),
+      paddingVertical: scaleValue(8, scale),
+    },
+    keypadRow: {
+      gap: keypadGap,
+    },
+    practiceControlRow: {
+      gap: keypadGap,
+      width: digitGridWidth,
+    },
+    practiceGuideCard: {
+      borderRadius: scaleValue(18, scale),
+      gap: scaleValue(8, scale),
+      paddingHorizontal: scaleValue(22, scale),
+      paddingVertical: scaleValue(12, scale),
+      width: keypadGridWidth,
+    },
+    practiceGuideText: {
+      fontSize: scaleValue(16, scale),
+      lineHeight: scaleValue(22, scale),
+    },
+    practiceGuideTitle: {
+      fontSize: scaleValue(23, scale),
+    },
+  };
+}
+
+function scaleValue(value: number, scale: number) {
+  return Math.round(value * scale);
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(value, max));
+}

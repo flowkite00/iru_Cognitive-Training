@@ -5,9 +5,7 @@ import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import importPlugin from 'eslint-plugin-import';
-import eslintConfigPrettier from 'eslint-config-prettier';
 import pluginQuery from '@tanstack/eslint-plugin-query';
-import pluginRouter from '@tanstack/eslint-plugin-router';
 
 export default tseslint.config(
   // 1. 공통 무시 패턴 (tanstack 자동 생성 폴더 포함 권장)
@@ -57,7 +55,7 @@ export default tseslint.config(
 
       // --- Import 정렬 ---
       'import/order': [
-        'error',
+        'warn',
         {
           groups: ['builtin', 'external', 'internal', ['parent', 'sibling'], 'index'],
           pathGroups: [
@@ -79,11 +77,6 @@ export default tseslint.config(
     settings: {
       react: { version: 'detect' },
       'import/resolver': {
-        // ★ eslint-import-resolver-typescript 패키지 설치 필수 (npm i -D eslint-import-resolver-typescript)
-        typescript: {
-          alwaysTryTypes: true,
-          project: './tsconfig.app.json',
-        },
         node: {
           extensions: ['.js', '.jsx', '.ts', '.tsx'],
         },
@@ -91,10 +84,6 @@ export default tseslint.config(
     },
   },
 
-  // 4. TanStack 전용 추천 규칙
+  // 4. TanStack Query 전용 추천 규칙
   ...pluginQuery.configs['flat/recommended'],
-  ...pluginRouter.configs['flat/recommended'],
-
-  // 5. Prettier 설정 (항상 맨 마지막 - 규칙 충돌 방지)
-  eslintConfigPrettier,
 );

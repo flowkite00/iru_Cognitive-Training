@@ -1,8 +1,14 @@
+import { router } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback } from 'react';
+
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { SoundTapPlay } from './SoundTapPlay';
 import { useSoundTapPlay } from '../model/useSoundTapPlay';
+
+const SOUND_TAP_PRACTICE_ROUTE = '/games/attention/sound-tap-practice' as Href;
 
 export function SoundTapGameScreen() {
   return (
@@ -14,6 +20,9 @@ export function SoundTapGameScreen() {
 
 function SoundTapGameContent() {
   const soundTapState = useSoundTapPlay();
+  const startPractice = useCallback(() => {
+    router.push(SOUND_TAP_PRACTICE_ROUTE);
+  }, []);
 
   return (
     <GameLayout
@@ -27,7 +36,7 @@ function SoundTapGameContent() {
       remainingQuestionCount={soundTapState.remainingCount}
       totalTimer={soundTapState.layoutTimer.total}
     >
-      <SoundTapPlay {...soundTapState} />
+      <SoundTapPlay {...soundTapState} startPractice={startPractice} />
     </GameLayout>
   );
 }

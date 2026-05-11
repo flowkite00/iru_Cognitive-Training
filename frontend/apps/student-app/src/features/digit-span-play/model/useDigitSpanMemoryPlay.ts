@@ -60,6 +60,7 @@ export type UseDigitSpanMemoryPlayResult = {
   currentProblem: Problem;
   enteredDigits: number[];
   expectedDigits: number[];
+  handleCheckPress: () => void;
   handleDeletePress: () => void;
   handleDigitPress: (digit: number) => void;
   inputLocked: boolean;
@@ -418,10 +419,6 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     const nextDigits = [...enteredDigits, digit];
     enteredDigitsRef.current = nextDigits;
     setEnteredDigits(nextDigits);
-
-    if (nextDigits.length === expectedDigits.length) {
-      settleRound(nextDigits);
-    }
   };
 
   const handleDeletePress = () => {
@@ -432,6 +429,14 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     const nextDigits = enteredDigits.slice(0, -1);
     enteredDigitsRef.current = nextDigits;
     setEnteredDigits(nextDigits);
+  };
+
+  const handleCheckPress = () => {
+    if (inputLocked || enteredDigits.length !== expectedDigits.length) {
+      return;
+    }
+
+    settleRound(enteredDigits);
   };
 
   useEffect(() => {
@@ -513,6 +518,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     currentProblem,
     enteredDigits,
     expectedDigits,
+    handleCheckPress,
     handleDeletePress,
     handleDigitPress,
     inputLocked,

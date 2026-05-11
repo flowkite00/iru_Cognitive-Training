@@ -13,13 +13,14 @@ import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
 } from '@/src/features/session-flow/model/store';
-import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
 } from '@/src/features/session-flow/types';
 
 import type { GoNoGoPhase, GoNoGoTrial } from './types';
+
+const TAP_FEEDBACK_MS = 260;
 
 export type UseGoNoGoPlayResult = {
   currentTrial: GoNoGoTrial | null;
@@ -125,27 +126,8 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
 
     clearScheduledStep();
     recordTrialResult(true);
-    moveToNextTrial();
-  }, [clearScheduledStep, currentTrial, moveToNextTrial, phase, recordTrialResult]);
-
-  const finishSessionDueToTime = useCallback(() => {
-    if (phase === 'intro' || phase === 'done') {
-      return;
-    }
-
-    clearScheduledStep();
-    if (phase === 'stimulus') {
-      recordTrialResult(false);
-    }
-    setPhase('done');
-  }, [clearScheduledStep, phase, recordTrialResult]);
-
-  useTotalTimeLimit({
-    durationMs: session.totalTimeLimitMs,
-    isRunning: phase !== 'intro' && phase !== 'done',
-    onExpire: finishSessionDueToTime,
-    resetKey: 'go-no-go-session',
-  });
+    setPhase('feedback');
+  }, [clearScheduledStep, currentTrial, phase, recordTrialResult]);
 
   useEffect(() => {
     clearScheduledStep();
@@ -167,6 +149,12 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
         recordTrialResult(false);
         moveToNextTrial();
       }, currentTrial.stimulusMs ?? session.stimulusMs);
+    }
+
+    if (phase === 'feedback') {
+      timeoutRef.current = setTimeout(() => {
+        moveToNextTrial();
+      }, TAP_FEEDBACK_MS);
     }
 
     return clearScheduledStep;
@@ -198,13 +186,13 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     currentTrial,
     layoutTimer: {
       question: {
-        durationMs: session.totalTimeLimitMs,
-        isRunning: phase !== 'intro' && phase !== 'done',
+        durationMs: null,
+        isRunning: false,
         resetKey: 'go-no-go-session',
       },
       total: {
-        durationMs: session.totalTimeLimitMs,
-        isRunning: phase !== 'intro' && phase !== 'done',
+        durationMs: null,
+        isRunning: false,
         resetKey: 'go-no-go-session',
       },
     },
@@ -244,10 +232,6 @@ function readBackendGoNoGoSession() {
   return {
     isiMs: trials[0].isiMs ?? 0,
     stimulusMs: trials[0].stimulusMs ?? 0,
-    totalTimeLimitMs: trials.reduce(
-      (sum, trial) => sum + (trial.isiMs ?? 0) + (trial.stimulusMs ?? 0),
-      0,
-    ),
     trials,
   };
 }
