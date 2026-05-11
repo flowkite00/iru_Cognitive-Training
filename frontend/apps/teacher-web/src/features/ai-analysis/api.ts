@@ -1,5 +1,7 @@
 import type { AiAnalysisDashboard, ApiResponse } from './types';
 
+import { useAuthSessionStore } from '@/features/auth/model/store';
+
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
 
 export class ApiRequestError extends Error {
@@ -23,7 +25,9 @@ export async function getLatestAiAnalysis(childId: number): Promise<AiAnalysisDa
 }
 
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`);
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    headers: requestHeaders(),
+  });
   const responseText = await response.text().catch(() => '');
   const payload = parseApiResponse<T>(responseText);
 
@@ -40,6 +44,18 @@ async function getJson<T>(path: string): Promise<T> {
   }
 
   return payload.data;
+}
+
+function requestHeaders() {
+  const session = useAuthSessionStore.getState().session;
+
+  if (!session?.accessToken) {
+    return undefined;
+  }
+
+  return {
+    Authorization: `${session.tokenType ?? 'Bearer'} ${session.accessToken}`,
+  };
 }
 
 function parseApiResponse<T>(responseText: string): ApiResponse<T> | null {

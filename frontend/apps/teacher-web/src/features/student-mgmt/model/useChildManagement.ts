@@ -40,6 +40,11 @@ export function useChildManagement() {
 
   const selectedChild =
     childProfiles.find((profile) => profile.id === selectedChildId) ?? childProfiles[0];
+  const selectedChildIndex = Math.max(
+    childProfiles.findIndex((profile) => profile.id === selectedChild.id),
+    0,
+  );
+  const selectedChildApiId = selectedChildIndex + 1;
   const selectedChildName = selectedChild?.name ?? defaultChildName;
   const serialEditingChild = childProfiles.find((profile) => profile.id === serialEditingChildId);
 
@@ -178,6 +183,7 @@ export function useChildManagement() {
     },
     isChildListOpen,
     openChildList: () => setIsChildListOpen(true),
+    selectedChildApiId,
     selectedChildName,
   };
 }

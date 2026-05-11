@@ -13,7 +13,9 @@ export type AuthUser = {
 };
 
 export type AuthSession = {
+  accessToken?: string;
   issuedAt: string;
+  tokenType?: string;
   user: AuthUser;
 };
 

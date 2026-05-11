@@ -6,11 +6,34 @@ import type {
 } from './types';
 
 const accountStorageKey = 'teacher-web:auth:accounts';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
 
 type StoredAccount = {
   createdAt: string;
   loginId: string;
   passwordHash: string;
+};
+
+type ApiResponse<T> =
+  | {
+      data: T;
+      success: true;
+    }
+  | {
+      error?: {
+        code?: string;
+        message?: string;
+      };
+      success: false;
+    };
+
+type BackendLoginResponse = {
+  accessToken: string;
+  tokenType: string;
+  counselor: {
+    counselorId: number;
+    email: string;
+  };
 };
 
 export class AuthError extends Error {
@@ -83,8 +106,76 @@ function createSession(loginId: string): AuthSession {
   };
 }
 
+async function tryBackendLogin(request: LoginRequest): Promise<AuthSession | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      body: JSON.stringify({
+        email: request.loginId.trim(),
+        password: request.password,
+      }),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      method: 'POST',
+    });
+    const payload = parseApiResponse<BackendLoginResponse>(await response.text());
+
+    if (!response.ok || !payload || payload.success === false) {
+      return null;
+    }
+
+    return {
+      accessToken: payload.data.accessToken,
+      issuedAt: new Date().toISOString(),
+      tokenType: payload.data.tokenType,
+      user: {
+        id: String(payload.data.counselor.counselorId),
+        loginId: payload.data.counselor.email,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function tryBackendSignup(request: SignupRequest) {
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/sign-up`, {
+      body: JSON.stringify({
+        email: request.loginId.trim(),
+        password: request.password,
+      }),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      method: 'POST',
+    });
+
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function parseApiResponse<T>(responseText: string): ApiResponse<T> | null {
+  if (!responseText) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(responseText) as ApiResponse<T>;
+  } catch {
+    return null;
+  }
+}
+
 export const authApi = {
   async login(request: LoginRequest): Promise<AuthSession> {
+    const backendSession = await tryBackendLogin(request);
+    if (backendSession) {
+      return backendSession;
+    }
+
     await waitForMockNetwork();
 
     const loginId = normalizeLoginId(request.loginId);
@@ -103,6 +194,11 @@ export const authApi = {
   },
 
   async signup(request: SignupRequest): Promise<void> {
+    const backendSignedUp = await tryBackendSignup(request);
+    if (backendSignedUp) {
+      return;
+    }
+
     await waitForMockNetwork();
 
     const accounts = readAccounts();
