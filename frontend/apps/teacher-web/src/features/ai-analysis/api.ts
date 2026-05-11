@@ -1,0 +1,55 @@
+import type { AiAnalysisDashboard, ApiResponse } from './types';
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
+
+export class ApiRequestError extends Error {
+  code: string | null;
+  status: number;
+
+  constructor(
+    message: string,
+    code: string | null,
+    status: number,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export async function getLatestAiAnalysis(childId: number): Promise<AiAnalysisDashboard> {
+  return getJson<AiAnalysisDashboard>(`/counselor/children/${childId}/ai-analysis/latest`);
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`);
+  const responseText = await response.text().catch(() => '');
+  const payload = parseApiResponse<T>(responseText);
+
+  if (!response.ok || !payload || payload.success === false) {
+    const errorCode = payload && payload.success === false ? payload.error?.code ?? null : null;
+    const errorMessage =
+      payload && payload.success === false ? payload.error?.message || payload.error?.code : null;
+
+    throw new ApiRequestError(
+      errorMessage || `API request failed: ${response.status}`,
+      errorCode,
+      response.status,
+    );
+  }
+
+  return payload.data;
+}
+
+function parseApiResponse<T>(responseText: string): ApiResponse<T> | null {
+  if (!responseText) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(responseText) as ApiResponse<T>;
+  } catch {
+    return null;
+  }
+}

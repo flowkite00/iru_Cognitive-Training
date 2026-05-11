@@ -2,8 +2,12 @@ import { Image } from 'expo-image';
 import { useEffect, useMemo } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
 
-import blueBalloonImage from '@/assets/images/games/attention/go_nogo_blue_balloon.png';
-import redBalloonImage from '@/assets/images/games/attention/go_nogo_red_balloon.png';
+import grassStageImage from '@/assets/images/games/attention/grass_stage.png';
+import magicHatBackImage from '@/assets/images/games/attention/magic_hat_back.png';
+import magicHatFrontImage from '@/assets/images/games/attention/magic_hat_front.png';
+import rabbitImage from '@/assets/images/games/attention/rabbit_idle.png';
+import skyImage from '@/assets/images/games/attention/sky.png';
+import wolfImage from '@/assets/images/games/attention/wolf_idle.png';
 
 import { styles } from './GoNoGoPlay.styles';
 import type { UseGoNoGoPlayResult } from '../model/useGoNoGoPlay';
@@ -14,15 +18,25 @@ type GoNoGoPlayProps = UseGoNoGoPlayResult & {
 
 const KOREAN_TEXT = {
   area: '주의력',
-  title: 'GO & NO GO - 풍선 터뜨리기',
+  title: 'GO & NO GO - 마법 모자 친구들',
   description:
-    '빨간 풍선은 빠르게 톡! 파란 풍선은 손을 멈추고 기다려요.',
-  redBalloonName: '빨간 풍선',
-  redBalloonDescription: '보이면 톡! 눌러요.',
-  blueBalloonName: '파란 풍선',
-  blueBalloonDescription: '보이면 멈춤! 기다려요.',
+    '늑대가 나오면 빠르게 누르고, 토끼가 나오면 손을 멈추고 기다려요.',
+  wolfName: '늑대',
+  wolfDescription: '보이면 톡! 눌러요.',
+  rabbitName: '토끼',
+  rabbitDescription: '보이면 멈춤! 기다려요.',
   start: '시작하기',
-  fixationGuide: '가운데를 잘 보고 준비해요.',
+} as const;
+
+const ANIMAL_BY_STIMULUS = {
+  GO: {
+    accessibilityLabel: '늑대',
+    source: wolfImage,
+  },
+  NOGO: {
+    accessibilityLabel: '토끼',
+    source: rabbitImage,
+  },
 } as const;
 
 export function GoNoGoPlay({
@@ -32,43 +46,53 @@ export function GoNoGoPlay({
   startPractice,
   handleStimulusPress,
 }: GoNoGoPlayProps) {
-  const isGoTrial = currentTrial?.stimulusType === 'GO';
-  const balloonImage = isGoTrial ? redBalloonImage : blueBalloonImage;
-  const feedbackProgress = useMemo(() => new Animated.Value(0), []);
+  const currentAnimal = currentTrial ? ANIMAL_BY_STIMULUS[currentTrial.stimulusType] : null;
+  const animalProgress = useMemo(() => new Animated.Value(0), []);
 
   useEffect(() => {
-    if (phase !== 'feedback') {
-      feedbackProgress.setValue(0);
+    if (phase === 'stimulus') {
+      Animated.timing(animalProgress, {
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+        toValue: 1,
+        useNativeDriver: true,
+      }).start();
       return;
     }
 
-    Animated.timing(feedbackProgress, {
-      duration: 240,
-      easing: Easing.out(Easing.cubic),
-      toValue: 1,
-      useNativeDriver: true,
-    }).start();
-  }, [feedbackProgress, phase]);
+    if (phase === 'feedback') {
+      Animated.timing(animalProgress, {
+        duration: 320,
+        easing: Easing.in(Easing.cubic),
+        toValue: 0,
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
 
-  const balloonScale = feedbackProgress.interpolate({
-    inputRange: [0, 0.32, 1],
-    outputRange: [1, 0.96, 1],
-  });
-  const balloonOpacity = feedbackProgress.interpolate({
+    animalProgress.setValue(0);
+  }, [animalProgress, currentTrial, phase]);
+
+  const animalTranslateY = animalProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, 0.92],
+    outputRange: [190, 0],
   });
-  const pulseScale = feedbackProgress.interpolate({
+  const animalScale = animalProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.72, 1.32],
+    outputRange: [0.96, 1],
   });
-  const pulseOpacity = feedbackProgress.interpolate({
-    inputRange: [0, 0.4, 1],
-    outputRange: [0.35, 0.2, 0],
+  const animalOpacity = animalProgress.interpolate({
+    inputRange: [0, 0.2, 1],
+    outputRange: [0, 1, 1],
   });
+  const showGameStage = phase !== 'intro' && phase !== 'done';
 
   return (
     <View style={styles.container}>
+      {showGameStage ? (
+        <Image contentFit="cover" source={skyImage} style={styles.skyBackground} />
+      ) : null}
+
       {phase === 'intro' ? (
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
@@ -77,14 +101,14 @@ export function GoNoGoPlay({
 
           <View style={styles.balloonPreviewRow}>
             <View style={styles.balloonGuide}>
-              <Image contentFit="contain" source={redBalloonImage} style={styles.previewImage} />
-              <Text style={[styles.balloonName, styles.redBalloonName]}>{KOREAN_TEXT.redBalloonName}</Text>
-              <Text style={styles.balloonDescription}>{KOREAN_TEXT.redBalloonDescription}</Text>
+              <Image contentFit="contain" source={wolfImage} style={styles.previewImage} />
+              <Text style={[styles.balloonName, styles.wolfName]}>{KOREAN_TEXT.wolfName}</Text>
+              <Text style={styles.balloonDescription}>{KOREAN_TEXT.wolfDescription}</Text>
             </View>
             <View style={styles.balloonGuide}>
-              <Image contentFit="contain" source={blueBalloonImage} style={styles.previewImage} />
-              <Text style={[styles.balloonName, styles.blueBalloonName]}>{KOREAN_TEXT.blueBalloonName}</Text>
-              <Text style={styles.balloonDescription}>{KOREAN_TEXT.blueBalloonDescription}</Text>
+              <Image contentFit="contain" source={rabbitImage} style={styles.previewImage} />
+              <Text style={[styles.balloonName, styles.rabbitName]}>{KOREAN_TEXT.rabbitName}</Text>
+              <Text style={styles.balloonDescription}>{KOREAN_TEXT.rabbitDescription}</Text>
             </View>
           </View>
 
@@ -104,45 +128,51 @@ export function GoNoGoPlay({
         </View>
       ) : null}
 
-      {phase === 'fixation' ? (
-        <View style={styles.centerContent}>
-          <Text style={styles.fixation}>+</Text>
-          <Text style={styles.helperText}>{KOREAN_TEXT.fixationGuide}</Text>
-        </View>
-      ) : null}
-
-      {phase === 'stimulus' && currentTrial ? (
-        <View style={styles.centerContent}>
+      {showGameStage ? (
+        <View style={styles.gameStageWrap}>
           <Pressable
+            accessibilityLabel={currentAnimal?.accessibilityLabel ?? '마법 모자'}
+            accessibilityRole="button"
+            disabled={phase !== 'stimulus'}
             onPress={handleStimulusPress}
-            style={({ pressed }) => [styles.stimulusButton, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.sceneButton,
+              pressed && phase === 'stimulus' && styles.pressed,
+            ]}
           >
-            <Image contentFit="contain" source={balloonImage} style={styles.stimulusImage} />
-          </Pressable>
-        </View>
-      ) : null}
+            <View pointerEvents="none" style={styles.scene}>
+              <Image contentFit="contain" source={grassStageImage} style={styles.grassStage} />
+              <Image contentFit="contain" source={magicHatBackImage} style={styles.hatBack} />
 
-      {phase === 'feedback' && currentTrial ? (
-        <View style={styles.centerContent}>
-          <View style={styles.feedbackStage}>
-            <Animated.View
-              style={[
-                styles.feedbackPulse,
-                {
-                  opacity: pulseOpacity,
-                  transform: [{ scale: pulseScale }],
-                },
-              ]}
-            />
-            <Animated.View
-              style={{
-                opacity: balloonOpacity,
-                transform: [{ scale: balloonScale }],
-              }}
-            >
-              <Image contentFit="contain" source={balloonImage} style={styles.stimulusImage} />
-            </Animated.View>
-          </View>
+              <View style={styles.animalWindow}>
+                {currentAnimal ? (
+                  <Animated.View
+                    style={[
+                      styles.animalMotion,
+                      {
+                        opacity: animalOpacity,
+                        transform: [
+                          { translateY: animalTranslateY },
+                          { scale: animalScale },
+                        ],
+                      },
+                    ]}
+                  >
+                    <Image
+                      accessibilityLabel={currentAnimal.accessibilityLabel}
+                      contentFit="contain"
+                      source={currentAnimal.source}
+                      style={styles.animalImage}
+                    />
+                  </Animated.View>
+                ) : null}
+              </View>
+
+              <View style={styles.hatFrontClip}>
+                <Image contentFit="contain" source={magicHatFrontImage} style={styles.hatFrontImage} />
+              </View>
+            </View>
+          </Pressable>
         </View>
       ) : null}
     </View>

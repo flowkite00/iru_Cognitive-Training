@@ -4,10 +4,12 @@ export {
   buildAreaDetailData,
   buildAreaRobustSummary,
   buildRoundAverageDatum,
+  getAreaDifficultyTransitions,
   getAreaGameFilterLabel,
 } from './model/areaDetail';
 export type {
   AreaDetailDatum,
+  AreaDifficultyTransition,
   AreaGameFilterId,
   AreaId,
   AreaRobustSummary,
@@ -26,11 +28,17 @@ export type {
 } from './model/learningRecord';
 export {
   aiAnalysisSpecItems,
+  buildRoundGameStats,
   roundScoreTrendData,
   wrongGameItemByArea,
   wrongGameItems,
 } from './model/roundStats';
-export type { RoundScoreTrendDatum, WrongGameItem } from './model/roundStats';
+export type {
+  RoundGameStats,
+  RoundScoreTrendDatum,
+  RoundStatsAreaId,
+  WrongGameItem,
+} from './model/roundStats';
 export {
   buildMonthlyTrainingMarks,
   createPendingTrainingCalendarMark,

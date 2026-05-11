@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type { StatisticsTabId } from './navigation';
 
 import {
-  buildMonthlyTrainingMarks,
   buildLearningRecordData,
+  buildMonthlyTrainingMarks,
   createPendingTrainingCalendarMark,
   findCalendarMark,
   isSameCalendarDay,
@@ -13,13 +13,21 @@ import {
 } from '@/entities/statistics';
 import type { AreaId, PlannedTrainingStatus, TrainingCalendarMark } from '@/entities/statistics';
 import {
+  getLatestAiAnalysis,
+  type AiAnalysisDashboard,
+  type TrainingRecommendationItem,
+} from '@/features/ai-analysis';
+import {
   createDifficultySettings,
+  findPlannerGame,
+  toDifficultyOption,
   type DifficultySettingField,
   type DifficultySettingId,
 } from '@/features/difficulty-planner';
 
 const difficultyLockedMessage =
   '진행 중인 세션은 완료 처리 전까지 난이도를 수정할 수 없습니다.';
+const defaultChildId = 1;
 
 const plannedTrainingStatusLabel: Record<PlannedTrainingStatus, string> = {
   center: '상담센터',
@@ -42,6 +50,28 @@ export function useStatisticsDashboard() {
   const [plannedTrainingStatus, setPlannedTrainingStatus] =
     useState<PlannedTrainingStatus>('center');
   const [savedTrainingMarks, setSavedTrainingMarks] = useState<TrainingCalendarMark[]>([]);
+  const [aiAnalysis, setAiAnalysis] = useState<AiAnalysisDashboard | null>(null);
+  const [aiError, setAiError] = useState('');
+  const [isAiLoading, setIsAiLoading] = useState(true);
+
+  const loadAiAnalysis = () => {
+    setIsAiLoading(true);
+    setAiError('');
+
+    return getLatestAiAnalysis(defaultChildId)
+      .then((analysis) => {
+        setAiAnalysis(analysis);
+        return analysis;
+      })
+      .catch((error: unknown) => {
+        setAiAnalysis(null);
+        setAiError(error instanceof Error ? error.message : 'AI 분석을 불러오지 못했습니다.');
+        return null;
+      })
+      .finally(() => {
+        setIsAiLoading(false);
+      });
+  };
 
   const calendarMarks = useMemo<TrainingCalendarMark[]>(
     () => mergeTrainingCalendarMarks(buildMonthlyTrainingMarks(calendarMonth), savedTrainingMarks),
@@ -50,6 +80,32 @@ export function useStatisticsDashboard() {
   const learningRecords = useMemo(() => buildLearningRecordData(calendarMonth), [calendarMonth]);
   const selectedCalendarMark = findCalendarMark(selectedDate, calendarMarks);
   const isDifficultyLocked = selectedCalendarMark?.status === 'inProgress';
+
+  useEffect(() => {
+    let isMounted = true;
+
+    getLatestAiAnalysis(defaultChildId)
+      .then((analysis) => {
+        if (isMounted) {
+          setAiAnalysis(analysis);
+        }
+      })
+      .catch((error: unknown) => {
+        if (isMounted) {
+          setAiAnalysis(null);
+          setAiError(error instanceof Error ? error.message : 'AI 분석을 불러오지 못했습니다.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsAiLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const moveToOverall = () => {
     setActiveStatisticsTab('overall');
@@ -120,6 +176,43 @@ export function useStatisticsDashboard() {
     );
   };
 
+  const applyRecommendationsToSettings = (recommendations: TrainingRecommendationItem[]) => {
+    setDifficultySettings((current) => {
+      const next = { ...current };
+      const settingIds = Object.keys(current) as DifficultySettingId[];
+
+      recommendations.slice(0, settingIds.length).forEach((recommendation, index) => {
+        const settingId = settingIds[index];
+        next[settingId] = {
+          difficulty: toDifficultyOption(recommendation.recommendedDifficulty),
+          game: findPlannerGame(settingId, recommendation.gameName),
+        };
+      });
+
+      return next;
+    });
+  };
+
+  const applyAiRecommendation = () => {
+    const recommendations = aiAnalysis?.trainingRecommendation.recommendations ?? [];
+
+    if (recommendations.length === 0) {
+      void loadAiAnalysis().then((analysis) => {
+        const loadedRecommendations = analysis?.trainingRecommendation.recommendations ?? [];
+        if (loadedRecommendations.length) {
+          applyRecommendationsToSettings(loadedRecommendations);
+          setDifficultySaveMessage('AI 추천 난이도를 적용했습니다. 저장 전 상담사가 한 번 더 확인해 주세요.');
+        } else {
+          setDifficultySaveMessage('AI 추천 데이터가 아직 없습니다. 백엔드와 완료 회차 데이터를 확인해 주세요.');
+        }
+      });
+      return;
+    }
+
+    applyRecommendationsToSettings(recommendations);
+    setDifficultySaveMessage('AI 추천 난이도를 적용했습니다. 저장 전 상담사가 한 번 더 확인해 주세요.');
+  };
+
   const openAreaDetail = (areaId: AreaId) => {
     setActiveArea(areaId);
     setActiveStatisticsTab('cumulative');
@@ -136,9 +229,13 @@ export function useStatisticsDashboard() {
       selectedDate,
     },
     difficultyPlannerProps: {
+      aiAnalysis,
+      aiError,
+      isAiLoading,
       isLocked: isDifficultyLocked,
       lockReason: difficultyLockedMessage,
       message: difficultySaveMessage,
+      onApplyRecommendation: applyAiRecommendation,
       onBack: moveToOverall,
       onChange: updateDifficultySetting,
       onReset: resetDifficultySettings,
@@ -150,6 +247,10 @@ export function useStatisticsDashboard() {
     },
     isNavbarCollapsed,
     latestRoundProps: {
+      aiAnalysis,
+      aiError,
+      difficultySettings,
+      isAiLoading,
       onBack: moveToOverall,
       selectedDate,
     },

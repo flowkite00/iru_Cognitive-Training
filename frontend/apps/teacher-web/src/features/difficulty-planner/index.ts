@@ -2,8 +2,10 @@ export {
   createDifficultySettings,
   difficultyGameOptions,
   difficultyLevelOptions,
+  findPlannerGame,
   getDifficultyMeterWidth,
   getGameDifficulty,
+  toDifficultyOption,
 } from './model/difficultySettings';
 export type {
   DifficultySettingField,

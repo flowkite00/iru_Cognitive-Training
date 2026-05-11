@@ -1,16 +1,20 @@
 import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 
 import { areaTabs } from '../model/navigation';
 
 import {
   aiAnalysisSpecItems,
-  roundScoreTrendData,
-  wrongGameItemByArea,
+  buildRoundGameStats,
   type AreaId,
+  type RoundGameStats,
   type WrongGameItem,
 } from '@/entities/statistics';
+import type { AiAnalysisDashboard, AiReportItem } from '@/features/ai-analysis';
+import {
+  type DifficultySettingState,
+} from '@/features/difficulty-planner';
 import { formatCompactDate } from '@/shared/lib/date';
 import { Card as AppCard, Typography } from '@/shared/ui';
 import { ChartLineMultiple } from '@/shared/ui/chart-line-multiple';
@@ -54,6 +58,12 @@ const roundScoreChartConfig = {
   },
 } satisfies ChartConfig;
 
+const aiReportFallbackItems: AiReportItem[] = aiAnalysisSpecItems.map((item) => ({
+  detail: 'AI 분석 API가 연결되면 이 영역에 상담사용 분석이 표시됩니다.',
+  evidence: 'pending',
+  title: item,
+}));
+
 type RoundChartMode = 'attention' | 'both' | 'reaction';
 
 const roundChartModeOptions: { label: string; value: RoundChartMode }[] = [
@@ -62,17 +72,62 @@ const roundChartModeOptions: { label: string; value: RoundChartMode }[] = [
   { label: '반응속도', value: 'reaction' },
 ];
 
-function getAverageScore(dataKey: ChartLineDataKey) {
-  const total = roundScoreTrendData.reduce((sum, item) => sum + (item[dataKey] ?? 0), 0);
+function getQualityLabel(level?: string) {
+  switch (level) {
+    case 'reliable':
+      return '신뢰 가능';
+    case 'caution':
+      return '해석 주의';
+    case 'low_confidence':
+      return '신뢰 낮음';
+    default:
+      return '분석 대기';
+  }
+}
 
-  return Math.round(total / roundScoreTrendData.length);
+function getQualityBadgeClass(level?: string) {
+  switch (level) {
+    case 'reliable':
+      return 'ai-quality-badge ai-quality-badge--reliable';
+    case 'caution':
+      return 'ai-quality-badge ai-quality-badge--caution';
+    case 'low_confidence':
+      return 'ai-quality-badge ai-quality-badge--low';
+    default:
+      return 'ai-quality-badge';
+  }
+}
+
+function getReportCards(analysis: AiAnalysisDashboard | null): AiReportItem[] {
+  if (!analysis?.report) {
+    return aiReportFallbackItems;
+  }
+
+  return [
+    {
+      detail: analysis.report.overallSummary,
+      evidence: analysis.report.facts[0] ?? 'AI report',
+      title: '하루 총평',
+    },
+    analysis.report.strengths[0] ?? aiReportFallbackItems[1],
+    analysis.report.repeatedMistakes[0] ?? aiReportFallbackItems[2],
+    analysis.report.nextSessionSuggestion[0] ?? aiReportFallbackItems[3],
+  ];
+}
+
+function getAverageScore(roundStats: RoundGameStats, dataKey: ChartLineDataKey) {
+  const total = roundStats.trend.reduce((sum, item) => sum + (item[dataKey] ?? 0), 0);
+
+  return Math.round(total / roundStats.trend.length);
 }
 
 type RoundScoreChartCardProps = {
+  difficulty: string;
+  roundStats: RoundGameStats;
   selectedDate: Date;
 };
 
-function RoundScoreChartCard({ selectedDate }: RoundScoreChartCardProps) {
+function RoundScoreChartCard({ difficulty, roundStats, selectedDate }: RoundScoreChartCardProps) {
   const [chartMode, setChartMode] = useState<RoundChartMode>('both');
   const seriesKeys: ChartLineDataKey[] =
     chartMode === 'attention'
@@ -88,17 +143,17 @@ function RoundScoreChartCard({ selectedDate }: RoundScoreChartCardProps) {
         : '문항별 집중도 / 반응속도';
   const scoreLabel =
     chartMode === 'attention'
-      ? `${getAverageScore('attentionScore')}점`
+      ? `${getAverageScore(roundStats, 'attentionScore')}점`
       : chartMode === 'reaction'
-        ? `${getAverageScore('reactionSpeed')}점`
-        : `집중 ${getAverageScore('attentionScore')}점 · 반응 ${getAverageScore('reactionSpeed')}점`;
+        ? `${getAverageScore(roundStats, 'reactionSpeed')}점`
+        : `집중 ${getAverageScore(roundStats, 'attentionScore')}점 · 반응 ${getAverageScore(roundStats, 'reactionSpeed')}점`;
 
   return (
     <Card className="model-card round-stat-card" aria-label="회차 통계 그래프">
       <CardHeader className="round-stat-header">
         <div className="round-stat-heading">
           <CardDescription className="round-card-eyebrow">
-            {formatCompactDate(selectedDate)}
+            {formatCompactDate(selectedDate)} · {roundStats.game} · {difficulty}
           </CardDescription>
           <CardTitle className="round-card-title">{chartTitle}</CardTitle>
         </div>
@@ -130,11 +185,22 @@ function RoundScoreChartCard({ selectedDate }: RoundScoreChartCardProps) {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+        <div className="round-stat-summary">
+          <div>
+            <span>정오답률</span>
+            <strong>{roundStats.averageScore}점</strong>
+          </div>
+          <div>
+            <span>완료율</span>
+            <strong>{roundStats.completionRate}%</strong>
+          </div>
+          <p>{roundStats.insight}</p>
+        </div>
         <div className="round-chart-panel">
           <ChartLineMultiple
             className="round-trend-chart"
             config={roundScoreChartConfig}
-            data={roundScoreTrendData}
+            data={roundStats.trend}
             seriesKeys={seriesKeys}
             xAxisFormatter={(value) => `${value}번`}
           />
@@ -180,13 +246,7 @@ function WrongGameDetail({ item }: { item: WrongGameItem }) {
   );
 }
 
-type WrongGameCardProps = {
-  activeArea: AreaId;
-};
-
-function WrongGameCard({ activeArea }: WrongGameCardProps) {
-  const item = wrongGameItemByArea[activeArea];
-
+function WrongGameCard({ item }: { item: WrongGameItem }) {
   return (
     <AppCard aria-label="오답 게임" className="wrong-game-card">
       <div className="wrong-game-header">
@@ -228,15 +288,32 @@ function WrongGameCard({ activeArea }: WrongGameCardProps) {
 }
 
 type RoundStatisticsDashboardProps = {
+  aiAnalysis: AiAnalysisDashboard | null;
+  aiError: string;
+  difficultySettings: DifficultySettingState;
+  isAiLoading: boolean;
   onBack: () => void;
   selectedDate: Date;
 };
 
 export function RoundStatisticsDashboard({
+  aiAnalysis,
+  aiError,
+  difficultySettings,
+  isAiLoading,
   onBack,
   selectedDate,
 }: RoundStatisticsDashboardProps) {
   const [activeRoundArea, setActiveRoundArea] = useState<AreaId>(areaTabs[0].id);
+  const attentionQuality = aiAnalysis?.attentionQuality;
+  const reportCards = getReportCards(aiAnalysis);
+  const activeGame = difficultySettings[activeRoundArea].game;
+  const activeDifficulty = difficultySettings[activeRoundArea].difficulty;
+  const roundStats = useMemo(
+    () => buildRoundGameStats(activeRoundArea, activeGame, activeDifficulty),
+    [activeDifficulty, activeGame, activeRoundArea],
+  );
+  const wrongGameItem = roundStats.wrongItems[0];
 
   return (
     <section className="overall-dashboard round-dashboard" aria-labelledby="latest-round-title">
@@ -277,8 +354,12 @@ export function RoundStatisticsDashboard({
         </ToggleGroup>
 
         <div className="dashboard-content dashboard-content--round">
-          <RoundScoreChartCard selectedDate={selectedDate} />
-          <WrongGameCard activeArea={activeRoundArea} />
+          <RoundScoreChartCard
+            difficulty={activeDifficulty}
+            roundStats={roundStats}
+            selectedDate={selectedDate}
+          />
+          <WrongGameCard item={wrongGameItem} />
         </div>
       </div>
 
@@ -286,21 +367,26 @@ export function RoundStatisticsDashboard({
         <AppCard className="round-analysis-card">
           <div className="round-analysis-inner">
             <Typography as="h2" id="round-analysis-title" variant="h2">
-              분석 결과 확인하기
+              AI 분석 결과 확인하기
             </Typography>
             <Typography as="p" className="round-analysis-description" variant="muted">
-              AI 분석 프롬프트가 연결되면 이 규격 안에 회차별 종합 분석이 표시됩니다.
+              회차 결과, 반응 시간, 오답 패턴, 주의집중 신뢰도를 바탕으로 상담 보조 리포트를 생성합니다.
             </Typography>
 
+            <div className="round-analysis-status">
+              <span className={getQualityBadgeClass(attentionQuality?.qualityLevel)}>
+                {isAiLoading ? 'AI 분석 불러오는 중' : getQualityLabel(attentionQuality?.qualityLevel)}
+              </span>
+              {attentionQuality ? <span>측정 신뢰도 {attentionQuality.qualityScore}점</span> : null}
+              {aiError ? <span className="round-analysis-error">{aiError}</span> : null}
+            </div>
+
             <div className="round-analysis-grid" aria-label="AI 분석 결과 규격">
-              {aiAnalysisSpecItems.map((item) => (
-                <div className="round-analysis-slot" key={item}>
-                  <span>{item}</span>
-                  <div className="round-analysis-lines" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </div>
+              {reportCards.map((item) => (
+                <div className="round-analysis-slot round-analysis-slot--filled" key={item.title}>
+                  <span>{item.title}</span>
+                  <p>{item.detail}</p>
+                  <small>{item.evidence}</small>
                 </div>
               ))}
             </div>

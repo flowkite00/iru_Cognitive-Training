@@ -7,7 +7,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
     skin: 'attention',
     games: [
       {
-        guideText: '빨간 풍선은 누르고, 파란 풍선은 누르지 않아요.',
+        guideText: '늑대가 나오면 누르고, 토끼가 나오면 누르지 않아요.',
         id: 'go-no-go',
         order: 1,
         title: 'GO&NO/GO',

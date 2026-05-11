@@ -44,7 +44,7 @@ new file mode 100644
 index 0000000..4103be0
 --- /dev/null
 +++ b/node_modules/react-native-worklets-core/android/src/main/java/com/worklets/WorkletsCorePackage.java
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,47 @@
 +package com.worklets;
 +
 +import androidx.annotation.Nullable;

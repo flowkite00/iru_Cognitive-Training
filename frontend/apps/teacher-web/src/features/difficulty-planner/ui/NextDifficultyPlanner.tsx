@@ -9,6 +9,7 @@ import {
 } from '../model/difficultySettings';
 
 import type { PlannedTrainingStatus } from '@/entities/statistics';
+import type { AiAnalysisDashboard } from '@/features/ai-analysis';
 import { formatFullDate } from '@/shared/lib/date';
 import { Typography } from '@/shared/ui';
 import { Button as ShadButton } from '@/shared/ui/primitives/button';
@@ -36,9 +37,13 @@ import {
 import './NextDifficultyPlanner.css';
 
 type NextDifficultyPlannerProps = {
+  aiAnalysis: AiAnalysisDashboard | null;
+  aiError: string;
+  isAiLoading: boolean;
   isLocked?: boolean;
   lockReason?: string;
   message: string;
+  onApplyRecommendation: () => void;
   onBack: () => void;
   onChange: (
     id: DifficultySettingId,
@@ -63,9 +68,13 @@ const trainingStatusOptions = [
 }[];
 
 export function NextDifficultyPlanner({
+  aiAnalysis,
+  aiError,
+  isAiLoading,
   isLocked = false,
   lockReason,
   message,
+  onApplyRecommendation,
   onChange,
   onBack,
   onReset,
@@ -75,6 +84,8 @@ export function NextDifficultyPlanner({
   settings,
   trainingStatus,
 }: NextDifficultyPlannerProps) {
+  const hasAiRecommendations = Boolean(aiAnalysis?.trainingRecommendation.recommendations.length);
+
   return (
     <Card className="model-card difficulty-planner-card" aria-label="훈련 난이도 설정">
       <CardHeader className="difficulty-planner-header">
@@ -84,7 +95,16 @@ export function NextDifficultyPlanner({
             {formatFullDate(selectedDate)} 훈련의 다음 게임과 난이도를 확인합니다.
           </CardDescription>
         </div>
-        <CardAction>
+        <CardAction className="difficulty-header-actions">
+          <ShadButton
+            className="difficulty-ai-button"
+            disabled={isLocked || isAiLoading}
+            onClick={onApplyRecommendation}
+            size="sm"
+            variant="secondary"
+          >
+            {hasAiRecommendations ? 'AI 추천 적용하기' : 'AI 추천 불러오기'}
+          </ShadButton>
           <ShadButton
             aria-label="레이더 차트로 돌아가기"
             className="difficulty-back-button"
@@ -104,6 +124,22 @@ export function NextDifficultyPlanner({
             <KeyRound aria-hidden="true" />
             <span>{lockReason ?? '진행중인 세션은 난이도를 수정할 수 없습니다.'}</span>
           </div>
+        ) : null}
+
+        {aiAnalysis?.trainingRecommendation.recommendations.length ? (
+          <div className="difficulty-ai-summary">
+            {aiAnalysis.trainingRecommendation.recommendations.slice(0, 4).map((item) => (
+              <span key={`${item.domainId}-${item.gameId}`}>
+                {item.domainName} · {item.gameName} · {item.recommendedDifficulty}단계
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {aiError ? (
+          <Typography as="p" className="difficulty-ai-error" variant="muted">
+            AI 추천을 불러오지 못했습니다. 백엔드 실행 후 다시 눌러주세요.
+          </Typography>
         ) : null}
 
         <div className="difficulty-setting-grid">

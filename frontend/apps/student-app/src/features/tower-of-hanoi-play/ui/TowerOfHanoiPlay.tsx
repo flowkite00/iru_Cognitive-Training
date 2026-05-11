@@ -51,6 +51,7 @@ const DISK_TOUCH_HIT_SLOP = {
   right: 28,
   top: 18,
 } as const;
+const SOFT_DISK_COLORS = ['#8fdf96', '#d795e8', '#f69b7d', '#7fdce2'] as const;
 
 const INTRO_TEXT = {
   area: '문제해결',
@@ -352,9 +353,9 @@ function MiniHanoiGuide() {
           <View style={[styles.ruleExample, styles.correctExample]}>
             <Text style={styles.exampleTitle}>좋아요!</Text>
             <MiniPole>
-              <MiniDisk color="#7db7a5" width={132} />
-              <MiniDisk color="#f4c36a" width={100} />
-              <MiniDisk color="#f28c7c" width={68} />
+              <MiniDisk color={SOFT_DISK_COLORS[2]} width={132} />
+              <MiniDisk color={SOFT_DISK_COLORS[1]} width={100} />
+              <MiniDisk color={SOFT_DISK_COLORS[0]} width={68} />
             </MiniPole>
             <Text style={styles.exampleCaption}>작은 원반이 위!</Text>
           </View>
@@ -362,8 +363,8 @@ function MiniHanoiGuide() {
           <View style={[styles.ruleExample, styles.wrongExample]}>
             <Text style={styles.exampleTitle}>안 돼요!</Text>
             <MiniPole>
-              <MiniDisk color="#f28c7c" width={68} />
-              <MiniDisk color="#7db7a5" width={132} />
+              <MiniDisk color={SOFT_DISK_COLORS[0]} width={68} />
+              <MiniDisk color={SOFT_DISK_COLORS[2]} width={132} />
             </MiniPole>
             <Text style={styles.exampleCaption}>큰 원반은 위에 안 돼요.</Text>
           </View>
@@ -371,9 +372,9 @@ function MiniHanoiGuide() {
           <View style={[styles.ruleExample, styles.completeExample]}>
             <Text style={styles.exampleTitle}>완성!</Text>
             <MiniPole variant="target">
-              <MiniDisk color="#7db7a5" width={132} />
-              <MiniDisk color="#f4c36a" width={100} />
-              <MiniDisk color="#f28c7c" width={68} />
+              <MiniDisk color={SOFT_DISK_COLORS[2]} width={132} />
+              <MiniDisk color={SOFT_DISK_COLORS[1]} width={100} />
+              <MiniDisk color={SOFT_DISK_COLORS[0]} width={68} />
             </MiniPole>
             <Text style={styles.exampleCaption}>도착 기둥에 모아요.</Text>
           </View>
@@ -468,7 +469,7 @@ function HintDisk({
         styles.disk,
         styles.practiceGhostDisk,
         {
-          backgroundColor: disk.color,
+          backgroundColor: getDiskDisplayColor(disk),
           bottom: diskBottom(positionIndex, level, responsiveStyles.scale),
           width: diskWidth(disk.size, level, responsiveStyles.scale),
         },
@@ -621,7 +622,7 @@ function DraggableDisk({
       style={[
         styles.disk,
         {
-          backgroundColor: disk.color,
+          backgroundColor: getDiskDisplayColor(disk),
           bottom: diskBottom(positionIndex, level, responsiveStyles.scale),
           width: diskWidth(disk.size, level, responsiveStyles.scale),
         },
@@ -643,6 +644,10 @@ function DraggableDisk({
   );
 }
 
+function getDiskDisplayColor(disk: Disk) {
+  return SOFT_DISK_COLORS[disk.size - 1] ?? disk.color;
+}
+
 
 function createResponsiveStyles(boardWidth: number) {
   const scale =
@@ -660,7 +665,7 @@ function createResponsiveStyles(boardWidth: number) {
     },
     disk: {
       borderWidth: Math.max(1, scaleValue(2.5, scale)),
-      height: scaleValue(28, scale),
+      height: scaleValue(30, scale),
     },
     diskGloss: {
       height: scaleValue(7, scale),
