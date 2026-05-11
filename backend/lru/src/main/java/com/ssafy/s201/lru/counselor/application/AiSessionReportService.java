@@ -1,0 +1,204 @@
+package com.ssafy.s201.lru.counselor.application;
+
+import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.AttentionSummaryRecord;
+import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.GameMetricRecord;
+import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.SessionRecord;
+import com.ssafy.s201.lru.counselor.infrastructure.AiLlmReportClient;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiReportItemResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiSessionReportResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AttentionQualityResponse;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+
+@Service
+public class AiSessionReportService {
+
+    private final AiLlmReportClient llmReportClient;
+
+    public AiSessionReportService(AiLlmReportClient llmReportClient) {
+        this.llmReportClient = llmReportClient;
+    }
+
+    public AiSessionReportResponse createReport(
+            SessionRecord session,
+            List<GameMetricRecord> gameMetrics,
+            Optional<AttentionSummaryRecord> attentionSummary,
+            AttentionQualityResponse attentionQuality
+    ) {
+        List<String> facts = buildFacts(gameMetrics, attentionSummary, attentionQuality);
+        Optional<AiSessionReportResponse> llmReport = llmReportClient.createReport(
+                session,
+                gameMetrics,
+                attentionSummary,
+                attentionQuality,
+                facts
+        );
+        if (llmReport.isPresent()) {
+            return llmReport.get();
+        }
+
+        GameMetricRecord strongest = strongestMetric(gameMetrics).orElse(null);
+        GameMetricRecord weakest = weakestMetric(gameMetrics).orElse(null);
+        GameMetricRecord impulseRisk = gameMetrics.stream()
+                .filter(metric -> safeInt(metric.tooFastWrongCount()) > 0)
+                .max(Comparator.comparingInt(metric -> safeInt(metric.tooFastWrongCount())))
+                .orElse(null);
+
+        String childName = hasText(session.childName()) ? session.childName() : "아동";
+        String overallSummary = createOverallSummary(childName, strongest, weakest, attentionQuality);
+
+        List<AiReportItemResponse> strengths = strongest == null
+                ? List.of(emptyItem("강점 데이터 부족", "아직 강점 영역을 판단할 만큼의 결과가 충분하지 않습니다."))
+                : List.of(new AiReportItemResponse(
+                        "강점 영역: " + label(strongest.domainName(), strongest.gameName()),
+                        "정답률과 수행 안정성이 비교적 좋게 관찰되었습니다.",
+                        "정답률 " + percent(strongest.accuracy()) + ", 문항 " + safeInt(strongest.problemCount()) + "개"
+                ));
+
+        List<AiReportItemResponse> repeatedMistakes = impulseRisk != null
+                ? List.of(new AiReportItemResponse(
+                        "빠른 반응 후 오답",
+                        "충분히 확인하기 전에 반응한 문항이 있어 억제 반응 훈련을 유지하는 것이 좋습니다.",
+                        label(impulseRisk.domainName(), impulseRisk.gameName())
+                                + " 200ms 이하 오답 " + safeInt(impulseRisk.tooFastWrongCount()) + "건"
+                ))
+                : weakest == null
+                        ? List.of(emptyItem("오답 패턴 데이터 부족", "반복 오답 패턴을 판단할 결과가 충분하지 않습니다."))
+                        : List.of(new AiReportItemResponse(
+                                "보강 필요 영역: " + label(weakest.domainName(), weakest.gameName()),
+                                "최근 결과 기준으로 정확도 또는 반응 안정성을 함께 확인해야 합니다.",
+                                "정답률 " + percent(weakest.accuracy())
+                        ));
+
+        List<AiReportItemResponse> suggestions = weakest == null
+                ? List.of(emptyItem("다음 회차 제안", "다음 회차 결과가 쌓이면 영역별 추천을 더 구체화할 수 있습니다."))
+                : List.of(new AiReportItemResponse(
+                        "다음 회차는 " + safeName(weakest.domainName(), "취약 영역") + " 유지",
+                        "난이도를 급격히 올리기보다 같은 난이도에서 정확도와 반응 시간을 안정화하는 방향을 권장합니다.",
+                        label(weakest.domainName(), weakest.gameName()) + " 정답률 " + percent(weakest.accuracy())
+                ));
+
+        List<AiReportItemResponse> cautions = "reliable".equals(attentionQuality.qualityLevel())
+                ? List.of(new AiReportItemResponse(
+                        "주의집중 데이터 신뢰 가능",
+                        attentionQuality.interpretation(),
+                        "quality score " + attentionQuality.qualityScore()
+                ))
+                : List.of(new AiReportItemResponse(
+                        "주의집중 지표 해석 주의",
+                        attentionQuality.interpretation(),
+                        "quality score " + attentionQuality.qualityScore()
+                ));
+
+        return new AiSessionReportResponse(
+                overallSummary,
+                strengths,
+                repeatedMistakes,
+                suggestions,
+                cautions,
+                facts
+        );
+    }
+
+    private List<String> buildFacts(
+            List<GameMetricRecord> gameMetrics,
+            Optional<AttentionSummaryRecord> attentionSummary,
+            AttentionQualityResponse attentionQuality
+    ) {
+        List<String> gameFacts = gameMetrics.stream()
+                .limit(4)
+                .map(metric -> label(metric.domainName(), metric.gameName())
+                        + " accuracy " + percent(metric.accuracy())
+                        + ", avg duration " + rounded(metric.avgDurationMs()) + "ms")
+                .toList();
+
+        String attentionFact = attentionSummary
+                .map(summary -> "attention focused " + percentRatio(summary.focusedRatio())
+                        + ", away " + percentRatio(summary.awayRatio()))
+                .orElse("attention data unavailable");
+
+        return java.util.stream.Stream.concat(
+                        gameFacts.stream(),
+                        java.util.stream.Stream.of(
+                                attentionFact,
+                                "attention quality " + attentionQuality.qualityLevel()
+                                        + " (" + attentionQuality.qualityScore() + ")"
+                        )
+                )
+                .toList();
+    }
+
+    private String createOverallSummary(
+            String childName,
+            GameMetricRecord strongest,
+            GameMetricRecord weakest,
+            AttentionQualityResponse attentionQuality
+    ) {
+        if (strongest == null && weakest == null) {
+            return childName + "의 이번 회차는 아직 분석할 학습 결과가 충분하지 않습니다.";
+        }
+
+        String strongText = strongest == null
+                ? "강점 영역은 추가 데이터가 필요"
+                : safeName(strongest.domainName(), "강점 영역") + "에서 비교적 안정적인 수행";
+        String weakText = weakest == null
+                ? "보강 영역은 추가 데이터가 필요"
+                : safeName(weakest.domainName(), "보강 영역") + "에서 추가 확인이 필요한 패턴";
+
+        return childName + "의 이번 회차는 " + strongText + "이 관찰되었고, "
+                + weakText + "이 함께 확인되었습니다. "
+                + attentionQuality.interpretation();
+    }
+
+    private Optional<GameMetricRecord> strongestMetric(List<GameMetricRecord> metrics) {
+        return metrics.stream()
+                .filter(metric -> metric.accuracy() != null)
+                .max(Comparator.comparingDouble(GameMetricRecord::accuracy));
+    }
+
+    private Optional<GameMetricRecord> weakestMetric(List<GameMetricRecord> metrics) {
+        return metrics.stream()
+                .filter(metric -> metric.accuracy() != null)
+                .min(Comparator.comparingDouble(GameMetricRecord::accuracy));
+    }
+
+    private AiReportItemResponse emptyItem(String title, String detail) {
+        return new AiReportItemResponse(title, detail, "not_enough_data");
+    }
+
+    private String label(String domainName, String gameName) {
+        if (hasText(domainName) && hasText(gameName)) {
+            return domainName + " / " + gameName;
+        }
+        if (hasText(gameName)) {
+            return gameName;
+        }
+        return safeName(domainName, "미분류 영역");
+    }
+
+    private String safeName(String value, String fallback) {
+        return hasText(value) ? value : fallback;
+    }
+
+    private int safeInt(Integer value) {
+        return value == null ? 0 : value;
+    }
+
+    private String percent(Double value) {
+        return value == null ? "N/A" : rounded(value) + "%";
+    }
+
+    private String percentRatio(Double value) {
+        return value == null ? "N/A" : rounded(value * 100.0) + "%";
+    }
+
+    private String rounded(Double value) {
+        return value == null || !Double.isFinite(value) ? "N/A" : String.format("%.1f", value);
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+}

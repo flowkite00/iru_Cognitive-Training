@@ -41,6 +41,21 @@
   gap: 0.25rem;
 }
 
+.difficulty-header-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.difficulty-ai-button {
+  min-height: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 900;
+}
+
 .difficulty-planner-title {
   margin-bottom: 0;
   font-size: clamp(1.5rem, 2vw, 1.875rem);
@@ -52,6 +67,29 @@
   color: var(--muted);
   font-size: 1rem;
   line-height: 1.55;
+}
+
+.difficulty-ai-summary {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgb(102 117 221 / 0.08);
+}
+
+.difficulty-ai-summary span {
+  color: var(--text-h);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.difficulty-ai-error {
+  margin: 0;
+  color: #793333;
+  font-weight: 700;
 }
 
 .difficulty-setting-grid {
