@@ -176,8 +176,8 @@ export function ChildListPage({
   });
 
   return (
-    <main className="overall-page child-management-page">
-      <section className="child-management-shell" aria-labelledby="child-list-title">
+    <section className="child-management-page" aria-labelledby="child-list-title">
+      <div className="child-management-shell">
         <header className="child-management-header">
           <div className="dashboard-title-group">
             <Typography as="h1" className="dashboard-title" id="child-list-title" variant="h1">
@@ -299,7 +299,11 @@ export function ChildListPage({
                           <KeyRound aria-hidden="true" />
                           임시 시리얼 발급
                         </ShadButton>
-                        <ShadButton onClick={() => onOpenDashboard(profile.id)} type="button">
+                        <ShadButton
+                          data-child-dashboard-id={profile.id}
+                          onClick={() => onOpenDashboard(profile.id)}
+                          type="button"
+                        >
                           대시보드로
                         </ShadButton>
                       </footer>
@@ -316,7 +320,7 @@ export function ChildListPage({
             </div>
           ) : null}
         </section>
-      </section>
+      </div>
 
       {isModalOpen ? (
         <ChildProfileModal
@@ -337,6 +341,6 @@ export function ChildListPage({
           values={serialFormValues}
         />
       ) : null}
-    </main>
+    </section>
   );
 }

@@ -24,16 +24,17 @@
 }
 
 .round-dashboard {
-  --round-dashboard-gap: clamp(0.625rem, 1.1vw, 0.875rem);
+  --round-dashboard-gap: clamp(1rem, 1.6vw, 1.5rem);
 
   align-content: start;
   gap: var(--round-dashboard-gap);
-  margin-top: calc(5.625rem - clamp(7.75rem, 8.4vw, 8.75rem));
+  margin-top: 0;
   padding-bottom: clamp(2rem, 5vw, 4rem);
 }
 
 .round-dashboard-header {
-  align-items: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
 }
 
 .round-dashboard .dashboard-title-group {
@@ -43,7 +44,9 @@
 .round-dashboard-body {
   display: grid;
   min-width: 0;
+  max-width: 100%;
   gap: var(--round-dashboard-gap);
+  overflow-x: clip;
 }
 
 .round-domain-tabs {
@@ -151,11 +154,15 @@
 
 .dashboard-content--round {
   align-items: stretch;
+  grid-template-columns: minmax(0, 1.12fr) minmax(18rem, 0.88fr);
+  gap: var(--round-dashboard-gap);
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 .round-stat-card,
 .wrong-game-card {
-  min-height: clamp(31rem, 43vw, 35rem);
+  min-height: 0;
 }
 
 .round-stat-header {
@@ -163,6 +170,16 @@
   align-items: start;
   gap: 1rem;
   padding: clamp(1.25rem, 2.4vw, 1.5rem) clamp(1.25rem, 2.4vw, 1.5rem) 0;
+}
+
+.round-stat-header[data-slot='card-header'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.round-stat-header [data-slot='card-action'] {
+  grid-column: 1;
+  justify-self: start;
+  max-width: 100%;
 }
 
 .round-stat-heading {
@@ -177,6 +194,7 @@
   min-height: 0;
   min-width: 0;
   align-content: start;
+  gap: 1rem;
   padding: clamp(1rem, 1.8vw, 1.5rem) clamp(1.25rem, 2.4vw, 1.5rem)
     clamp(1.25rem, 2.4vw, 1.5rem);
 }
@@ -282,7 +300,8 @@
 .round-score-badge,
 .wrong-game-count {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
   min-height: 2rem;
   align-items: center;
   justify-content: center;
@@ -293,7 +312,9 @@
   color: var(--text-h);
   font-size: 0.875rem;
   font-weight: 900;
-  line-height: 1;
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
 }
 
 .round-chart-panel {
@@ -524,12 +545,12 @@
 
 .round-analysis-section {
   min-width: 0;
-  padding-top: clamp(2.5rem, 7vw, 5.75rem);
+  padding-top: 0;
 }
 
 .round-analysis-card {
-  width: min(58rem, 100%);
-  margin: 0 auto;
+  width: 100%;
+  margin: 0;
   padding: clamp(1.5rem, 3.5vw, 2.25rem);
   border-color: var(--border-strong);
   border-radius: 12px;
@@ -596,7 +617,7 @@
 .round-analysis-grid {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
   gap: 0.875rem;
   padding-top: 0.5rem;
 }
@@ -675,9 +696,19 @@
     margin-top: 0;
   }
 
+  .dashboard-content--round {
+    grid-template-columns: 1fr;
+  }
+
   .round-stat-card,
   .wrong-game-card {
     min-height: auto;
+  }
+}
+
+@media (max-width: 1180px) {
+  .dashboard-content--round {
+    grid-template-columns: 1fr;
   }
 }
 
