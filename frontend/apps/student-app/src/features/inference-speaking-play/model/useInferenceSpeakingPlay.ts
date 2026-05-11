@@ -15,6 +15,7 @@ import { createResultTiming } from '@/src/features/session-flow/model/resultTimi
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import {
   readBackendTextChoiceOptions,
@@ -62,6 +63,15 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
+
+  useEffect(() => {
+    setActiveAttentionResultOrderNo(
+      'language',
+      currentQuestion && phase === 'question' ? currentIndex + 1 : null,
+    );
+
+    return () => setActiveAttentionResultOrderNo('language', null);
+  }, [currentIndex, currentQuestion, phase]);
 
   const clearTimer = useCallback(() => {
     if (intervalRef.current) {

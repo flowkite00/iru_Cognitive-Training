@@ -28,6 +28,7 @@ import { createResultTiming } from '@/src/features/session-flow/model/resultTimi
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import type {
   GameLayoutTimerStatePair,
@@ -100,6 +101,15 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   const currentProblem = sessionProblems[Math.min(roundIndex, sessionProblems.length - 1)];
   const choices = currentProblem.choices;
   const selectedChoice = choices.find((choice) => choice.id === selectedChoiceId) ?? null;
+
+  useEffect(() => {
+    setActiveAttentionResultOrderNo(
+      'language',
+      hasStarted && !sessionEnded && isQuestionReady ? roundIndex + 1 : null,
+    );
+
+    return () => setActiveAttentionResultOrderNo('language', null);
+  }, [hasStarted, isQuestionReady, roundIndex, sessionEnded]);
 
   useEffect(() => {
     sessionEndedRef.current = sessionEnded;

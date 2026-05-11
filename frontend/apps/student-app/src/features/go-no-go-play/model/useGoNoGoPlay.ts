@@ -12,6 +12,7 @@ import { createResultTiming } from '@/src/features/session-flow/model/resultTimi
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import type {
   GameLayoutTimerStatePair,
@@ -45,6 +46,16 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
   const currentTrial = session.trials[currentIndex] ?? null;
   const remainingCount =
     phase === 'done' ? 0 : Math.max(session.trials.length - currentIndex, 0);
+
+  useEffect(() => {
+    if (phase !== 'intro' && phase !== 'done' && currentTrial) {
+      setActiveAttentionResultOrderNo('attention', currentIndex + 1);
+    } else {
+      setActiveAttentionResultOrderNo('attention', null);
+    }
+
+    return () => setActiveAttentionResultOrderNo('attention', null);
+  }, [currentIndex, currentTrial, phase]);
 
   const clearScheduledStep = useCallback(() => {
     if (timeoutRef.current) {
