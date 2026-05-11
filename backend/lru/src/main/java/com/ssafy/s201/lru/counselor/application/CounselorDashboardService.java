@@ -4,10 +4,18 @@ import com.ssafy.s201.lru.counselor.infrastructure.CounselorDashboardRepository;
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorDashboardRepository.ChildRecord;
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorDashboardRepository.DomainAverage;
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorDashboardRepository.FocusAverage;
+import com.ssafy.s201.lru.counselor.infrastructure.CounselorDashboardRepository.SessionGameHeader;
+import com.ssafy.s201.lru.counselor.infrastructure.CounselorDashboardRepository.TrainingSessionHeader;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DashboardResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGamesResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsRoundResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsSummaryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.PentagonScoreResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionCalendarResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphGameResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphResponse;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CounselorDashboardService {
 
+    private static final long DEFAULT_DOMAIN_ID = 1L;
+    private static final int DEFAULT_GRAPH_MODE = 1;
     private static final String ATTENTION = "ATTENTION";
     private static final String MEMORY = "MEMORY";
     private static final String LANGUAGE = "LANGUAGE";
@@ -59,7 +69,7 @@ public class CounselorDashboardService {
                 childId,
                 year,
                 month,
-                repository.findCompletedSessionsForCalendar(childId, monthStart, monthStart.plusMonths(1))
+                repository.findCalendarItems(childId, monthStart, monthStart.plusMonths(1))
         );
     }
 
@@ -72,6 +82,94 @@ public class CounselorDashboardService {
             throw validationError("domainId", "must_be_positive");
         }
         return new DomainGamesResponse(domainId, repository.findGamesByDomain(domainId));
+    }
+
+    @Transactional(readOnly = true)
+    public DomainGameStatisticsResponse getDomainGameStatistics(Long childId, Long domainId, Long gameId) {
+        if (childId == null) {
+            throw validationError("childId", "required");
+        }
+        if (domainId == null) {
+            throw validationError("domainId", "required");
+        }
+        if (domainId <= 0) {
+            throw validationError("domainId", "must_be_positive");
+        }
+        if (gameId != null && gameId <= 0) {
+            throw validationError("gameId", "must_be_positive");
+        }
+        repository.findChild(childId)
+                .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
+
+        List<DomainGameResponse> games = repository.findGamesByDomain(domainId);
+        if (games.isEmpty()) {
+            throw notFound("GAME_NOT_FOUND", "Game not found.", "domainId", domainId);
+        }
+
+        DomainGameResponse selectedGame = resolveSelectedGame(games, gameId);
+        Long selectedGameId = selectedGame == null ? null : selectedGame.gameId();
+        List<DomainGameStatisticsRoundResponse> rounds = selectedGameId == null
+                ? repository.findDomainGameStatisticsRounds(childId, domainId)
+                : repository.findGameStatisticsRounds(childId, domainId, selectedGameId);
+
+        return new DomainGameStatisticsResponse(
+                childId,
+                domainId,
+                selectedGameId,
+                selectedGame == null ? null : selectedGame.gameName(),
+                games,
+                toDomainGameStatisticsSummary(rounds),
+                repository.findDifficultyBoundaries(childId, domainId, selectedGameId),
+                rounds
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public TrainingSessionProblemGraphResponse getTrainingSessionProblemGraph(
+            Long sessionId,
+            Long domainId,
+            Long gameId,
+            Integer mode
+    ) {
+        if (sessionId == null) {
+            throw validationError("sessionId", "required");
+        }
+        Long normalizedDomainId = domainId == null ? DEFAULT_DOMAIN_ID : domainId;
+        if (normalizedDomainId <= 0) {
+            throw validationError("domainId", "must_be_positive");
+        }
+        if (gameId != null && gameId <= 0) {
+            throw validationError("gameId", "must_be_positive");
+        }
+
+        int normalizedMode = mode == null ? DEFAULT_GRAPH_MODE : mode;
+        if (normalizedMode < 1 || normalizedMode > 2) {
+            throw validationError("mode", "out_of_range");
+        }
+
+        TrainingSessionHeader session = repository.findTrainingSessionHeader(sessionId)
+                .orElseThrow(() -> notFound(
+                        "TRAINING_SESSION_NOT_FOUND",
+                        "Training session not found.",
+                        "sessionId",
+                        sessionId
+                ));
+
+        List<TrainingSessionProblemGraphGameResponse> games = repository
+                .findSessionGames(sessionId, normalizedDomainId, gameId)
+                .stream()
+                .map(game -> toProblemGraphGame(game, normalizedMode))
+                .toList();
+
+        return new TrainingSessionProblemGraphResponse(
+                session.trainingSessionId(),
+                normalizedDomainId,
+                gameId,
+                normalizedMode,
+                session.startedAt(),
+                session.endedAt(),
+                games
+        );
     }
 
     private void validateRequest(Long childId, LocalDate fromDate, LocalDate toDate) {
@@ -123,6 +221,70 @@ public class CounselorDashboardService {
                 scores.get(PROBLEM_SOLVING),
                 measuredAt
         );
+    }
+
+    private TrainingSessionProblemGraphGameResponse toProblemGraphGame(SessionGameHeader game, int mode) {
+        return new TrainingSessionProblemGraphGameResponse(
+                game.sessionGameId(),
+                game.domainId(),
+                game.gameId(),
+                game.gameName(),
+                repository.findProblemGraphPoints(game.sessionGameId(), mode)
+        );
+    }
+
+    private DomainGameResponse resolveSelectedGame(List<DomainGameResponse> games, Long gameId) {
+        if (gameId == null) {
+            return null;
+        }
+        return games.stream()
+                .filter(game -> game.gameId().equals(gameId))
+                .findFirst()
+                .orElseThrow(() -> notFound("GAME_NOT_FOUND", "Game not found.", "gameId", gameId));
+    }
+
+    private DomainGameStatisticsSummaryResponse toDomainGameStatisticsSummary(
+            List<DomainGameStatisticsRoundResponse> rounds
+    ) {
+        DomainGameStatisticsRoundResponse latest = rounds.isEmpty() ? null : rounds.get(rounds.size() - 1);
+        return new DomainGameStatisticsSummaryResponse(
+                latest == null ? null : roundScore(latest.accuracyPercent()),
+                latest == null ? null : roundScore(latest.avgFocusScore()),
+                latest == null ? null : roundScore(latest.avgReactionMs()),
+                rounds.size(),
+                rounds.stream()
+                        .map(DomainGameStatisticsRoundResponse::fast200MsCount)
+                        .filter(value -> value != null)
+                        .mapToInt(Integer::intValue)
+                        .sum(),
+                rounds.stream()
+                        .map(DomainGameStatisticsRoundResponse::awayCount)
+                        .filter(value -> value != null)
+                        .mapToInt(Integer::intValue)
+                        .sum(),
+                rounds.stream()
+                        .map(DomainGameStatisticsRoundResponse::focusLapseCount)
+                        .filter(value -> value != null)
+                        .mapToInt(Integer::intValue)
+                        .sum(),
+                average(rounds.stream().map(DomainGameStatisticsRoundResponse::accuracyPercent).toList()),
+                average(rounds.stream().map(DomainGameStatisticsRoundResponse::avgFocusScore).toList()),
+                average(rounds.stream().map(DomainGameStatisticsRoundResponse::avgReactionMs).toList())
+        );
+    }
+
+    private Double average(List<Double> values) {
+        List<Double> nonNullValues = values.stream()
+                .filter(value -> value != null)
+                .toList();
+        if (nonNullValues.isEmpty()) {
+            return null;
+        }
+        double average = nonNullValues.stream()
+                .mapToDouble(Double::doubleValue)
+                .average()
+                .orElse(0.0);
+        return roundScore(average);
     }
 
     private Optional<String> resolveCategory(Long domainId, String domainCode) {

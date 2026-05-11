@@ -126,9 +126,9 @@ public class CounselorTrainingAssignmentRepository {
                 .addValue("gameId", item.gameId())
                 .addValue("gameOrder", gameOrder)
                 .addValue("difficultyLevelSnapshot", item.difficultyLevelSnapshot())
-                .addValue("problemCountSnapshot", item.problemCountSnapshot())
-                .addValue("timeLimitSecondsOverride", item.timeLimitSecondsOverride())
-                .addValue("generatedPayload", writePayload(item.generatedPayload()));
+                .addValue("problemCountSnapshot", null)
+                .addValue("timeLimitSecondsOverride", null)
+                .addValue("generatedPayload", null);
 
         GeneratedKeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(sql, params, keyHolder, new String[]{"assignment_item_id"});
