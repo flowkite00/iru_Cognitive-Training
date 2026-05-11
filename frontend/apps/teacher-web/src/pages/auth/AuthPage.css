@@ -147,6 +147,13 @@
   gap: 0.45rem;
 }
 
+.auth-field__control {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
 .auth-field label {
   color: var(--text-h);
   font-size: 0.875rem;
@@ -192,6 +199,7 @@
 }
 
 .auth-field__error,
+.auth-field__success,
 .auth-message {
   margin: 0;
   font-size: 0.8125rem;
@@ -201,6 +209,43 @@
 
 .auth-field__error {
   color: var(--destructive);
+}
+
+.auth-field__success {
+  color: #55783e;
+}
+
+.auth-check-button {
+  display: inline-flex;
+  min-width: 5.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.875rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-h);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.auth-check-button:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--muted-surface);
+}
+
+.auth-check-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .auth-message {
@@ -243,6 +288,7 @@
 
 .auth-submit:focus-visible,
 .auth-skip-button:focus-visible,
+.auth-check-button:focus-visible,
 .auth-switch button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -328,6 +374,14 @@
   }
 
   .auth-skip-button {
+    width: 100%;
+  }
+
+  .auth-field__control {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-check-button {
     width: 100%;
   }
 

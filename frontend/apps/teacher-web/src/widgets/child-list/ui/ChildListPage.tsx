@@ -28,9 +28,11 @@ import { Button as ShadButton } from '@/shared/ui/primitives/button';
 import './ChildListPage.css';
 
 type ChildListPageProps = {
+  errorMessage: string;
   expandedChildId: string | null;
   formMode: ChildProfileModalMode;
   formValues: ChildFormValues;
+  isLoading: boolean;
   isModalOpen: boolean;
   isSerialModalOpen: boolean;
   onChangeForm: (field: keyof ChildFormValues, value: string) => void;
@@ -139,9 +141,11 @@ function TemporarySerialModal({
 }
 
 export function ChildListPage({
+  errorMessage,
   expandedChildId,
   formMode,
   formValues,
+  isLoading,
   isModalOpen,
   isSerialModalOpen,
   onChangeForm,
@@ -211,7 +215,13 @@ export function ChildListPage({
             <span>최근 등록일 기준</span>
           </div>
 
-          <div className="child-list-stack">
+          {errorMessage ? (
+            <div className="child-empty-state" role="alert">
+              {errorMessage}
+            </div>
+          ) : null}
+
+          <div className="child-list-stack" aria-busy={isLoading}>
             {filteredProfiles.map((profile) => {
               const isActive = profile.id === expandedChildId;
 
@@ -310,7 +320,7 @@ export function ChildListPage({
             })}
           </div>
 
-          {filteredProfiles.length === 0 ? (
+          {!isLoading && !errorMessage && filteredProfiles.length === 0 ? (
             <div className="child-empty-state" role="status">
               검색 결과가 없습니다. 새 아이를 생성하거나 검색어를 다시 확인하세요.
             </div>
