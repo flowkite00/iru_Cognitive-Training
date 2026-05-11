@@ -21,6 +21,7 @@ import {
   getBackendTrainingGameLevels,
   getTrainingFlowState,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
@@ -76,6 +77,16 @@ export function useNBackPlay(): UseNBackPlayResult {
   const remainingQuestionCount = isSessionComplete
     ? 0
     : Math.max(session.problemCount - currentIndex, 0);
+
+  useEffect(() => {
+    if (phase !== 'intro' && phase !== 'finished' && currentTrial) {
+      setActiveAttentionResultOrderNo('memory', currentIndex + 1);
+    } else {
+      setActiveAttentionResultOrderNo('memory', null);
+    }
+
+    return () => setActiveAttentionResultOrderNo('memory', null);
+  }, [currentIndex, currentTrial, phase]);
 
   const commitTrialResult = useCallback(
     (trialResult: NBackTrialResult, trial: NBackTrial, trialIndex: number) => {

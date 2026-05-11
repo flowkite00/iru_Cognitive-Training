@@ -35,6 +35,7 @@ import { createResultTiming } from '@/src/features/session-flow/model/resultTimi
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
@@ -116,6 +117,12 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
 
   const currentLevel = sequence[currentIndex];
   const remainingCount = phase === 'done' ? 0 : totalProblemCount - currentIndex;
+
+  useEffect(() => {
+    setActiveAttentionResultOrderNo('attention', phase === 'playing' ? currentIndex + 1 : null);
+
+    return () => setActiveAttentionResultOrderNo('attention', null);
+  }, [currentIndex, phase]);
 
   const startGame = async () => {
     if (isPreparingAssets) {

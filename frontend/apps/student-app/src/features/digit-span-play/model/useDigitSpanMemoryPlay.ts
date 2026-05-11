@@ -25,6 +25,7 @@ import {
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import type {
   GameLayoutTimerStatePair,
@@ -111,6 +112,12 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   const expectedDigits = currentProblem.answerSequence;
   const inputLocked = stage !== 'playing' || !isInputReady || !!outcome;
   const remainingCount = getRemainingDigitSpanProblemCount(sessionProblems, problemIndex, stage);
+
+  useEffect(() => {
+    setActiveAttentionResultOrderNo('memory', stage === 'playing' ? problemIndex + 1 : null);
+
+    return () => setActiveAttentionResultOrderNo('memory', null);
+  }, [problemIndex, stage]);
 
   const clearRoundTimer = useCallback(() => {
     if (roundTimerRef.current) {

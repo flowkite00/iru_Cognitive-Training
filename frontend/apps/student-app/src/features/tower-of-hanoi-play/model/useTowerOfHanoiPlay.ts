@@ -14,6 +14,7 @@ import { createResultTiming } from '@/src/features/session-flow/model/resultTimi
 import {
   getBackendTrainingGamePayload,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
@@ -233,6 +234,12 @@ export function useTowerOfHanoiPlay(
       : timedOut
         ? 'timed-out'
         : 'playing';
+
+  useEffect(() => {
+    setActiveAttentionResultOrderNo('problem-solving', phase === 'playing' ? 1 : null);
+
+    return () => setActiveAttentionResultOrderNo('problem-solving', null);
+  }, [phase]);
 
   const finishSessionDueToTime = useCallback(() => {
     if (phase !== 'playing') {

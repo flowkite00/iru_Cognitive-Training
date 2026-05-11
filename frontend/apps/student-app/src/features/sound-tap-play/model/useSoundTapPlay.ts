@@ -20,6 +20,7 @@ import {
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
@@ -210,6 +211,15 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
 
   const currentTrial = trials[currentIndex] ?? null;
   const remainingCount = phase === 'done' ? 0 : Math.max(trials.length - currentIndex, 0);
+
+  useEffect(() => {
+    const activeOrderNo =
+      currentTrial && (phase === 'waiting' || phase === 'signal') ? currentIndex + 1 : null;
+
+    setActiveAttentionResultOrderNo('attention', activeOrderNo);
+
+    return () => setActiveAttentionResultOrderNo('attention', null);
+  }, [currentIndex, currentTrial, phase]);
 
   const clearScheduledStep = () => {
     if (timeoutRef.current) {

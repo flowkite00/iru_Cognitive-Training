@@ -113,6 +113,7 @@ export type SessionAttentionSample = AttentionFrameSample & {
   inferenceSource?: AttentionInferenceSource;
   modelPredictionLabel?: string | null;
   modelUsedFeatureCount?: number | null;
+  resultOrderNo?: number | null;
   runtimeStatus: AttentionRuntimeLabel;
   sessionId: LearningSessionId;
   timestamp: string;
@@ -133,6 +134,7 @@ export type SessionAttentionUploadPayload = {
 let currentAttentionSamples: SessionAttentionSample[] = [];
 let currentAttentionUploadPayload: SessionAttentionUploadPayload | null =
   persistedState.attentionUploadPayload;
+let currentAttentionResultOrderNoByArea: Partial<Record<TrainingAreaId, number | null>> = {};
 
 const ATTENTION_SAMPLE_UPLOAD_INTERVAL_MS = 500;
 
@@ -287,6 +289,7 @@ const createAttentionContext = (sample?: SessionAttentionSample) => {
     trainingSessionId: getTrainingSessionId(),
     sessionGameId: backendGame == null ? null : String(backendGame.sessionGameId),
     problemResultId: null,
+    resultOrderNo: sample?.resultOrderNo ?? null,
     childId: getAttentionChildId(),
     domainId: typeof backendGame?.domainId === 'number' ? String(backendGame.domainId) : null,
     gameId: backendGame == null ? null : String(backendGame.gameId),
@@ -306,6 +309,7 @@ const createAttentionWindows = (
       first != null &&
       (sample.areaId !== first.areaId ||
         sample.gameId !== first.gameId ||
+        sample.resultOrderNo !== first.resultOrderNo ||
         sample.timestampMs - first.timestampMs >= 1000);
 
     if (shouldStartNextWindow) {
@@ -362,10 +366,11 @@ const createAttentionSamplePayloads = (
     const createdAt = toBackendTimestamp(Date.now());
     const sampledAt = toBackendTimestamp(sample.timestampMs);
 
-    payloads.push({
+    const payload: AttentionSamplePayload = {
       training_session_id: context.trainingSessionId,
       session_game_id: context.sessionGameId,
       problem_result_id: context.problemResultId,
+      result_order_no: sample.resultOrderNo ?? null,
       child_id: context.childId,
       domain_id: context.domainId,
       game_id: context.gameId,
@@ -423,7 +428,8 @@ const createAttentionSamplePayloads = (
       scoring_version: ATTENTION_SCORING_VERSION,
       model_version: ATTENTION_MODEL_VERSION,
       created_at: createdAt,
-    });
+    };
+    payloads.push(payload);
     previousUploadedSample = sample;
   });
 
@@ -478,8 +484,25 @@ const buildAttentionPayloadFromSamples = ({
 };
 
 export function appendAttentionSample(sample: SessionAttentionSample) {
-  currentAttentionSamples = [...currentAttentionSamples, sample];
+  currentAttentionSamples = [
+    ...currentAttentionSamples,
+    {
+      ...sample,
+      resultOrderNo:
+        sample.resultOrderNo ?? currentAttentionResultOrderNoByArea[sample.areaId] ?? null,
+    },
+  ];
   currentAttentionUploadPayload = null;
+}
+
+export function setActiveAttentionResultOrderNo(
+  areaId: TrainingAreaId,
+  resultOrderNo: number | null,
+) {
+  currentAttentionResultOrderNoByArea = {
+    ...currentAttentionResultOrderNoByArea,
+    [areaId]: resultOrderNo,
+  };
 }
 
 export function getAttentionSamples() {
@@ -674,9 +697,12 @@ export async function submitAssignedTrainingGameResults(
     sessionGameId: backendGame.sessionGameId,
     trainingSessionId: currentTrainingFlow.trainingSessionId,
   });
-
   currentTrainingFlow = {
     ...currentTrainingFlow,
+    pendingGameResultsByArea: {
+      ...currentTrainingFlow.pendingGameResultsByArea,
+      [areaId]: gameResults,
+    },
     sessionGameResultSubmittedIds: [
       ...currentTrainingFlow.sessionGameResultSubmittedIds,
       backendGame.sessionGameId,

@@ -17,6 +17,7 @@ import {
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
@@ -107,6 +108,16 @@ export function useStarPositionMemoryPlay(
   const sessionEnded = sessionCompleted || sessionRemainingMs <= 0;
   const remainingCount = sessionEnded ? 0 : Math.max(session.rounds.length - roundIndex, 0);
   const hasNextRound = roundIndex < session.rounds.length - 1;
+
+  useEffect(() => {
+    const activeOrderNo =
+      !sessionEnded && (phase === 'memorize' || phase === 'recall') ? roundIndex + 1 : null;
+
+    setActiveAttentionResultOrderNo('memory', activeOrderNo);
+
+    return () => setActiveAttentionResultOrderNo('memory', null);
+  }, [phase, roundIndex, sessionEnded]);
+
   const guideText =
     phase === 'memorize'
       ? '별 위치를 기억해보세요'

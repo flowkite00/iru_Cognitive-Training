@@ -15,6 +15,7 @@ import { createResultTiming } from '@/src/features/session-flow/model/resultTimi
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import {
   readBackendTextChoiceOptions,
@@ -86,6 +87,15 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
+
+  useEffect(() => {
+    const activeOrderNo =
+      currentQuestion && (phase === 'question' || phase === 'stt') ? currentIndex + 1 : null;
+
+    setActiveAttentionResultOrderNo('language', activeOrderNo);
+
+    return () => setActiveAttentionResultOrderNo('language', null);
+  }, [currentIndex, currentQuestion, phase]);
 
   const clearTimer = useCallback(() => {
     if (intervalRef.current) {
