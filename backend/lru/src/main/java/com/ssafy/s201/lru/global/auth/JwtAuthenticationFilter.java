@@ -66,7 +66,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private boolean requiresAuthentication(HttpServletRequest request) {
-        return "/auth/me".equals(request.getServletPath());
+        String servletPath = request.getServletPath();
+        return "/auth/me".equals(servletPath)
+                || servletPath.startsWith("/children")
+                || servletPath.startsWith("/counselor");
     }
 
     private void writeUnauthorized(HttpServletResponse response) throws IOException {
