@@ -30,14 +30,6 @@ import {
   CardTitle,
 } from '@/shared/ui/primitives/card';
 import type { ChartConfig } from '@/shared/ui/primitives/chart';
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemGroup,
-  ItemHeader,
-  ItemTitle,
-} from '@/shared/ui/primitives/item';
 import { ScrollArea } from '@/shared/ui/primitives/scroll-area';
 import {
   ToggleGroup,
@@ -224,29 +216,78 @@ function WrongGameDetail({ item }: { item: WrongGameItem }) {
     );
   }
 
+  if (item.answers.length === 0) {
+    return (
+      <p className="wrong-game-detail">
+        API가 연결되면 이 영역에 훈련의 전체 문항 풀이가 표시됩니다.
+      </p>
+    );
+  }
+
   return (
-    <dl className="wrong-game-answer-grid" aria-label={`${item.game} 오답 정보`}>
-      <div className={item.isCorrect ? 'is-correct' : 'is-wrong'}>
-        <dt>정오답 여부</dt>
-        <dd>{item.isCorrect ? '정답' : '오답'}</dd>
-      </div>
-      <div>
-        <dt>문제</dt>
-        <dd>{item.problem}</dd>
-      </div>
-      <div>
-        <dt>아이가 고른 것</dt>
-        <dd>{item.childAnswer}</dd>
-      </div>
-      <div>
-        <dt>정답</dt>
-        <dd>{item.correctAnswer}</dd>
-      </div>
-    </dl>
+    <ol className="wrong-game-answer-list" aria-label={`${item.game} 전체 문항 풀이`}>
+      {item.answers.map((answer) => (
+        <li className="wrong-game-answer-row" key={`${item.game}-${answer.problemNumber}`}>
+          <div className="wrong-game-answer-row__header">
+            <span>{answer.problemNumber}번 문제</span>
+            <Badge
+              className={`wrong-game-result-badge ${
+                answer.isCorrect ? 'is-correct' : 'is-wrong'
+              }`}
+              variant="outline"
+            >
+              {answer.isCorrect ? '정답' : '오답'}
+            </Badge>
+          </div>
+          <dl className="wrong-game-answer-grid" aria-label={`${answer.problemNumber}번 문항 정보`}>
+            <div className={answer.isCorrect ? 'is-correct' : 'is-wrong'}>
+              <dt>정오답 여부</dt>
+              <dd>{answer.isCorrect ? '정답' : '오답'}</dd>
+            </div>
+            <div>
+              <dt>문제</dt>
+              <dd>{answer.problem}</dd>
+            </div>
+            <div>
+              <dt>아이가 고른 것</dt>
+              <dd>{answer.childAnswer}</dd>
+            </div>
+            <div>
+              <dt>정답</dt>
+              <dd>{answer.correctAnswer}</dd>
+            </div>
+          </dl>
+        </li>
+      ))}
+    </ol>
   );
 }
 
-function WrongGameCard({ item }: { item: WrongGameItem }) {
+function WrongGameEntry({ item }: { item: WrongGameItem }) {
+  return (
+    <article className="wrong-game-entry">
+      <div className="wrong-game-entry__header">
+        <div className="wrong-game-entry__title-group">
+          <Badge className="wrong-game-area" variant="secondary">
+            {item.area}
+          </Badge>
+          <Typography as="h3" className="wrong-game-title" variant="h3">
+            {item.game}
+          </Typography>
+        </div>
+        <Badge className="wrong-game-score" variant="outline">
+          {item.correctRateScore}
+        </Badge>
+      </div>
+      <WrongGameDetail item={item} />
+    </article>
+  );
+}
+
+function WrongGameCard({ items }: { items: readonly WrongGameItem[] }) {
+  const firstItem = items[0];
+  const title = firstItem ? `${firstItem.area} 게임 풀이` : '영역별 게임 풀이';
+
   return (
     <AppCard aria-label="오답 게임" className="wrong-game-card">
       <div className="wrong-game-header">
@@ -255,7 +296,7 @@ function WrongGameCard({ item }: { item: WrongGameItem }) {
             오답게임
           </Typography>
           <Typography as="h2" className="round-card-title" variant="h2">
-            {item.area} 게임 풀이
+            {title}
           </Typography>
         </div>
         <Badge className="wrong-game-count" variant="outline">
@@ -264,24 +305,11 @@ function WrongGameCard({ item }: { item: WrongGameItem }) {
       </div>
 
       <ScrollArea className="wrong-game-scroll">
-        <ItemGroup className="wrong-game-list">
-          <Item className="wrong-game-item" key={item.areaId} variant="outline">
-            <ItemContent className="wrong-game-item__content">
-              <ItemHeader className="wrong-game-item__topline">
-                <Badge className="wrong-game-area" variant="secondary">
-                  {item.area}
-                </Badge>
-              </ItemHeader>
-              <ItemTitle className="wrong-game-title">{item.game}</ItemTitle>
-              <WrongGameDetail item={item} />
-            </ItemContent>
-            <ItemActions className="wrong-game-actions">
-              <Badge className="wrong-game-score" variant="outline">
-                {item.correctRateScore}
-              </Badge>
-            </ItemActions>
-          </Item>
-        </ItemGroup>
+        <div className="wrong-game-list" aria-label={`${title} 문제별 풀이`}>
+          {items.map((item, index) => (
+            <WrongGameEntry item={item} key={`${item.areaId}-${item.game}-${index}`} />
+          ))}
+        </div>
       </ScrollArea>
     </AppCard>
   );
@@ -313,7 +341,6 @@ export function RoundStatisticsDashboard({
     () => buildRoundGameStats(activeRoundArea, activeGame, activeDifficulty),
     [activeDifficulty, activeGame, activeRoundArea],
   );
-  const wrongGameItem = roundStats.wrongItems[0];
 
   return (
     <section className="overall-dashboard round-dashboard" aria-labelledby="latest-round-title">
@@ -359,7 +386,7 @@ export function RoundStatisticsDashboard({
             roundStats={roundStats}
             selectedDate={selectedDate}
           />
-          <WrongGameCard item={wrongGameItem} />
+          <WrongGameCard items={roundStats.wrongItems} />
         </div>
       </div>
 

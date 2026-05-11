@@ -14,6 +14,14 @@ type WrongGameBaseItem = {
   game: string;
 };
 
+export type WrongGameAnswer = {
+  childAnswer: string;
+  correctAnswer: string;
+  isCorrect: boolean;
+  problem: string;
+  problemNumber: number;
+};
+
 export type WrongGameItem =
   | (WrongGameBaseItem & {
       insightItems: string[];
@@ -21,10 +29,7 @@ export type WrongGameItem =
       type: 'observation';
     })
   | (WrongGameBaseItem & {
-      childAnswer: string;
-      correctAnswer: string;
-      isCorrect: boolean;
-      problem: string;
+      answers: readonly WrongGameAnswer[];
       type: 'answer';
     });
 
@@ -101,14 +106,54 @@ const roundGameStatsByArea = {
       insight: '유사 패턴을 빠르게 구분할 때 시각 탐색 순서가 흔들립니다.',
       wrongItems: [
         {
+          answers: [
+            {
+              childAnswer: '첫 번째 반복 패턴',
+              correctAnswer: '첫 번째 반복 패턴',
+              isCorrect: true,
+              problem: '기준 패턴과 같은 배열 찾기',
+              problemNumber: 1,
+            },
+            {
+              childAnswer: '세 번째 반복 패턴',
+              correctAnswer: '세 번째 반복 패턴',
+              isCorrect: true,
+              problem: '색 순서가 같은 패턴 찾기',
+              problemNumber: 2,
+            },
+            {
+              childAnswer: '두 번째 반복 패턴',
+              correctAnswer: '세 번째 반복 패턴',
+              isCorrect: false,
+              problem: '반복 패턴 중 위치가 바뀐 항목 찾기',
+              problemNumber: 3,
+            },
+            {
+              childAnswer: '네 번째 반복 패턴',
+              correctAnswer: '네 번째 반복 패턴',
+              isCorrect: true,
+              problem: '방향이 같은 패턴 찾기',
+              problemNumber: 4,
+            },
+            {
+              childAnswer: '두 번째 반복 패턴',
+              correctAnswer: '첫 번째 반복 패턴',
+              isCorrect: false,
+              problem: '크기 변화가 같은 패턴 찾기',
+              problemNumber: 5,
+            },
+            {
+              childAnswer: '세 번째 반복 패턴',
+              correctAnswer: '세 번째 반복 패턴',
+              isCorrect: true,
+              problem: '모양과 색이 모두 같은 패턴 찾기',
+              problemNumber: 6,
+            },
+          ],
           area: '주의력',
           areaId: 'attention',
-          childAnswer: '두 번째 반복 패턴',
-          correctAnswer: '세 번째 반복 패턴',
           correctRateScore: '정오답률 74점',
           game: '패턴 찾기',
-          isCorrect: false,
-          problem: '반복 패턴 중 위치가 바뀐 항목 찾기',
           type: 'answer',
         },
       ],
@@ -123,14 +168,47 @@ const roundGameStatsByArea = {
       insight: '문장 뒤쪽 단서를 읽고 앞선 어휘 의미를 수정하는 문항에서 강점이 있습니다.',
       wrongItems: [
         {
+          answers: [
+            {
+              childAnswer: '상황에 맞는 반어적 표현',
+              correctAnswer: '상황에 맞는 반어적 표현',
+              isCorrect: true,
+              problem: '반어적 표현의 상황 단서 선택',
+              problemNumber: 1,
+            },
+            {
+              childAnswer: '말 그대로의 뜻',
+              correctAnswer: '상황에 맞는 반어적 표현',
+              isCorrect: false,
+              problem: '칭찬처럼 들리지만 불만을 나타내는 문장 이해',
+              problemNumber: 2,
+            },
+            {
+              childAnswer: '원인 단서',
+              correctAnswer: '원인 단서',
+              isCorrect: true,
+              problem: '뒤 문장에서 앞 단어의 뜻을 좁히는 단서 찾기',
+              problemNumber: 3,
+            },
+            {
+              childAnswer: '장소 단서',
+              correctAnswer: '감정 단서',
+              isCorrect: false,
+              problem: '인물의 감정에 맞는 어휘 의미 고르기',
+              problemNumber: 4,
+            },
+            {
+              childAnswer: '문맥상 맞는 뜻',
+              correctAnswer: '문맥상 맞는 뜻',
+              isCorrect: true,
+              problem: '같은 단어의 다른 뜻을 문맥으로 구분하기',
+              problemNumber: 5,
+            },
+          ],
           area: '언어',
           areaId: 'language',
-          childAnswer: '말 그대로의 뜻',
-          correctAnswer: '상황에 맞는 반어적 표현',
           correctRateScore: '정오답률 78점',
           game: '어휘 맥락 이해 게임',
-          isCorrect: false,
-          problem: '반어적 표현의 상황 단서 선택',
           type: 'answer',
         },
       ],
@@ -143,14 +221,47 @@ const roundGameStatsByArea = {
       insight: '원인과 결과를 연결하는 긴 지문에서 답변 시간이 길어집니다.',
       wrongItems: [
         {
+          answers: [
+            {
+              childAnswer: '행동 뒤의 의도',
+              correctAnswer: '행동 뒤의 의도',
+              isCorrect: true,
+              problem: '등장인물이 물건을 숨긴 이유 추론',
+              problemNumber: 1,
+            },
+            {
+              childAnswer: '겉으로 드러난 행동',
+              correctAnswer: '행동 뒤의 의도',
+              isCorrect: false,
+              problem: '등장인물의 숨은 의도 추론 문항',
+              problemNumber: 2,
+            },
+            {
+              childAnswer: '다음에 일어날 일',
+              correctAnswer: '다음에 일어날 일',
+              isCorrect: true,
+              problem: '원인과 결과를 보고 다음 상황 말하기',
+              problemNumber: 3,
+            },
+            {
+              childAnswer: '배경 장소',
+              correctAnswer: '인물의 기분 변화',
+              isCorrect: false,
+              problem: '대화 뒤에 달라진 인물 마음 추론',
+              problemNumber: 4,
+            },
+            {
+              childAnswer: '문제 해결 방법',
+              correctAnswer: '문제 해결 방법',
+              isCorrect: true,
+              problem: '상황에 맞는 해결 행동 고르기',
+              problemNumber: 5,
+            },
+          ],
           area: '언어',
           areaId: 'language',
-          childAnswer: '겉으로 드러난 행동',
-          correctAnswer: '행동 뒤의 의도',
           correctRateScore: '정오답률 70점',
           game: '추론 말하기',
-          isCorrect: false,
-          problem: '등장인물의 숨은 의도 추론 문항',
           type: 'answer',
         },
       ],
@@ -163,14 +274,47 @@ const roundGameStatsByArea = {
       insight: '친숙한 생활 상황에서는 안정적이나 낯선 상황 선택지가 어렵습니다.',
       wrongItems: [
         {
+          answers: [
+            {
+              childAnswer: '괜찮아? 어디 다친 곳은 없어?',
+              correctAnswer: '괜찮아? 어디 다친 곳은 없어?',
+              isCorrect: true,
+              problem: '친구가 넘어진 상황에서 할 말 고르기',
+              problemNumber: 1,
+            },
+            {
+              childAnswer: '괜찮아, 다시 해',
+              correctAnswer: '괜찮아? 어디 다친 곳은 없어?',
+              isCorrect: false,
+              problem: '상황 그림 문항: 친구가 넘어졌을 때 할 말 고르기',
+              problemNumber: 2,
+            },
+            {
+              childAnswer: '먼저 사과하기',
+              correctAnswer: '먼저 사과하기',
+              isCorrect: true,
+              problem: '장난감이 부딪힌 상황에서 말하기',
+              problemNumber: 3,
+            },
+            {
+              childAnswer: '내가 먼저 할래',
+              correctAnswer: '같이 나눠서 하자',
+              isCorrect: false,
+              problem: '친구와 도구를 함께 써야 하는 상황 말하기',
+              problemNumber: 4,
+            },
+            {
+              childAnswer: '고마움을 표현하기',
+              correctAnswer: '고마움을 표현하기',
+              isCorrect: true,
+              problem: '도움을 받았을 때 적절한 말 고르기',
+              problemNumber: 5,
+            },
+          ],
           area: '언어',
           areaId: 'language',
-          childAnswer: '괜찮아, 다시 해',
-          correctAnswer: '괜찮아? 어디 다친 곳은 없어?',
           correctRateScore: '정오답률 78점',
           game: '상황에 맞는 말하기',
-          isCorrect: false,
-          problem: '상황 그림 문항: 친구가 넘어졌을 때 할 말 고르기',
           type: 'answer',
         },
       ],
@@ -185,14 +329,47 @@ const roundGameStatsByArea = {
       insight: '3-back으로 올라가면 직전 위치와 두 단계 전 위치를 섞는 경향이 보입니다.',
       wrongItems: [
         {
+          answers: [
+            {
+              childAnswer: '이전 위치와 다름',
+              correctAnswer: '이전 위치와 다름',
+              isCorrect: true,
+              problem: '1-back 문항: 이전 위치와 현재 위치 비교',
+              problemNumber: 1,
+            },
+            {
+              childAnswer: '이전 위치와 같음',
+              correctAnswer: '이전 위치와 같음',
+              isCorrect: true,
+              problem: '2-back 문항: 두 단계 전 위치와 현재 위치 비교',
+              problemNumber: 2,
+            },
+            {
+              childAnswer: '이전 위치와 같음',
+              correctAnswer: '이전 위치와 다름',
+              isCorrect: false,
+              problem: '3-back 문항: 이전 위치와 현재 위치 비교',
+              problemNumber: 3,
+            },
+            {
+              childAnswer: '이전 위치와 다름',
+              correctAnswer: '이전 위치와 다름',
+              isCorrect: true,
+              problem: '3-back 문항: 세 단계 전 위치 유지하기',
+              problemNumber: 4,
+            },
+            {
+              childAnswer: '이전 위치와 같음',
+              correctAnswer: '이전 위치와 다름',
+              isCorrect: false,
+              problem: '3-back 문항: 직전 위치와 세 단계 전 위치 구분',
+              problemNumber: 5,
+            },
+          ],
           area: '기억력',
           areaId: 'memory',
-          childAnswer: '이전 위치와 같음',
-          correctAnswer: '이전 위치와 다름',
           correctRateScore: '정오답률 75점',
           game: 'N-Back',
-          isCorrect: false,
-          problem: '3-back 문항: 이전 위치와 현재 위치 비교',
           type: 'answer',
         },
       ],
@@ -205,14 +382,47 @@ const roundGameStatsByArea = {
       insight: '짧은 배열은 안정적이고, 배열 수가 늘어날 때 좌우 반전 오류가 생깁니다.',
       wrongItems: [
         {
+          answers: [
+            {
+              childAnswer: '우측 하단 별 포함',
+              correctAnswer: '우측 하단 별 포함',
+              isCorrect: true,
+              problem: '3개 별 배열에서 빠진 위치 찾기',
+              problemNumber: 1,
+            },
+            {
+              childAnswer: '좌측 상단 별 포함',
+              correctAnswer: '좌측 상단 별 포함',
+              isCorrect: true,
+              problem: '4개 별 배열에서 같은 위치 기억하기',
+              problemNumber: 2,
+            },
+            {
+              childAnswer: '좌측 하단 별 포함',
+              correctAnswer: '우측 하단 별 포함',
+              isCorrect: false,
+              problem: '5개 별 배열에서 빠진 위치 찾기',
+              problemNumber: 3,
+            },
+            {
+              childAnswer: '중앙 별 포함',
+              correctAnswer: '중앙 별 포함',
+              isCorrect: true,
+              problem: '5개 별 배열에서 중심 위치 기억하기',
+              problemNumber: 4,
+            },
+            {
+              childAnswer: '우측 상단 별 포함',
+              correctAnswer: '좌측 상단 별 포함',
+              isCorrect: false,
+              problem: '6개 별 배열에서 좌우 위치 구분하기',
+              problemNumber: 5,
+            },
+          ],
           area: '기억력',
           areaId: 'memory',
-          childAnswer: '좌측 하단 별 포함',
-          correctAnswer: '우측 하단 별 포함',
           correctRateScore: '정오답률 81점',
           game: '별 위치 기억하기',
-          isCorrect: false,
-          problem: '5개 별 배열에서 빠진 위치 찾기',
           type: 'answer',
         },
       ],
@@ -225,14 +435,47 @@ const roundGameStatsByArea = {
       insight: '역방향 회상에서 첫 숫자를 끝까지 유지하는 전략 연습이 필요합니다.',
       wrongItems: [
         {
+          answers: [
+            {
+              childAnswer: '3-8-1',
+              correctAnswer: '3-8-1',
+              isCorrect: true,
+              problem: '순방향 3자리 회상',
+              problemNumber: 1,
+            },
+            {
+              childAnswer: '7-2-9-4',
+              correctAnswer: '7-2-9-4',
+              isCorrect: true,
+              problem: '순방향 4자리 회상',
+              problemNumber: 2,
+            },
+            {
+              childAnswer: '4-2-8-1',
+              correctAnswer: '9-4-2-8-1',
+              isCorrect: false,
+              problem: '역방향 5자리 회상',
+              problemNumber: 3,
+            },
+            {
+              childAnswer: '6-1-3-8',
+              correctAnswer: '6-1-3-8',
+              isCorrect: true,
+              problem: '역방향 4자리 회상',
+              problemNumber: 4,
+            },
+            {
+              childAnswer: '2-5-7',
+              correctAnswer: '2-5-7',
+              isCorrect: true,
+              problem: '순방향 3자리 재확인',
+              problemNumber: 5,
+            },
+          ],
           area: '기억력',
           areaId: 'memory',
-          childAnswer: '4-2-8-1',
-          correctAnswer: '9-4-2-8-1',
           correctRateScore: '정오답률 68점',
           game: '숫자 기억 순방향/역방향',
-          isCorrect: false,
-          problem: '역방향 5자리 회상',
           type: 'answer',
         },
       ],
@@ -247,14 +490,47 @@ const roundGameStatsByArea = {
       insight: '규칙을 이해한 뒤에도 중간 목표를 재설정하는 문항에서 시간이 늘어납니다.',
       wrongItems: [
         {
+          answers: [
+            {
+              childAnswer: '작은 원반 이동 후 큰 원반 이동',
+              correctAnswer: '작은 원반 이동 후 큰 원반 이동',
+              isCorrect: true,
+              problem: '시작 기둥에서 보조 기둥으로 작은 원반 이동',
+              problemNumber: 1,
+            },
+            {
+              childAnswer: '큰 원반을 먼저 이동',
+              correctAnswer: '작은 원반 이동 후 큰 원반 이동',
+              isCorrect: false,
+              problem: '규칙 전환 문항: 작은 원반을 먼저 이동',
+              problemNumber: 2,
+            },
+            {
+              childAnswer: '중간 원반을 보조 기둥으로 이동',
+              correctAnswer: '중간 원반을 보조 기둥으로 이동',
+              isCorrect: true,
+              problem: '중간 목표 기둥 설정하기',
+              problemNumber: 3,
+            },
+            {
+              childAnswer: '큰 원반 위에 작은 원반 올리기',
+              correctAnswer: '큰 원반을 목표 기둥으로 이동',
+              isCorrect: false,
+              problem: '큰 원반 이동 전 필요한 단계 고르기',
+              problemNumber: 4,
+            },
+            {
+              childAnswer: '작은 원반을 목표 기둥으로 이동',
+              correctAnswer: '작은 원반을 목표 기둥으로 이동',
+              isCorrect: true,
+              problem: '마지막 원반 정리 순서 선택',
+              problemNumber: 5,
+            },
+          ],
           area: '문제해결',
           areaId: 'problem-solving',
-          childAnswer: '큰 원반을 먼저 이동',
-          correctAnswer: '작은 원반 이동 후 큰 원반 이동',
           correctRateScore: '정오답률 80점',
           game: '하노이탑',
-          isCorrect: false,
-          problem: '규칙 전환 문항: 작은 원반을 먼저 이동',
           type: 'answer',
         },
       ],
@@ -267,14 +543,47 @@ const roundGameStatsByArea = {
       insight: '도형 규칙이 두 개 이상 겹칠 때 한 규칙만 적용하는 오류가 있습니다.',
       wrongItems: [
         {
+          answers: [
+            {
+              childAnswer: '행 규칙과 열 규칙을 모두 만족하는 도형',
+              correctAnswer: '행 규칙과 열 규칙을 모두 만족하는 도형',
+              isCorrect: true,
+              problem: '행 규칙과 열 규칙을 동시에 적용하는 문항',
+              problemNumber: 1,
+            },
+            {
+              childAnswer: '행 규칙만 맞는 도형',
+              correctAnswer: '행 규칙과 열 규칙을 모두 만족하는 도형',
+              isCorrect: false,
+              problem: '두 규칙이 겹치는 매트릭스 빈칸 고르기',
+              problemNumber: 2,
+            },
+            {
+              childAnswer: '모양 회전 규칙 도형',
+              correctAnswer: '모양 회전 규칙 도형',
+              isCorrect: true,
+              problem: '회전 방향 규칙 적용하기',
+              problemNumber: 3,
+            },
+            {
+              childAnswer: '색 변화 규칙만 맞는 도형',
+              correctAnswer: '색 변화와 개수 변화가 모두 맞는 도형',
+              isCorrect: false,
+              problem: '색과 개수 규칙을 함께 적용하기',
+              problemNumber: 4,
+            },
+            {
+              childAnswer: '대칭 축이 맞는 도형',
+              correctAnswer: '대칭 축이 맞는 도형',
+              isCorrect: true,
+              problem: '도형 대칭 규칙 찾기',
+              problemNumber: 5,
+            },
+          ],
           area: '문제해결',
           areaId: 'problem-solving',
-          childAnswer: '행 규칙만 맞는 도형',
-          correctAnswer: '행 규칙과 열 규칙을 모두 만족하는 도형',
           correctRateScore: '정오답률 66점',
           game: '레이븐의 점진적 매트릭스',
-          isCorrect: false,
-          problem: '행 규칙과 열 규칙을 동시에 적용하는 문항',
           type: 'answer',
         },
       ],

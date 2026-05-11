@@ -37,6 +37,7 @@ export type {
   RoundGameStats,
   RoundScoreTrendDatum,
   RoundStatsAreaId,
+  WrongGameAnswer,
   WrongGameItem,
 } from './model/roundStats';
 export {
