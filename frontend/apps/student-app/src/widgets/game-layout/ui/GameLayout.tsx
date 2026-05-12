@@ -539,13 +539,13 @@ const styles = StyleSheet.create({
   },
   guideSunImage: {
     aspectRatio: 1,
-    height: '84%',
+    height: '180%',
     marginRight: 0,
   },
   guideTextBanner: {
     flex: 1,
-    height: '74%',
-    maxWidth: 720,
+    height: '100%',
+    maxWidth: 1200,
     position: 'relative',
   },
   guideBannerImage: {
