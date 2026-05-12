@@ -55,6 +55,10 @@ type GameLayoutTimerConfig = GameLayoutTimerState;
 
 const MAIN_ROUTE = '/main' as Href;
 const COMPLETE_ROUTE = '/complete' as Href;
+const REWARD_STAMP_ROUTE = {
+  params: { mode: 'stamp' },
+  pathname: '/reward',
+} as const;
 const SHOW_DEBUG_SKIP_BUTTON = true;
 const KOREAN_TEXT = {
   completeBody: '이 영역의 게임을 마쳤어요.',
@@ -95,6 +99,7 @@ export function GameLayout({
   const isPlayableArea = isTrainingAreaPlayable(areaId);
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
+  const hasNavigatedAfterCompletionRef = useRef(false);
   const layoutSkin = skin ?? area.skin;
   const totalDurationMs = normalizeTimerDuration(totalTimer?.durationMs);
   const totalRemainingMs = useCountdownTimer(totalTimer);
@@ -165,7 +170,8 @@ export function GameLayout({
 
       const target = completeTrainingArea(areaId);
 
-      router.replace(target.status === 'all-complete' ? COMPLETE_ROUTE : MAIN_ROUTE);
+      hasNavigatedAfterCompletionRef.current = true;
+      router.replace(target.status === 'all-complete' ? REWARD_STAMP_ROUTE : MAIN_ROUTE);
     } catch (error) {
       console.error('[student-app] failed to submit game results', {
         areaId,
@@ -173,14 +179,16 @@ export function GameLayout({
       });
       setCompletionError(KOREAN_TEXT.resultSaveError);
     } finally {
-      setIsCompleting(false);
+      if (!hasNavigatedAfterCompletionRef.current) {
+        setIsCompleting(false);
+      }
     }
   };
 
   const handleDebugSkipPress = () => {
     const target = completeTrainingArea(areaId);
 
-    router.replace(target.status === 'all-complete' ? COMPLETE_ROUTE : MAIN_ROUTE);
+    router.replace(target.status === 'all-complete' ? REWARD_STAMP_ROUTE : MAIN_ROUTE);
   };
 
   if ((activeGameId && !activeGame) || flowState?.completedAt || !isPlayableArea) {
