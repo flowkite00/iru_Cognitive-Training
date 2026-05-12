@@ -21,8 +21,17 @@ export type ApiResponse<T> =
 export type AssistantQueryRequest = {
   childId: number;
   childName: string;
+  contextType?:
+    | 'RECENT_SUMMARY'
+    | 'DATE_SUMMARY'
+    | 'WRONG_PROBLEMS'
+    | 'PERIOD_TREND'
+    | 'GROWTH_COMPARISON'
+    | 'LEVEL_RECOMMENDATION';
   date?: string;
+  fromDate?: string;
   question: string;
+  toDate?: string;
 };
 
 export type AssistantEvidence = {
@@ -42,7 +51,10 @@ export type AssistantSession = {
 
 export type AssistantQueryResponse = {
   answer: string;
+  contextType?: string | null;
   evidence: AssistantEvidence[];
+  fromDate?: string | null;
   sessions: AssistantSession[];
   source: 'llm' | 'fallback' | string;
+  toDate?: string | null;
 };
