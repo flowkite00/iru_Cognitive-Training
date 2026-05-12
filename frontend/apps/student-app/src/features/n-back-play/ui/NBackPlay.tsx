@@ -1,6 +1,5 @@
 import {
   Animated,
-  ImageBackground,
   Pressable,  Text,
   View,
 } from 'react-native';
@@ -55,7 +54,6 @@ export function NBackPlay({
   snackScale,
   startGame,
   startPractice,
-  backgroundImage,
 }: NBackPlayProps) {
   if (phase === 'finished') {
     return <View style={styles.playAreaContent} />;
@@ -74,12 +72,7 @@ export function NBackPlay({
   }
 
   return (
-    <ImageBackground
-      imageStyle={styles.backgroundImage}
-      resizeMode="cover"
-      source={backgroundImage}
-      style={styles.playAreaContent}
-    >
+    <View style={styles.playAreaContent}>
       <View style={styles.overlay}>
         <View style={styles.instructionWrap}>
           <Text style={styles.backLevelText}>{currentBackLevel}-BACK</Text>
@@ -131,7 +124,7 @@ export function NBackPlay({
           </View>
         </View>
       ) : null}
-    </ImageBackground>
+    </View>
   );
 }
 
