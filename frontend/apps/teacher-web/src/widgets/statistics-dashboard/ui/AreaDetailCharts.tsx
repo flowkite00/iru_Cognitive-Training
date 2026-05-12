@@ -74,6 +74,13 @@ const domainIdByAreaId: Record<AreaId, number> = {
   'problem-solving': 4,
 };
 
+const difficultyTransitionStrokeByLevel = {
+  2: '#d2aa55',
+  3: 'rgb(25 25 25 / 0.38)',
+  4: 'rgb(25 25 25 / 0.46)',
+  5: 'rgb(25 25 25 / 0.54)',
+} as const;
+
 type AreaRoundTooltipProps = {
   active?: boolean;
   label?: string | number;
@@ -192,6 +199,10 @@ export function AreaDetailCharts({ areaId, childId, onBack }: AreaDetailChartsPr
         ? toAreaDetailData(currentStatistics)
         : buildAreaDetailData(areaId, activeGame),
     [activeGame, areaId, currentStatistics],
+  );
+  const difficultyTransitions = useMemo(
+    () => getAreaDifficultyTransitions(areaId, activeGame),
+    [activeGame, areaId],
   );
   const robustSummary = useMemo(() => buildAreaRobustSummary(chartData), [chartData]);
   const gameFilterLabelById = useMemo(
