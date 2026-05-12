@@ -11,8 +11,8 @@ import {
   Tabs,
   TabsContent,
 } from '@/shared/ui/primitives/tabs';
-import { AreaNavigation, useStatisticsDashboard } from '@/widgets/statistics-dashboard';
 import { AiAssistantChat } from '@/widgets/ai-assistant-chat';
+import { AreaNavigation, useStatisticsDashboard } from '@/widgets/statistics-dashboard';
 import { TrainingCalendarCard } from '@/widgets/training-calendar';
 
 const AreaDetailCharts = lazy(() =>
@@ -53,7 +53,7 @@ function StatisticsPanelFallback() {
 
 export function OverallStatisticsPage({ onBackToLogin }: OverallStatisticsPageProps) {
   const childManagement = useChildManagement();
-  const statisticsDashboard = useStatisticsDashboard();
+  const statisticsDashboard = useStatisticsDashboard(childManagement.selectedChildApiId);
 
   if (childManagement.isChildListOpen) {
     return (
@@ -126,10 +126,12 @@ export function OverallStatisticsPage({ onBackToLogin }: OverallStatisticsPagePr
                 <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
               </div>
 
-              <AiAssistantChat
-                childId={childManagement.selectedChildApiId}
-                childName={childManagement.selectedChildName}
-              />
+              {childManagement.selectedChildApiId !== null && (
+                <AiAssistantChat
+                  childId={childManagement.selectedChildApiId}
+                  childName={childManagement.selectedChildName}
+                />
+              )}
 
               <AreaNavigation
                 activeArea={statisticsDashboard.activeArea}
@@ -169,6 +171,7 @@ export function OverallStatisticsPage({ onBackToLogin }: OverallStatisticsPagePr
             <Suspense fallback={<StatisticsPanelFallback />}>
               <AreaDetailCharts
                 areaId={statisticsDashboard.activeArea}
+                childId={childManagement.selectedChildApiId}
                 onBack={statisticsDashboard.onCloseAreaDetail}
               />
             </Suspense>

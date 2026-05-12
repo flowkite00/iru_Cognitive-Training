@@ -4,10 +4,12 @@ import com.ssafy.s201.lru.counselor.application.CounselorChildService;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.ChildDetailResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.ChildListResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.CreateChildRequest;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.DeleteTemporarySerialResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.IssueTemporarySerialRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.TemporarySerialResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.UpdateChildRequest;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -77,5 +79,13 @@ public class CounselorChildController {
             HttpServletRequest httpServletRequest
     ) {
         return service.issueTemporarySerial(childId, request, httpServletRequest);
+    }
+
+    @DeleteMapping("/{childId}/temporary-serial")
+    public DeleteTemporarySerialResponse deleteTemporarySerial(
+            @PathVariable Long childId,
+            HttpServletRequest httpServletRequest
+    ) {
+        return service.deleteTemporarySerial(childId, httpServletRequest);
     }
 }

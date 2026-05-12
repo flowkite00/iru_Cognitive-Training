@@ -19,4 +19,9 @@ export type AuthSession = {
   user: AuthUser;
 };
 
-export type AuthErrorCode = 'DUPLICATED_ID' | 'INVALID_CREDENTIALS' | 'MISSING_ACCOUNT';
+export type AuthErrorCode =
+  | 'DUPLICATED_ID'
+  | 'INVALID_CREDENTIALS'
+  | 'MISSING_ACCOUNT'
+  | 'NETWORK_ERROR'
+  | 'VALIDATION_ERROR';

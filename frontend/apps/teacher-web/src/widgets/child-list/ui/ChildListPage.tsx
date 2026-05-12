@@ -7,6 +7,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Trash2,
   X,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
@@ -28,9 +29,11 @@ import { Button as ShadButton } from '@/shared/ui/primitives/button';
 import './ChildListPage.css';
 
 type ChildListPageProps = {
+  errorMessage: string;
   expandedChildId: string | null;
   formMode: ChildProfileModalMode;
   formValues: ChildFormValues;
+  isLoading: boolean;
   isModalOpen: boolean;
   isSerialModalOpen: boolean;
   onChangeForm: (field: keyof ChildFormValues, value: string) => void;
@@ -38,6 +41,7 @@ type ChildListPageProps = {
   onCloseModal: () => void;
   onCloseSerialModal: () => void;
   onCreateChild: () => void;
+  onDeleteSerial: (childId: string) => void;
   onEditChild: (child: ChildProfile) => void;
   onOpenDashboard: (childId: string) => void;
   onOpenSerialModal: (child: ChildProfile) => void;
@@ -66,6 +70,8 @@ function TemporarySerialModal({
   onSubmit,
   values,
 }: TemporarySerialModalProps) {
+  const dateRange = getTemporarySerialDateRange();
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     onSubmit();
@@ -101,26 +107,14 @@ function TemporarySerialModal({
         <form className="temporary-serial-modal__body" onSubmit={handleSubmit}>
           <div className="temporary-serial-settings-box">
             <label className="temporary-serial-field">
-              <span>임시 시리얼 번호 설정</span>
-              <input
-                autoFocus
-                onChange={(event) => onChange('serialNumber', event.target.value)}
-                placeholder="LRU-0526-1842"
-                required
-                type="text"
-                value={values.serialNumber}
-              />
-            </label>
-
-            <label className="temporary-serial-field">
               <span>유효기간</span>
               <input
-                inputMode="numeric"
+                autoFocus
+                max={dateRange.max}
+                min={dateRange.min}
                 onChange={(event) => onChange('serialValidUntil', event.target.value)}
-                pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"
-                placeholder="2026-06-30"
                 required
-                type="text"
+                type="date"
                 value={values.serialValidUntil}
               />
             </label>
@@ -138,10 +132,35 @@ function TemporarySerialModal({
   );
 }
 
+function getTemporarySerialDateRange() {
+  const today = new Date();
+
+  return {
+    max: formatDateInput(addDays(today, 3)),
+    min: formatDateInput(addDays(today, 1)),
+  };
+}
+
+function addDays(value: Date, days: number) {
+  const nextDate = new Date(value.getFullYear(), value.getMonth(), value.getDate());
+  nextDate.setDate(nextDate.getDate() + days);
+  return nextDate;
+}
+
+function formatDateInput(value: Date) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const date = String(value.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${date}`;
+}
+
 export function ChildListPage({
+  errorMessage,
   expandedChildId,
   formMode,
   formValues,
+  isLoading,
   isModalOpen,
   isSerialModalOpen,
   onChangeForm,
@@ -149,6 +168,7 @@ export function ChildListPage({
   onCloseModal,
   onCloseSerialModal,
   onCreateChild,
+  onDeleteSerial,
   onEditChild,
   onOpenDashboard,
   onOpenSerialModal,
@@ -211,7 +231,13 @@ export function ChildListPage({
             <span>최근 등록일 기준</span>
           </div>
 
-          <div className="child-list-stack">
+          {errorMessage ? (
+            <div className="child-empty-state" role="alert">
+              {errorMessage}
+            </div>
+          ) : null}
+
+          <div className="child-list-stack" aria-busy={isLoading}>
             {filteredProfiles.map((profile) => {
               const isActive = profile.id === expandedChildId;
 
@@ -299,6 +325,17 @@ export function ChildListPage({
                           <KeyRound aria-hidden="true" />
                           임시 시리얼 발급
                         </ShadButton>
+                        {profile.serialNumber ? (
+                          <ShadButton
+                            className="child-delete-serial-button"
+                            onClick={() => onDeleteSerial(profile.id)}
+                            type="button"
+                            variant="outline"
+                          >
+                            <Trash2 aria-hidden="true" />
+                            임시 시리얼 폐기
+                          </ShadButton>
+                        ) : null}
                         <ShadButton onClick={() => onOpenDashboard(profile.id)} type="button">
                           대시보드로
                         </ShadButton>
@@ -310,7 +347,7 @@ export function ChildListPage({
             })}
           </div>
 
-          {filteredProfiles.length === 0 ? (
+          {!isLoading && !errorMessage && filteredProfiles.length === 0 ? (
             <div className="child-empty-state" role="status">
               검색 결과가 없습니다. 새 아이를 생성하거나 검색어를 다시 확인하세요.
             </div>

@@ -1,7 +1,12 @@
 import { ArrowLeft } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 
+import {
+  getTrainingSessionProblemGraph,
+  type TrainingSessionProblemGraphPoint,
+  type TrainingSessionProblemGraphResponse,
+} from '../api';
 import { areaTabs } from '../model/navigation';
 
 import {
@@ -38,6 +43,13 @@ import {
 
 
 import './RoundStatisticsDashboard.css';
+
+const domainIdByAreaId: Record<AreaId, number> = {
+  attention: 1,
+  language: 3,
+  memory: 2,
+  'problem-solving': 4,
+};
 
 const roundScoreChartConfig = {
   attentionScore: {
@@ -108,6 +120,10 @@ function getReportCards(analysis: AiAnalysisDashboard | null): AiReportItem[] {
 }
 
 function getAverageScore(roundStats: RoundGameStats, dataKey: ChartLineDataKey) {
+  if (roundStats.trend.length === 0) {
+    return 0;
+  }
+
   const total = roundStats.trend.reduce((sum, item) => sum + (item[dataKey] ?? 0), 0);
 
   return Math.round(total / roundStats.trend.length);
@@ -119,7 +135,11 @@ type RoundScoreChartCardProps = {
   selectedDate: Date;
 };
 
-function RoundScoreChartCard({ difficulty, roundStats, selectedDate }: RoundScoreChartCardProps) {
+function RoundScoreChartCard({
+  difficulty,
+  roundStats,
+  selectedDate,
+}: RoundScoreChartCardProps) {
   const [chartMode, setChartMode] = useState<RoundChartMode>('both');
   const seriesKeys: ChartLineDataKey[] =
     chartMode === 'attention'
@@ -139,6 +159,10 @@ function RoundScoreChartCard({ difficulty, roundStats, selectedDate }: RoundScor
       : chartMode === 'reaction'
         ? `${getAverageScore(roundStats, 'reactionSpeed')}점`
         : `집중 ${getAverageScore(roundStats, 'attentionScore')}점 · 반응 ${getAverageScore(roundStats, 'reactionSpeed')}점`;
+  const primaryLabel = roundStats.summaryPrimaryLabel ?? '정오답률';
+  const primaryValue = roundStats.summaryPrimaryValue ?? `${roundStats.averageScore}점`;
+  const secondaryLabel = roundStats.summarySecondaryLabel ?? '완료율';
+  const secondaryValue = roundStats.summarySecondaryValue ?? `${roundStats.completionRate}%`;
 
   return (
     <Card className="model-card round-stat-card" aria-label="회차 통계 그래프">
@@ -150,9 +174,7 @@ function RoundScoreChartCard({ difficulty, roundStats, selectedDate }: RoundScor
           <CardTitle className="round-card-title">{chartTitle}</CardTitle>
         </div>
         <CardAction>
-          <Badge className="round-score-badge" variant="outline">
-            {scoreLabel}
-          </Badge>
+          <Badge className="round-score-badge" variant="outline">{scoreLabel}</Badge>
         </CardAction>
       </CardHeader>
       <CardContent className="round-stat-content">
@@ -179,12 +201,12 @@ function RoundScoreChartCard({ difficulty, roundStats, selectedDate }: RoundScor
         </ToggleGroup>
         <div className="round-stat-summary">
           <div>
-            <span>정오답률</span>
-            <strong>{roundStats.averageScore}점</strong>
+            <span>{primaryLabel}</span>
+            <strong>{primaryValue}</strong>
           </div>
           <div>
-            <span>완료율</span>
-            <strong>{roundStats.completionRate}%</strong>
+            <span>{secondaryLabel}</span>
+            <strong>{secondaryValue}</strong>
           </div>
           <p>{roundStats.insight}</p>
         </div>
@@ -230,32 +252,69 @@ function WrongGameDetail({ item }: { item: WrongGameItem }) {
         <li className="wrong-game-answer-row" key={`${item.game}-${answer.problemNumber}`}>
           <div className="wrong-game-answer-row__header">
             <span>{answer.problemNumber}번 문제</span>
-            <Badge
-              className={`wrong-game-result-badge ${
-                answer.isCorrect ? 'is-correct' : 'is-wrong'
-              }`}
-              variant="outline"
-            >
-              {answer.isCorrect ? '정답' : '오답'}
-            </Badge>
+            {typeof answer.isCorrect === 'boolean' ? (
+              <Badge
+                className={`wrong-game-result-badge ${
+                  answer.isCorrect ? 'is-correct' : 'is-wrong'
+                }`}
+                variant="outline"
+              >
+                {answer.isCorrect ? '정답' : '오답'}
+              </Badge>
+            ) : (
+              <Badge className="wrong-game-result-badge is-correct" variant="outline">
+                풀이 기록
+              </Badge>
+            )}
           </div>
           <dl className="wrong-game-answer-grid" aria-label={`${answer.problemNumber}번 문항 정보`}>
-            <div className={answer.isCorrect ? 'is-correct' : 'is-wrong'}>
-              <dt>정오답 여부</dt>
-              <dd>{answer.isCorrect ? '정답' : '오답'}</dd>
-            </div>
-            <div>
-              <dt>문제</dt>
-              <dd>{answer.problem}</dd>
-            </div>
-            <div>
-              <dt>아이가 고른 것</dt>
-              <dd>{answer.childAnswer}</dd>
-            </div>
-            <div>
-              <dt>정답</dt>
-              <dd>{answer.correctAnswer}</dd>
-            </div>
+            {answer.problemResultId !== undefined ? (
+              <>
+                <div>
+                  <dt>문제 결과 ID</dt>
+                  <dd>{answer.problemResultId}</dd>
+                </div>
+                <div>
+                  <dt>문제 ID</dt>
+                  <dd>{answer.problemId ?? '-'}</dd>
+                </div>
+                <div>
+                  <dt>집중도</dt>
+                  <dd>{formatScore(answer.attentionScore)}점</dd>
+                </div>
+                <div>
+                  <dt>반응속도</dt>
+                  <dd>{formatReactionMs(answer.reactionMs)}</dd>
+                </div>
+                <div>
+                  <dt>풀이 시간</dt>
+                  <dd>{formatReactionMs(answer.durationMs)}</dd>
+                </div>
+                <div>
+                  <dt>제출 시각</dt>
+                  <dd>{formatTimestamp(answer.submittedAt)}</dd>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={answer.isCorrect ? 'is-correct' : 'is-wrong'}>
+                  <dt>정오답 여부</dt>
+                  <dd>{answer.isCorrect ? '정답' : '오답'}</dd>
+                </div>
+                <div>
+                  <dt>문제</dt>
+                  <dd>{answer.problem}</dd>
+                </div>
+                <div>
+                  <dt>아이가 고른 것</dt>
+                  <dd>{answer.childAnswer}</dd>
+                </div>
+                <div>
+                  <dt>정답</dt>
+                  <dd>{answer.correctAnswer}</dd>
+                </div>
+              </>
+            )}
           </dl>
         </li>
       ))}
@@ -318,29 +377,88 @@ function WrongGameCard({ items }: { items: readonly WrongGameItem[] }) {
 type RoundStatisticsDashboardProps = {
   aiAnalysis: AiAnalysisDashboard | null;
   aiError: string;
+  childId: number | null;
   difficultySettings: DifficultySettingState;
   isAiLoading: boolean;
   onBack: () => void;
   selectedDate: Date;
+  trainingSessionId: number | null;
 };
 
 export function RoundStatisticsDashboard({
   aiAnalysis,
   aiError,
+  childId,
   difficultySettings,
   isAiLoading,
   onBack,
   selectedDate,
+  trainingSessionId,
 }: RoundStatisticsDashboardProps) {
   const [activeRoundArea, setActiveRoundArea] = useState<AreaId>(areaTabs[0].id);
+  const [problemGraphs, setProblemGraphs] = useState<{
+    attention: TrainingSessionProblemGraphResponse;
+    reaction: TrainingSessionProblemGraphResponse;
+  } | null>(null);
+  const [problemGraphError, setProblemGraphError] = useState('');
   const attentionQuality = aiAnalysis?.attentionQuality;
   const reportCards = getReportCards(aiAnalysis);
   const activeGame = difficultySettings[activeRoundArea].game;
   const activeDifficulty = difficultySettings[activeRoundArea].difficulty;
+  const activeProblemGraphs =
+    childId !== null && trainingSessionId !== null ? problemGraphs : null;
+  const visibleProblemGraphError =
+    childId === null
+      ? ''
+      : trainingSessionId === null
+        ? '선택한 날짜의 훈련 세션을 찾지 못했습니다.'
+        : problemGraphError;
   const roundStats = useMemo(
-    () => buildRoundGameStats(activeRoundArea, activeGame, activeDifficulty),
-    [activeDifficulty, activeGame, activeRoundArea],
+    () =>
+      activeProblemGraphs
+        ? toRoundGameStats(
+            activeProblemGraphs.attention,
+            activeProblemGraphs.reaction,
+            activeRoundArea,
+          )
+        : buildRoundGameStats(activeRoundArea, activeGame, activeDifficulty),
+    [activeDifficulty, activeGame, activeProblemGraphs, activeRoundArea],
   );
+  const latestDifficulty = activeDifficulty;
+
+  useEffect(() => {
+    if (childId === null || trainingSessionId === null) {
+      return;
+    }
+
+    let isMounted = true;
+
+    Promise.all([
+      getTrainingSessionProblemGraph(trainingSessionId, domainIdByAreaId[activeRoundArea], undefined, 1),
+      getTrainingSessionProblemGraph(trainingSessionId, domainIdByAreaId[activeRoundArea], undefined, 2),
+    ])
+      .then(([attentionGraph, reactionGraph]) => {
+        if (isMounted) {
+          setProblemGraphs({
+            attention: attentionGraph,
+            reaction: reactionGraph,
+          });
+          setProblemGraphError('');
+        }
+      })
+      .catch((error: unknown) => {
+        if (isMounted) {
+          setProblemGraphs(null);
+          setProblemGraphError(
+            error instanceof Error ? error.message : '회차 통계를 불러오지 못했습니다.',
+          );
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeRoundArea, childId, trainingSessionId]);
 
   return (
     <section className="overall-dashboard round-dashboard" aria-labelledby="latest-round-title">
@@ -382,7 +500,7 @@ export function RoundStatisticsDashboard({
 
         <div className="dashboard-content dashboard-content--round">
           <RoundScoreChartCard
-            difficulty={activeDifficulty}
+            difficulty={latestDifficulty}
             roundStats={roundStats}
             selectedDate={selectedDate}
           />
@@ -406,6 +524,9 @@ export function RoundStatisticsDashboard({
               </span>
               {attentionQuality ? <span>측정 신뢰도 {attentionQuality.qualityScore}점</span> : null}
               {aiError ? <span className="round-analysis-error">{aiError}</span> : null}
+              {visibleProblemGraphError ? (
+                <span className="round-analysis-error">{visibleProblemGraphError}</span>
+              ) : null}
             </div>
 
             <div className="round-analysis-grid" aria-label="AI 분석 결과 규격">
@@ -422,4 +543,155 @@ export function RoundStatisticsDashboard({
       </section>
     </section>
   );
+}
+
+function toRoundGameStats(
+  attentionGraph: TrainingSessionProblemGraphResponse,
+  reactionGraph: TrainingSessionProblemGraphResponse,
+  areaId: AreaId,
+): RoundGameStats {
+  const mergedGames = mergeProblemGraphGames(attentionGraph, reactionGraph);
+  const allPoints = mergedGames.flatMap((game) => game.points);
+  const primaryGame = mergedGames[0];
+  const areaLabel = areaTabs.find((area) => area.id === areaId)?.label ?? '영역';
+  const averageAttention = average(
+    allPoints.map((point) => point.attentionScore).filter(isNumber),
+  );
+  const averageReaction = average(
+    allPoints.map((point) => point.reactionMs).filter(isNumber),
+  );
+  const pointCount = allPoints.length;
+
+  return {
+    averageScore: averageAttention ?? 0,
+    completionRate: pointCount > 0 ? 100 : 0,
+    focusScore: averageAttention ?? 0,
+    game: primaryGame?.gameName ?? '선택 회차',
+    insight: buildSessionInsight(averageAttention, averageReaction, pointCount),
+    summaryPrimaryLabel: '평균 집중도',
+    summaryPrimaryValue:
+      averageAttention === null ? '데이터 없음' : `${formatScore(averageAttention)}점`,
+    summarySecondaryLabel: '문항 수',
+    summarySecondaryValue: `${pointCount}개`,
+    trend: allPoints.map((point) => ({
+      attentionScore: Math.round(point.attentionScore ?? 0),
+      correctRate: Math.round(point.attentionScore ?? 0),
+      problem: String(point.orderNo),
+      reactionSpeed:
+        point.reactionMs === null ? 0 : normalizeReactionMs(point.reactionMs),
+    })),
+    wrongItems: buildWrongItems(mergedGames, areaId, areaLabel, averageAttention),
+  };
+}
+
+function buildSessionInsight(
+  averageAttention: number | null,
+  averageReaction: number | null,
+  pointCount: number,
+) {
+  if (averageAttention === null && averageReaction === null) {
+    return '선택한 회차의 문항별 그래프 데이터가 아직 부족합니다.';
+  }
+
+  return `선택한 회차에서 총 ${pointCount}개 문항을 기록했고 평균 집중도 ${formatScore(
+    averageAttention,
+  )}점, 평균 반응속도 ${formatReactionMs(averageReaction)}입니다.`;
+}
+
+function buildWrongItems(
+  games: ReturnType<typeof mergeProblemGraphGames>,
+  areaId: AreaId,
+  areaLabel: string,
+  averageAttention: number | null,
+): readonly WrongGameItem[] {
+  return (games.length > 0 ? games : [{ gameName: '선택 회차', points: [] }]).map((game) => ({
+    answers: game.points.map((point) => ({
+      attentionScore: point.attentionScore,
+      durationMs: point.durationMs,
+      problem: point.problemId === null ? undefined : `문제 ID ${point.problemId}`,
+      problemId: point.problemId,
+      problemNumber: point.orderNo,
+      problemResultId: point.problemResultId,
+      reactionMs: point.reactionMs,
+      submittedAt: point.submittedAt,
+    })),
+    area: areaLabel,
+    areaId,
+    correctRateScore: `집중도 ${formatScore(averageAttention)}점`,
+    game: game.gameName,
+    type: 'answer',
+  }));
+}
+
+function mergeProblemGraphGames(
+  attentionGraph: TrainingSessionProblemGraphResponse,
+  reactionGraph: TrainingSessionProblemGraphResponse,
+) {
+  return attentionGraph.games.map((attentionGame) => {
+    const reactionGame = reactionGraph.games.find(
+      (item) => item.sessionGameId === attentionGame.sessionGameId,
+    );
+
+    return {
+      ...attentionGame,
+      points: attentionGame.points.map((attentionPoint) => ({
+        attentionScore: attentionPoint.score,
+        durationMs: attentionPoint.durationMs,
+        orderNo: attentionPoint.orderNo ?? 0,
+        problemId: attentionPoint.problemId,
+        problemResultId: attentionPoint.problemResultId,
+        reactionMs: findReactionPointScore(reactionGame?.points ?? [], attentionPoint),
+        submittedAt: attentionPoint.submittedAt,
+      })),
+    };
+  });
+}
+
+function findReactionPointScore(
+  reactionPoints: TrainingSessionProblemGraphPoint[],
+  attentionPoint: TrainingSessionProblemGraphPoint,
+) {
+  const matchedPoint = reactionPoints.find(
+    (point) =>
+      point.problemResultId === attentionPoint.problemResultId ||
+      point.orderNo === attentionPoint.orderNo,
+  );
+
+  return matchedPoint?.score ?? null;
+}
+
+function average(values: number[]) {
+  if (values.length === 0) {
+    return null;
+  }
+
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function isNumber(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function formatScore(value: number | null | undefined) {
+  return Math.round(value ?? 0);
+}
+
+function formatReactionMs(value: number | null | undefined) {
+  return value == null ? '데이터 없음' : `${Math.round(value)}ms`;
+}
+
+function formatTimestamp(value: string | null | undefined) {
+  if (!value) {
+    return '-';
+  }
+
+  return value.replace('T', ' ').slice(0, 16);
+}
+
+function normalizeReactionMs(value: number | null | undefined) {
+  if (value == null) {
+    return 0;
+  }
+
+  return Math.max(0, Math.min(100, Math.round(100 - value / 10)));
 }

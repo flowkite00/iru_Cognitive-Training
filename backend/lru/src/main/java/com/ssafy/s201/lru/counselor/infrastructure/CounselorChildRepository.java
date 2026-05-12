@@ -2,6 +2,7 @@ package com.ssafy.s201.lru.counselor.infrastructure;
 
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.ChildDetailResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.ChildSummaryResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.DeleteTemporarySerialResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.TemporarySerialResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -330,6 +331,42 @@ public class CounselorChildRepository {
                 .addValue("expiresAt", expiresAt);
 
         return jdbcTemplate.query(sql, params, (rs, rowNum) -> toTemporarySerialResponse(rs))
+                .stream()
+                .findFirst();
+    }
+
+    public Optional<DeleteTemporarySerialResponse> deleteActiveTemporarySerial(long childId) {
+        String sql = """
+                WITH deleted AS (
+                    DELETE FROM public.child_temp_serials
+                    WHERE temp_serial_id = (
+                        SELECT temp_serial_id
+                        FROM public.child_temp_serials
+                        WHERE child_id = :childId
+                          AND status = 'ACTIVE'
+                          AND revoked_at IS NULL
+                          AND expires_at > now()
+                        ORDER BY created_at DESC, temp_serial_id DESC
+                        LIMIT 1
+                    )
+                    RETURNING temp_serial_id, child_id
+                )
+                SELECT
+                    temp_serial_id,
+                    child_id,
+                    now()::timestamp AS revoked_at
+                FROM deleted
+                """;
+
+        return jdbcTemplate.query(
+                        sql,
+                        new MapSqlParameterSource("childId", childId),
+                        (rs, rowNum) -> new DeleteTemporarySerialResponse(
+                                rs.getLong("temp_serial_id"),
+                                rs.getLong("child_id"),
+                                localDateTime(rs, "revoked_at")
+                        )
+                )
                 .stream()
                 .findFirst();
     }
