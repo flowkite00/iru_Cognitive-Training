@@ -2,12 +2,12 @@ import { Image } from 'expo-image';
 import { useEffect, useMemo } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
 
-import grassStageImage from '@/assets/images/games/attention/grass_stage.png';
-import magicHatBackImage from '@/assets/images/games/attention/magic_hat_back.png';
-import magicHatFrontImage from '@/assets/images/games/attention/magic_hat_front.png';
-import rabbitImage from '@/assets/images/games/attention/rabbit_idle.png';
-import skyImage from '@/assets/images/games/attention/sky.png';
-import wolfImage from '@/assets/images/games/attention/wolf_idle.png';
+import grassStageImage from '@/assets/images/go-nogo/grass_stage.png';
+import magicHatBackImage from '@/assets/images/go-nogo/magic_hat_back.png';
+import magicHatFrontImage from '@/assets/images/go-nogo/magic_hat_front.png';
+import rabbitImage from '@/assets/images/go-nogo/rabbit_idle.png';
+import skyImage from '@/assets/images/go-nogo/sky.png';
+import wolfImage from '@/assets/images/go-nogo/wolf_idle.png';
 
 import { styles } from './GoNoGoPlay.styles';
 import type { UseGoNoGoPlayResult } from '../model/useGoNoGoPlay';

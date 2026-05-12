@@ -7,9 +7,9 @@ export const styles = StyleSheet.create({
   },
   instructionText: {
     color: '#242424',
-    fontSize: 23,
+    fontSize: 25,
     fontWeight: '900',
-    lineHeight: 31,
+    lineHeight: 34,
     textAlign: 'center',
   },
   instructionPanel: {
@@ -26,7 +26,7 @@ export const styles = StyleSheet.create({
     alignSelf: 'center',
     alignItems: 'center',
     position: 'absolute',
-    top: '3%',
+    top: 104,
     zIndex: 2,
   },
   backLevelBadge: {
@@ -43,8 +43,11 @@ export const styles = StyleSheet.create({
   },
   backLevelText: {
     color: '#242424',
-    fontSize: 21,
+    fontSize: 24,
     fontWeight: '900',
+    lineHeight: 31,
+    marginBottom: 4,
+    textAlign: 'center',
   },
   introAreaText: {
     color: '#6b9d3e',
@@ -194,14 +197,19 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   snackImage: {
-    height: 220,
+    height: 560,
     resizeMode: 'contain',
-    width: 220,
+    width: 560,
   },
   snackPressable: {
     alignItems: 'center',
     justifyContent: 'center',
-    transform: [{ translateX: 6 }],
+    left: '50%',
+    marginLeft: -280,
+    minHeight: 560,
+    minWidth: 620,
+    position: 'absolute',
+    top: 70,
   },
   snackPressed: {
     opacity: 1,
@@ -209,8 +217,8 @@ export const styles = StyleSheet.create({
   snackStage: {
     alignItems: 'center',
     flex: 1,
-    justifyContent: 'center',
-    paddingBottom: '6%',
+    justifyContent: 'flex-start',
+    position: 'relative',
     width: '100%',
   },
   snackTouchPressed: {
@@ -256,7 +264,8 @@ export const styles = StyleSheet.create({
     lineHeight: 26,
     textAlign: 'center',
   },
-  storeImage: {
-    transform: [{ scaleX: 1.16 }, { scaleY: 1.09 }, { translateY: 20 }],
+  backgroundImage: {
+    height: '100%',
+    width: '100%',
   },
 });

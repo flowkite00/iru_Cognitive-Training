@@ -11,6 +11,7 @@ import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import nightImage from '@/assets/images/star-position/night.png';
 import yellowStarImage from '@/assets/images/star-position/yellow-star.png';
 import starPositionCorrectAudio from '@/assets/sounds/practice/star-position/correct.mp3';
 import starPositionMemorizeGuideAudio from '@/assets/sounds/practice/star-position/memorize-guide.mp3';
@@ -18,7 +19,7 @@ import starPositionRecallGuideAudio from '@/assets/sounds/practice/star-position
 import starPositionWrongAudio from '@/assets/sounds/practice/star-position/wrong.mp3';
 import { GameLayout } from '@/src/widgets/game-layout';
 
-import { styles } from './StarPositionMemoryPlay.styles';
+import { styles } from './StarPositionMemoryShared.styles';
 
 type PracticePhase = 'memorize' | 'recall' | 'feedback' | 'complete';
 type PracticeInstructionKey = 'memorize' | 'recall';
@@ -102,6 +103,8 @@ export function StarPositionMemoryPracticeScreen() {
       : null;
   const expectedSlotIndex = PRACTICE_TARGET_SLOT_INDICES[selectedSlotIndices.length];
   const remainingCount = phase === 'complete' ? 0 : 1;
+  const shouldShowPlayBackground =
+    phase === 'memorize' || phase === 'recall' || phase === 'feedback';
 
   const returnToGame = useCallback(() => {
     router.replace(STAR_POSITION_GAME_ROUTE);
@@ -318,7 +321,11 @@ export function StarPositionMemoryPracticeScreen() {
     >
       <View style={styles.gameShell}>
         <View style={styles.boardFrame}>
-          {phase === 'memorize' || phase === 'recall' || phase === 'feedback' ? (
+          {shouldShowPlayBackground ? (
+            <Image contentFit="cover" source={nightImage} style={styles.nightBackground} />
+          ) : null}
+
+          {shouldShowPlayBackground ? (
             <>
               <Text style={styles.guideText}>
                 {phase === 'memorize'

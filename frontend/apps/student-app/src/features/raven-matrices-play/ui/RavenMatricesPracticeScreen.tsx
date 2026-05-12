@@ -21,7 +21,7 @@ import ravenWrongAudio from '@/assets/sounds/practice/raven-matrices/wrong.mp3';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { RavenMatricesPlay } from './RavenMatricesPlay';
-import { styles } from './RavenMatricesPlay.styles';
+import { styles } from './RavenMatricesShared.styles';
 import type { RavenMatricesOption, RavenMatricesProblem } from '../model/types';
 
 type PracticePhase = 'question' | 'feedback' | 'complete';

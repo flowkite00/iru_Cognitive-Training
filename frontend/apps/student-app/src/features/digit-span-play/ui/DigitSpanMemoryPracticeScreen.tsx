@@ -8,8 +8,9 @@ import {
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, Pressable, Text, View } from 'react-native';
+import { ImageBackground, LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 
+import digitSpanBackgroundImage from '@/assets/images/digit-span/digit-span-background.png';
 import backwardAudio from '@/assets/sounds/practice/digit-span/backward-5-3.m4a';
 import backwardGuideAudio from '@/assets/sounds/practice/digit-span/backward-guide.mp3';
 import correctFeedbackAudio from '@/assets/sounds/practice/digit-span/correct.mp3';
@@ -19,7 +20,7 @@ import listenGuideAudio from '@/assets/sounds/practice/digit-span/listen-and-rem
 import retryFeedbackAudio from '@/assets/sounds/practice/digit-span/retry.mp3';
 import { GameLayout } from '@/src/widgets/game-layout';
 
-import { styles } from './DigitSpanMemoryPlay.styles';
+import { styles } from './DigitSpanMemoryShared.styles';
 import type { GameMode } from '../model/types';
 
 type PracticePhase = 'listen' | 'input' | 'feedback' | 'complete';
@@ -338,6 +339,13 @@ export function DigitSpanMemoryPracticeScreen() {
     >
       {phase !== 'complete' ? (
         <View onLayout={handleGameLayout} style={[styles.gameShell, responsiveStyles.gameShell]}>
+          <ImageBackground
+            imageStyle={styles.backgroundImage}
+            resizeMode="cover"
+            source={digitSpanBackgroundImage}
+            style={styles.backgroundLayer}
+          />
+
           <View style={[styles.board, responsiveStyles.board]}>
             <View style={[styles.practiceGuideCard, responsiveStyles.practiceGuideCard]}>
               <Text style={[styles.practiceGuideTitle, responsiveStyles.practiceGuideTitle]}>

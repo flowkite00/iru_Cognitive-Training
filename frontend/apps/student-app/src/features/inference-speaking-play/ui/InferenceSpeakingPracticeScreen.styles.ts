@@ -1,6 +1,9 @@
 import { StyleSheet } from 'react-native';
 
+import { sharedInferenceSpeakingStyles } from './InferenceSpeakingShared.styles';
+
 export const styles = StyleSheet.create({
+  ...sharedInferenceSpeakingStyles,
   actionRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -14,12 +17,6 @@ export const styles = StyleSheet.create({
     fontWeight: '800',
     marginBottom: 4,
   },
-  centerContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 36,
-  },
   clueText: {
     color: '#6b9d3e',
     fontSize: 20,
@@ -27,9 +24,6 @@ export const styles = StyleSheet.create({
     lineHeight: 29,
     marginTop: 14,
     textAlign: 'center',
-  },
-  container: {
-    flex: 1,
   },
   contentColumn: {
     alignItems: 'center',
@@ -66,11 +60,7 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
   },
   exampleCard: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 18,
-    borderWidth: 2,
+    ...sharedInferenceSpeakingStyles.promptCard,
     marginBottom: 22,
     paddingHorizontal: 28,
     paddingVertical: 22,
@@ -109,11 +99,8 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
   },
   feedbackPanel: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 18,
-    borderWidth: 2,
+    ...sharedInferenceSpeakingStyles.promptCard,
+    backgroundColor: 'rgba(255, 251, 239, 0.97)',
     paddingHorizontal: 28,
     paddingVertical: 22,
     width: 620,
@@ -127,41 +114,13 @@ export const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
     top: 0,
+    zIndex: 2,
   },
   feedbackTitle: {
     fontSize: 28,
     fontWeight: '900',
     lineHeight: 36,
     marginBottom: 8,
-    textAlign: 'center',
-  },
-  optionButton: {
-    alignItems: 'center',
-    backgroundColor: '#fff5df',
-    borderColor: '#242424',
-    borderRadius: 14,
-    borderWidth: 2,
-    justifyContent: 'center',
-    minHeight: 78,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    width: '48%',
-  },
-  optionButtonDisabled: {
-    opacity: 0.48,
-  },
-  optionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 18,
-    justifyContent: 'space-between',
-    width: '100%',
-  },
-  optionText: {
-    color: '#242424',
-    fontSize: 21,
-    fontWeight: '800',
-    lineHeight: 29,
     textAlign: 'center',
   },
   passage: {
@@ -172,79 +131,9 @@ export const styles = StyleSheet.create({
     marginBottom: 14,
     textAlign: 'center',
   },
-  pressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.98 }],
-  },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: '#242424',
-    borderColor: '#242424',
-    borderRadius: 16,
-    borderWidth: 2,
-    height: 58,
-    justifyContent: 'center',
-    paddingHorizontal: 18,
-    width: 210,
-  },
-  primaryButtonText: {
-    color: '#ffffff',
-    fontSize: 20,
-    fontWeight: '800',
-    lineHeight: 26,
-    textAlign: 'center',
-  },
-  primaryButtonDisabled: {
-    opacity: 0.48,
-  },
-  promptCard: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 18,
-    borderWidth: 2,
-    marginBottom: 18,
-    paddingHorizontal: 24,
-    paddingVertical: 20,
-    width: '100%',
-  },
-  question: {
-    color: '#5b5b5b',
-    fontSize: 21,
-    fontWeight: '800',
-    lineHeight: 32,
-    textAlign: 'center',
-  },
-  questionContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 48,
-  },
-  secondaryButton: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 16,
-    borderWidth: 2,
-    height: 58,
-    justifyContent: 'center',
-    paddingHorizontal: 18,
-    width: 210,
-  },
-  secondaryButtonText: {
-    color: '#242424',
-    fontSize: 20,
-    fontWeight: '800',
-    lineHeight: 26,
-    textAlign: 'center',
-  },
   title: {
-    color: '#242424',
-    fontSize: 34,
-    fontWeight: '900',
+    ...sharedInferenceSpeakingStyles.title,
     marginBottom: 12,
-    textAlign: 'center',
   },
   wrongOptionButton: {
     backgroundColor: '#fff1ef',

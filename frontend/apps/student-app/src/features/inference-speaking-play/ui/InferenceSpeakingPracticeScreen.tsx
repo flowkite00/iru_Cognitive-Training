@@ -8,8 +8,9 @@ import {
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ImageBackground, Pressable, Text, View } from 'react-native';
 
+import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
 import inferenceSpeakingCorrectAudio from '@/assets/sounds/practice/inference-speaking/correct.mp3';
 import inferenceSpeakingGuideAudio from '@/assets/sounds/practice/inference-speaking/guide.mp3';
 import inferenceSpeakingWrongAudio from '@/assets/sounds/practice/inference-speaking/wrong.mp3';
@@ -104,6 +105,7 @@ export function InferenceSpeakingPracticeScreen() {
   const remainingCount =
     phase === 'complete' ? 0 : Math.max(PRACTICE_QUESTIONS.length - questionIndex, 0);
   const isLastQuestion = questionIndex + 1 >= PRACTICE_QUESTIONS.length;
+  const shouldShowPlayBackground = phase === 'question' || phase === 'feedback';
 
   const returnToGame = useCallback(() => {
     router.replace(INFERENCE_SPEAKING_GAME_ROUTE);
@@ -155,7 +157,7 @@ export function InferenceSpeakingPracticeScreen() {
         isCorrect,
         message: isCorrect
           ? currentQuestion.explanation
-          : `${KOREAN_TEXT.wrongMessagePrefix} 힌트: ${currentQuestion.clue}`,
+          : `${KOREAN_TEXT.wrongMessagePrefix}\n\n힌트: ${currentQuestion.clue}`,
       });
       setIsFeedbackAudioComplete(
         isCorrect ? currentQuestion.correctAudio == null : currentQuestion.wrongAudio == null,
@@ -278,6 +280,15 @@ export function InferenceSpeakingPracticeScreen() {
       totalTimer={undefined}
     >
       <View style={styles.container}>
+        {shouldShowPlayBackground ? (
+          <ImageBackground
+            imageStyle={styles.backgroundImage}
+            resizeMode="cover"
+            source={inferenceSpeakingBackgroundImage}
+            style={styles.backgroundLayer}
+          />
+        ) : null}
+
         {(phase === 'question' || phase === 'feedback') && currentQuestion ? (
           <View style={styles.questionContent}>
             <View style={styles.contentColumn}>

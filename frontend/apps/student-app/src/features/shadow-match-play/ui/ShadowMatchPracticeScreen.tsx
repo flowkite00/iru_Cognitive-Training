@@ -9,19 +9,20 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View, type ImageSourcePropType } from 'react-native';
+import { ImageBackground, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
 
 import optionWaterdropImage from '@/assets/images/shadow/level1/option_A_waterdrop.png';
 import optionHeartImage from '@/assets/images/shadow/level1/option_B_heart.png';
 import optionSpadeImage from '@/assets/images/shadow/level1/option_C_spade.png';
 import optionShieldImage from '@/assets/images/shadow/level1/option_D_shield.png';
 import problemImage from '@/assets/images/shadow/level1/problem.png';
+import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
 import shadowMatchCorrectAudio from '@/assets/sounds/practice/shadow-match/correct.mp3';
 import shadowMatchGuideAudio from '@/assets/sounds/practice/shadow-match/guide.mp3';
 import shadowMatchWrongAudio from '@/assets/sounds/practice/shadow-match/wrong.mp3';
 import { GameLayout } from '@/src/widgets/game-layout';
 
-import { styles } from './ShadowMatchPlay.styles';
+import { styles } from './ShadowMatchShared.styles';
 
 type PracticePhase = 'question' | 'feedback' | 'complete';
 
@@ -258,6 +259,13 @@ export function ShadowMatchPracticeScreen() {
     >
       {phase !== 'complete' ? (
         <View style={styles.container}>
+          <ImageBackground
+            imageStyle={styles.backgroundImage}
+            resizeMode="cover"
+            source={shadowMatchBackgroundImage}
+            style={styles.backgroundLayer}
+          />
+
           <View style={styles.content}>
             <View style={styles.leftPanel}>
               <View style={styles.practiceTitleSpacer} />

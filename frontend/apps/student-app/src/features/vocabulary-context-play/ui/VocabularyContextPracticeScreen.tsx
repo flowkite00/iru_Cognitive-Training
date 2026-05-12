@@ -8,8 +8,9 @@ import {
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ImageBackground, Pressable, Text, View } from 'react-native';
 
+import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import vocabularyCorrectAudio from '@/assets/sounds/practice/vocabulary-context/correct.mp3';
 import vocabularyGuideAudio from '@/assets/sounds/practice/vocabulary-context/guide.mp3';
 import vocabularyWrongAudio from '@/assets/sounds/practice/vocabulary-context/wrong.mp3';
@@ -272,7 +273,12 @@ export function VocabularyContextPracticeScreen() {
       showTimer={false}
       totalTimer={undefined}
     >
-      <View style={styles.container}>
+      <ImageBackground
+        imageStyle={styles.backgroundImage}
+        resizeMode="cover"
+        source={vocabularyContextBackgroundImage}
+        style={styles.container}
+      >
         {phase === 'question' && currentQuestion ? (
           <View style={styles.questionContent}>
             <View style={styles.promptCard}>
@@ -376,7 +382,7 @@ export function VocabularyContextPracticeScreen() {
             </View>
           </View>
         ) : null}
-      </View>
+      </ImageBackground>
     </GameLayout>
   );
 }

@@ -2,6 +2,7 @@
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   Animated,
+  ImageBackground,
   LayoutChangeEvent,
   PanResponder,
   Pressable,
@@ -13,7 +14,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { styles } from './PuzzleMatchPlay.styles';
+import puzzleMatchBackgroundImage from '@/assets/images/puzzle/puzzle-match-background.png';
+
+import { styles } from './PuzzleMatchShared.styles';
 import type { PuzzleMatchOption } from '../model/types';
 import type { UsePuzzleMatchPlayResult } from '../model/usePuzzleMatchPlay';
 
@@ -54,7 +57,7 @@ export function PuzzleMatchPlay({
   optionPanelStyle,
   phase,
   selectedChoiceId,
-  showInstruction = true,
+  showInstruction = false,
   startGame,
   startPractice,
 }: PuzzleMatchPlayProps) {
@@ -144,28 +147,37 @@ export function PuzzleMatchPlay({
   }
 
   return (
-    <View
-      collapsable={false}
-      onLayout={handleContentLayout}
-      ref={contentRef}
-      style={styles.content}
-    >
-      <PuzzleMatchBoardSection
-        boardImage={currentProblem.boardImage}
-        dropTargetRef={dropTargetRef}
-        isDropTargetActive={isDropTargetActive}
-        onLayout={measureDropTarget}
-        showInstruction={showInstruction}
+    <View style={styles.playContainer}>
+      <ImageBackground
+        imageStyle={styles.backgroundImage}
+        resizeMode="cover"
+        source={puzzleMatchBackgroundImage}
+        style={styles.backgroundLayer}
       />
-      <PuzzleMatchOptionSection
-        dragScale={dragScale}
-        isInteractionLocked={isInteractionLocked}
-        onDragStateChange={handleDragStateChange}
-        onOptionDrop={handleOptionDrop}
-        panelStyle={optionPanelStyle}
-        options={currentProblem.options}
-        selectedChoiceId={selectedChoiceId}
-      />
+
+      <View
+        collapsable={false}
+        onLayout={handleContentLayout}
+        ref={contentRef}
+        style={styles.content}
+      >
+        <PuzzleMatchBoardSection
+          boardImage={currentProblem.boardImage}
+          dropTargetRef={dropTargetRef}
+          isDropTargetActive={isDropTargetActive}
+          onLayout={measureDropTarget}
+          showInstruction={showInstruction}
+        />
+        <PuzzleMatchOptionSection
+          dragScale={dragScale}
+          isInteractionLocked={isInteractionLocked}
+          onDragStateChange={handleDragStateChange}
+          onOptionDrop={handleOptionDrop}
+          panelStyle={optionPanelStyle}
+          options={currentProblem.options}
+          selectedChoiceId={selectedChoiceId}
+        />
+      </View>
     </View>
   );
 }
@@ -309,7 +321,7 @@ function PuzzleMatchBoardSection({
   dropTargetRef,
   isDropTargetActive,
   onLayout,
-  showInstruction = true,
+  showInstruction = false,
 }: PuzzleMatchBoardSectionProps) {
   return (
     <View style={styles.leftPanel}>
@@ -317,9 +329,7 @@ function PuzzleMatchBoardSection({
         <View style={styles.titleBlock}>
           <Text style={styles.title}>{KOREAN_TEXT.instruction}</Text>
         </View>
-      ) : (
-        <View style={styles.practiceTitleSpacer} />
-      )}
+      ) : null}
 
       <View
         collapsable={false}

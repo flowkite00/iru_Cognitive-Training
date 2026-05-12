@@ -8,14 +8,23 @@ import {
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  ImageBackground,
+  PanResponder,
+  Pressable,
+  Text,
+  View,
+  type PanResponderGestureState,
+} from 'react-native';
 
 import contextImage from '@/assets/images/situational-speaking/references/animal-cast-reference.png';
+import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
 import guideAudio from '@/assets/sounds/situational-speaking/situation-question-talking.mp3';
 import { GameLayout } from '@/src/widgets/game-layout';
 
-import { styles } from './SituationalSpeakingPlay.styles';
+import { styles } from './SituationalSpeakingShared.styles';
 
 type PracticePhase = 'listen' | 'input' | 'feedback' | 'complete';
 
@@ -40,8 +49,25 @@ type PracticeFeedback = {
   title: string;
 };
 
+type DropTargetRect = {
+  height: number;
+  width: number;
+  x: number;
+  y: number;
+};
+
+type PracticeDraggableChoiceProps = {
+  choice: PracticeChoice;
+  disabled: boolean;
+  index: number;
+  isSelected: boolean;
+  onDrop: (choice: PracticeChoice, gestureState: PanResponderGestureState) => void;
+  onDragStateChange: (isActive: boolean, gestureState?: PanResponderGestureState) => void;
+};
+
 const SITUATIONAL_GAME_ROUTE = '/games/language/situational-speaking' as Href;
 const AUDIO_FALLBACK_MS = 5000;
+const DROP_TARGET_HIT_SLOP = 28;
 const PRACTICE_GUIDE_AUDIO: AudioSource = guideAudio;
 
 const PRACTICE_PROBLEM: PracticeProblem = {
@@ -73,8 +99,12 @@ export function SituationalSpeakingPracticeScreen() {
   const [phase, setPhase] = useState<PracticePhase>('listen');
   const [selectedChoice, setSelectedChoice] = useState<PracticeChoice | null>(null);
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
+  const [isDropTargetActive, setIsDropTargetActive] = useState(false);
   const audioPlayerRef = useRef<AudioPlayer | null>(null);
   const audioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
+  const dropTargetRectRef = useRef<DropTargetRect | null>(null);
+  const dropTargetRef = useRef<View>(null);
+  const isDropTargetActiveRef = useRef(false);
 
   const isInputLocked = phase !== 'input';
 
@@ -99,7 +129,22 @@ export function SituationalSpeakingPracticeScreen() {
     setPhase('listen');
   }, []);
 
-  const handleChoicePress = useCallback(
+  const updateDropTargetActive = useCallback((nextValue: boolean) => {
+    if (isDropTargetActiveRef.current === nextValue) {
+      return;
+    }
+
+    isDropTargetActiveRef.current = nextValue;
+    setIsDropTargetActive(nextValue);
+  }, []);
+
+  const measureDropTarget = useCallback(() => {
+    dropTargetRef.current?.measureInWindow((x, y, width, height) => {
+      dropTargetRectRef.current = { height, width, x, y };
+    });
+  }, []);
+
+  const selectChoice = useCallback(
     (choice: PracticeChoice) => {
       if (isInputLocked) {
         return;
@@ -114,6 +159,43 @@ export function SituationalSpeakingPracticeScreen() {
       setPhase('feedback');
     },
     [isInputLocked],
+  );
+
+  const handleChoiceDrop = useCallback(
+    (choice: PracticeChoice, gestureState: PanResponderGestureState) => {
+      const dropTargetRect = dropTargetRectRef.current;
+
+      if (isInputLocked || selectedChoice || !dropTargetRect) {
+        measureDropTarget();
+        return;
+      }
+
+      if (isPointInsideDropTarget(gestureState.moveX, gestureState.moveY, dropTargetRect)) {
+        selectChoice(choice);
+      }
+    },
+    [isInputLocked, measureDropTarget, selectChoice, selectedChoice],
+  );
+
+  const handleDragStateChange = useCallback(
+    (isActive: boolean, gestureState?: PanResponderGestureState) => {
+      if (!isActive || !gestureState || isInputLocked || selectedChoice) {
+        updateDropTargetActive(false);
+        return;
+      }
+
+      const dropTargetRect = dropTargetRectRef.current;
+
+      if (!dropTargetRect) {
+        updateDropTargetActive(false);
+        return;
+      }
+
+      updateDropTargetActive(
+        isPointInsideDropTarget(gestureState.moveX, gestureState.moveY, dropTargetRect),
+      );
+    },
+    [isInputLocked, selectedChoice, updateDropTargetActive],
   );
 
   useEffect(() => {
@@ -221,6 +303,13 @@ export function SituationalSpeakingPracticeScreen() {
         </View>
       ) : (
         <View style={styles.gameShell}>
+          <ImageBackground
+            imageStyle={styles.backgroundImage}
+            resizeMode="cover"
+            source={situationalSpeakingBackgroundImage}
+            style={styles.backgroundLayer}
+          />
+
           <View style={styles.board}>
             <View style={styles.practiceStatusCard}>
               <Text style={styles.practiceStatusText}>
@@ -249,9 +338,13 @@ export function SituationalSpeakingPracticeScreen() {
 
               <View style={styles.dialogColumn}>
                 <View
+                  collapsable={false}
+                  onLayout={measureDropTarget}
+                  ref={dropTargetRef}
                   style={[
                     styles.speechBubble,
                     styles.dropBubble,
+                    isDropTargetActive && styles.dropBubbleActive,
                     selectedChoice && styles.dropBubbleFilled,
                   ]}
                 >
@@ -265,21 +358,15 @@ export function SituationalSpeakingPracticeScreen() {
 
                 <View style={styles.choiceColumn}>
                   {PRACTICE_PROBLEM.choices.map((choice, index) => (
-                    <Pressable
+                    <PracticeDraggableChoice
+                      choice={choice}
                       disabled={isInputLocked}
+                      index={index}
+                      isSelected={selectedChoice?.id === choice.id}
                       key={choice.id}
-                      onPress={() => handleChoicePress(choice)}
-                      style={({ pressed }) => [
-                        styles.choiceCard,
-                        selectedChoice?.id === choice.id && styles.choiceCardSelected,
-                        isInputLocked && styles.choiceCardDisabled,
-                        pressed && !isInputLocked && styles.buttonPressed,
-                      ]}
-                    >
-                      <Text style={styles.choiceText}>
-                        {index + 1}. {choice.text}
-                      </Text>
-                    </Pressable>
+                      onDragStateChange={handleDragStateChange}
+                      onDrop={handleChoiceDrop}
+                    />
                   ))}
                 </View>
               </View>
@@ -319,5 +406,86 @@ export function SituationalSpeakingPracticeScreen() {
         </View>
       )}
     </GameLayout>
+  );
+}
+
+function PracticeDraggableChoice({
+  choice,
+  disabled,
+  index,
+  isSelected,
+  onDragStateChange,
+  onDrop,
+}: PracticeDraggableChoiceProps) {
+  const pan = useMemo(() => new Animated.ValueXY(), []);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const resetPosition = useCallback(() => {
+    Animated.spring(pan, {
+      bounciness: 4,
+      speed: 18,
+      toValue: { x: 0, y: 0 },
+      useNativeDriver: false,
+    }).start();
+  }, [pan]);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gestureState) =>
+          !disabled && (Math.abs(gestureState.dx) > 4 || Math.abs(gestureState.dy) > 4),
+        onPanResponderGrant: () => {
+          pan.stopAnimation();
+          pan.setValue({ x: 0, y: 0 });
+          setIsDragging(true);
+          onDragStateChange(true);
+        },
+        onPanResponderMove: (_, gestureState) => {
+          pan.setValue({
+            x: gestureState.dx,
+            y: gestureState.dy,
+          });
+          onDragStateChange(true, gestureState);
+        },
+        onPanResponderRelease: (_, gestureState) => {
+          setIsDragging(false);
+          onDragStateChange(false);
+          onDrop(choice, gestureState);
+          resetPosition();
+        },
+        onPanResponderTerminate: () => {
+          setIsDragging(false);
+          onDragStateChange(false);
+          resetPosition();
+        },
+        onStartShouldSetPanResponder: () => !disabled,
+      }),
+    [choice, disabled, onDragStateChange, onDrop, pan, resetPosition],
+  );
+
+  return (
+    <Animated.View
+      {...panResponder.panHandlers}
+      style={[
+        styles.choiceCard,
+        isSelected && styles.choiceCardSelected,
+        disabled && styles.choiceCardDisabled,
+        isDragging && styles.choiceCardDragging,
+        { transform: pan.getTranslateTransform() },
+      ]}
+    >
+      <Text style={styles.choiceText}>
+        {index + 1}. {choice.text}
+      </Text>
+    </Animated.View>
+  );
+}
+
+function isPointInsideDropTarget(x: number, y: number, target: DropTargetRect) {
+  return (
+    x >= target.x - DROP_TARGET_HIT_SLOP &&
+    x <= target.x + target.width + DROP_TARGET_HIT_SLOP &&
+    y >= target.y - DROP_TARGET_HIT_SLOP &&
+    y <= target.y + target.height + DROP_TARGET_HIT_SLOP
   );
 }
