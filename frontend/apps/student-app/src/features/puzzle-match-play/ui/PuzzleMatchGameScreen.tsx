@@ -33,6 +33,8 @@ function PuzzleMatchGameContent() {
       isAreaComplete={puzzleMatchState.isSessionComplete}
       questionTimer={puzzleMatchState.layoutTimer.question}
       remainingQuestionCount={puzzleMatchState.remainingQuestionCount}
+      showTimer={false}
+      softenChrome={puzzleMatchState.phase !== 'intro'}
       totalTimer={puzzleMatchState.layoutTimer.total}
     >
       <PuzzleMatchPlay
