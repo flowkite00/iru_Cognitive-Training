@@ -328,6 +328,7 @@ export function StarPositionMemoryPracticeScreen() {
       remainingQuestionCount={remainingCount}
       showTimer={false}
       skin="attention"
+      softenChrome
       totalTimer={undefined}
     >
       <View style={styles.gameShell}>

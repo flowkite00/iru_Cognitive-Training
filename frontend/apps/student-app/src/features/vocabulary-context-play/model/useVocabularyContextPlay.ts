@@ -53,6 +53,8 @@ type VocabularySession = {
   totalTimeLimitMs: number;
 };
 
+type SttCompletionTarget = 'done' | 'next';
+
 export type UseVocabularyContextPlayResult = {
   answerSecondsLeft: number;
   currentQuestion: VocabularyQuestion | null;
@@ -87,6 +89,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const sttTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
   const sttFinalTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
   const sttPartialTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
+  const sttCompletionTargetRef = useRef<SttCompletionTarget | null>(null);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
@@ -118,6 +121,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttCompletionTargetRef.current = null;
       isFinishingSttRef.current = false;
       setSttTranscript(EMPTY_STT_TRANSCRIPT);
       setSttStatusText(STT_LISTENING_TEXT);
@@ -172,6 +176,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
 
     setSelectedOptionId(null);
     setAnswerSecondsLeft(session.answerSeconds);
+    sttCompletionTargetRef.current = null;
     questionStartedAtRef.current = Date.now();
     setCurrentIndex(nextIndex);
     setPhase('question');
@@ -189,6 +194,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
     sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
     sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+    sttCompletionTargetRef.current = null;
     setSttTranscript(EMPTY_STT_TRANSCRIPT);
     setSttStatusText(STT_LISTENING_TEXT);
     isFinishingSttRef.current = false;
@@ -211,24 +217,64 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       return;
     }
 
+    sttCompletionTargetRef.current = 'next';
     isFinishingSttRef.current = true;
     clearTimer();
     await stopSpeechRecognition().catch(() => undefined);
+
+    if (phaseRef.current !== 'stt') {
+      return;
+    }
+
     appendResponse(sttTranscriptRef.current);
+
+    if ((sttCompletionTargetRef.current as SttCompletionTarget | null) === 'done') {
+      setPhase('done');
+      return;
+    }
+
     moveToNextQuestion();
   }, [appendResponse, clearTimer, moveToNextQuestion, phase]);
+
+  const finishSessionFromSttDueToTime = useCallback(async () => {
+    if (phaseRef.current !== 'stt') {
+      return;
+    }
+
+    sttCompletionTargetRef.current = 'done';
+
+    if (isFinishingSttRef.current) {
+      return;
+    }
+
+    isFinishingSttRef.current = true;
+    clearTimer();
+    await stopSpeechRecognition().catch(() => undefined);
+
+    if (phaseRef.current !== 'stt') {
+      return;
+    }
+
+    appendResponse(sttTranscriptRef.current);
+    setPhase('done');
+  }, [appendResponse, clearTimer]);
 
   const finishSessionDueToTime = useCallback(() => {
     if (phase === 'intro' || phase === 'done') {
       return;
     }
 
+    if (phase === 'stt') {
+      void finishSessionFromSttDueToTime();
+      return;
+    }
+
     clearTimer();
     isFinishingSttRef.current = true;
     void cancelSpeechRecognition().catch(() => undefined);
-    appendResponse(phase === 'stt' ? sttTranscriptRef.current : EMPTY_STT_TRANSCRIPT);
+    appendResponse(EMPTY_STT_TRANSCRIPT);
     setPhase('done');
-  }, [appendResponse, clearTimer, phase]);
+  }, [appendResponse, clearTimer, finishSessionFromSttDueToTime, phase]);
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
@@ -268,16 +314,12 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   useEffect(() => {
     if (phase === 'stt' && sttSecondsLeft === 0) {
       const timeout = setTimeout(() => {
-        clearTimer();
-        isFinishingSttRef.current = true;
-        void stopSpeechRecognition().catch(() => undefined);
-        appendResponse(sttTranscriptRef.current);
-        moveToNextQuestion();
+        void finishSttStep();
       }, 0);
 
       return () => clearTimeout(timeout);
     }
-  }, [appendResponse, clearTimer, moveToNextQuestion, phase, sttSecondsLeft]);
+  }, [finishSttStep, phase, sttSecondsLeft]);
 
   useEffect(() => {
     if (phase === 'done') {
@@ -507,7 +549,48 @@ function mergeSttTranscript(currentText: string, nextText: string) {
     return currentText;
   }
 
+  if (isLikelyCorrection(currentText, nextText)) {
+    return nextText.length >= currentText.length ? nextText : currentText;
+  }
+
+  const overlapLength = findTextOverlapLength(currentText, nextText);
+
+  if (overlapLength > 0) {
+    return `${currentText}${nextText.slice(overlapLength)}`;
+  }
+
   return `${currentText} ${nextText}`;
+}
+
+function isLikelyCorrection(currentText: string, nextText: string) {
+  const commonPrefixLength = findCommonPrefixLength(currentText, nextText);
+  const shorterLength = Math.min(currentText.length, nextText.length);
+
+  return shorterLength >= 6 && commonPrefixLength / shorterLength >= 0.6;
+}
+
+function findCommonPrefixLength(left: string, right: string) {
+  const maxLength = Math.min(left.length, right.length);
+
+  for (let index = 0; index < maxLength; index += 1) {
+    if (left[index] !== right[index]) {
+      return index;
+    }
+  }
+
+  return maxLength;
+}
+
+function findTextOverlapLength(currentText: string, nextText: string) {
+  const maxLength = Math.min(currentText.length, nextText.length);
+
+  for (let length = maxLength; length >= 3; length -= 1) {
+    if (currentText.slice(-length) === nextText.slice(0, length)) {
+      return length;
+    }
+  }
+
+  return 0;
 }
 
 function toSttStartErrorText(error: unknown) {

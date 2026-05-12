@@ -3,12 +3,25 @@ import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { NBackPlay } from './NBackPlay';
 import { useNBackPlay } from '../model/useNBackPlay';
 
 const N_BACK_PRACTICE_ROUTE = '/games/memory/n-back-practice' as Href;
+
+function getNBackGuideText(backLevel: number) {
+  if (backLevel === 1) {
+    return '한 칸 전과 같으면 눌러요!';
+  }
+
+  if (backLevel === 2) {
+    return '두 칸 전과 같으면 눌러요!';
+  }
+
+  return `${backLevel}칸 전과 같으면 눌러요!`;
+}
 
 export function NBackGameScreen() {
   return (
@@ -24,12 +37,21 @@ function NBackGameContent() {
     router.push(N_BACK_PRACTICE_ROUTE);
   }, []);
 
+  if (nBackState.phase === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="n-back" areaId="memory">
+        <NBackPlay {...nBackState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="n-back"
       areaId="memory"
+      guideTextOverride={getNBackGuideText(nBackState.currentBackLevel)}
       isAttentionMonitoringActive={
-        !nBackState.isPaused && nBackState.phase !== 'intro' && nBackState.phase !== 'finished'
+        !nBackState.isPaused && nBackState.phase !== 'finished'
       }
       isAreaComplete={nBackState.isSessionComplete}
       onPausePress={nBackState.pauseGame}
@@ -37,9 +59,11 @@ function NBackGameContent() {
       questionTimer={nBackState.layoutTimer.question}
       remainingQuestionCount={nBackState.remainingQuestionCount}
       showPauseButton={
-        !nBackState.isPaused && nBackState.phase !== 'intro' && nBackState.phase !== 'finished'
+        !nBackState.isPaused && nBackState.phase !== 'finished'
       }
       skin="attention"
+      showTimer={false}
+      softenChrome
       totalTimer={nBackState.layoutTimer.total}
     >
       <NBackPlay {...nBackState} startPractice={startPractice} />

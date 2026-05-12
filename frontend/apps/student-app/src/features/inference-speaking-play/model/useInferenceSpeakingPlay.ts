@@ -54,6 +54,8 @@ type InferenceSession = {
   totalTimeLimitMs: number;
 };
 
+type SttCompletionTarget = 'done' | 'next';
+
 export type UseInferenceSpeakingPlayResult = {
   currentQuestion: InferenceQuestion | null;
   layoutTimer: GameLayoutTimerStatePair;
@@ -88,6 +90,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const sttTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
   const sttFinalTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
   const sttPartialTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
+  const sttCompletionTargetRef = useRef<SttCompletionTarget | null>(null);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
@@ -157,6 +160,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttCompletionTargetRef.current = null;
       isFinishingSttRef.current = false;
       setSttTranscript(EMPTY_STT_TRANSCRIPT);
       setSttStatusText(STT_LISTENING_TEXT);
@@ -172,6 +176,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttCompletionTargetRef.current = null;
       setSttTranscript(EMPTY_STT_TRANSCRIPT);
       setSttStatusText(STT_LISTENING_TEXT);
       setSelectedOptionId(optionId);
@@ -193,6 +198,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
     sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
     sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+    sttCompletionTargetRef.current = null;
     isFinishingSttRef.current = false;
     setSttTranscript(EMPTY_STT_TRANSCRIPT);
     setSttStatusText(STT_LISTENING_TEXT);
@@ -216,6 +222,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       return;
     }
 
+    sttCompletionTargetRef.current = 'next';
     isFinishingSttRef.current = true;
     clearTimer();
     await stopSpeechRecognition().catch(() => undefined);
@@ -224,11 +231,23 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       return;
     }
 
+    if ((sttCompletionTargetRef.current as SttCompletionTarget | null) === 'done') {
+      appendResponse(sttTranscriptRef.current);
+      setPhase('done');
+      return;
+    }
+
     moveToNextQuestion();
-  }, [clearTimer, moveToNextQuestion, phase]);
+  }, [appendResponse, clearTimer, moveToNextQuestion, phase]);
 
   const finishSessionFromSttDueToTime = useCallback(async () => {
-    if (phaseRef.current !== 'stt' || isFinishingSttRef.current) {
+    if (phaseRef.current !== 'stt') {
+      return;
+    }
+
+    sttCompletionTargetRef.current = 'done';
+
+    if (isFinishingSttRef.current) {
       return;
     }
 
@@ -245,7 +264,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   }, [appendResponse, clearTimer]);
 
   const finishSessionDueToTime = useCallback(() => {
-    if (isFinishingSttRef.current || phase === 'intro' || phase === 'done') {
+    if (phase === 'intro' || phase === 'done') {
       return;
     }
 
@@ -603,7 +622,48 @@ function mergeSttTranscript(currentText: string, nextText: string) {
     return currentText;
   }
 
+  if (isLikelyCorrection(currentText, nextText)) {
+    return nextText.length >= currentText.length ? nextText : currentText;
+  }
+
+  const overlapLength = findTextOverlapLength(currentText, nextText);
+
+  if (overlapLength > 0) {
+    return `${currentText}${nextText.slice(overlapLength)}`;
+  }
+
   return `${currentText} ${nextText}`;
+}
+
+function isLikelyCorrection(currentText: string, nextText: string) {
+  const commonPrefixLength = findCommonPrefixLength(currentText, nextText);
+  const shorterLength = Math.min(currentText.length, nextText.length);
+
+  return shorterLength >= 6 && commonPrefixLength / shorterLength >= 0.6;
+}
+
+function findCommonPrefixLength(left: string, right: string) {
+  const maxLength = Math.min(left.length, right.length);
+
+  for (let index = 0; index < maxLength; index += 1) {
+    if (left[index] !== right[index]) {
+      return index;
+    }
+  }
+
+  return maxLength;
+}
+
+function findTextOverlapLength(currentText: string, nextText: string) {
+  const maxLength = Math.min(currentText.length, nextText.length);
+
+  for (let length = maxLength; length >= 3; length -= 1) {
+    if (currentText.slice(-length) === nextText.slice(0, length)) {
+      return length;
+    }
+  }
+
+  return 0;
 }
 
 function toSttStartErrorText(error: unknown) {

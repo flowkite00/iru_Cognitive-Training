@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { RavenMatricesPlay } from './RavenMatricesPlay';
@@ -23,6 +24,14 @@ function RavenMatricesGameContent() {
     router.push(RAVEN_MATRICES_PRACTICE_ROUTE);
   };
 
+  if (ravenMatricesState.phase === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="raven-matrices" areaId="problem-solving">
+        <RavenMatricesPlay {...ravenMatricesState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="raven-matrices"
@@ -33,6 +42,8 @@ function RavenMatricesGameContent() {
       isAreaComplete={ravenMatricesState.isSessionComplete}
       questionTimer={ravenMatricesState.layoutTimer.question}
       remainingQuestionCount={ravenMatricesState.remainingQuestionCount}
+      showTimer={false}
+      softenChrome
       totalTimer={ravenMatricesState.layoutTimer.total}
     >
       <RavenMatricesPlay

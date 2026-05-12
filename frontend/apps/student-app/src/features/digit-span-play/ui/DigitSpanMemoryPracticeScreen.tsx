@@ -346,6 +346,7 @@ export function DigitSpanMemoryPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (

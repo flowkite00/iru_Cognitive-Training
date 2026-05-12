@@ -290,6 +290,7 @@ export function SituationalSpeakingPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       {phase === 'complete' ? (

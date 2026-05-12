@@ -46,9 +46,9 @@ class StudentSpeechRecognizerModule(
           return@post
         }
 
-        if (isListening) {
-          recognizer?.cancel()
-          isListening = false
+        if (isListening || stopPromise != null) {
+          promise.reject("STT_BUSY", "Speech recognition is already active.")
+          return@post
         }
 
         val activeRecognizer = recognizer ?: SpeechRecognizer.createSpeechRecognizer(reactContext).also {
@@ -135,6 +135,10 @@ class StudentSpeechRecognizerModule(
       },
     )
     resolveStopPromise()
+
+    if (shouldRecreateRecognizerAfterError(error)) {
+      destroyRecognizer()
+    }
   }
 
   override fun onResults(results: Bundle?) {
@@ -152,17 +156,26 @@ class StudentSpeechRecognizerModule(
   override fun invalidate() {
     super.invalidate()
     mainHandler.post {
-      recognizer?.destroy()
-      recognizer = null
+      destroyRecognizer()
       isListening = false
       resolveStopPromise()
     }
+  }
+
+  private fun destroyRecognizer() {
+    recognizer?.destroy()
+    recognizer = null
   }
 
   private fun resolveStopPromise() {
     stopPromise?.resolve(null)
     stopPromise = null
   }
+
+  private fun shouldRecreateRecognizerAfterError(error: Int): Boolean =
+    error == SpeechRecognizer.ERROR_AUDIO ||
+      error == SpeechRecognizer.ERROR_CLIENT ||
+      error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
 
   private fun sendTranscriptEvent(eventName: String, bundle: Bundle?, isFinal: Boolean) {
     val matches = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
@@ -218,9 +231,9 @@ class StudentSpeechRecognizerModule(
   companion object {
     private const val MODULE_NAME = "StudentSpeechRecognizer"
     private const val DEFAULT_LOCALE = "ko-KR"
-    private const val SPEECH_INPUT_MINIMUM_LENGTH_MS = 10_000
-    private const val SPEECH_COMPLETE_SILENCE_MS = 10_000
-    private const val SPEECH_POSSIBLY_COMPLETE_SILENCE_MS = 8_000
+    private const val SPEECH_INPUT_MINIMUM_LENGTH_MS = 1_000
+    private const val SPEECH_COMPLETE_SILENCE_MS = 1_500
+    private const val SPEECH_POSSIBLY_COMPLETE_SILENCE_MS = 800
     private const val EVENT_START = "StudentSpeechRecognizerStart"
     private const val EVENT_END = "StudentSpeechRecognizerEnd"
     private const val EVENT_ERROR = "StudentSpeechRecognizerError"

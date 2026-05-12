@@ -344,6 +344,7 @@ export function SoundTapPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       <Pressable

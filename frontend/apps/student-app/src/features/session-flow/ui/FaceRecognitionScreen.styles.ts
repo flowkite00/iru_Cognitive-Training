@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 export const styles = StyleSheet.create({
   screen: {
     alignItems: 'center',
-    backgroundColor: '#f4e9c9',
+    backgroundColor: 'transparent',
     flex: 1,
     justifyContent: 'center',
   },

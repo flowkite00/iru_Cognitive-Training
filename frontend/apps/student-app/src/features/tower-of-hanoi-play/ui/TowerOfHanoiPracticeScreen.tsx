@@ -200,6 +200,7 @@ export function TowerOfHanoiPracticeScreen() {
       questionTimer={hanoiState.layoutTimer.question}
       remainingQuestionCount={hanoiState.phase === 'timed-out' ? 1 : hanoiState.remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={hanoiState.layoutTimer.total}
     >
       <TowerOfHanoiPlay

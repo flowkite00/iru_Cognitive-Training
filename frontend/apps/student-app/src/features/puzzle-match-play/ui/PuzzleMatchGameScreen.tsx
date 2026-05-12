@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { PuzzleMatchPlay } from './PuzzleMatchPlay';
@@ -23,6 +24,14 @@ function PuzzleMatchGameContent() {
     router.push(PUZZLE_MATCH_PRACTICE_ROUTE);
   };
 
+  if (puzzleMatchState.phase === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="puzzle-match" areaId="problem-solving">
+        <PuzzleMatchPlay {...puzzleMatchState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="puzzle-match"
@@ -33,6 +42,8 @@ function PuzzleMatchGameContent() {
       isAreaComplete={puzzleMatchState.isSessionComplete}
       questionTimer={puzzleMatchState.layoutTimer.question}
       remainingQuestionCount={puzzleMatchState.remainingQuestionCount}
+      showTimer={false}
+      softenChrome
       totalTimer={puzzleMatchState.layoutTimer.total}
     >
       <PuzzleMatchPlay

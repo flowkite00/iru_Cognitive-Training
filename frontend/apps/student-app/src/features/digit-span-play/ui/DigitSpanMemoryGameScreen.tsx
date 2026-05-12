@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { DigitSpanMemoryPlay } from './DigitSpanMemoryPlay';
@@ -24,16 +25,24 @@ function DigitSpanMemoryGameContent() {
     router.push(DIGIT_SPAN_PRACTICE_ROUTE);
   }, []);
 
+  if (digitSpanState.stage === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="digit-span" areaId="memory">
+        <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="digit-span"
       areaId="memory"
-      isAttentionMonitoringActive={
-        digitSpanState.stage !== 'intro' && digitSpanState.stage !== 'finished'
-      }
+      isAttentionMonitoringActive={digitSpanState.stage !== 'finished'}
       isAreaComplete={digitSpanState.stage === 'finished'}
       questionTimer={digitSpanState.layoutTimer.question}
       remainingQuestionCount={digitSpanState.remainingCount}
+      showTimer={false}
+      softenChrome
       totalTimer={digitSpanState.layoutTimer.total}
     >
       <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />

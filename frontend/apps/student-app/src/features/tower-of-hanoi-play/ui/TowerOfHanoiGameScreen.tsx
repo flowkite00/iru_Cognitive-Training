@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { TowerOfHanoiPlay } from './TowerOfHanoiPlay';
@@ -24,6 +25,14 @@ function TowerOfHanoiGameContent() {
     router.push(TOWER_OF_HANOI_PRACTICE_ROUTE);
   }, []);
 
+  if (hanoiState.phase === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="tower-of-hanoi" areaId="problem-solving">
+        <TowerOfHanoiPlay {...hanoiState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="tower-of-hanoi"
@@ -32,6 +41,8 @@ function TowerOfHanoiGameContent() {
       isAreaComplete={hanoiState.phase === 'cleared' || hanoiState.phase === 'timed-out'}
       questionTimer={hanoiState.layoutTimer.question}
       remainingQuestionCount={hanoiState.remainingCount}
+      showTimer={false}
+      softenChrome
       totalTimer={hanoiState.layoutTimer.total}
     >
       <TowerOfHanoiPlay {...hanoiState} startPractice={startPractice} />

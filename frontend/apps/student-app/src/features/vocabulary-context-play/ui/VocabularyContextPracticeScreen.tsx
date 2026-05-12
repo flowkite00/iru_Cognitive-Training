@@ -284,6 +284,7 @@ export function VocabularyContextPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       <ImageBackground

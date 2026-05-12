@@ -282,6 +282,7 @@ export function GoNoGoPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       <View style={styles.container}>

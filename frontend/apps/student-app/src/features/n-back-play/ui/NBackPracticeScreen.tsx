@@ -316,6 +316,7 @@ export function NBackPracticeScreen() {
       remainingQuestionCount={remainingQuestionCount}
       showTimer={false}
       skin="attention"
+      softenChrome
       totalTimer={undefined}
     >
       <ImageBackground
