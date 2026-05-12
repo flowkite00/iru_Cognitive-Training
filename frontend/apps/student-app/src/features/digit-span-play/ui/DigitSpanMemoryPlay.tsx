@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import { LayoutChangeEvent, Pressable, Text, View } from 'react-native';
+import { ImageBackground, LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 
-import { styles } from './DigitSpanMemoryPlay.styles';
+import digitSpanBackgroundImage from '@/assets/images/digit-span/digit-span-background.png';
+
+import { styles } from './DigitSpanMemoryShared.styles';
 import type { GameMode } from '../model/types';
 import type { UseDigitSpanMemoryPlayResult } from '../model/useDigitSpanMemoryPlay';
 
@@ -130,6 +132,13 @@ export function DigitSpanMemoryPlay({
       onLayout={handleGameLayout}
       style={[styles.gameShell, responsiveStyles.gameShell]}
     >
+      <ImageBackground
+        imageStyle={styles.backgroundImage}
+        resizeMode="cover"
+        source={digitSpanBackgroundImage}
+        style={styles.backgroundLayer}
+      />
+
       <View style={[styles.board, responsiveStyles.board]}>
         <View style={[styles.boardHeader, responsiveStyles.boardHeader]}>
           <Text style={[styles.inputLabel, responsiveStyles.inputLabel]}>

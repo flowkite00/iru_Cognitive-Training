@@ -23,6 +23,7 @@ import {
   areaGameFilters,
   buildAreaDetailData,
   buildAreaRobustSummary,
+  getAreaDifficultyTransitions,
   getAreaGameFilterLabel,
   type AreaDetailDatum,
   type AreaGameFilterId,
@@ -93,7 +94,7 @@ function AreaRoundTooltip({ active, label, payload }: AreaRoundTooltipProps) {
 
   return (
     <div className="area-round-tooltip">
-      <div className="area-round-tooltip__title">{label}회차</div>
+      <div className="area-round-tooltip__title">{label}회</div>
       <div className="area-round-tooltip__rows">
         <div>
           <span className="area-round-tooltip__dot area-round-tooltip__dot--accuracy" />
@@ -113,17 +114,17 @@ function AreaRoundTooltip({ active, label, payload }: AreaRoundTooltipProps) {
         <div>
           <span className="area-round-tooltip__dot area-round-tooltip__dot--warning" />
           <span>200ms 이하</span>
-          <strong>{datum.tooFastResponseCount}문항</strong>
+          <strong>{datum.tooFastResponseCount}회</strong>
         </div>
         <div>
           <span className="area-round-tooltip__dot area-round-tooltip__dot--warning" />
           <span>Away</span>
-          <strong>{datum.awayCount}문항</strong>
+          <strong>{datum.awayCount}회</strong>
         </div>
         <div>
           <span className="area-round-tooltip__dot area-round-tooltip__dot--warning" />
           <span>집중 이탈</span>
-          <strong>{datum.focusDropCount}문항</strong>
+          <strong>{datum.focusDropCount}회</strong>
         </div>
       </div>
     </div>
@@ -349,6 +350,24 @@ export function AreaDetailCharts({ areaId, childId, onBack }: AreaDetailChartsPr
                   strokeDasharray="5 5"
                   y={65}
                 />
+                {difficultyTransitions.map((transition) => (
+                  <ReferenceLine
+                    ifOverflow="visible"
+                    key={`score-transition-${transition.round}`}
+                    label={{
+                      fill: 'var(--muted)',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      position: 'top',
+                      value: `${transition.level}단계`,
+                    }}
+                    stroke={difficultyTransitionStrokeByLevel[transition.level]}
+                    strokeDasharray="2 6"
+                    strokeOpacity={1}
+                    strokeWidth={1.2}
+                    x={transition.round}
+                  />
+                ))}
                 {robustSummary.concentrationOutlier ? (
                   <ReferenceDot
                     fill="var(--surface)"
@@ -387,7 +406,7 @@ export function AreaDetailCharts({ areaId, childId, onBack }: AreaDetailChartsPr
                 <div className="area-response-section__chips" aria-label="반응속도 요약">
                   <span>최근 {robustSummary.meanReactionTime}ms</span>
                   <span>안정 추이</span>
-                  <span>200ms 이하 {robustSummary.tooFastResponseCount}문항</span>
+                  <span>200ms 이하 {robustSummary.tooFastResponseCount}회</span>
                 </div>
               </div>
               <ChartContainer config={areaDetailChartConfig} className="area-response-chart area-response-chart--stacked">

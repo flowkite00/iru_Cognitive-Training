@@ -53,7 +53,7 @@ export function NBackPlay({
   snackScale,
   startGame,
   startPractice,
-  storeImage,
+  backgroundImage,
 }: NBackPlayProps) {
   if (phase === 'finished') {
     return <View style={styles.playAreaContent} />;
@@ -73,21 +73,17 @@ export function NBackPlay({
 
   return (
     <ImageBackground
-      imageStyle={styles.storeImage}
-      resizeMode="contain"
-      source={storeImage}
+      imageStyle={styles.backgroundImage}
+      resizeMode="cover"
+      source={backgroundImage}
       style={styles.playAreaContent}
     >
       <View style={styles.overlay}>
         <View style={styles.instructionWrap}>
-          <View style={styles.instructionPanel}>
-            <View style={styles.backLevelBadge}>
-              <Text style={styles.backLevelText}>{currentBackLevel}-BACK</Text>
-            </View>
-            <Animated.Text style={styles.instructionText}>
-              {getBackLevelInstruction(currentBackLevel)}
-            </Animated.Text>
-          </View>
+          <Text style={styles.backLevelText}>{currentBackLevel}-BACK</Text>
+          <Animated.Text style={styles.instructionText}>
+            {getBackLevelInstruction(currentBackLevel)}
+          </Animated.Text>
         </View>
 
         <View style={styles.snackStage}>

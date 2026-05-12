@@ -262,12 +262,15 @@ export function AttentionCameraLayer({
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    bottom: 0,
+    height: 1,
     overflow: 'hidden',
-    zIndex: 60,
+    opacity: 0,
+    position: 'absolute',
+    right: 0,
+    width: 1,
   },
   camera: {
     ...StyleSheet.absoluteFillObject,
-    opacity: 0,
   },
 });

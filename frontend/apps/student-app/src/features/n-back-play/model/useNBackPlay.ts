@@ -5,7 +5,7 @@ import { Animated, type ImageSourcePropType } from 'react-native';
 import candyFluffImage from '@/assets/images/n-back/candy-fluff.png';
 import churrosImage from '@/assets/images/n-back/churros.png';
 import popcornImage from '@/assets/images/n-back/popcorn.png';
-import storeImage from '@/assets/images/n-back/store.png';
+import snackBoothBackgroundImage from '@/assets/images/n-back/snack-booth-background.png';
 import {
   getPayloadLevels,
   requireArray,
@@ -21,6 +21,7 @@ import {
   getBackendTrainingGameLevels,
   getTrainingFlowState,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
@@ -49,7 +50,7 @@ export type UseNBackPlayResult = {
   remainingQuestionCount: number;
   snackScale: Animated.Value;
   startGame: () => void;
-  storeImage: ImageSourcePropType;
+  backgroundImage: ImageSourcePropType;
 };
 
 export function useNBackPlay(): UseNBackPlayResult {
@@ -62,7 +63,7 @@ export function useNBackPlay(): UseNBackPlayResult {
   const currentResultRef = useRef<NBackTrialResult | null>(null);
   const shownAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
-  const [snackScale] = useState(() => new Animated.Value(2));
+  const [snackScale] = useState(() => new Animated.Value(1));
 
   const currentTrial = session.problems[currentIndex] ?? null;
   const currentBackLevel = currentTrial?.backLevel ?? session.problems[0]?.backLevel ?? 1;
@@ -76,6 +77,16 @@ export function useNBackPlay(): UseNBackPlayResult {
   const remainingQuestionCount = isSessionComplete
     ? 0
     : Math.max(session.problemCount - currentIndex, 0);
+
+  useEffect(() => {
+    if (phase !== 'intro' && phase !== 'finished' && currentTrial) {
+      setActiveAttentionResultOrderNo('memory', currentIndex + 1);
+    } else {
+      setActiveAttentionResultOrderNo('memory', null);
+    }
+
+    return () => setActiveAttentionResultOrderNo('memory', null);
+  }, [currentIndex, currentTrial, phase]);
 
   const commitTrialResult = useCallback(
     (trialResult: NBackTrialResult, trial: NBackTrial, trialIndex: number) => {
@@ -153,7 +164,7 @@ export function useNBackPlay(): UseNBackPlayResult {
       damping: hasSubmittedResponse ? 8 : 14,
       mass: 0.9,
       stiffness: hasSubmittedResponse ? 260 : 220,
-      toValue: hasSubmittedResponse ? 2.28 : 2,
+      toValue: hasSubmittedResponse ? 1.12 : 1,
       useNativeDriver: true,
       velocity: hasSubmittedResponse ? 1.8 : 0,
     }).start();
@@ -248,7 +259,7 @@ export function useNBackPlay(): UseNBackPlayResult {
     remainingQuestionCount,
     snackScale,
     startGame,
-    storeImage,
+    backgroundImage: snackBoothBackgroundImage,
   };
 }
 

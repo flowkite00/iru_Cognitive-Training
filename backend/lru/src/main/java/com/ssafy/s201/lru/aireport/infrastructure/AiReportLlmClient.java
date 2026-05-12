@@ -1,76 +1,260 @@
 package com.ssafy.s201.lru.aireport.infrastructure;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public class AiReportLlmClient {
 
+    private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
+    };
+
+    private final ObjectMapper objectMapper;
+    private final HttpClient httpClient;
+    private final String gmsKey;
+    private final String chatUrl;
+    private final String chatModel;
+
+    public AiReportLlmClient(
+            ObjectMapper objectMapper,
+            @Value("${gms.key:}") String gmsKey,
+            @Value("${gms.chat.url}") String chatUrl,
+            @Value("${gms.chat.model}") String chatModel
+    ) {
+        this.objectMapper = objectMapper;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+        this.gmsKey = resolveGmsKey(gmsKey);
+        this.chatUrl = chatUrl;
+        this.chatModel = chatModel;
+    }
+
     public AiReportGenerationResult generate(JsonNode inputJson) {
-        JsonNode session = inputJson.path("session_summary");
-        JsonNode domains = inputJson.path("domain_summaries");
-        int domainCount = domains.isArray() ? domains.size() : 0;
-        int gameCount = inputJson.path("game_summaries").isArray()
-                ? inputJson.path("game_summaries").size()
-                : 0;
+        if (isBlank(gmsKey)) {
+            throw new IllegalStateException("GMS_KEY is required for AI report generation");
+        }
 
-        String overallSummary = "완료된 훈련 세션을 기준으로 " + domainCount
-                + "개 영역과 " + gameCount + "개 게임 결과를 종합했습니다.";
-        String recommendation = "정답률, 반응 시간, 집중도 지표를 함께 보며 다음 훈련 난이도와 환경 개입 여부를 조정해 주세요.";
+        JsonNode response = requestChatCompletion(inputJson);
+        String content = response.path("choices")
+                .path(0)
+                .path("message")
+                .path("content")
+                .asText(null);
+        if (isBlank(content)) {
+            throw new IllegalStateException("LLM response content is empty");
+        }
 
-        List<AiDomainReportGenerationResult> domainReports = domains.isArray()
-                ? domainsToReports(domains)
-                : List.of();
-
+        JsonNode reportJson = parseReportJson(content);
         return new AiReportGenerationResult(
-                overallSummary,
-                List.of("완료 세션 데이터가 집계되었습니다.", "영역별 수행 지표를 비교할 수 있습니다."),
-                List.of("일부 지표는 null일 수 있어 상담사의 해석이 필요합니다."),
-                recommendation,
-                domainReports,
+                text(reportJson, "overallSummary"),
+                strings(reportJson, "overallStrengths"),
+                strings(reportJson, "overallWeaknesses"),
+                text(reportJson, "counselorRecommendation"),
+                domainReports(reportJson.path("domainReports")),
                 Map.of(
-                        "mock", true,
-                        "trainingSessionId", session.path("training_session_id").asText(null),
-                        "domainCount", domainCount,
-                        "gameCount", gameCount
+                        "provider", modelProvider(),
+                        "model", modelName(),
+                        "response", response
                 )
         );
     }
 
     public String modelProvider() {
-        return "local";
+        return "gms-openai";
     }
 
     public String modelName() {
-        return "mock-ai-report-v1";
+        return chatModel;
     }
 
-    private List<AiDomainReportGenerationResult> domainsToReports(JsonNode domains) {
+    private JsonNode requestChatCompletion(JsonNode inputJson) {
+        Map<String, Object> body = Map.of(
+                "model", chatModel,
+                "messages", List.of(
+                        Map.of(
+                                "role", "developer",
+                                "content", developerPrompt()
+                        ),
+                        Map.of(
+                                "role", "user",
+                                "content", writeJson(inputJson)
+                        )
+                ),
+                "response_format", Map.of("type", "json_object")
+        );
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(chatUrl))
+                .timeout(Duration.ofSeconds(60))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + gmsKey)
+                .POST(HttpRequest.BodyPublishers.ofString(writeJson(body), StandardCharsets.UTF_8))
+                .build();
+
+        try {
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalStateException("LLM request failed: HTTP " + response.statusCode());
+            }
+            return objectMapper.readTree(response.body());
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to call LLM API", exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("LLM request was interrupted", exception);
+        }
+    }
+
+    private String developerPrompt() {
+        return """
+                당신은 아동 인지 훈련 결과를 상담사가 이해하기 쉽게 요약하는 한국어 리포트 작성자입니다.
+                입력으로 session_summary, domain_summaries, game_summaries JSON이 제공됩니다.
+                과장된 진단이나 의학적 확정 표현은 피하고, 관찰된 훈련 데이터에 기반한 설명과 상담 권장사항만 작성하세요.
+
+                반드시 아래 JSON 객체 형식으로만 답변하세요. 마크다운, 코드블록, 추가 설명은 넣지 마세요.
+                {
+                  "overallSummary": "전체 세션 요약",
+                  "overallStrengths": ["전체 강점"],
+                  "overallWeaknesses": ["전체 보완점"],
+                  "counselorRecommendation": "상담사 권장사항",
+                  "domainReports": [
+                    {
+                      "domainCode": "입력 domain_code",
+                      "domainName": "입력 domain_name",
+                      "domainSummary": "도메인별 요약",
+                      "strengthPoints": ["도메인 강점"],
+                      "weaknessPoints": ["도메인 보완점"],
+                      "observedPatterns": ["관찰 패턴"],
+                      "recommendation": "도메인별 권장사항"
+                    }
+                  ]
+                }
+                domainReports는 입력 domain_summaries의 각 도메인을 빠짐없이 포함하세요.
+                """;
+    }
+
+    private JsonNode parseReportJson(String content) {
+        String normalized = stripCodeFence(content);
+        try {
+            return objectMapper.readTree(normalized);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("LLM response is not valid JSON", exception);
+        }
+    }
+
+    private String stripCodeFence(String content) {
+        String value = content == null ? "" : content.trim();
+        if (!value.startsWith("```")) {
+            return value;
+        }
+
+        int firstLineEnd = value.indexOf('\n');
+        int lastFenceStart = value.lastIndexOf("```");
+        if (firstLineEnd >= 0 && lastFenceStart > firstLineEnd) {
+            return value.substring(firstLineEnd + 1, lastFenceStart).trim();
+        }
+        return value;
+    }
+
+    private List<AiDomainReportGenerationResult> domainReports(JsonNode domains) {
+        if (!domains.isArray()) {
+            return List.of();
+        }
+
         java.util.ArrayList<AiDomainReportGenerationResult> reports = new java.util.ArrayList<>();
         for (JsonNode domain : domains) {
-            String domainCode = domain.path("domain_code").asText("UNKNOWN");
-            String domainName = domain.path("domain_name").asText(domainCode);
-            String accuracy = domain.path("accuracy_rate").isMissingNode() || domain.path("accuracy_rate").isNull()
-                    ? "데이터 없음"
-                    : String.format("%.1f%%", domain.path("accuracy_rate").asDouble() * 100.0);
-            String focus = domain.path("avg_engagement_score").isMissingNode()
-                    || domain.path("avg_engagement_score").isNull()
-                    ? "데이터 없음"
-                    : String.format("%.1f점", domain.path("avg_engagement_score").asDouble());
-
             reports.add(new AiDomainReportGenerationResult(
-                    domainCode,
-                    domainName,
-                    domainName + " 영역의 평균 정답률은 " + accuracy + ", 평균 집중도는 " + focus + "입니다.",
-                    List.of("수행 지표가 집계되었습니다."),
-                    List.of("세부 문제별 변동성을 추가 확인해 주세요."),
-                    List.of("정답률과 집중도 지표를 함께 관찰하세요."),
-                    domainName + " 영역은 반복 훈련 추이를 확인하며 난이도 조정을 검토해 주세요."
+                    text(domain, "domainCode"),
+                    text(domain, "domainName"),
+                    text(domain, "domainSummary"),
+                    strings(domain, "strengthPoints"),
+                    strings(domain, "weaknessPoints"),
+                    strings(domain, "observedPatterns"),
+                    text(domain, "recommendation")
             ));
         }
         return reports;
+    }
+
+    private String text(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isMissingNode() || value.isNull() ? null : value.asText();
+    }
+
+    private List<String> strings(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        if (value.isMissingNode() || value.isNull()) {
+            return List.of();
+        }
+        if (!value.isArray()) {
+            return List.of(value.asText());
+        }
+        return objectMapper.convertValue(value, STRING_LIST_TYPE);
+    }
+
+    private String resolveGmsKey(String configuredKey) {
+        if (!isBlank(configuredKey)) {
+            return configuredKey.trim();
+        }
+
+        return List.of(Path.of(".env"), Path.of("backend", "lru", ".env"))
+                .stream()
+                .filter(Files::isRegularFile)
+                .map(this::readGmsKeyFromEnvFile)
+                .filter(value -> !isBlank(value))
+                .findFirst()
+                .orElse("");
+    }
+
+    private String readGmsKeyFromEnvFile(Path path) {
+        try {
+            return Files.readAllLines(path).stream()
+                    .map(String::trim)
+                    .filter(line -> line.startsWith("GMS_KEY="))
+                    .map(line -> line.substring("GMS_KEY=".length()).trim())
+                    .map(this::unquote)
+                    .findFirst()
+                    .orElse("");
+        } catch (IOException exception) {
+            return "";
+        }
+    }
+
+    private String unquote(String value) {
+        if (value.length() >= 2
+                && ((value.startsWith("\"") && value.endsWith("\""))
+                || (value.startsWith("'") && value.endsWith("'")))) {
+            return value.substring(1, value.length() - 1);
+        }
+        return value;
+    }
+
+    private String writeJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalArgumentException("Failed to write JSON", exception);
+        }
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     public record AiReportGenerationResult(

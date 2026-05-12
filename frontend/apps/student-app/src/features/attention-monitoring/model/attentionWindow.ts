@@ -217,6 +217,7 @@ export const createAttentionWindowPayload = (
     training_session_id: context.trainingSessionId,
     session_game_id: context.sessionGameId ?? null,
     problem_result_id: context.problemResultId ?? null,
+    result_order_no: context.resultOrderNo ?? null,
     child_id: context.childId,
     domain_id: context.domainId ?? null,
     game_id: context.gameId ?? null,
@@ -290,6 +291,7 @@ export const createAttentionSummaryPayload = (
     training_session_id: context.trainingSessionId,
     session_game_id: context.sessionGameId ?? null,
     problem_result_id: context.problemResultId ?? null,
+    result_order_no: context.resultOrderNo ?? null,
     child_id: context.childId,
     scope_type: scope,
     scope_id:

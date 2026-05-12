@@ -7,7 +7,11 @@ import {
   View,
 } from 'react-native';
 
-import hanoiBoardImage from '@/assets/images/hanoi/hanoi.png';
+import hanoiBackgroundImage from '@/assets/images/hanoi/hanoi-background.png';
+import hanoiPoleBlueImage from '@/assets/images/hanoi/hanoi-pole-blue.png';
+import hanoiPoleLavenderImage from '@/assets/images/hanoi/hanoi-pole-lavender.png';
+import hanoiPolePeachImage from '@/assets/images/hanoi/hanoi-pole-peach.png';
+import hanoiRibbonLabelImage from '@/assets/images/hanoi/hanoi-ribbon-label.png';
 import { GAME_STAGE_WIDTH } from '@/src/shared/ui';
 
 import { styles } from './TowerOfHanoiPlay.styles';
@@ -51,7 +55,12 @@ const DISK_TOUCH_HIT_SLOP = {
   right: 28,
   top: 18,
 } as const;
-const SOFT_DISK_COLORS = ['#8fdf96', '#d795e8', '#f69b7d', '#7fdce2'] as const;
+const SOFT_DISK_COLORS = ['#8fd6a0', '#c98be2', '#f29a7b', '#76cfd8'] as const;
+const POLE_IMAGES = {
+  a: hanoiPoleBlueImage,
+  b: hanoiPoleLavenderImage,
+  c: hanoiPolePeachImage,
+} as const;
 
 const INTRO_TEXT = {
   area: '문제해결',
@@ -243,15 +252,6 @@ export function TowerOfHanoiPlay({
           </View>
         </View>
 
-        {introMode === 'practice' ? (
-          <PracticePlayingGuide
-            guideText={practiceGuideText}
-            moveCount={moveCount}
-            stepNumber={practiceGuideStep}
-            title={practiceGuideTitle}
-          />
-        ) : null}
-
         {warningMessage ? (
           <View
             style={[
@@ -265,12 +265,27 @@ export function TowerOfHanoiPlay({
         ) : null}
 
         <Image
-          contentFit="contain"
+          contentFit="cover"
           contentPosition="bottom center"
           pointerEvents="none"
-          source={hanoiBoardImage}
+          source={hanoiBackgroundImage}
           style={styles.boardImage}
         />
+
+        {POLE_IDS.map((poleId) => (
+          <View
+            key={`${poleId}-pole-image`}
+            pointerEvents="none"
+            style={[styles.poleAssetSlot, POLE_LANE_POSITIONS[poleId]]}
+          >
+            <Image
+              contentFit="contain"
+              contentPosition="bottom center"
+              source={POLE_IMAGES[poleId]}
+              style={styles.poleAssetImage}
+            />
+          </View>
+        ))}
 
         {POLE_IDS.map((poleId) => {
           const isSource = poleId === puzzle.sourcePole;
@@ -285,6 +300,12 @@ export function TowerOfHanoiPlay({
               key={`${poleId}-label`}
               style={[styles.poleLabel, POLE_LANE_POSITIONS[poleId]]}
             >
+              <Image
+                contentFit="contain"
+                pointerEvents="none"
+                source={hanoiRibbonLabelImage}
+                style={styles.poleRibbonImage}
+              />
               <Text style={[styles.poleHint, responsiveStyles.poleHint]}>
                 {isSource ? '시작' : '도착'}
               </Text>
@@ -691,7 +712,7 @@ function createResponsiveStyles(boardWidth: number) {
       shadowRadius: scaleValue(5, scale),
     },
     gameShell: {
-      padding: scaleValue(10, scale),
+      padding: 0,
     },
     infoText: {
       fontSize: scaleValue(13, scale),

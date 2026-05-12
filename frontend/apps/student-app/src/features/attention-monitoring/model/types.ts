@@ -181,6 +181,7 @@ export type AttentionWindowContext = {
   trainingSessionId: string;
   sessionGameId?: string | null;
   problemResultId?: string | null;
+  resultOrderNo?: number | null;
   childId: string;
   domainId?: string | null;
   gameId?: string | null;
@@ -190,6 +191,7 @@ export type AttentionWindowPayload = {
   training_session_id: string;
   session_game_id: string | null;
   problem_result_id: string | null;
+  result_order_no: number | null;
   child_id: string;
   domain_id: string | null;
   game_id: string | null;
@@ -228,6 +230,7 @@ export type AttentionSamplePayload = {
   training_session_id: string;
   session_game_id: string | null;
   problem_result_id: string | null;
+  result_order_no: number | null;
   child_id: string;
   domain_id: string | null;
   game_id: string | null;
@@ -281,6 +284,7 @@ export type AttentionSummaryPayload = {
   training_session_id: string;
   session_game_id: string | null;
   problem_result_id: string | null;
+  result_order_no: number | null;
   child_id: string;
   scope_type: AttentionSummaryScope;
   scope_id: string | null;

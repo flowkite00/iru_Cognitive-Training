@@ -21,7 +21,7 @@ import puzzleWrongAudio from '@/assets/sounds/practice/puzzle-match/wrong.mp3';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { PuzzleMatchPlay } from './PuzzleMatchPlay';
-import { styles } from './PuzzleMatchPlay.styles';
+import { styles } from './PuzzleMatchShared.styles';
 import type { PuzzleMatchOption, PuzzleMatchProblem } from '../model/types';
 
 type PracticePhase = 'question' | 'feedback' | 'complete';

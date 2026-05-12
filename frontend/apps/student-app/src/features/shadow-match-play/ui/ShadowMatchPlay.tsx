@@ -1,7 +1,9 @@
 import { Image } from 'expo-image';
-import { Pressable, Text, View } from 'react-native';
+import { ImageBackground, Pressable, Text, View } from 'react-native';
 
-import { styles } from './ShadowMatchPlay.styles';
+import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
+
+import { styles } from './ShadowMatchShared.styles';
 import type {
   ShadowIntroGuideItem,
   UseShadowMatchPlayResult,
@@ -82,87 +84,96 @@ export function ShadowMatchPlay({
       ) : null}
 
       {phase === 'playing' ? (
-        <View style={styles.content}>
-          <View style={styles.leftPanel}>
-            <View style={styles.practiceTitleSpacer} />
+        <View style={styles.playContainer}>
+          <ImageBackground
+            imageStyle={styles.backgroundImage}
+            resizeMode="cover"
+            source={shadowMatchBackgroundImage}
+            style={styles.backgroundLayer}
+          />
 
-            <View style={styles.problemCard}>
-              {showSideHelper ? (
-                <View style={styles.sideBySideProblemRow}>
-                  <View style={styles.sideProblemPanel}>
+          <View style={styles.content}>
+            <View style={styles.leftPanel}>
+              <View style={styles.practiceTitleSpacer} />
+
+              <View style={styles.problemCard}>
+                {showSideHelper ? (
+                  <View style={styles.sideBySideProblemRow}>
+                    <View style={styles.sideProblemPanel}>
+                      <Image
+                        cachePolicy="memory-disk"
+                        contentFit="contain"
+                        source={currentLevel.problemImage}
+                        style={styles.sideProblemImage}
+                      />
+                    </View>
+                    <View style={styles.sideHelperPanel}>
+                      <Image
+                        cachePolicy="memory-disk"
+                        contentFit="contain"
+                        source={currentLevel.helperImage}
+                        style={styles.sideHelperImage}
+                      />
+                    </View>
+                  </View>
+                ) : (
+                  <>
+                    {currentLevel.helperImage ? (
+                      <Image
+                        cachePolicy="memory-disk"
+                        contentFit="contain"
+                        source={currentLevel.helperImage}
+                        style={styles.helperImage}
+                      />
+                    ) : null}
                     <Image
                       cachePolicy="memory-disk"
                       contentFit="contain"
                       source={currentLevel.problemImage}
-                      style={styles.sideProblemImage}
+                      style={styles.problemImage}
                     />
-                  </View>
-                  <View style={styles.sideHelperPanel}>
-                    <Image
-                      cachePolicy="memory-disk"
-                      contentFit="contain"
-                      source={currentLevel.helperImage}
-                      style={styles.sideHelperImage}
-                    />
-                  </View>
-                </View>
-              ) : (
-                <>
-                  {currentLevel.helperImage ? (
-                    <Image
-                      cachePolicy="memory-disk"
-                      contentFit="contain"
-                      source={currentLevel.helperImage}
-                      style={styles.helperImage}
-                    />
-                  ) : null}
-                  <Image
-                    cachePolicy="memory-disk"
-                    contentFit="contain"
-                    source={currentLevel.problemImage}
-                    style={styles.problemImage}
-                  />
-                </>
-              )}
+                  </>
+                )}
+              </View>
             </View>
-          </View>
 
-          <View style={styles.rightPanel}>
-            <View style={styles.optionGrid}>
-              {options.map((option) => {
-                const isSelected = option.id === selectedOptionId;
+            <View style={styles.rightPanel}>
+              <View style={styles.optionGrid}>
+                {options.map((option) => {
+                  const isSelected = option.id === selectedOptionId;
 
-                return (
-                  <Pressable
-                    accessibilityLabel={`shadow option ${option.label}`}
-                    accessibilityRole="button"
-                    key={option.id}
-                    onPress={() => handleOptionPress(option.id)}
-                    style={({ pressed }) => [
-                      styles.optionCard,
-                      isSelected && styles.optionCardSelected,
-                      pressed && styles.buttonPressed,
-                    ]}
-                  >
-                    <View style={[styles.optionBadge, isSelected && styles.optionBadgeSelected]}>
-                      <Text
-                        style={[
-                          styles.optionBadgeText,
-                          isSelected && styles.optionBadgeTextSelected,
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                    </View>
-                    <Image
-                      cachePolicy="memory-disk"
-                      contentFit="contain"
-                      source={option.image}
-                      style={styles.optionImage}
-                    />
-                  </Pressable>
-                );
-              })}
+                  return (
+                    <Pressable
+                      accessibilityLabel={`shadow option ${option.label}`}
+                      accessibilityRole="button"
+                      key={option.id}
+                      onPress={() => handleOptionPress(option.id)}
+                      style={({ pressed }) => [
+                        styles.optionCard,
+                        isSelected && styles.optionCardSelected,
+                        pressed && styles.buttonPressed,
+                      ]}
+                    >
+                      <View style={[styles.optionBadge, isSelected && styles.optionBadgeSelected]}>
+                        <Text
+                          style={[
+                            styles.optionBadgeText,
+                            isSelected && styles.optionBadgeTextSelected,
+                          ]}
+                        >
+                          {option.label}
+                        </Text>
+                      </View>
+                      <Image
+                        cachePolicy="memory-disk"
+                        contentFit="contain"
+                        source={option.image}
+                        style={styles.optionImage}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           </View>
         </View>

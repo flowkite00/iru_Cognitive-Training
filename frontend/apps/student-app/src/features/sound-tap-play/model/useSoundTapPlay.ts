@@ -20,6 +20,7 @@ import {
 import {
   getBackendTrainingGameLevels,
   saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
 } from '@/src/features/session-flow/model/store';
 import { useTotalTimeLimit } from '@/src/features/session-flow/model/useTotalTimeLimit';
 import type {
@@ -33,8 +34,11 @@ const TRANSITION_MS = 450;
 const SIGNAL_BEEP_MS = 500;
 const TARGET_BEEP_GAIN = 0.08;
 const NON_TARGET_BEEP_GAIN = 0.14;
-const TARGET_POSITION_MIN = 12;
-const TARGET_POSITION_MAX = 68;
+const TARGET_IMAGE_SIZE_PERCENT = 48;
+const TARGET_POSITION_MARGIN_PERCENT = 6;
+const TARGET_POSITION_MIN = TARGET_POSITION_MARGIN_PERCENT;
+const TARGET_POSITION_MAX =
+  100 - TARGET_IMAGE_SIZE_PERCENT - TARGET_POSITION_MARGIN_PERCENT;
 
 type TargetPosition = {
   left: `${number}%`;
@@ -210,6 +214,15 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
 
   const currentTrial = trials[currentIndex] ?? null;
   const remainingCount = phase === 'done' ? 0 : Math.max(trials.length - currentIndex, 0);
+
+  useEffect(() => {
+    const activeOrderNo =
+      currentTrial && (phase === 'waiting' || phase === 'signal') ? currentIndex + 1 : null;
+
+    setActiveAttentionResultOrderNo('attention', activeOrderNo);
+
+    return () => setActiveAttentionResultOrderNo('attention', null);
+  }, [currentIndex, currentTrial, phase]);
 
   const clearScheduledStep = () => {
     if (timeoutRef.current) {

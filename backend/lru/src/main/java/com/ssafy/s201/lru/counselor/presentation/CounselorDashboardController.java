@@ -5,6 +5,7 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.Dash
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGamesResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.DomainGameStatisticsResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionCalendarResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionHistoryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphResponse;
 import java.time.LocalDate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,6 +40,15 @@ public class CounselorDashboardController {
             @RequestParam Integer month
     ) {
         return service.getTrainingSessionCalendar(childId, year, month);
+    }
+
+    @GetMapping("/children/{childId}/training-sessions")
+    public TrainingSessionHistoryResponse getTrainingSessionHistory(
+            @PathVariable Long childId,
+            @RequestParam(defaultValue = "0") Integer page,
+            @RequestParam(defaultValue = "10") Integer size
+    ) {
+        return service.getTrainingSessionHistory(childId, page, size);
     }
 
     @GetMapping("/games")

@@ -1,21 +1,12 @@
 import { StyleSheet } from 'react-native';
 
+import { sharedInferenceSpeakingStyles } from './InferenceSpeakingShared.styles';
+
 export const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  centerContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 36,
-  },
-  title: {
-    color: '#242424',
-    fontSize: 34,
-    fontWeight: '900',
-    marginBottom: 14,
-    textAlign: 'center',
+  ...sharedInferenceSpeakingStyles,
+  contentColumn: {
+    maxWidth: 920,
+    width: '92%',
   },
   description: {
     color: '#4d4d4d',
@@ -26,70 +17,6 @@ export const styles = StyleSheet.create({
     maxWidth: 640,
     textAlign: 'center',
   },
-  introButtonRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 14,
-    justifyContent: 'center',
-  },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: '#242424',
-    borderColor: '#242424',
-    borderRadius: 14,
-    borderWidth: 2,
-    height: 58,
-    justifyContent: 'center',
-    paddingHorizontal: 18,
-    width: 200,
-  },
-  primaryButtonText: {
-    color: '#ffffff',
-    fontSize: 21,
-    fontWeight: '800',
-    lineHeight: 27,
-    textAlign: 'center',
-  },
-  secondaryButton: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 14,
-    borderWidth: 2,
-    height: 58,
-    justifyContent: 'center',
-    paddingHorizontal: 18,
-    width: 200,
-  },
-  secondaryButtonText: {
-    color: '#242424',
-    fontSize: 21,
-    fontWeight: '800',
-    lineHeight: 27,
-    textAlign: 'center',
-  },
-  questionContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 48,
-  },
-  contentColumn: {
-    maxWidth: 920,
-    width: '92%',
-  },
-  promptCard: {
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
-    borderRadius: 18,
-    borderWidth: 2,
-    marginBottom: 18,
-    paddingHorizontal: 24,
-    paddingVertical: 20,
-    width: '100%',
-  },
   passage: {
     color: '#242424',
     fontSize: 23,
@@ -98,41 +25,8 @@ export const styles = StyleSheet.create({
     marginBottom: 16,
     textAlign: 'center',
   },
-  question: {
-    color: '#5b5b5b',
-    fontSize: 21,
-    fontWeight: '800',
-    lineHeight: 32,
-    textAlign: 'center',
-  },
-  optionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 18,
-    justifyContent: 'space-between',
-    width: '100%',
-  },
-  optionButton: {
-    alignItems: 'center',
-    backgroundColor: '#fff5df',
-    borderColor: '#242424',
-    borderRadius: 14,
-    borderWidth: 2,
-    justifyContent: 'center',
-    minHeight: 78,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    width: '48%',
-  },
-  optionText: {
-    color: '#242424',
-    fontSize: 21,
-    fontWeight: '800',
-    lineHeight: 29,
-    textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.98 }],
+  title: {
+    ...sharedInferenceSpeakingStyles.title,
+    marginBottom: 14,
   },
 });

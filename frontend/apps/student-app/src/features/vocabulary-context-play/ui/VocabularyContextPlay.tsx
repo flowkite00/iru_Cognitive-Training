@@ -1,5 +1,6 @@
-import { Pressable, Text, View } from 'react-native';
+import { ImageBackground, Pressable, Text, View } from 'react-native';
 
+import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 
 import { styles } from './VocabularyContextPlay.styles';
@@ -30,9 +31,9 @@ export function VocabularyContextPlay({
   sttSecondsLeft,
   sttText,
 }: VocabularyContextPlayProps) {
-  return (
-    <View style={styles.container}>
-      {phase === 'intro' ? (
+  if (phase === 'intro') {
+    return (
+      <View style={styles.container}>
         <View style={styles.centerContent}>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
           <Text style={styles.description}>{keepKoreanWordsTogether(KOREAN_TEXT.intro)}</Text>
@@ -53,8 +54,17 @@ export function VocabularyContextPlay({
             </Pressable>
           </View>
         </View>
-      ) : null}
+      </View>
+    );
+  }
 
+  return (
+    <ImageBackground
+      imageStyle={styles.backgroundImage}
+      resizeMode="cover"
+      source={vocabularyContextBackgroundImage}
+      style={styles.container}
+    >
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
           <View style={styles.promptCard}>
@@ -83,10 +93,14 @@ export function VocabularyContextPlay({
           <View style={styles.sttCard}>
             <Text style={styles.sttPrompt}>{KOREAN_TEXT.sttPrompt}</Text>
             <Text style={styles.sttGuide}>{keepKoreanWordsTogether(KOREAN_TEXT.sttGuide)}</Text>
-            <Text style={styles.sttTimer}>
-              {KOREAN_TEXT.sttTime} {sttSecondsLeft}초
-            </Text>
-            <Text style={styles.sttText}>{keepKoreanWordsTogether(sttText)}</Text>
+            <View style={styles.sttStatusBox}>
+              <View style={styles.sttTimerBadge}>
+                <Text style={styles.sttTimer}>
+                  {KOREAN_TEXT.sttTime} {sttSecondsLeft}초
+                </Text>
+              </View>
+              <Text style={styles.sttText}>{keepKoreanWordsTogether(sttText)}</Text>
+            </View>
           </View>
 
           <Pressable onPress={finishSttStep} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
@@ -94,7 +108,7 @@ export function VocabularyContextPlay({
           </Pressable>
         </View>
       ) : null}
-    </View>
+    </ImageBackground>
   );
 }
 

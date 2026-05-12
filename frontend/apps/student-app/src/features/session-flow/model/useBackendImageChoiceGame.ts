@@ -12,7 +12,10 @@ import {
   toImageChoiceProblemResult,
   toImageChoiceTimeoutResult,
 } from './imageChoicePayload';
-import { saveAssignedTrainingGameResults } from './store';
+import {
+  saveAssignedTrainingGameResults,
+  setActiveAttentionResultOrderNo,
+} from './store';
 import type { GameLayoutTimerStatePair, GameProblemResult } from '../types';
 
 const ADVANCE_DELAY_MS = 450;
@@ -74,6 +77,16 @@ export function useBackendImageChoiceGame<
   );
   const boardImage = problems[0].boardImage;
   const introOptionImages = problems[0].options.slice(0, 2).map((option) => option.image);
+
+  useEffect(() => {
+    if (phase === 'play' && currentProblem && !isSessionComplete) {
+      setActiveAttentionResultOrderNo(areaId, currentProblemIndex + 1);
+    } else {
+      setActiveAttentionResultOrderNo(areaId, null);
+    }
+
+    return () => setActiveAttentionResultOrderNo(areaId, null);
+  }, [areaId, currentProblem, currentProblemIndex, isSessionComplete, phase]);
 
   useEffect(() => {
     return () => {
