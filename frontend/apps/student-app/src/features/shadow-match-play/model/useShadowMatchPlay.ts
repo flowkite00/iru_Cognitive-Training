@@ -438,18 +438,18 @@ function getShadowGuideType(level: ShadowMatchLevel): ShadowIntroGuideItem['type
 
 function getShadowGuideText(difficultyLevel: number, hasAngleImage: boolean) {
   if (hasAngleImage) {
-    return '그림을 화살표 방향으로 돌린 모양을 아래에서 찾아요.';
+    return '그림과 똑같은 모양을 찾아요.';
   }
 
   if (difficultyLevel <= 1) {
-    return '접힌 그림을 펼쳤을 때 빈칸에 들어갈 조각을 골라요.';
+    return '접힌 그림을 펼쳤을 때 맞는 조각을 골라요.';
   }
 
   if (difficultyLevel >= 2) {
-    return '조각들을 모아 만들 수 있는 그림을 아래에서 골라요.';
+    return '조각들을 모아 만든 그림을 아래에서 골라요.';
   }
 
-  return '접힌 그림을 펼쳤을 때 빈칸에 들어갈 조각을 골라요.';
+  return '접힌 그림을 펼쳤을 때 맞는 조각을 골라요.';
 }
 
 function toShadowOption(
