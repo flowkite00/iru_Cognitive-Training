@@ -22,6 +22,7 @@ import languageSignImage from '@/assets/images/mainpage/language.png';
 import memorySectionImage from '@/assets/images/mainpage/memory-section.png';
 import memorySignImage from '@/assets/images/mainpage/memory.png';
 import noBadgeImage from '@/assets/images/mainpage/no.png';
+import okBadgeImage from '@/assets/images/mainpage/ok.png';
 import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving-section.png';
 import problemSignImage from '@/assets/images/mainpage/problem.png';
 import sunImage from '@/assets/images/mainpage/sun.png';
@@ -74,6 +75,13 @@ const LOCKED_AREA_MESSAGES: Record<TrainingAreaId, string> = {
   'problem-solving': '문제해결 놀이는 조금만 더 놀면 열릴 거예요.',
 };
 
+const COMPLETED_AREA_MESSAGES: Record<TrainingAreaId, string> = {
+  attention: '주의력 놀이는 이미 해결했어요~',
+  language: '언어 놀이는 이미 해결했어요~',
+  memory: '기억력 놀이는 이미 해결했어요~',
+  'problem-solving': '문제해결 놀이는 이미 해결했어요~',
+};
+
 const MAIN_PAGE_VISIBLE_IMAGE_IDS = [
   'background',
   'sun',
@@ -89,6 +97,15 @@ const MAIN_PAGE_VISIBLE_IMAGE_IDS = [
 const MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_LOCKED_BADGE = [
   ...MAIN_PAGE_VISIBLE_IMAGE_IDS,
   'locked-badge',
+] as const;
+const MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_COMPLETED_BADGE = [
+  ...MAIN_PAGE_VISIBLE_IMAGE_IDS,
+  'completed-badge',
+] as const;
+const MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_STATUS_BADGES = [
+  ...MAIN_PAGE_VISIBLE_IMAGE_IDS,
+  'locked-badge',
+  'completed-badge',
 ] as const;
 
 export function MainPage() {
@@ -115,9 +132,15 @@ export function MainPage() {
 
     return Boolean(flowState && activeAreaId !== area.id && !isCompleted);
   });
-  const requiredImageIds = hasLockedArea
-    ? MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_LOCKED_BADGE
-    : MAIN_PAGE_VISIBLE_IMAGE_IDS;
+  const hasCompletedArea = Boolean(flowState?.completedAreaIds.length);
+  const requiredImageIds =
+    hasLockedArea && hasCompletedArea
+      ? MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_STATUS_BADGES
+      : hasLockedArea
+        ? MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_LOCKED_BADGE
+        : hasCompletedArea
+          ? MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_COMPLETED_BADGE
+          : MAIN_PAGE_VISIBLE_IMAGE_IDS;
   const areVisibleImagesReady =
     areMainPageAssetsReady && requiredImageIds.every((imageId) => loadedImageIds.has(imageId));
   const encouragementMessage =
@@ -241,6 +264,11 @@ export function MainPage() {
       return;
     }
 
+    if (flowState.completedAreaIds.includes(area.id)) {
+      setLockedAreaMessage(COMPLETED_AREA_MESSAGES[area.id]);
+      return;
+    }
+
     if (activeAreaId !== area.id) {
       setLockedAreaMessage(LOCKED_AREA_MESSAGES[area.id]);
       return;
@@ -340,8 +368,6 @@ export function MainPage() {
               <Pressable
                 accessibilityLabel={area.accessibilityLabel}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: Boolean(flowState && isCompleted) }}
-                disabled={Boolean(flowState && isCompleted)}
                 key={area.id}
                 onPress={() => handleAreaPress(area)}
                 style={({ pressed }) => [
@@ -370,7 +396,11 @@ export function MainPage() {
                       onLoad={() => handleImageLoaded(`${area.id}-building`)}
                       priority="high"
                       source={area.image}
-                      style={[styles.buildingImage, isLocked && styles.buildingImageLocked]}
+                      style={[
+                        styles.buildingImage,
+                        isLocked && styles.buildingImageLocked,
+                        isCompleted && styles.buildingImageCompleted,
+                      ]}
                       transition={0}
                     />
                     {isLocked && (
@@ -394,9 +424,27 @@ export function MainPage() {
                     pointerEvents="none"
                     priority="high"
                     source={area.signImage}
-                    style={[styles.areaSign, area.signStyle, isLocked && styles.areaSignLocked]}
+                    style={[
+                      styles.areaSign,
+                      area.signStyle,
+                      isLocked && styles.areaSignLocked,
+                      isCompleted && styles.areaSignCompleted,
+                    ]}
                     transition={0}
                   />
+                  {isCompleted && (
+                    <Image
+                      cachePolicy="memory-disk"
+                      contentFit="contain"
+                      onError={() => handleImageLoaded('completed-badge')}
+                      onLoad={() => handleImageLoaded('completed-badge')}
+                      pointerEvents="none"
+                      priority="high"
+                      source={okBadgeImage}
+                      style={styles.areaCompletedBadge}
+                      transition={0}
+                    />
+                  )}
                   {isLocked && (
                     <Image
                       cachePolicy="memory-disk"

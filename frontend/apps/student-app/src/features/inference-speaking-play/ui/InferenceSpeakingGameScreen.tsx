@@ -34,6 +34,8 @@ function InferenceSpeakingGameContent() {
       isAreaComplete={inferenceState.phase === 'done'}
       questionTimer={inferenceState.layoutTimer.question}
       remainingQuestionCount={inferenceState.remainingCount}
+      showTimer={false}
+      softenChrome={inferenceState.phase !== 'intro'}
       totalTimer={inferenceState.layoutTimer.total}
     >
       <InferenceSpeakingPlay {...inferenceState} startPractice={startPractice} />

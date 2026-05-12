@@ -28,6 +28,8 @@ function SituationalSpeakingGameContent() {
       isAreaComplete={situationalSpeakingState.sessionEnded}
       questionTimer={situationalSpeakingState.layoutTimer.question}
       remainingQuestionCount={situationalSpeakingState.remainingCount}
+      showTimer={false}
+      softenChrome={situationalSpeakingState.phase !== 'intro'}
       totalTimer={situationalSpeakingState.layoutTimer.total}
     >
       <SituationalSpeakingPlay {...situationalSpeakingState} startPractice={startPractice} />

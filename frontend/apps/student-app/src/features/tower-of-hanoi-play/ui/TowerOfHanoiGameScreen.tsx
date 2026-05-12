@@ -32,6 +32,8 @@ function TowerOfHanoiGameContent() {
       isAreaComplete={hanoiState.phase === 'cleared' || hanoiState.phase === 'timed-out'}
       questionTimer={hanoiState.layoutTimer.question}
       remainingQuestionCount={hanoiState.remainingCount}
+      showTimer={false}
+      softenChrome={hanoiState.phase !== 'intro'}
       totalTimer={hanoiState.layoutTimer.total}
     >
       <TowerOfHanoiPlay {...hanoiState} startPractice={startPractice} />

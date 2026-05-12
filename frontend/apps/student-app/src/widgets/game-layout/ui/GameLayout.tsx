@@ -1,8 +1,12 @@
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { PropsWithChildren, useCallback, useEffect, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import remainingBannerImage from '@/assets/images/less.png';
+import guideSunImage from '@/assets/images/mainpage/sun.png';
+import guideBannerImage from '@/assets/images/text.png';
 import {
   getTrainingArea,
   getTrainingGame,
@@ -38,6 +42,7 @@ type GameLayoutProps = PropsWithChildren<{
   questionTimer?: GameLayoutTimerConfig;
   showTimer?: boolean;
   skin?: TrainingLayoutSkin;
+  softenChrome?: boolean;
   totalTimer?: GameLayoutTimerConfig;
   remainingQuestionCount?: number;
 }>;
@@ -72,6 +77,7 @@ export function GameLayout({
   questionTimer,
   showTimer = true,
   skin,
+  softenChrome = false,
   totalTimer,
   remainingQuestionCount = 0,
 }: GameLayoutProps) {
@@ -178,19 +184,52 @@ export function GameLayout({
     <View style={styles.screen}>
       <ResponsiveStage
         height={GAME_STAGE_HEIGHT}
-        stageStyle={[styles.stage, skinStyles[layoutSkin].stage]}
+        stageStyle={[styles.stage, softenChrome && styles.softStage, skinStyles[layoutSkin].stage]}
         width={GAME_STAGE_WIDTH}
       >
         <View style={styles.header}>
-          <View style={styles.guideBar}>
-            <Text
-              adjustsFontSizeToFit
-              minimumFontScale={0.85}
-              numberOfLines={2}
-              style={styles.guideText}
-            >
-              {keepKoreanWordsTogether(guideText)}
-            </Text>
+          <View style={[styles.guideBar, softenChrome && styles.softGuideBar]}>
+            {softenChrome ? (
+              <View style={styles.guideBanner}>
+                <Image
+                  cachePolicy="memory-disk"
+                  contentFit="contain"
+                  priority="high"
+                  source={guideSunImage}
+                  style={styles.guideSunImage}
+                  transition={0}
+                />
+                <View style={styles.guideTextBanner}>
+                  <Image
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
+                    priority="high"
+                    source={guideBannerImage}
+                    style={styles.guideBannerImage}
+                    transition={0}
+                  />
+                  <View style={styles.guideBannerTextLayer}>
+                    <Text
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                      numberOfLines={2}
+                      style={[styles.guideText, styles.softGuideText]}
+                    >
+                      {keepKoreanWordsTogether(guideText)}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            ) : (
+              <Text
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+                numberOfLines={2}
+                style={styles.guideText}
+              >
+                {keepKoreanWordsTogether(guideText)}
+              </Text>
+            )}
           </View>
           {showTimer ? (
               <View style={styles.timeBox}>
@@ -199,13 +238,29 @@ export function GameLayout({
           ) : (
             <View style={styles.timeBoxPlaceholder} />
           )}
-          <View style={styles.headerRemainingBox}>
-            <Text style={styles.remainingLabel}>{KOREAN_TEXT.remainingLabel}</Text>
-            <Text style={styles.remainingCount}>{remainingQuestionCount}</Text>
+          <View style={[styles.headerRemainingBox, softenChrome && styles.softRemainingBox]}>
+            {softenChrome ? (
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                priority="high"
+                source={remainingBannerImage}
+                style={styles.remainingBannerImage}
+                transition={0}
+              />
+            ) : null}
+            <View style={softenChrome && styles.remainingTextLayer}>
+              <Text style={[styles.remainingLabel, softenChrome && styles.softRemainingLabel]}>
+                {KOREAN_TEXT.remainingLabel}
+              </Text>
+              <Text style={[styles.remainingCount, softenChrome && styles.softRemainingCount]}>
+                {remainingQuestionCount}
+              </Text>
+            </View>
           </View>
         </View>
 
-        <View style={styles.playArea}>
+        <View style={[styles.playArea, softenChrome && styles.softPlayArea]}>
           {onPracticeExit ? (
             <Pressable
               accessibilityLabel={practiceExitLabel}
@@ -376,6 +431,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 72,
   },
+  softRemainingBox: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    borderWidth: 0,
+    height: 100,
+    overflow: 'visible',
+    position: 'relative',
+    width: 250,
+  },
+  remainingBannerImage: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  remainingTextLayer: {
+    alignItems: 'center',
+    ...StyleSheet.absoluteFillObject,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingBottom: 2,
+    paddingHorizontal: 34,
+  },
   debugSkipButton: {
     alignItems: 'center',
     backgroundColor: '#242424',
@@ -407,6 +482,53 @@ const styles = StyleSheet.create({
     marginTop: '3%',
     overflow: 'hidden',
     position: 'relative',
+  },
+  softStage: {
+    borderColor: '#e3edf4',
+    borderWidth: 1,
+  },
+  softGuideBar: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    borderWidth: 0,
+    paddingHorizontal: 0,
+  },
+  softGuideText: {
+    color: '#2f2f2f',
+    fontSize: 30,
+    fontWeight: '800',
+    lineHeight: 38,
+  },
+  guideBanner: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    height: 170,
+    maxWidth: 910,
+    position: 'relative',
+    width: '100%',
+  },
+  guideSunImage: {
+    height: 130,
+    marginRight: 0,
+    width: 130,
+  },
+  guideTextBanner: {
+    height: 108,
+    position: 'relative',
+    width: 730,
+  },
+  guideBannerImage: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  guideBannerTextLayer: {
+    alignItems: 'center',
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    paddingLeft: 48,
+    paddingRight: 56,
+  },
+  softPlayArea: {
+    borderColor: '#9ec8da',
   },
   practiceExitButton: {
     alignItems: 'center',
@@ -464,11 +586,25 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     textAlign: 'center',
   },
+  softRemainingLabel: {
+    flex: 1,
+    fontSize: 20,
+    fontWeight: '800',
+    lineHeight: 24,
+    textAlign: 'left',
+  },
   remainingCount: {
     color: '#242424',
     fontSize: 22,
     fontWeight: '800',
     lineHeight: 25,
+  },
+  softRemainingCount: {
+    fontSize: 44,
+    fontWeight: '900',
+    lineHeight: 48,
+    minWidth: 62,
+    textAlign: 'right',
   },
   completionOverlay: {
     alignItems: 'center',

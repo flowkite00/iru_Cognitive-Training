@@ -34,6 +34,8 @@ function VocabularyContextGameContent() {
       isAreaComplete={vocabularyState.phase === 'done'}
       questionTimer={vocabularyState.layoutTimer.question}
       remainingQuestionCount={vocabularyState.remainingCount}
+      showTimer={false}
+      softenChrome={vocabularyState.phase !== 'intro'}
       totalTimer={vocabularyState.layoutTimer.total}
     >
       <VocabularyContextPlay {...vocabularyState} startPractice={startPractice} />

@@ -35,6 +35,8 @@ function ShadowMatchGameContent() {
       isAreaComplete={shadowMatchState.phase === 'done'}
       questionTimer={shadowMatchState.layoutTimer.question}
       remainingQuestionCount={shadowMatchState.remainingCount}
+      showTimer={false}
+      softenChrome={shadowMatchState.phase !== 'intro'}
       totalTimer={shadowMatchState.layoutTimer.total}
     >
       <ShadowMatchPlay {...shadowMatchState} startPractice={startPractice} />
