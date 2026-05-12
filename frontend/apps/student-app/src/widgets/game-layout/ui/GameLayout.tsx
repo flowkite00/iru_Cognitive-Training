@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { PropsWithChildren, useCallback, useEffect, useRef, useState } from 'react';
+import { PropsWithChildren, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import remainingBannerImage from '@/assets/images/less.png';
@@ -49,6 +49,9 @@ type GameLayoutProps = PropsWithChildren<{
   softenChrome?: boolean;
   totalTimer?: GameLayoutTimerConfig;
   remainingQuestionCount?: number;
+  stageBackground?: ReactNode;
+  immersivePlayArea?: boolean;
+  isPauseBackdropActive?: boolean;
 }>;
 
 type GameLayoutTimerConfig = GameLayoutTimerState;
@@ -91,6 +94,9 @@ export function GameLayout({
   softenChrome = false,
   totalTimer,
   remainingQuestionCount = 0,
+  stageBackground,
+  immersivePlayArea = false,
+  isPauseBackdropActive = false,
 }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
@@ -199,9 +205,23 @@ export function GameLayout({
     <View style={styles.screen}>
       <ResponsiveStage
         height={GAME_STAGE_HEIGHT}
-        stageStyle={[styles.stage, softenChrome && styles.softStage, skinStyles[layoutSkin].stage]}
+        stageStyle={[
+          styles.stage,
+          softenChrome && styles.softStage,
+          skinStyles[layoutSkin].stage,
+          immersivePlayArea && styles.immersiveStage,
+        ]}
         width={GAME_STAGE_WIDTH}
       >
+        {stageBackground ? (
+          <View pointerEvents="none" style={styles.stageBackground}>
+            {stageBackground}
+          </View>
+        ) : null}
+        {isPauseBackdropActive ? (
+          <View pointerEvents="none" style={styles.stagePauseBackdrop} />
+        ) : null}
+
         <View style={[styles.header, softenChrome && styles.softHeader]}>
           <View style={[styles.guideBar, softenChrome && styles.softGuideBar]}>
             {softenChrome ? (
@@ -275,7 +295,13 @@ export function GameLayout({
           </View>
         </View>
 
-        <View style={[styles.playArea, softenChrome && styles.softPlayArea]}>
+        <View
+          style={[
+            styles.playArea,
+            softenChrome && styles.softPlayArea,
+            immersivePlayArea && styles.immersivePlayArea,
+          ]}
+        >
           {onPracticeExit ? (
             <Pressable
               accessibilityLabel={practiceExitLabel}
@@ -400,6 +426,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: '5.5%',
     paddingTop: '4%',
     width: '100%',
+  },
+  stageBackground: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  stagePauseBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255, 255, 255, 0.66)',
+    zIndex: 18,
+  },
+  immersiveStage: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    borderWidth: 0,
   },
   buttonPressed: {
     opacity: 0.75,
@@ -560,6 +599,13 @@ const styles = StyleSheet.create({
   },
   softPlayArea: {
     borderColor: '#9ec8da',
+  },
+  immersivePlayArea: {
+    borderColor: 'transparent',
+    borderRadius: 0,
+    borderWidth: 0,
+    marginTop: 0,
+    overflow: 'visible',
   },
   practiceExitButton: {
     alignItems: 'center',

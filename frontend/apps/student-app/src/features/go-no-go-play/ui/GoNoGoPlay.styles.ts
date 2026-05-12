@@ -208,7 +208,7 @@ export const styles = StyleSheet.create({
   pauseOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.66)',
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     zIndex: 20,
   },
