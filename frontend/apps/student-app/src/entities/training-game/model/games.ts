@@ -91,7 +91,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
     skin: 'problem-solving',
     games: [
       {
-        guideText: '작은 원반 위에 큰 원반을 올리지 않고 모두 옮겨요.',
+        guideText: '작은 원반 위에 큰 원반을 올리지 않고 옮겨요.',
         id: 'tower-of-hanoi',
         order: 1,
         title: '하노이탑',

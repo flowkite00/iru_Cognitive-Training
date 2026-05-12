@@ -24,11 +24,11 @@ import {
 const NEXT_ROUTE = '/face-check' as Href;
 const COMPLETE_ROUTE = '/complete' as Href;
 const SCREEN_TEXT = {
-  completeButton: '결과 보러가기',
+  completeButton: '오늘의 수업 끝!',
   completeTitle: '15개를 다 모았어요!',
   previewButton: '놀이 시작하기',
   previewTitle: '스탬프를 모아볼까요?',
-  stampButton: '결과 보러가기',
+  stampButton: '오늘의 수업 끝!',
   stampTitle: '스탬프를 찍었어요!',
 } as const;
 
