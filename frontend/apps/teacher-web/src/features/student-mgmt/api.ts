@@ -1,5 +1,5 @@
-import { useAuthSessionStore } from '@/features/auth/model/store';
 import type { ChildFormValues } from '@/entities/student';
+import { useAuthSessionStore } from '@/features/auth/model/store';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
 
@@ -44,6 +44,18 @@ type ChildListResponse = {
   };
 };
 
+type TemporarySerialResponse = {
+  childId: number;
+  createdAt: string;
+  expiresAt: string;
+  issuedByCounselorId: number;
+  revokedAt: string | null;
+  status: string;
+  tempSerialCode: string;
+  tempSerialId: number;
+  validDays: number;
+};
+
 export class ChildApiError extends Error {
   code: string | null;
   status: number;
@@ -79,6 +91,20 @@ export async function createChild(values: ChildFormValues) {
 
 export async function updateChild(childId: number, values: ChildFormValues) {
   return patchJson<ChildDetailResponse>(`/children/${childId}`, toChildRequestBody(values));
+}
+
+export async function issueTemporarySerial(childId: number, validDays: number) {
+  return postJson<TemporarySerialResponse>(`/children/${childId}/temporary-serial`, {
+    validDays,
+  });
+}
+
+export async function getTemporarySerial(childId: number) {
+  return getJson<TemporarySerialResponse>(`/children/${childId}/temporary-serial`);
+}
+
+export async function deleteTemporarySerial(childId: number) {
+  return deleteJson(`/children/${childId}/temporary-serial`);
 }
 
 function toChildRequestBody(values: ChildFormValues) {
@@ -189,6 +215,27 @@ async function patchJson<T>(path: string, body: Record<string, unknown>): Promis
       'Content-Type': 'application/json',
     },
     method: 'PATCH',
+  });
+  const responseText = await response.text().catch(() => '');
+  const payload = parseJson<ApiSuccessResponse<T> | ApiErrorResponse>(responseText);
+
+  if (!response.ok || !payload || payload.success === false) {
+    const apiError = payload && payload.success === false ? payload.error : null;
+
+    throw new ChildApiError(
+      apiError?.message || `API request failed: ${response.status}`,
+      apiError?.code ?? null,
+      response.status,
+    );
+  }
+
+  return payload.data;
+}
+
+async function deleteJson<T>(path: string): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    headers: requestHeaders(),
+    method: 'DELETE',
   });
   const responseText = await response.text().catch(() => '');
   const payload = parseJson<ApiSuccessResponse<T> | ApiErrorResponse>(responseText);

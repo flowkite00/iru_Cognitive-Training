@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useNavigate } from '@tanstack/react-router';
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import type { ReactNode } from 'react';
 
 import { useAuthSessionStore } from '@/features/auth';
@@ -31,6 +31,17 @@ function RouteSuspense({ children }: { children: ReactNode }) {
 }
 
 export function RootRoute() {
+  const isRestoring = useAuthSessionStore((state) => state.isRestoring);
+  const restoreSession = useAuthSessionStore((state) => state.restoreSession);
+
+  useEffect(() => {
+    void restoreSession();
+  }, [restoreSession]);
+
+  if (isRestoring) {
+    return <RouteFallback />;
+  }
+
   return <Outlet />;
 }
 

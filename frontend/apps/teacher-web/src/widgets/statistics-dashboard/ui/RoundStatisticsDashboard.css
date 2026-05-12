@@ -151,6 +151,7 @@
 
 .dashboard-content--round {
   align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .round-stat-card,
@@ -528,8 +529,7 @@
 }
 
 .round-analysis-card {
-  width: min(58rem, 100%);
-  margin: 0 auto;
+  width: 100%;
   padding: clamp(1.5rem, 3.5vw, 2.25rem);
   border-color: var(--border-strong);
   border-radius: 12px;

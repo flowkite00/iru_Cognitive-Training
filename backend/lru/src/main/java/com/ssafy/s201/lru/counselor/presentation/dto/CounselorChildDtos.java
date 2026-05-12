@@ -84,6 +84,13 @@ public final class CounselorChildDtos {
     ) {
     }
 
+    public record DeleteTemporarySerialResponse(
+            Long tempSerialId,
+            Long childId,
+            LocalDateTime revokedAt
+    ) {
+    }
+
     public record IssueTemporarySerialRequest(
             Integer validDays
     ) {

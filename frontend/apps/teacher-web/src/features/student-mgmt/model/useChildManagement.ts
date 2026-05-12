@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
 
 import {
+  createChild,
+  deleteTemporarySerial,
+  getChild,
+  getChildren,
+  getTemporarySerial,
+  issueTemporarySerial,
+  updateChild,
+} from '../api';
+
+import {
   createChildFormValues,
   defaultChildName,
 } from '@/entities/student';
@@ -9,7 +19,6 @@ import type {
   ChildProfile,
   ChildTemporarySerialValues,
 } from '@/entities/student';
-import { createChild, getChild, getChildren, updateChild } from '../api';
 
 type ChildFormMode = 'create' | 'edit';
 
@@ -17,6 +26,9 @@ const emptySerialFormValues: ChildTemporarySerialValues = {
   serialNumber: '',
   serialValidUntil: '',
 };
+
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const MAX_TEMP_SERIAL_VALID_DAYS = 3;
 
 export function useChildManagement() {
   const [isChildListOpen, setIsChildListOpen] = useState(true);
@@ -40,11 +52,7 @@ export function useChildManagement() {
 
   const selectedChild =
     childProfiles.find((profile) => profile.id === selectedChildId) ?? childProfiles[0];
-  const selectedChildIndex = Math.max(
-    childProfiles.findIndex((profile) => profile.id === selectedChild?.id),
-    0,
-  );
-  const selectedChildApiId = Number(selectedChild?.id ?? selectedChildIndex + 1);
+  const selectedChildApiId = selectedChild ? Number(selectedChild.id) : null;
   const selectedChildName = selectedChild?.name ?? defaultChildName;
   const serialEditingChild = childProfiles.find((profile) => profile.id === serialEditingChildId);
 
@@ -58,13 +66,7 @@ export function useChildManagement() {
       try {
         const response = await getChildren('', 0, 50);
         const nextProfiles = await Promise.all(
-          response.content.map(async (child) => {
-            try {
-              return toChildProfile(await getChild(child.childId));
-            } catch {
-              return toChildProfile(child);
-            }
-          }),
+          response.content.map((child) => loadChildProfile(child)),
         );
 
         if (!isMounted) {
@@ -181,7 +183,7 @@ export function useChildManagement() {
     setSerialEditingChildId(child.id);
     setSerialFormValues({
       serialNumber: child.serialNumber,
-      serialValidUntil: child.serialValidUntil,
+      serialValidUntil: child.serialValidUntil || formatDateInput(addDays(new Date(), 1)),
     });
     setIsSerialModalOpen(true);
   };
@@ -201,23 +203,61 @@ export function useChildManagement() {
     }));
   };
 
-  const submitSerialForm = () => {
+  const submitSerialForm = async () => {
     if (!serialEditingChildId) {
       return;
     }
 
-    setChildProfiles((current) =>
-      current.map((profile) =>
-        profile.id === serialEditingChildId
-          ? {
-              ...profile,
-              serialNumber: serialFormValues.serialNumber.trim(),
-              serialValidUntil: serialFormValues.serialValidUntil.trim(),
-            }
-          : profile,
-      ),
-    );
-    closeSerialModal();
+    setChildListError('');
+
+    try {
+      const validDays = calculateValidDays(serialFormValues.serialValidUntil);
+      const temporarySerial = await issueTemporarySerial(Number(serialEditingChildId), validDays);
+
+      setChildProfiles((current) =>
+        current.map((profile) =>
+          profile.id === serialEditingChildId
+            ? {
+                ...profile,
+                serialNumber: temporarySerial.tempSerialCode,
+                serialValidUntil: temporarySerial.expiresAt.slice(0, 10),
+              }
+            : profile,
+        ),
+      );
+      closeSerialModal();
+    } catch (error) {
+      setChildListError(
+        error instanceof Error
+          ? error.message
+          : '임시 시리얼 번호를 발급하지 못했습니다.',
+      );
+    }
+  };
+
+  const deleteSerial = async (childId: string) => {
+    setChildListError('');
+
+    try {
+      await deleteTemporarySerial(Number(childId));
+      setChildProfiles((current) =>
+        current.map((profile) =>
+          profile.id === childId
+            ? {
+                ...profile,
+                serialNumber: '',
+                serialValidUntil: '',
+              }
+            : profile,
+        ),
+      );
+    } catch (error) {
+      setChildListError(
+        error instanceof Error
+          ? error.message
+          : '임시 시리얼 번호를 폐기하지 못했습니다.',
+      );
+    }
   };
 
   const openChildDashboard = (childId: string) => {
@@ -244,6 +284,7 @@ export function useChildManagement() {
       onEditChild: openChildEditModal,
       onOpenDashboard: openChildDashboard,
       onOpenSerialModal: openSerialModal,
+      onDeleteSerial: deleteSerial,
       onSearchChange: setChildSearchTerm,
       onSelectChild: toggleChildDetail,
       onSubmitSerial: submitSerialForm,
@@ -264,6 +305,23 @@ export function useChildManagement() {
 
 type ChildSummary = Awaited<ReturnType<typeof getChildren>>['content'][number];
 type ChildDetail = Awaited<ReturnType<typeof getChild>>;
+type TemporarySerial = Awaited<ReturnType<typeof getTemporarySerial>>;
+
+async function loadChildProfile(child: ChildSummary) {
+  let profile: ChildProfile;
+
+  try {
+    profile = toChildProfile(await getChild(child.childId));
+  } catch {
+    profile = toChildProfile(child);
+  }
+
+  try {
+    return withTemporarySerial(profile, await getTemporarySerial(child.childId));
+  } catch {
+    return profile;
+  }
+}
 
 function toChildProfile(child: ChildSummary | ChildDetail): ChildProfile {
   return {
@@ -279,6 +337,14 @@ function toChildProfile(child: ChildSummary | ChildDetail): ChildProfile {
     registeredAt: child.createdAt?.slice(0, 10) ?? '',
     serialNumber: '',
     serialValidUntil: '',
+  };
+}
+
+function withTemporarySerial(profile: ChildProfile, temporarySerial: TemporarySerial): ChildProfile {
+  return {
+    ...profile,
+    serialNumber: temporarySerial.tempSerialCode,
+    serialValidUntil: temporarySerial.expiresAt.slice(0, 10),
   };
 }
 
@@ -310,4 +376,48 @@ function formatGuardianPhone(value: string) {
   }
 
   return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7, 11)}`;
+}
+
+function calculateValidDays(selectedDate: string) {
+  if (!selectedDate) {
+    throw new Error('유효기간을 선택해 주세요.');
+  }
+
+  const selected = parseDateInput(selectedDate);
+  const today = startOfDay(new Date());
+  const validDays = Math.ceil((selected.getTime() - today.getTime()) / DAY_IN_MS);
+
+  if (validDays < 1 || validDays > MAX_TEMP_SERIAL_VALID_DAYS) {
+    throw new Error('임시 시리얼 유효기간은 오늘부터 1~3일 이내로 선택해 주세요.');
+  }
+
+  return validDays;
+}
+
+function parseDateInput(value: string) {
+  const [year, month, date] = value.split('-').map(Number);
+
+  if (!year || !month || !date) {
+    throw new Error('유효기간 형식이 올바르지 않습니다.');
+  }
+
+  return new Date(year, month - 1, date);
+}
+
+function startOfDay(value: Date) {
+  return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+}
+
+function addDays(value: Date, days: number) {
+  const nextDate = startOfDay(value);
+  nextDate.setDate(nextDate.getDate() + days);
+  return nextDate;
+}
+
+function formatDateInput(value: Date) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const date = String(value.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${date}`;
 }

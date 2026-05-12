@@ -287,6 +287,16 @@
   gap: 0.45rem;
 }
 
+.child-delete-serial-button {
+  color: #b42318;
+}
+
+.child-delete-serial-button:hover {
+  border-color: #f2b8b5;
+  background: #fff1f0;
+  color: #8f1d14;
+}
+
 .temporary-serial-modal {
   display: grid;
   width: min(36rem, 100%);

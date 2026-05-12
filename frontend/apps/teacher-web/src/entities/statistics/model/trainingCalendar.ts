@@ -12,6 +12,7 @@ export type TrainingCalendarMark = {
   label: string;
   plannedStatus?: PlannedTrainingStatus;
   status: TrainingDateStatus;
+  trainingSessionId?: number | null;
   variant?: CalendarMarkVariant;
 };
 

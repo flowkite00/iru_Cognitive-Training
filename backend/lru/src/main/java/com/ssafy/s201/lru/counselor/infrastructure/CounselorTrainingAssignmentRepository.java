@@ -100,7 +100,6 @@ public class CounselorTrainingAssignmentRepository {
                     training_assignment_id,
                     domain_id,
                     game_id,
-                    game_order,
                     difficulty_level_snapshot,
                     problem_count_snapshot,
                     time_limit_seconds_override,
@@ -111,7 +110,6 @@ public class CounselorTrainingAssignmentRepository {
                     :trainingAssignmentId,
                     :domainId,
                     :gameId,
-                    :gameOrder,
                     :difficultyLevelSnapshot,
                     :problemCountSnapshot,
                     :timeLimitSecondsOverride,
@@ -124,7 +122,6 @@ public class CounselorTrainingAssignmentRepository {
                 .addValue("trainingAssignmentId", trainingAssignmentId)
                 .addValue("domainId", item.domainId())
                 .addValue("gameId", item.gameId())
-                .addValue("gameOrder", gameOrder)
                 .addValue("difficultyLevelSnapshot", item.difficultyLevelSnapshot())
                 .addValue("problemCountSnapshot", null)
                 .addValue("timeLimitSecondsOverride", null)
@@ -258,7 +255,7 @@ public class CounselorTrainingAssignmentRepository {
                     created_at
                 FROM public.training_assignment_items
                 WHERE training_assignment_id = :assignmentId
-                ORDER BY game_order ASC, assignment_item_id ASC
+                ORDER BY assignment_item_id ASC
                 """;
 
         return jdbcTemplate.query(

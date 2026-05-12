@@ -50,11 +50,12 @@ export class AuthError extends Error {
   }
 }
 
-async function getJson<TResponse>(path: string): Promise<TResponse> {
+async function getJson<TResponse>(path: string, headers?: HeadersInit): Promise<TResponse> {
   let response: Response;
 
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
+      headers,
       method: 'GET',
     });
   } catch {
@@ -186,6 +187,31 @@ function createSession(response: BackendLoginResponse): AuthSession {
   };
 }
 
+function createSessionFromCounselor(
+  counselor: BackendCounselor,
+  currentSession: AuthSession,
+): AuthSession {
+  return {
+    accessToken: currentSession.accessToken,
+    issuedAt: currentSession.issuedAt,
+    tokenType: currentSession.tokenType,
+    user: {
+      id: String(counselor.counselorId),
+      loginId: counselor.email,
+    },
+  };
+}
+
+function createAuthHeaders(session: AuthSession) {
+  if (!session.accessToken) {
+    return undefined;
+  }
+
+  return {
+    Authorization: `${session.tokenType ?? 'Bearer'} ${session.accessToken}`,
+  };
+}
+
 export const authApi = {
   async checkEmail(email: string): Promise<boolean> {
     const query = new URLSearchParams({ email: email.trim() });
@@ -203,6 +229,12 @@ export const authApi = {
     });
 
     return createSession(response);
+  },
+
+  async me(currentSession: AuthSession): Promise<AuthSession> {
+    const counselor = await getJson<BackendCounselor>('/auth/me', createAuthHeaders(currentSession));
+
+    return createSessionFromCounselor(counselor, currentSession);
   },
 
   async signup(request: SignupRequest): Promise<void> {
