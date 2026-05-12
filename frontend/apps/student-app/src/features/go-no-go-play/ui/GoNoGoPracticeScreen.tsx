@@ -6,7 +6,7 @@ import {
   type AudioStatus,
 } from 'expo-audio';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
@@ -83,6 +83,17 @@ export function GoNoGoPracticeScreen() {
   const guideAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const guideAudioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
   const animalProgress = useMemo(() => new Animated.Value(0), []);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        guideAudioSubscriptionRef.current?.remove();
+        guideAudioSubscriptionRef.current = null;
+        guideAudioPlayerRef.current?.remove();
+        guideAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
 
   const currentTrial = PRACTICE_TRIALS[trialIndex] ?? null;
   const currentGuideAudioSource =
@@ -271,6 +282,7 @@ export function GoNoGoPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       <View style={styles.container}>

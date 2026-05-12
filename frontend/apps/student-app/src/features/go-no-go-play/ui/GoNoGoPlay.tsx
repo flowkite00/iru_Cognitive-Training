@@ -41,7 +41,9 @@ const ANIMAL_BY_STIMULUS = {
 
 export function GoNoGoPlay({
   currentTrial,
+  isPaused,
   phase,
+  resumeGame,
   startGame,
   startPractice,
   handleStimulusPress,
@@ -50,6 +52,11 @@ export function GoNoGoPlay({
   const animalProgress = useMemo(() => new Animated.Value(0), []);
 
   useEffect(() => {
+    if (isPaused) {
+      animalProgress.stopAnimation();
+      return;
+    }
+
     if (phase === 'stimulus') {
       Animated.timing(animalProgress, {
         duration: 320,
@@ -71,7 +78,7 @@ export function GoNoGoPlay({
     }
 
     animalProgress.setValue(0);
-  }, [animalProgress, currentTrial, phase]);
+  }, [animalProgress, currentTrial, isPaused, phase]);
 
   const animalTranslateY = animalProgress.interpolate({
     inputRange: [0, 1],
@@ -133,11 +140,11 @@ export function GoNoGoPlay({
           <Pressable
             accessibilityLabel={currentAnimal?.accessibilityLabel ?? '마법 모자'}
             accessibilityRole="button"
-            disabled={phase !== 'stimulus'}
+            disabled={isPaused || phase !== 'stimulus'}
             onPress={handleStimulusPress}
             style={({ pressed }) => [
               styles.sceneButton,
-              pressed && phase === 'stimulus' && styles.pressed,
+              pressed && !isPaused && phase === 'stimulus' && styles.pressed,
             ]}
           >
             <View pointerEvents="none" style={styles.scene}>
@@ -173,6 +180,22 @@ export function GoNoGoPlay({
               </View>
             </View>
           </Pressable>
+        </View>
+      ) : null}
+
+      {isPaused ? (
+        <View style={styles.pauseOverlay}>
+          <View style={styles.pausePanel}>
+            <Text style={styles.pauseTitle}>일시정지</Text>
+            <Pressable
+              accessibilityLabel="게임 계속 하기"
+              accessibilityRole="button"
+              onPress={resumeGame}
+              style={({ pressed }) => [styles.resumeButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.resumeButtonText}>게임 계속 하기</Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
     </View>

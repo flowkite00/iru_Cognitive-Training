@@ -5,7 +5,7 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -76,6 +76,17 @@ export function RavenMatricesPracticeScreen() {
   const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        instructionAudioPlayerRef.current?.remove();
+        instructionAudioPlayerRef.current = null;
+        feedbackAudioPlayerRef.current?.remove();
+        feedbackAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
 
   const correctOption = useMemo(
     () => PRACTICE_PROBLEM.options.find((option) => option.choiceId === CORRECT_CHOICE_ID),
@@ -250,6 +261,7 @@ export function RavenMatricesPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (

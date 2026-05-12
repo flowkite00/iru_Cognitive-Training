@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
   ImageBackground,
+  ImageStyle,
   ImageSourcePropType,
   LayoutChangeEvent,
   Pressable,
@@ -30,8 +31,10 @@ import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-
 import {
   getActiveTrainingAreaId,
   getAssignedTrainingGame,
+  getFaceRecognitionResult,
   getTrainingFlowState,
 } from '@/src/features/session-flow/model/store';
+import { preloadAppImageAssets } from '@/src/shared/assets';
 import {
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,
@@ -48,7 +51,7 @@ type MainArea = {
   label: string;
   route: TrainingAreaRoute;
   signImage: ImageSourcePropType;
-  signStyle: StyleProp<ViewStyle>;
+  signStyle: StyleProp<ImageStyle>;
   style: StyleProp<ViewStyle>;
   buildingStyle: StyleProp<ViewStyle>;
 };
@@ -113,7 +116,9 @@ export function MainPage() {
   const [loadedImageIds, setLoadedImageIds] = useState<Set<string>>(() => new Set());
   const [stageWidth, setStageWidth] = useState(0);
   const [, setFocusRevision] = useState(0);
+  const [isStartingGame, setIsStartingGame] = useState(false);
   const [lockedAreaMessage, setLockedAreaMessage] = useState<string | null>(null);
+  const isStartingGameRef = useRef(false);
   const sunFloat = useMemo(() => new Animated.Value(0), []);
   const activeAreaFloat = useMemo(() => new Animated.Value(0), []);
   const guideEntrance = useMemo(() => new Animated.Value(0), []);
@@ -121,6 +126,8 @@ export function MainPage() {
 
   useFocusEffect(
     useCallback(() => {
+      isStartingGameRef.current = false;
+      setIsStartingGame(false);
       setFocusRevision((revision) => revision + 1);
     }, []),
   );
@@ -258,7 +265,11 @@ export function MainPage() {
     }
   }, [flowState?.completedAt]);
 
-  const handleAreaPress = (area: MainArea) => {
+  const handleAreaPress = async (area: MainArea) => {
+    if (isStartingGameRef.current || isStartingGame) {
+      return;
+    }
+
     if (!flowState) {
       router.push({ pathname: area.route });
       return;
@@ -281,7 +292,25 @@ export function MainPage() {
       return;
     }
 
-    router.push({ pathname: assignedGame.route });
+    if (!getFaceRecognitionResult()) {
+      isStartingGameRef.current = true;
+      setIsStartingGame(true);
+      router.push({
+        pathname: '/face-check',
+        params: { returnTo: assignedGame.route },
+      });
+      return;
+    }
+
+    isStartingGameRef.current = true;
+    setIsStartingGame(true);
+    try {
+      await preloadAppImageAssets();
+      router.push({ pathname: assignedGame.route });
+    } finally {
+      isStartingGameRef.current = false;
+      setIsStartingGame(false);
+    }
   };
 
   const handleStageLayout = useCallback((event: LayoutChangeEvent) => {
@@ -319,7 +348,6 @@ export function MainPage() {
         <ImageBackground
           onError={() => handleImageLoaded('background')}
           onLoad={() => handleImageLoaded('background')}
-          pointerEvents={areVisibleImagesReady ? 'auto' : 'none'}
           resizeMode="stretch"
           source={backgroundImage}
           style={[styles.map, !areVisibleImagesReady && styles.mapHidden]}
@@ -368,6 +396,8 @@ export function MainPage() {
               <Pressable
                 accessibilityLabel={area.accessibilityLabel}
                 accessibilityRole="button"
+                accessibilityState={{ disabled: !areVisibleImagesReady || isStartingGame }}
+                disabled={!areVisibleImagesReady || isStartingGame}
                 key={area.id}
                 onPress={() => handleAreaPress(area)}
                 style={({ pressed }) => [

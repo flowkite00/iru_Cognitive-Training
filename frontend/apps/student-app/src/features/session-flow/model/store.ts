@@ -135,8 +135,11 @@ let currentAttentionSamples: SessionAttentionSample[] = [];
 let currentAttentionUploadPayload: SessionAttentionUploadPayload | null =
   persistedState.attentionUploadPayload;
 let currentAttentionResultOrderNoByArea: Partial<Record<TrainingAreaId, number | null>> = {};
+let hasRecoveredInterruptedTrainingAttempt = false;
 
 const ATTENTION_SAMPLE_UPLOAD_INTERVAL_MS = 500;
+
+recoverInterruptedTrainingAttemptOnLaunch();
 
 export type TrainingFlowCompletionTarget =
   | {
@@ -254,6 +257,43 @@ export function getFaceRecognitionResult() {
 
 export function clearFaceRecognitionResult() {
   currentFaceRecognitionResult = null;
+  persistSessionFlowState();
+}
+
+function recoverInterruptedTrainingAttemptOnLaunch() {
+  if (hasRecoveredInterruptedTrainingAttempt) {
+    return;
+  }
+
+  hasRecoveredInterruptedTrainingAttempt = true;
+
+  if (!currentTrainingFlow || currentTrainingFlow.completedAt) {
+    return;
+  }
+
+  const activeAreaId = currentTrainingFlow.areaOrder[currentTrainingFlow.completedAreaIds.length];
+
+  if (!activeAreaId) {
+    return;
+  }
+
+  const nextPendingGameResultsByArea = {
+    ...currentTrainingFlow.pendingGameResultsByArea,
+  };
+  delete nextPendingGameResultsByArea[activeAreaId];
+
+  currentTrainingFlow = {
+    ...currentTrainingFlow,
+    pendingGameResultsByArea: nextPendingGameResultsByArea,
+  };
+  currentFaceRecognitionResult = null;
+  currentAttentionSamples = currentAttentionSamples.filter(sample => sample.areaId !== activeAreaId);
+  currentAttentionUploadPayload = null;
+  currentAttentionResultOrderNoByArea = {
+    ...currentAttentionResultOrderNoByArea,
+    [activeAreaId]: null,
+  };
+
   persistSessionFlowState();
 }
 

@@ -1,7 +1,8 @@
+import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { PropsWithChildren, useCallback, useEffect, useState } from 'react';
+import { PropsWithChildren, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import remainingBannerImage from '@/assets/images/less.png';
@@ -37,10 +38,13 @@ type GameLayoutProps = PropsWithChildren<{
   isAreaComplete?: boolean;
   isAttentionMonitoringActive?: boolean;
   guideTextOverride?: string;
+  onPausePress?: () => void;
   onPracticeExit?: () => void;
+  pauseAccessibilityLabel?: string;
   practiceExitLabel?: string;
   questionTimer?: GameLayoutTimerConfig;
   showTimer?: boolean;
+  showPauseButton?: boolean;
   skin?: TrainingLayoutSkin;
   softenChrome?: boolean;
   totalTimer?: GameLayoutTimerConfig;
@@ -72,10 +76,13 @@ export function GameLayout({
   guideTextOverride,
   isAreaComplete = false,
   isAttentionMonitoringActive,
+  onPausePress,
   onPracticeExit,
+  pauseAccessibilityLabel = 'pause game',
   practiceExitLabel = '게임으로 가기',
   questionTimer,
   showTimer = true,
+  showPauseButton = false,
   skin,
   softenChrome = false,
   totalTimer,
@@ -187,7 +194,7 @@ export function GameLayout({
         stageStyle={[styles.stage, softenChrome && styles.softStage, skinStyles[layoutSkin].stage]}
         width={GAME_STAGE_WIDTH}
       >
-        <View style={styles.header}>
+        <View style={[styles.header, softenChrome && styles.softHeader]}>
           <View style={[styles.guideBar, softenChrome && styles.softGuideBar]}>
             {softenChrome ? (
               <View style={styles.guideBanner}>
@@ -322,6 +329,17 @@ export function GameLayout({
           ) : null}
         </View>
 
+        {showPauseButton && onPausePress ? (
+          <Pressable
+            accessibilityLabel={pauseAccessibilityLabel}
+            accessibilityRole="button"
+            onPress={onPausePress}
+            style={({ pressed }) => [styles.pauseButton, pressed && styles.buttonPressed]}
+          >
+            <Feather color="#242424" name="pause" size={30} />
+          </Pressable>
+        ) : null}
+
         {shouldMonitorAttention ? (
           <AttentionCameraLayer
             areaId={areaId}
@@ -359,7 +377,7 @@ async function submitAttentionForArea(areaId: TrainingAreaId) {
 const styles = StyleSheet.create({
   screen: {
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: 'transparent',
     flex: 1,
     justifyContent: 'center',
   },
@@ -384,6 +402,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 24,
     height: '10%',
+  },
+  softHeader: {
+    gap: 24,
+    height: '14%',
   },
   guideBar: {
     alignItems: 'center',
@@ -435,10 +457,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderColor: 'transparent',
     borderWidth: 0,
-    height: 100,
+    height: '82%',
     overflow: 'visible',
     position: 'relative',
-    width: 250,
+    width: 220,
   },
   remainingBannerImage: {
     ...StyleSheet.absoluteFillObject,
@@ -479,7 +501,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 2,
     flex: 1,
-    marginTop: '3%',
+    marginTop: '2.4%',
     overflow: 'hidden',
     position: 'relative',
   },
@@ -502,20 +524,21 @@ const styles = StyleSheet.create({
   guideBanner: {
     alignItems: 'center',
     flexDirection: 'row',
-    height: 170,
+    height: '100%',
     maxWidth: 910,
     position: 'relative',
     width: '100%',
   },
   guideSunImage: {
-    height: 130,
+    aspectRatio: 1,
+    height: '84%',
     marginRight: 0,
-    width: 130,
   },
   guideTextBanner: {
-    height: 108,
+    flex: 1,
+    height: '74%',
+    maxWidth: 720,
     position: 'relative',
-    width: 730,
   },
   guideBannerImage: {
     ...StyleSheet.absoluteFillObject,
@@ -553,6 +576,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
     lineHeight: 21,
     textAlign: 'center',
+  },
+  pauseButton: {
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderColor: '#242424',
+    borderRadius: 999,
+    borderWidth: 2,
+    height: 58,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: '1.6%',
+    top: '48%',
+    width: 58,
+    zIndex: 80,
   },
   placeholderGame: {
     alignItems: 'center',
@@ -690,6 +727,8 @@ function useCountdownTimer(timer?: GameLayoutTimerConfig) {
   const isRunning = timer?.isRunning === true && durationMs > 0;
   const resetKey = timer?.resetKey ?? null;
   const countdownKey = `${durationMs}:${String(resetKey)}`;
+  const remainingMsRef = useRef(durationMs > 0 ? durationMs : null);
+  const wasRunningRef = useRef(false);
   const [timerState, setTimerState] = useState<{
     key: string;
     remainingMs: number | null;
@@ -699,27 +738,41 @@ function useCountdownTimer(timer?: GameLayoutTimerConfig) {
   });
 
   useEffect(() => {
+    remainingMsRef.current = durationMs > 0 ? durationMs : null;
+    setTimerState({
+      key: countdownKey,
+      remainingMs: remainingMsRef.current,
+    });
+  }, [countdownKey, durationMs]);
+
+  useEffect(() => {
     if (!isRunning) {
       return undefined;
     }
 
+    if (!wasRunningRef.current && (remainingMsRef.current == null || remainingMsRef.current <= 0)) {
+      remainingMsRef.current = durationMs;
+    }
+    wasRunningRef.current = true;
     const startedAt = Date.now();
+    const startedRemainingMs = remainingMsRef.current ?? durationMs;
     const interval = setInterval(() => {
+      const remainingMs = Math.max(startedRemainingMs - (Date.now() - startedAt), 0);
+      remainingMsRef.current = remainingMs;
       setTimerState({
         key: countdownKey,
-        remainingMs: Math.max(durationMs - (Date.now() - startedAt), 0),
+        remainingMs,
       });
     }, 100);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      wasRunningRef.current = false;
+    };
   }, [countdownKey, durationMs, isRunning]);
 
   if (durationMs <= 0) {
     return null;
-  }
-
-  if (!isRunning) {
-    return durationMs;
   }
 
   if (timerState.key !== countdownKey || timerState.remainingMs == null) {

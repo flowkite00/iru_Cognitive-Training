@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { GoNoGoPlay } from './GoNoGoPlay';
@@ -25,21 +26,32 @@ function GoNoGoGameContent() {
     router.push(GO_NO_GO_PRACTICE_ROUTE);
   }, []);
 
+  if (goNoGoState.phase === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="go-no-go" areaId="attention">
+        <GoNoGoPlay {...goNoGoState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="go-no-go"
       areaId="attention"
-      guideTextOverride={
-        goNoGoState.phase === 'intro' ? undefined : GO_NO_GO_PLAY_GUIDE_TEXT
-      }
+      guideTextOverride={GO_NO_GO_PLAY_GUIDE_TEXT}
       isAttentionMonitoringActive={
-        goNoGoState.phase !== 'intro' && goNoGoState.phase !== 'done'
+        !goNoGoState.isPaused && goNoGoState.phase !== 'done'
       }
       isAreaComplete={goNoGoState.phase === 'done'}
+      onPausePress={goNoGoState.pauseGame}
+      pauseAccessibilityLabel="일시정지"
       questionTimer={goNoGoState.layoutTimer.question}
       remainingQuestionCount={goNoGoState.remainingCount}
       showTimer={false}
-      softenChrome={goNoGoState.phase !== 'intro'}
+      showPauseButton={
+        !goNoGoState.isPaused && goNoGoState.phase !== 'done'
+      }
+      softenChrome
       totalTimer={goNoGoState.layoutTimer.total}
     >
       <GoNoGoPlay {...goNoGoState} startPractice={startPractice} />

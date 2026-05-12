@@ -5,12 +5,11 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Image,
   ImageBackground,
   Pressable,
   Text,
@@ -140,6 +139,17 @@ export function NBackPracticeScreen() {
     null,
   );
   const [snackProgress] = useState(() => new Animated.Value(0));
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        instructionAudioSubscriptionRef.current?.remove();
+        instructionAudioSubscriptionRef.current = null;
+        instructionAudioPlayerRef.current?.remove();
+        instructionAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
 
   const currentTrial = PRACTICE_TRIALS[trialIndex] ?? null;
   const isInstructionComplete =
@@ -306,6 +316,7 @@ export function NBackPracticeScreen() {
       remainingQuestionCount={remainingQuestionCount}
       showTimer={false}
       skin="attention"
+      softenChrome
       totalTimer={undefined}
     >
       <ImageBackground

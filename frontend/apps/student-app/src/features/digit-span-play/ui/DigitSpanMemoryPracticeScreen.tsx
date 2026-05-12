@@ -5,7 +5,7 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImageBackground, LayoutChangeEvent, Pressable, Text, View } from 'react-native';
@@ -107,6 +107,17 @@ export function DigitSpanMemoryPracticeScreen() {
   const [gameSize, setGameSize] = useState({ height: 0, width: 0 });
   const audioPlayerRef = useRef<AudioPlayer | null>(null);
   const audioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        audioSubscriptionRef.current?.remove();
+        audioSubscriptionRef.current = null;
+        audioPlayerRef.current?.remove();
+        audioPlayerRef.current = null;
+      };
+    }, []),
+  );
 
   const currentTrial = PRACTICE_TRIALS[trialIndex] ?? PRACTICE_TRIALS[0];
   const isLastTrial = trialIndex >= PRACTICE_TRIALS.length - 1;
@@ -335,6 +346,7 @@ export function DigitSpanMemoryPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
