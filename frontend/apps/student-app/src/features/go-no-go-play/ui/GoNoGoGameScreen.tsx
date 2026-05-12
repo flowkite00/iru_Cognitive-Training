@@ -1,7 +1,9 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
+import skyImage from '@/assets/images/go-nogo/sky.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -43,6 +45,8 @@ function GoNoGoGameContent() {
         !goNoGoState.isPaused && goNoGoState.phase !== 'done'
       }
       isAreaComplete={goNoGoState.phase === 'done'}
+      isPauseBackdropActive={goNoGoState.isPaused}
+      immersivePlayArea
       onPausePress={goNoGoState.pauseGame}
       pauseAccessibilityLabel="일시정지"
       questionTimer={goNoGoState.layoutTimer.question}
@@ -52,6 +56,16 @@ function GoNoGoGameContent() {
         !goNoGoState.isPaused && goNoGoState.phase !== 'done'
       }
       softenChrome
+      stageBackground={
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          priority="high"
+          source={skyImage}
+          style={{ height: '100%', width: '100%' }}
+          transition={0}
+        />
+      }
       totalTimer={goNoGoState.layoutTimer.total}
     >
       <GoNoGoPlay {...goNoGoState} startPractice={startPractice} />

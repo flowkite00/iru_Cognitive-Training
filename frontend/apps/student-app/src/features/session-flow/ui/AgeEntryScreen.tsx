@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   Image,
+  ImageBackground,
   Keyboard,
   Pressable,
   Text,
@@ -11,70 +12,64 @@ import {
   View,
 } from 'react-native';
 
-import elephantImage from '@/assets/images/elephant.png';
+import backgroundImage from '@/assets/images/background2.png';
+import picnicImage from '@/assets/images/start/picnic.png';
+import rabbitImage from '@/assets/images/start/rabbit.png';
+import soccerBallImage from '@/assets/images/start/soccer-ball.png';
+import squirrelImage from '@/assets/images/start/squirrel.png';
 import { ONBOARDING_STAGE_HEIGHT, ONBOARDING_STAGE_WIDTH, ResponsiveStage } from '@/src/shared/ui';
 
 import { styles } from './AgeEntryScreen.styles';
 import { authenticateAge, createChild, sanitizeAgeInput } from '../api';
-import { getSavedAffiliation, saveAffiliation, saveAgeSession } from '../model/store';
+import { saveAgeSession } from '../model/store';
 
 const POST_LOGIN_ROUTE = '/session' as Href;
 const SCREEN_TEXT = {
-  accessibilityAge: '나이',
-  accessibilityAffiliation: '소속기관',
+  accessibilitySerial: '시리얼번호',
   accessibilityStart: '시작하기',
-  errorInvalidAge: '6세부터 15세까지 입력할 수 있어요.',
-  errorMissingAge: '나이를 입력해주세요.',
+  errorInvalidSerial: '올바른 시리얼번호를 입력해주세요.',
+  errorMissingSerial: '시리얼번호를 입력해주세요.',
   errorSaveChild: '아동 정보를 저장하지 못했어요.',
-  agePlaceholder: '나이를 입력해주세요',
-  affiliationPlaceholder: '소속기관을 입력해주세요 (선택)',
+  serialPlaceholder: '시리얼번호를 입력해주세요',
   startButton: '시작하기',
-  subtitle: '학습을 시작할 나이와 소속기관을 입력해주세요',
-  title: '나이 입력',
+  subtitle: '학습을 시작할 시리얼번호를 입력해주세요',
+  title: '시리얼번호 입력',
 } as const;
 
 export function AgeEntryScreen() {
-  const [ageInput, setAgeInput] = useState('');
-  const [affiliationInput, setAffiliationInput] = useState(() => getSavedAffiliation() ?? '');
+  const [serialInput, setSerialInput] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isAgeInputFocused, setIsAgeInputFocused] = useState(false);
-  const [isAffiliationInputFocused, setIsAffiliationInputFocused] = useState(false);
+  const [isSerialInputFocused, setIsSerialInputFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const canSubmit = useMemo(
-    () => ageInput.trim().length > 0 && !isSubmitting,
-    [ageInput, isSubmitting],
+    () => serialInput.trim().length > 0 && !isSubmitting,
+    [serialInput, isSubmitting],
   );
 
-  const handleAgeChange = (value: string) => {
-    setAgeInput(sanitizeAgeInput(value));
+  const handleSerialChange = (value: string) => {
+    setSerialInput(sanitizeAgeInput(value));
     setErrorMessage(null);
-  };
-
-  const handleAffiliationChange = (value: string) => {
-    setAffiliationInput(value);
-    saveAffiliation(value);
   };
 
   const handleSubmit = async () => {
     if (!canSubmit) {
-      setErrorMessage(SCREEN_TEXT.errorMissingAge);
+      setErrorMessage(SCREEN_TEXT.errorMissingSerial);
       return;
     }
 
-    const result = authenticateAge(ageInput);
+    const result = authenticateAge(serialInput);
 
     if (!result.ok) {
-      setErrorMessage(SCREEN_TEXT.errorInvalidAge);
+      setErrorMessage(SCREEN_TEXT.errorInvalidSerial);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const affiliation = affiliationInput.trim() || null;
-      const child = await createChild(result.session.age, affiliation);
+      const child = await createChild(result.session.age, null);
       saveAgeSession({
-        affiliation,
+        affiliation: null,
         age: child.age,
         childId: child.childId,
         verifiedAt: result.session.verifiedAt,
@@ -88,31 +83,36 @@ export function AgeEntryScreen() {
   };
 
   return (
-    <TouchableWithoutFeedback
-      accessible={false}
-      onPress={Keyboard.dismiss}
-    >
-      <View style={styles.screen}>
+    <TouchableWithoutFeedback accessible={false} onPress={Keyboard.dismiss}>
+      <ImageBackground resizeMode="cover" source={backgroundImage} style={styles.screen}>
         <ResponsiveStage
           height={ONBOARDING_STAGE_HEIGHT}
           stageStyle={styles.stage}
           width={ONBOARDING_STAGE_WIDTH}
         >
-          <View style={styles.sparkleLarge} />
-          <View style={styles.sparkleSmall} />
-          <View style={styles.leafTop} />
-          <View style={styles.leafBottom} />
-
-          <View
-            pointerEvents="none"
-            style={styles.mascotAnchor}
-          >
+          <View pointerEvents="none" style={styles.startAnimals}>
             <Image
               accessibilityIgnoresInvertColors
-              source={elephantImage}
-              style={styles.mascotImage}
+              source={rabbitImage}
+              style={[styles.startAnimalImage, styles.rabbitImage]}
+            />
+            <Image
+              accessibilityIgnoresInvertColors
+              source={soccerBallImage}
+              style={[styles.startAnimalImage, styles.soccerBallImage]}
+            />
+            <Image
+              accessibilityIgnoresInvertColors
+              source={squirrelImage}
+              style={[styles.startAnimalImage, styles.squirrelImage]}
             />
           </View>
+
+          <Image
+            accessibilityIgnoresInvertColors
+            source={picnicImage}
+            style={styles.picnicImage}
+          />
 
           <View style={styles.header}>
             <Text style={styles.title}>{SCREEN_TEXT.title}</Text>
@@ -123,51 +123,24 @@ export function AgeEntryScreen() {
             <View style={styles.inputCard}>
               <View style={styles.inputGroup}>
                 <View style={[styles.inputShell, errorMessage && styles.inputError]}>
-                  {!ageInput && !isAgeInputFocused ? (
-                    <Text
-                      pointerEvents="none"
-                      style={styles.inputPlaceholder}
-                    >
-                      {SCREEN_TEXT.agePlaceholder}
+                  {!serialInput && !isSerialInputFocused ? (
+                    <Text pointerEvents="none" style={styles.inputPlaceholder}>
+                      {SCREEN_TEXT.serialPlaceholder}
                     </Text>
                   ) : null}
                   <TextInput
-                    accessibilityLabel={SCREEN_TEXT.accessibilityAge}
+                    accessibilityLabel={SCREEN_TEXT.accessibilitySerial}
                     inputMode="numeric"
                     keyboardType="number-pad"
                     maxLength={2}
-                    onBlur={() => setIsAgeInputFocused(false)}
-                    onChangeText={handleAgeChange}
-                    onFocus={() => setIsAgeInputFocused(true)}
+                    onBlur={() => setIsSerialInputFocused(false)}
+                    onChangeText={handleSerialChange}
+                    onFocus={() => setIsSerialInputFocused(true)}
                     onSubmitEditing={handleSubmit}
                     returnKeyType="done"
                     style={styles.input}
                     textContentType="none"
-                    value={ageInput}
-                  />
-                </View>
-
-                <View style={styles.inputShell}>
-                  {!affiliationInput && !isAffiliationInputFocused ? (
-                    <Text
-                      pointerEvents="none"
-                      style={styles.inputPlaceholder}
-                    >
-                      {SCREEN_TEXT.affiliationPlaceholder}
-                    </Text>
-                  ) : null}
-                  <TextInput
-                    accessibilityLabel={SCREEN_TEXT.accessibilityAffiliation}
-                    autoCapitalize="none"
-                    maxLength={30}
-                    onBlur={() => setIsAffiliationInputFocused(false)}
-                    onChangeText={handleAffiliationChange}
-                    onFocus={() => setIsAffiliationInputFocused(true)}
-                    onSubmitEditing={handleSubmit}
-                    returnKeyType="done"
-                    style={styles.input}
-                    textContentType="organizationName"
-                    value={affiliationInput}
+                    value={serialInput}
                   />
                 </View>
 
@@ -193,7 +166,7 @@ export function AgeEntryScreen() {
             </Pressable>
           </View>
         </ResponsiveStage>
-      </View>
+      </ImageBackground>
     </TouchableWithoutFeedback>
   );
 }

@@ -6,7 +6,6 @@ import grassStageImage from '@/assets/images/go-nogo/grass_stage.png';
 import magicHatBackImage from '@/assets/images/go-nogo/magic_hat_back.png';
 import magicHatFrontImage from '@/assets/images/go-nogo/magic_hat_front.png';
 import rabbitImage from '@/assets/images/go-nogo/rabbit_idle.png';
-import skyImage from '@/assets/images/go-nogo/sky.png';
 import wolfImage from '@/assets/images/go-nogo/wolf_idle.png';
 
 import { styles } from './GoNoGoPlay.styles';
@@ -96,10 +95,6 @@ export function GoNoGoPlay({
 
   return (
     <View style={styles.container}>
-      {showGameStage ? (
-        <Image contentFit="cover" source={skyImage} style={styles.skyBackground} />
-      ) : null}
-
       {phase === 'intro' ? (
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
