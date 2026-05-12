@@ -15,11 +15,17 @@ type WrongGameBaseItem = {
 };
 
 export type WrongGameAnswer = {
-  childAnswer: string;
-  correctAnswer: string;
-  isCorrect: boolean;
-  problem: string;
+  attentionScore?: number | null;
+  childAnswer?: string;
+  correctAnswer?: string;
+  durationMs?: number | null;
+  isCorrect?: boolean;
+  problem?: string;
+  problemId?: number | null;
   problemNumber: number;
+  problemResultId?: number;
+  reactionMs?: number | null;
+  submittedAt?: string | null;
 };
 
 export type WrongGameItem =
@@ -39,6 +45,10 @@ export type RoundGameStats = {
   focusScore: number;
   game: string;
   insight: string;
+  summaryPrimaryLabel?: string;
+  summaryPrimaryValue?: string;
+  summarySecondaryLabel?: string;
+  summarySecondaryValue?: string;
   trend: RoundScoreTrendDatum[];
   wrongItems: readonly WrongGameItem[];
 };

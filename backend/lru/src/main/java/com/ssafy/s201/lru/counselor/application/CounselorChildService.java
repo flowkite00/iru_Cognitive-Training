@@ -5,6 +5,7 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.ChildDet
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.ChildListResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.ChildSummaryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.CreateChildRequest;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.DeleteTemporarySerialResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.IssueTemporarySerialRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.PageResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.TemporarySerialResponse;
@@ -140,6 +141,25 @@ public class CounselorChildService {
         }
 
         throw new IllegalStateException("Failed to generate unique temporary serial code");
+    }
+
+    @Transactional
+    public DeleteTemporarySerialResponse deleteTemporarySerial(Long childId, HttpServletRequest httpServletRequest) {
+        if (childId == null) {
+            throw validationError("childId", "required");
+        }
+
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        repository.findChildById(childId, authenticatedCounselor.counselorId())
+                .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
+
+        return repository.deleteActiveTemporarySerial(childId)
+                .orElseThrow(() -> notFound(
+                        "TEMP_SERIAL_NOT_FOUND",
+                        "Active temporary serial not found.",
+                        "childId",
+                        childId
+                ));
     }
 
     @Transactional

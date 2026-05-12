@@ -13,6 +13,9 @@ public final class CounselorAssistantDtos {
             Long childId,
             String childName,
             LocalDate date,
+            String contextType,
+            LocalDate fromDate,
+            LocalDate toDate,
             String question
     ) {
     }
@@ -21,6 +24,9 @@ public final class CounselorAssistantDtos {
             String answer,
             List<AssistantEvidenceResponse> evidence,
             List<AssistantSessionResponse> sessions,
+            String contextType,
+            LocalDate fromDate,
+            LocalDate toDate,
             String source
     ) {
     }

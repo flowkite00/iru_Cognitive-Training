@@ -9,25 +9,27 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
   },
   backBadge: {
-    borderColor: '#242424',
-    borderRadius: 999,
-    borderWidth: 2,
+    alignSelf: 'center',
     color: '#242424',
-    fontSize: 21,
+    fontSize: 24,
     fontWeight: '900',
-    lineHeight: 29,
-    marginBottom: 12,
-    minWidth: 112,
-    paddingHorizontal: 18,
-    paddingVertical: 6,
+    lineHeight: 31,
+    marginBottom: 4,
     textAlign: 'center',
   },
   buttonPressed: {
     opacity: 0.85,
     transform: [{ scale: 0.98 }],
   },
+  backgroundImage: {
+    height: '100%',
+    width: '100%',
+  },
   container: {
+    alignItems: 'center',
     flex: 1,
+    justifyContent: 'center',
+    width: '100%',
   },
   correctPanel: {
     borderColor: '#5e9f35',
@@ -100,8 +102,18 @@ export const styles = StyleSheet.create({
   playContainer: {
     alignItems: 'center',
     flex: 1,
-    justifyContent: 'center',
     paddingHorizontal: 24,
+    position: 'relative',
+    width: '100%',
+  },
+  practiceInstructionBlock: {
+    alignItems: 'center',
+    left: 24,
+    position: 'absolute',
+    right: 24,
+    top: 104,
+    width: '100%',
+    zIndex: 2,
   },
   practiceButton: {
     alignItems: 'center',
@@ -123,10 +135,9 @@ export const styles = StyleSheet.create({
   },
   promptText: {
     color: '#242424',
-    fontSize: 23,
+    fontSize: 25,
     fontWeight: '900',
-    lineHeight: 32,
-    marginBottom: 10,
+    lineHeight: 34,
     textAlign: 'center',
   },
   ruleCard: {
@@ -206,15 +217,19 @@ export const styles = StyleSheet.create({
   snackButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 280,
-    minWidth: 280,
+    left: '50%',
+    marginLeft: -280,
+    minHeight: 560,
+    minWidth: 620,
+    position: 'absolute',
+    top: 70,
   },
   snackButtonDisabled: {
     opacity: 0.58,
   },
   snackImage: {
-    height: 220,
-    width: 220,
+    height: 560,
+    width: 560,
   },
   stepList: {
     alignItems: 'stretch',

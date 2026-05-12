@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { AuthError, authApi } from '@/features/auth';
@@ -7,7 +7,9 @@ import type { AuthMode, AuthSession } from '@/features/auth';
 import './AuthPage.css';
 
 type AuthPageProps = {
+  defaultMode?: AuthMode;
   onAuthenticated: (session: AuthSession) => void;
+  onModeChange?: (mode: AuthMode) => void;
 };
 
 type FormValues = {
@@ -17,6 +19,7 @@ type FormValues = {
 };
 
 type FieldErrors = Partial<Record<keyof FormValues, string>>;
+type EmailCheckStatus = 'available' | 'checking' | 'duplicated' | 'error' | 'idle';
 
 const defaultValues: FormValues = {
   loginId: '',
@@ -24,20 +27,23 @@ const defaultValues: FormValues = {
   passwordConfirm: '',
 };
 
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const passwordPattern = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+
 function validateForm(values: FormValues, mode: AuthMode) {
   const errors: FieldErrors = {};
-  const loginId = values.loginId.trim();
+  const email = values.loginId.trim();
 
-  if (!loginId) {
-    errors.loginId = '아이디를 입력해주세요.';
-  } else if (loginId.length < 4) {
-    errors.loginId = '아이디는 4자 이상 입력해주세요.';
+  if (!email) {
+    errors.loginId = '이메일을 입력해주세요.';
+  } else if (!emailPattern.test(email)) {
+    errors.loginId = '올바른 이메일 형식으로 입력해주세요.';
   }
 
   if (!values.password) {
     errors.password = '비밀번호를 입력해주세요.';
-  } else if (values.password.length < 6) {
-    errors.password = '비밀번호는 6자 이상 입력해주세요.';
+  } else if (!passwordPattern.test(values.password)) {
+    errors.password = '비밀번호는 8자 이상이며 영문, 숫자, 특수문자를 포함해야 합니다.';
   }
 
   if (mode === 'signup') {
@@ -63,17 +69,32 @@ function getAuthErrorMessage(error: unknown) {
   return '처리 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요.';
 }
 
-export function AuthPage({ onAuthenticated }: AuthPageProps) {
-  const [mode, setMode] = useState<AuthMode>('login');
+export function AuthPage({
+  defaultMode = 'login',
+  onAuthenticated,
+  onModeChange,
+}: AuthPageProps) {
+  const [mode, setMode] = useState<AuthMode>(defaultMode);
   const [values, setValues] = useState<FormValues>(defaultValues);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formMessage, setFormMessage] = useState('');
   const [messageTone, setMessageTone] = useState<'error' | 'success'>('success');
+  const [emailCheckStatus, setEmailCheckStatus] = useState<EmailCheckStatus>('idle');
+  const [checkedEmail, setCheckedEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const formId = useId();
   const isSignup = mode === 'signup';
   const title = isSignup ? '회원가입' : '로그인';
   const submitLabel = isSubmitting ? '처리 중' : title;
+
+  useEffect(() => {
+    setMode(defaultMode);
+    setFieldErrors({});
+    setFormMessage('');
+    setMessageTone('success');
+    setEmailCheckStatus('idle');
+    setCheckedEmail('');
+  }, [defaultMode]);
 
   const skipLogin = () => {
     onAuthenticated({
@@ -95,6 +116,11 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
       [field]: undefined,
     }));
     setFormMessage('');
+
+    if (field === 'loginId') {
+      setEmailCheckStatus('idle');
+      setCheckedEmail('');
+    }
   };
 
   const switchMode = (nextMode: AuthMode) => {
@@ -107,6 +133,50 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
     setFieldErrors({});
     setFormMessage('');
     setMessageTone('success');
+    setEmailCheckStatus('idle');
+    setCheckedEmail('');
+    onModeChange?.(nextMode);
+  };
+
+  const handleCheckEmail = async () => {
+    const email = values.loginId.trim();
+
+    setFormMessage('');
+
+    if (!email) {
+      setFieldErrors((current) => ({
+        ...current,
+        loginId: '이메일을 입력해주세요.',
+      }));
+      setEmailCheckStatus('idle');
+      return;
+    }
+
+    if (!emailPattern.test(email)) {
+      setFieldErrors((current) => ({
+        ...current,
+        loginId: '올바른 이메일 형식으로 입력해주세요.',
+      }));
+      setEmailCheckStatus('idle');
+      return;
+    }
+
+    setFieldErrors((current) => ({
+      ...current,
+      loginId: undefined,
+    }));
+    setEmailCheckStatus('checking');
+
+    try {
+      const available = await authApi.checkEmail(email);
+      setCheckedEmail(email);
+      setEmailCheckStatus(available ? 'available' : 'duplicated');
+    } catch (error) {
+      setCheckedEmail('');
+      setEmailCheckStatus('error');
+      setFormMessage(getAuthErrorMessage(error));
+      setMessageTone('error');
+    }
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -118,6 +188,12 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
     setMessageTone('success');
 
     if (hasErrors(errors)) {
+      return;
+    }
+
+    if (isSignup && (emailCheckStatus !== 'available' || checkedEmail !== values.loginId.trim())) {
+      setFormMessage('이메일 중복확인을 완료해주세요.');
+      setMessageTone('error');
       return;
     }
 
@@ -137,6 +213,9 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
         });
         setFormMessage('회원가입이 완료되었습니다. 로그인해주세요.');
         setMessageTone('success');
+        setEmailCheckStatus('idle');
+        setCheckedEmail('');
+        onModeChange?.('login');
         return;
       }
 
@@ -180,16 +259,37 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
 
           <form className="auth-form" noValidate onSubmit={handleSubmit}>
             <div className="auth-field">
-              <label htmlFor={`${formId}-login-id`}>아이디</label>
-              <input
-                autoComplete="username"
-                className={fieldErrors.loginId ? 'is-invalid' : undefined}
-                disabled={isSubmitting}
-                id={`${formId}-login-id`}
-                onChange={(event) => updateField('loginId', event.target.value)}
-                type="text"
-                value={values.loginId}
-              />
+              <label htmlFor={`${formId}-login-id`}>이메일</label>
+              <div className="auth-field__control">
+                <input
+                  autoComplete="email"
+                  className={fieldErrors.loginId ? 'is-invalid' : undefined}
+                  disabled={isSubmitting || emailCheckStatus === 'checking'}
+                  id={`${formId}-login-id`}
+                  onChange={(event) => updateField('loginId', event.target.value)}
+                  type="email"
+                  value={values.loginId}
+                />
+                {isSignup ? (
+                  <button
+                    className="auth-check-button"
+                    disabled={isSubmitting || emailCheckStatus === 'checking'}
+                    onClick={handleCheckEmail}
+                    type="button"
+                  >
+                    {emailCheckStatus === 'checking' ? '확인 중' : '중복확인'}
+                  </button>
+                ) : null}
+              </div>
+              {isSignup && emailCheckStatus === 'available' ? (
+                <p className="auth-field__success">사용 가능한 이메일입니다.</p>
+              ) : null}
+              {isSignup && emailCheckStatus === 'duplicated' ? (
+                <p className="auth-field__error">이미 가입된 이메일입니다.</p>
+              ) : null}
+              {isSignup && emailCheckStatus === 'error' ? (
+                <p className="auth-field__error">이메일 중복확인에 실패했습니다.</p>
+              ) : null}
               {fieldErrors.loginId ? (
                 <p className="auth-field__error">{fieldErrors.loginId}</p>
               ) : null}
@@ -248,7 +348,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
           </form>
 
           <p className="auth-switch">
-            {isSignup ? '아이디가 있으시면' : '아이디가 아직 없으시면'}
+            {isSignup ? '이미 계정이 있으시면' : '아직 계정이 없으시면'}
             <button
               disabled={isSubmitting}
               onClick={() => switchMode(isSignup ? 'login' : 'signup')}

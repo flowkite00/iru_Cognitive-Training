@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Pressable, Text, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 
@@ -13,6 +13,7 @@ import {
   ONBOARDING_STAGE_WIDTH,
   ResponsiveStage,
 } from '@/src/shared/ui';
+import { preloadMainPageAssets } from '@/src/widgets/mainpage/model/preloadMainPageAssets';
 
 import { styles } from './FaceRecognitionScreen.styles';
 import {
@@ -36,6 +37,7 @@ type FaceGuideState = {
 
 export function FaceRecognitionScreen() {
   const [cameraStatusText, setCameraStatusText] = useState(DEFAULT_STATUS_TEXT);
+  const [isEnteringMainPage, setIsEnteringMainPage] = useState(false);
   const [previewRotationDegrees, setPreviewRotationDegrees] =
     useState<CameraPreviewRotationDegrees>(0);
   const [faceGuide, setFaceGuide] = useState<FaceGuideState>({
@@ -49,9 +51,19 @@ export function FaceRecognitionScreen() {
   const { recognizeFace, status } = useFaceRecognitionGate({
     onCompleted: () => undefined,
   });
-  const handleConfirm = useCallback(() => {
-    router.replace(NEXT_ROUTE);
+  useEffect(() => {
+    void preloadMainPageAssets();
   }, []);
+
+  const handleConfirm = useCallback(async () => {
+    if (isEnteringMainPage) {
+      return;
+    }
+
+    setIsEnteringMainPage(true);
+    await preloadMainPageAssets();
+    router.replace(NEXT_ROUTE);
+  }, [isEnteringMainPage]);
   const handleRotatePreview = useCallback(() => {
     setPreviewRotationDegrees((currentDegrees) => {
       switch (currentDegrees) {
@@ -219,10 +231,11 @@ export function FaceRecognitionScreen() {
               <Text style={styles.modalDescription}>준비가 끝났어요. 이제 놀이를 시작해볼까요?</Text>
               <Pressable
                 accessibilityRole="button"
+                disabled={isEnteringMainPage}
                 onPress={handleConfirm}
                 style={({ pressed }) => [
                   styles.modalButton,
-                  pressed && styles.modalButtonPressed,
+                  pressed && !isEnteringMainPage && styles.modalButtonPressed,
                 ]}
               >
                 <Text style={styles.modalButtonText}>시작하기</Text>

@@ -74,7 +74,26 @@ const LOCKED_AREA_MESSAGES: Record<TrainingAreaId, string> = {
   'problem-solving': '문제해결 놀이는 조금만 더 놀면 열릴 거예요.',
 };
 
+const MAIN_PAGE_VISIBLE_IMAGE_IDS = [
+  'background',
+  'sun',
+  'attention-building',
+  'attention-sign',
+  'memory-building',
+  'memory-sign',
+  'language-building',
+  'language-sign',
+  'problem-solving-building',
+  'problem-solving-sign',
+] as const;
+const MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_LOCKED_BADGE = [
+  ...MAIN_PAGE_VISIBLE_IMAGE_IDS,
+  'locked-badge',
+] as const;
+
 export function MainPage() {
+  const [areMainPageAssetsReady, setAreMainPageAssetsReady] = useState(false);
+  const [loadedImageIds, setLoadedImageIds] = useState<Set<string>>(() => new Set());
   const [stageWidth, setStageWidth] = useState(0);
   const [, setFocusRevision] = useState(0);
   const [lockedAreaMessage, setLockedAreaMessage] = useState<string | null>(null);
@@ -91,6 +110,16 @@ export function MainPage() {
 
   const flowState = getTrainingFlowState();
   const activeAreaId = getActiveTrainingAreaId();
+  const hasLockedArea = MAIN_AREAS.some((area) => {
+    const isCompleted = Boolean(flowState?.completedAreaIds.includes(area.id));
+
+    return Boolean(flowState && activeAreaId !== area.id && !isCompleted);
+  });
+  const requiredImageIds = hasLockedArea
+    ? MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_LOCKED_BADGE
+    : MAIN_PAGE_VISIBLE_IMAGE_IDS;
+  const areVisibleImagesReady =
+    areMainPageAssetsReady && requiredImageIds.every((imageId) => loadedImageIds.has(imageId));
   const encouragementMessage =
     SUN_ENCOURAGEMENT_MESSAGES[
       Math.min(flowState?.completedAreaIds.length ?? 0, SUN_ENCOURAGEMENT_MESSAGES.length - 1)
@@ -137,7 +166,17 @@ export function MainPage() {
   );
 
   useEffect(() => {
-    void preloadMainPageAssets();
+    let isMounted = true;
+
+    preloadMainPageAssets().then((preloaded) => {
+      if (isMounted && preloaded) {
+        setAreMainPageAssetsReady(true);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -224,6 +263,22 @@ export function MainPage() {
       Math.abs(currentStageWidth - nextStageWidth) > 1 ? nextStageWidth : currentStageWidth,
     );
   }, []);
+  const handleImageLoaded = useCallback((imageId: string) => {
+    setLoadedImageIds((currentImageIds) => {
+      if (currentImageIds.has(imageId)) {
+        return currentImageIds;
+      }
+
+      const nextImageIds = new Set(currentImageIds);
+      nextImageIds.add(imageId);
+
+      return nextImageIds;
+    });
+  }, []);
+
+  if (!areMainPageAssetsReady) {
+    return <View style={styles.screen} />;
+  }
 
   return (
     <View style={styles.screen}>
@@ -233,7 +288,14 @@ export function MainPage() {
         stageStyle={styles.stage}
         width={GAME_STAGE_WIDTH}
       >
-        <ImageBackground source={backgroundImage} resizeMode="stretch" style={styles.map}>
+        <ImageBackground
+          onError={() => handleImageLoaded('background')}
+          onLoad={() => handleImageLoaded('background')}
+          pointerEvents={areVisibleImagesReady ? 'auto' : 'none'}
+          resizeMode="stretch"
+          source={backgroundImage}
+          style={[styles.map, !areVisibleImagesReady && styles.mapHidden]}
+        >
           <Animated.View
             pointerEvents="none"
             style={[
@@ -253,6 +315,8 @@ export function MainPage() {
               <Image
                 cachePolicy="memory-disk"
                 contentFit="cover"
+                onError={() => handleImageLoaded('sun')}
+                onLoad={() => handleImageLoaded('sun')}
                 priority="high"
                 source={sunImage}
                 style={[styles.sunMascot, isCompactGuide && styles.sunMascotCompact]}
@@ -302,6 +366,8 @@ export function MainPage() {
                     <Image
                       cachePolicy="memory-disk"
                       contentFit="contain"
+                      onError={() => handleImageLoaded(`${area.id}-building`)}
+                      onLoad={() => handleImageLoaded(`${area.id}-building`)}
                       priority="high"
                       source={area.image}
                       style={[styles.buildingImage, isLocked && styles.buildingImageLocked]}
@@ -323,6 +389,8 @@ export function MainPage() {
                   <Image
                     cachePolicy="memory-disk"
                     contentFit="contain"
+                    onError={() => handleImageLoaded(`${area.id}-sign`)}
+                    onLoad={() => handleImageLoaded(`${area.id}-sign`)}
                     pointerEvents="none"
                     priority="high"
                     source={area.signImage}
@@ -333,6 +401,8 @@ export function MainPage() {
                     <Image
                       cachePolicy="memory-disk"
                       contentFit="contain"
+                      onError={() => handleImageLoaded('locked-badge')}
+                      onLoad={() => handleImageLoaded('locked-badge')}
                       priority="high"
                       source={noBadgeImage}
                       style={[styles.areaStatusBadge, styles.areaStatusBadgeLocked]}

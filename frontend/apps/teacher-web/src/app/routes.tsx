@@ -1,8 +1,9 @@
-import { Outlet } from '@tanstack/react-router';
-import { Suspense, lazy } from 'react';
+import { Navigate, Outlet, useNavigate } from '@tanstack/react-router';
+import { Suspense, lazy, useEffect } from 'react';
 import type { ReactNode } from 'react';
 
 import { useAuthSessionStore } from '@/features/auth';
+import type { AuthMode, AuthSession } from '@/features/auth';
 import { AuthPage } from '@/pages/auth';
 
 const DataDeletionPage = lazy(() =>
@@ -30,16 +31,26 @@ function RouteSuspense({ children }: { children: ReactNode }) {
 }
 
 export function RootRoute() {
+  const isRestoring = useAuthSessionStore((state) => state.isRestoring);
+  const restoreSession = useAuthSessionStore((state) => state.restoreSession);
+
+  useEffect(() => {
+    void restoreSession();
+  }, [restoreSession]);
+
+  if (isRestoring) {
+    return <RouteFallback />;
+  }
+
   return <Outlet />;
 }
 
 export function TeacherHomeRoute() {
-  const authenticate = useAuthSessionStore((state) => state.authenticate);
   const logout = useAuthSessionStore((state) => state.logout);
   const session = useAuthSessionStore((state) => state.session);
 
   if (!session) {
-    return <AuthPage onAuthenticated={authenticate} />;
+    return <Navigate to="/login" />;
   }
 
   return (
@@ -47,6 +58,45 @@ export function TeacherHomeRoute() {
       <OverallStatisticsPage onBackToLogin={logout} profileName={session.user.loginId} />
     </RouteSuspense>
   );
+}
+
+type AuthRouteProps = {
+  mode: AuthMode;
+};
+
+export function AuthRoute({ mode }: AuthRouteProps) {
+  const authenticate = useAuthSessionStore((state) => state.authenticate);
+  const session = useAuthSessionStore((state) => state.session);
+  const navigate = useNavigate();
+
+  if (session) {
+    return <Navigate to="/" />;
+  }
+
+  const handleAuthenticated = (nextSession: AuthSession) => {
+    authenticate(nextSession);
+    void navigate({ to: '/' });
+  };
+
+  const handleModeChange = (nextMode: AuthMode) => {
+    void navigate({ to: nextMode === 'signup' ? '/signup' : '/login' });
+  };
+
+  return (
+    <AuthPage
+      defaultMode={mode}
+      onAuthenticated={handleAuthenticated}
+      onModeChange={handleModeChange}
+    />
+  );
+}
+
+export function LoginRoute() {
+  return <AuthRoute mode="login" />;
+}
+
+export function SignupRoute() {
+  return <AuthRoute mode="signup" />;
 }
 
 export function PrivacyRoute() {

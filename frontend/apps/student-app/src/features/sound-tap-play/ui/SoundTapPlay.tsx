@@ -1,7 +1,8 @@
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, ImageBackground, Pressable, Text, View } from 'react-native';
 
-import targetImage from '@/assets/images/games/attention/sound-tap/candy.png';
-import nonTargetImage from '@/assets/images/games/attention/sound-tap/icecream.png';
+import soundTapCandyImage from '@/assets/images/sound-tap/candy.png';
+import soundTapIcecreamImage from '@/assets/images/sound-tap/icecream.png';
+import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
 
 import { styles } from './SoundTapPlay.styles';
 import type { UseSoundTapPlayResult } from '../model/useSoundTapPlay';
@@ -33,8 +34,8 @@ const PRACTICE_TEXT = {
   title: '소리나면 탭하기 연습문제',
 } as const;
 
-const TARGET_IMAGE = targetImage;
-const NON_TARGET_IMAGE = nonTargetImage;
+const TARGET_IMAGE = soundTapCandyImage;
+const NON_TARGET_IMAGE = soundTapIcecreamImage;
 
 export function SoundTapPlay({
   currentTrial,
@@ -137,6 +138,12 @@ export function SoundTapPlay({
       ) : null}
 
       {phase === 'waiting' || phase === 'signal' || phase === 'transition' ? (
+        <ImageBackground
+          imageStyle={styles.backgroundImage}
+          resizeMode="cover"
+          source={soundTapBackgroundImage}
+          style={styles.backgroundLayer}
+        >
         <View style={styles.playField}>
           {showWaitingDot ? <View style={styles.readyDot} /> : null}
 
@@ -167,6 +174,7 @@ export function SoundTapPlay({
             />
           ) : null}
         </View>
+        </ImageBackground>
       ) : null}
     </Pressable>
   );

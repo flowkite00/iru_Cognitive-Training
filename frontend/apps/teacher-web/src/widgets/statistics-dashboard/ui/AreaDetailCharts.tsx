@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -11,6 +11,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+
+import {
+  getDomainGameStatistics,
+  type DomainGame,
+  type DomainGameStatisticsResponse,
+} from '../api';
 
 import {
   areaDetailMeta,
@@ -60,6 +66,13 @@ const areaDetailChartConfig = {
     label: '이상 구간',
   },
 } satisfies ChartConfig;
+
+const domainIdByAreaId: Record<AreaId, number> = {
+  attention: 1,
+  memory: 2,
+  language: 3,
+  'problem-solving': 4,
+};
 
 const difficultyTransitionStrokeByLevel = {
   2: '#d2aa55',
@@ -125,20 +138,124 @@ function AreaRoundTooltip({ active, label, payload }: AreaRoundTooltipProps) {
   );
 }
 
+function toNumberMetric(value: number | null | undefined) {
+  return Math.round(value ?? 0);
+}
+
+function toAreaDetailData(statistics: DomainGameStatisticsResponse): AreaDetailDatum[] {
+  return statistics.rounds.map((round) => ({
+    accuracy: toNumberMetric(round.accuracyPercent),
+    awayCount: toNumberMetric(round.awayCount),
+    concentration: toNumberMetric(round.avgFocusScore),
+    focusDropCount: toNumberMetric(round.focusLapseCount),
+    questionCount: 0,
+    reactionTime: toNumberMetric(round.avgReactionMs),
+    round: String(round.roundNo),
+    tooFastResponseCount: toNumberMetric(round.fast200MsCount),
+  }));
+}
+
+function getSelectedGameId(activeGame: AreaGameFilterId, games: DomainGame[]) {
+  if (activeGame === 'all') {
+    return undefined;
+  }
+
+  const gameIndex = Number(activeGame.replace('game-', '')) - 1;
+
+  return games[gameIndex]?.gameId;
+}
+
+function hasSameGames(previousGames: DomainGame[], nextGames: DomainGame[]) {
+  if (previousGames.length !== nextGames.length) {
+    return false;
+  }
+
+  return previousGames.every((game, index) => game.gameId === nextGames[index]?.gameId);
+}
+
 type AreaDetailChartsProps = {
   areaId: AreaId;
+  childId: number | null;
   onBack: () => void;
 };
 
-export function AreaDetailCharts({ areaId, onBack }: AreaDetailChartsProps) {
+export function AreaDetailCharts({ areaId, childId, onBack }: AreaDetailChartsProps) {
   const [activeGame, setActiveGame] = useState<AreaGameFilterId>('all');
+  const [availableGames, setAvailableGames] = useState<DomainGame[]>([]);
+  const [statistics, setStatistics] = useState<DomainGameStatisticsResponse | null>(null);
+  const [statisticsError, setStatisticsError] = useState('');
   const areaMeta = areaDetailMeta[areaId];
-  const chartData = useMemo(() => buildAreaDetailData(areaId, activeGame), [activeGame, areaId]);
+  const domainId = domainIdByAreaId[areaId];
+  const currentStatistics =
+    statistics?.childId === childId && statistics.domainId === domainId ? statistics : null;
+  const displayedGames = useMemo(
+    () => (currentStatistics ? availableGames : []),
+    [availableGames, currentStatistics],
+  );
+  const selectedGameId = getSelectedGameId(activeGame, displayedGames);
+  const chartData = useMemo(
+    () =>
+      currentStatistics && currentStatistics.rounds.length > 0
+        ? toAreaDetailData(currentStatistics)
+        : buildAreaDetailData(areaId, activeGame),
+    [activeGame, areaId, currentStatistics],
+  );
   const difficultyTransitions = useMemo(
     () => getAreaDifficultyTransitions(areaId, activeGame),
     [activeGame, areaId],
   );
   const robustSummary = useMemo(() => buildAreaRobustSummary(chartData), [chartData]);
+  const gameFilterLabelById = useMemo(
+    () =>
+      areaGameFilters.reduce<Record<AreaGameFilterId, string>>((labels, filter) => {
+        if (filter.id === 'all') {
+          labels[filter.id] = '전체';
+
+          return labels;
+        }
+
+        const gameIndex = Number(filter.id.replace('game-', '')) - 1;
+        labels[filter.id] =
+          displayedGames[gameIndex]?.gameName ?? getAreaGameFilterLabel(areaId, filter.id);
+
+        return labels;
+      }, {} as Record<AreaGameFilterId, string>),
+    [areaId, displayedGames],
+  );
+
+  useEffect(() => {
+    if (childId === null) {
+      return;
+    }
+
+    let isCurrentRequest = true;
+
+    getDomainGameStatistics(childId, domainId, selectedGameId)
+      .then((response) => {
+        if (!isCurrentRequest) {
+          return;
+        }
+
+        setStatistics(response);
+        setStatisticsError('');
+        setAvailableGames((currentGames) =>
+          hasSameGames(currentGames, response.games) ? currentGames : response.games,
+        );
+      })
+      .catch((error: unknown) => {
+        if (!isCurrentRequest) {
+          return;
+        }
+
+        console.error('Failed to load domain game statistics', error);
+        setStatistics(null);
+        setStatisticsError('누적 통계를 불러오지 못해 임시 그래프를 표시하고 있어요.');
+      });
+
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [childId, domainId, selectedGameId]);
 
   return (
     <section className="area-detail" aria-labelledby="area-detail-title">
@@ -156,7 +273,7 @@ export function AreaDetailCharts({ areaId, onBack }: AreaDetailChartsProps) {
               onClick={() => setActiveGame(filter.id)}
               variant={activeGame === filter.id ? 'default' : 'outline'}
             >
-              {getAreaGameFilterLabel(areaId, filter.id)}
+              {gameFilterLabelById[filter.id]}
             </Button>
           ))}
         </div>
@@ -170,6 +287,11 @@ export function AreaDetailCharts({ areaId, onBack }: AreaDetailChartsProps) {
       <Typography as="p" className="area-detail__summary" variant="muted">
         {areaMeta.summary}
       </Typography>
+      {statisticsError ? (
+        <Typography as="p" className="area-detail__summary" variant="muted">
+          {statisticsError}
+        </Typography>
+      ) : null}
 
       <div className="area-detail__charts">
         <Card

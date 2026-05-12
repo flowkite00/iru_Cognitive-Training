@@ -5,7 +5,7 @@ import { LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 import nightImage from '@/assets/images/star-position/night.png';
 import xImage from '@/assets/images/star-position/x.png';
 
-import { styles } from './StarPositionMemoryPlay.styles';
+import { styles } from './StarPositionMemoryShared.styles';
 import type { UseStarPositionMemoryPlayResult } from '../model/useStarPositionMemoryPlay';
 
 type StarPositionMemoryPlayProps = UseStarPositionMemoryPlayResult & {

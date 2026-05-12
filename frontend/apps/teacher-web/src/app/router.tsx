@@ -6,8 +6,10 @@ import {
 
 import {
   DataDeletionRoute,
+  LoginRoute,
   PrivacyRoute,
   RootRoute,
+  SignupRoute,
   TeacherHomeRoute,
 } from './routes';
 
@@ -19,6 +21,18 @@ const indexRoute = createRoute({
   component: TeacherHomeRoute,
   getParentRoute: () => rootRoute,
   path: '/',
+});
+
+const loginRoute = createRoute({
+  component: LoginRoute,
+  getParentRoute: () => rootRoute,
+  path: '/login',
+});
+
+const signupRoute = createRoute({
+  component: SignupRoute,
+  getParentRoute: () => rootRoute,
+  path: '/signup',
 });
 
 const privacyRoute = createRoute({
@@ -41,6 +55,8 @@ const legacyDataDeletionRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  loginRoute,
+  signupRoute,
   privacyRoute,
   dataDeletionRoute,
   legacyDataDeletionRoute,

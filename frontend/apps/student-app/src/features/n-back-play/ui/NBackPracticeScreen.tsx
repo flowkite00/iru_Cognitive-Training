@@ -8,10 +8,19 @@ import {
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
+import {
+  Animated,
+  Image,
+  ImageBackground,
+  Pressable,
+  Text,
+  View,
+  type ImageSourcePropType,
+} from 'react-native';
 
 import churrosImage from '@/assets/images/n-back/churros.png';
 import popcornImage from '@/assets/images/n-back/popcorn.png';
+import snackBoothBackgroundImage from '@/assets/images/n-back/snack-booth-background.png';
 import oneBackRememberAudio from '@/assets/sounds/practice/n-back/one-back-remember.mp3';
 import oneBackTargetAudio from '@/assets/sounds/practice/n-back/one-back-target.mp3';
 import twoBackCompareAudio from '@/assets/sounds/practice/n-back/two-back-compare.mp3';
@@ -130,12 +139,38 @@ export function NBackPracticeScreen() {
   const instructionAudioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(
     null,
   );
+  const [snackProgress] = useState(() => new Animated.Value(0));
 
   const currentTrial = PRACTICE_TRIALS[trialIndex] ?? null;
   const isInstructionComplete =
     currentTrial?.instructionAudio == null || completedInstructionTrialIndex === trialIndex;
   const remainingQuestionCount =
     phase === 'complete' ? 0 : Math.max(PRACTICE_TRIALS.length - trialIndex, 0);
+
+  useEffect(() => {
+    if (phase !== 'show' || !currentTrial || !isInstructionComplete) {
+      snackProgress.setValue(0);
+      return;
+    }
+
+    snackProgress.setValue(0);
+    Animated.spring(snackProgress, {
+      damping: 8,
+      mass: 0.8,
+      stiffness: 220,
+      toValue: 1,
+      useNativeDriver: true,
+    }).start();
+  }, [currentTrial, isInstructionComplete, phase, snackProgress, trialIndex]);
+
+  const snackAnimatedScale = snackProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.82, 1],
+  });
+  const snackAnimatedOpacity = snackProgress.interpolate({
+    inputRange: [0, 0.25, 1],
+    outputRange: [0, 1, 1],
+  });
 
   const returnToGame = useCallback(() => {
     router.replace(N_BACK_GAME_ROUTE);
@@ -273,24 +308,40 @@ export function NBackPracticeScreen() {
       skin="attention"
       totalTimer={undefined}
     >
-      <View style={styles.container}>
+      <ImageBackground
+        imageStyle={styles.backgroundImage}
+        resizeMode="cover"
+        source={snackBoothBackgroundImage}
+        style={styles.container}
+      >
         {phase === 'show' && currentTrial ? (
           <View style={styles.playContainer}>
-            <Text style={styles.backBadge}>
-              {keepKoreanWordsTogether(currentTrial.sectionTitle)}
-            </Text>
-            <Text style={styles.promptText}>{keepKoreanWordsTogether(currentTrial.prompt)}</Text>
-            <Text style={styles.trialLabel}>{keepKoreanWordsTogether(currentTrial.label)}</Text>
+            <View style={styles.practiceInstructionBlock}>
+              <Text style={styles.backBadge}>
+                {keepKoreanWordsTogether(currentTrial.sectionTitle)}
+              </Text>
+              <Text style={styles.promptText}>{keepKoreanWordsTogether(currentTrial.prompt)}</Text>
+            </View>
             <Pressable
               disabled={!isInstructionComplete}
               onPress={handleSnackPress}
               style={({ pressed }) => [
                 styles.snackButton,
-                !isInstructionComplete && styles.snackButtonDisabled,
                 pressed && isInstructionComplete && styles.buttonPressed,
               ]}
             >
-              <Image resizeMode="contain" source={currentTrial.image} style={styles.snackImage} />
+              <Animated.Image
+                resizeMode="contain"
+                source={currentTrial.image}
+                style={[
+                  styles.snackImage,
+                  !isInstructionComplete && styles.snackButtonDisabled,
+                  {
+                    opacity: snackAnimatedOpacity,
+                    transform: [{ scale: snackAnimatedScale }],
+                  },
+                ]}
+              />
             </Pressable>
           </View>
         ) : null}
@@ -347,7 +398,7 @@ export function NBackPracticeScreen() {
             </View>
           </View>
         ) : null}
-      </View>
+      </ImageBackground>
     </GameLayout>
   );
 }

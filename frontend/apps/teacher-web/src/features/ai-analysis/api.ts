@@ -1,8 +1,10 @@
 import type { AiAnalysisDashboard, ApiResponse } from './types';
+import { createMockAiAnalysis } from './mock';
 
 import { useAuthSessionStore } from '@/features/auth/model/store';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
+const USE_MOCK_AI = import.meta.env.VITE_USE_MOCK_AI !== 'false';
 
 export class ApiRequestError extends Error {
   code: string | null;
@@ -21,7 +23,15 @@ export class ApiRequestError extends Error {
 }
 
 export async function getLatestAiAnalysis(childId: number): Promise<AiAnalysisDashboard> {
-  return getJson<AiAnalysisDashboard>(`/counselor/children/${childId}/ai-analysis/latest`);
+  try {
+    return await getJson<AiAnalysisDashboard>(`/counselor/children/${childId}/ai-analysis/latest`);
+  } catch (error) {
+    if (USE_MOCK_AI) {
+      return createMockAiAnalysis(childId);
+    }
+
+    throw error;
+  }
 }
 
 async function getJson<T>(path: string): Promise<T> {

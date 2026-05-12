@@ -214,7 +214,8 @@ export function PrivacyConsentScreen() {
             })}
           </ScrollView>
 
-          <View style={styles.noticePanel}>
+          <View style={styles.sideColumn}>
+            <View style={styles.noticePanel}>
             <Text style={styles.noticeTitle}>저장하지 않는 정보</Text>
             <View style={styles.noticeItem}>
               <Text style={styles.noticeMarker}>카메라</Text>
@@ -234,8 +235,7 @@ export function PrivacyConsentScreen() {
               동의 후에도 실제 카메라와 마이크 사용 시점에는 기기 권한 허용이 따로
               필요해요.
             </Text>
-          </View>
-        </View>
+            </View>
 
         <Pressable
           accessibilityLabel="동의하고 나이 입력하기"
@@ -270,6 +270,8 @@ export function PrivacyConsentScreen() {
             <Text style={styles.settingsButtonText}>앱 설정 열기</Text>
           </Pressable>
         ) : null}
+          </View>
+        </View>
       </ResponsiveStage>
     </View>
   );

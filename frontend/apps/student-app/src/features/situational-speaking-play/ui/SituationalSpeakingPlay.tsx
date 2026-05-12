@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  ImageBackground,
   LayoutChangeEvent,
   PanResponder,
   Pressable,  Text,
@@ -9,9 +10,10 @@ import {
   type PanResponderGestureState,
 } from 'react-native';
 
+import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 
-import { styles } from './SituationalSpeakingPlay.styles';
+import { styles } from './SituationalSpeakingShared.styles';
 import type { SituationalSpeakingChoice } from '../model/types';
 import type { UseSituationalSpeakingPlayResult } from '../model/useSituationalSpeakingPlay';
 
@@ -212,6 +214,13 @@ export function SituationalSpeakingPlay({
       ref={gameShellRef}
       style={[styles.gameShell, responsiveStyles.gameShell]}
     >
+      <ImageBackground
+        imageStyle={styles.backgroundImage}
+        resizeMode="cover"
+        source={situationalSpeakingBackgroundImage}
+        style={styles.backgroundLayer}
+      />
+
       <View style={[styles.board, responsiveStyles.board]}>
         <View style={[styles.dialogGrid, responsiveStyles.dialogGrid]}>
           <View style={[styles.dialogColumn, responsiveStyles.dialogColumn]}>
@@ -383,20 +392,19 @@ function createResponsiveStyles(size: GameSize) {
       padding: scaleValue(18, scale),
     },
     choiceCard: {
-      borderRadius: scaleValue(16, scale),
+      borderRadius: scaleValue(22, scale),
       borderWidth: Math.max(1, scaleValue(2, scale)),
-      minHeight: scaleValue(62, scale),
-      paddingHorizontal: scaleValue(18, scale),
-      paddingVertical: scaleValue(10, scale),
+      minHeight: scaleValue(86, scale),
+      paddingHorizontal: scaleValue(22, scale),
+      paddingVertical: scaleValue(14, scale),
       shadowRadius: scaleValue(8, scale),
     },
     choiceColumn: {
-      gap: scaleValue(12, scale),
-      paddingRight: scaleValue(10, scale),
+      paddingVertical: scaleValue(2, scale),
     },
     choiceText: {
-      fontSize: scaleValue(17, scale),
-      lineHeight: scaleValue(24, scale),
+      fontSize: scaleValue(22, scale),
+      lineHeight: scaleValue(31, scale),
     },
     dialogColumn: {
       gap: scaleValue(14, scale),

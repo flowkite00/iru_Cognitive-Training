@@ -63,7 +63,7 @@ export function OverallStatisticsPage({
   profileName,
 }: OverallStatisticsPageProps) {
   const childManagement = useChildManagement();
-  const statisticsDashboard = useStatisticsDashboard();
+  const statisticsDashboard = useStatisticsDashboard(childManagement.selectedChildApiId);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const openChildDashboard = (childId: string) => {
@@ -246,10 +246,12 @@ export function OverallStatisticsPage({
                     <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
                   </div>
 
-                  <AiAssistantChat
-                    childId={childManagement.selectedChildApiId}
-                    childName={childManagement.selectedChildName}
-                  />
+                  {childManagement.selectedChildApiId !== null ? (
+                    <AiAssistantChat
+                      childId={childManagement.selectedChildApiId}
+                      childName={childManagement.selectedChildName}
+                    />
+                  ) : null}
 
                   <AreaNavigation
                     activeArea={statisticsDashboard.activeArea}
@@ -294,6 +296,7 @@ export function OverallStatisticsPage({
                 <Suspense fallback={<StatisticsPanelFallback />}>
                   <AreaDetailCharts
                     areaId={statisticsDashboard.activeArea}
+                    childId={childManagement.selectedChildApiId}
                     onBack={statisticsDashboard.onCloseAreaDetail}
                   />
                 </Suspense>
