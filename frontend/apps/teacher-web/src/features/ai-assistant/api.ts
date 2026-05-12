@@ -5,10 +5,12 @@ import type {
   AssistantQueryResponse,
   AssistantSession,
 } from './types';
+import { createMockAssistantResponse } from './mock';
 
 import { useAuthSessionStore } from '@/features/auth/model/store';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
+const USE_MOCK_AI = import.meta.env.VITE_USE_MOCK_AI !== 'false';
 
 export class AssistantApiError extends Error {
   code: string | null;
@@ -25,35 +27,43 @@ export class AssistantApiError extends Error {
 export async function askAiAssistant(
   request: AssistantQueryRequest,
 ): Promise<AssistantQueryResponse> {
-  const response = await fetch(`${API_BASE_URL}/counselor/assistant/query`, {
-    body: JSON.stringify(request),
-    headers: requestHeaders(),
-    method: 'POST',
-  });
-  const responseText = await response.text().catch(() => '');
-  const payload = parseJson(responseText);
+  try {
+    const response = await fetch(`${API_BASE_URL}/counselor/assistant/query`, {
+      body: JSON.stringify(request),
+      headers: requestHeaders(),
+      method: 'POST',
+    });
+    const responseText = await response.text().catch(() => '');
+    const payload = parseJson(responseText);
 
-  if (!response.ok) {
-    const apiError = readApiError(payload);
+    if (!response.ok) {
+      const apiError = readApiError(payload);
 
-    throw new AssistantApiError(
-      apiError.message || `AI assistant request failed: ${response.status}`,
-      apiError.code,
-      response.status,
-    );
+      throw new AssistantApiError(
+        apiError.message || `AI assistant request failed: ${response.status}`,
+        apiError.code,
+        response.status,
+      );
+    }
+
+    if (isApiErrorResponse(payload)) {
+      throw new AssistantApiError(
+        payload.error?.message || payload.error?.code || 'AI assistant request failed.',
+        payload.error?.code ?? null,
+        response.status,
+      );
+    }
+
+    const data = isApiSuccessResponse<unknown>(payload) ? payload.data : payload;
+
+    return normalizeAssistantResponse(data);
+  } catch (error) {
+    if (USE_MOCK_AI) {
+      return createMockAssistantResponse(request);
+    }
+
+    throw error;
   }
-
-  if (isApiErrorResponse(payload)) {
-    throw new AssistantApiError(
-      payload.error?.message || payload.error?.code || 'AI assistant request failed.',
-      payload.error?.code ?? null,
-      response.status,
-    );
-  }
-
-  const data = isApiSuccessResponse<unknown>(payload) ? payload.data : payload;
-
-  return normalizeAssistantResponse(data);
 }
 
 function requestHeaders() {
@@ -73,18 +83,24 @@ function normalizeAssistantResponse(payload: unknown): AssistantQueryResponse {
   if (typeof payload === 'string') {
     return {
       answer: payload,
+      contextType: null,
       evidence: [],
+      fromDate: null,
       sessions: [],
       source: 'fallback',
+      toDate: null,
     };
   }
 
   if (!isRecord(payload)) {
     return {
       answer: '응답을 받았지만 표시할 답변 형식이 비어 있습니다.',
+      contextType: null,
       evidence: [],
+      fromDate: null,
       sessions: [],
       source: 'fallback',
+      toDate: null,
     };
   }
 
@@ -94,9 +110,12 @@ function normalizeAssistantResponse(payload: unknown): AssistantQueryResponse {
       readString(payload.content) ??
       readString(payload.message) ??
       '응답을 받았지만 표시할 답변 형식이 비어 있습니다.',
+    contextType: readString(payload.contextType),
     evidence: readEvidence(payload.evidence ?? payload.references ?? payload.sources),
+    fromDate: readString(payload.fromDate),
     sessions: readSessions(payload.sessions),
     source: readString(payload.source) ?? 'fallback',
+    toDate: readString(payload.toDate),
   };
 }
 
