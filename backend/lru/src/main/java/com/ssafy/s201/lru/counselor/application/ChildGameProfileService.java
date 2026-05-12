@@ -39,7 +39,7 @@ public class ChildGameProfileService {
         if (!repository.existsGameInDomain(domainId, gameId)) {
             throw notFound(
                     "GAME_NOT_FOUND_IN_DOMAIN",
-                    "영역에 속한 게임을 찾을 수 없습니다.",
+                    "해당 영역에서 게임을 찾을 수 없습니다.",
                     "gameId",
                     gameId
             );

@@ -2,6 +2,8 @@ package com.ssafy.s201.lru.app.presentation;
 
 import com.ssafy.s201.lru.app.application.GameDefinitionConfigMapper;
 import com.ssafy.s201.lru.app.application.GameDefinitionService;
+import com.ssafy.s201.lru.app.application.AppTrainingSessionService;
+import com.ssafy.s201.lru.app.application.ReasoningSpeechResultService;
 import com.ssafy.s201.lru.app.application.TrainingGameAssembler;
 import com.ssafy.s201.lru.app.domain.GameDefinition;
 import com.ssafy.s201.lru.app.domain.GameType;
@@ -30,10 +32,13 @@ import com.ssafy.s201.lru.app.presentation.dto.SocialSkillResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.SocialSkillResultResponse;
 import com.ssafy.s201.lru.app.presentation.dto.StarPositionMemoryResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.StarPositionMemoryResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.CreateTrainingSessionRequest;
 import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionRequest;
 import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionResponse;
 import com.ssafy.s201.lru.app.presentation.dto.TapOnSoundResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.TapOnSoundResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.ValidateSerialRequest;
+import com.ssafy.s201.lru.app.presentation.dto.ValidateSerialResponse;
 import com.ssafy.s201.lru.app.presentation.dto.VocabularyResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.VocabularyResultResponse;
 import java.util.List;
@@ -65,15 +70,21 @@ public class AppController {
     private final TrainingGameAssembler trainingGameAssembler;
     private final GameDefinitionService gameDefinitionService;
     private final GameDefinitionConfigMapper gameDefinitionConfigMapper;
+    private final AppTrainingSessionService appTrainingSessionService;
+    private final ReasoningSpeechResultService reasoningSpeechResultService;
 
     public AppController(
             TrainingGameAssembler trainingGameAssembler,
             GameDefinitionService gameDefinitionService,
-            GameDefinitionConfigMapper gameDefinitionConfigMapper
+            GameDefinitionConfigMapper gameDefinitionConfigMapper,
+            AppTrainingSessionService appTrainingSessionService,
+            ReasoningSpeechResultService reasoningSpeechResultService
     ) {
         this.trainingGameAssembler = trainingGameAssembler;
         this.gameDefinitionService = gameDefinitionService;
         this.gameDefinitionConfigMapper = gameDefinitionConfigMapper;
+        this.appTrainingSessionService = appTrainingSessionService;
+        this.reasoningSpeechResultService = reasoningSpeechResultService;
     }
 
     @GetMapping("/games")
@@ -85,28 +96,30 @@ public class AppController {
     public StartTrainingSessionResponse startTrainingSession(
             @RequestBody StartTrainingSessionRequest request
     ) {
-        List<GameDefinition> activeGames = gameDefinitionService.getActiveSupportedGames();
-        List<TrainingGameAssembler.GameConfigSpec<?>> selectedGames = buildSpecs(
-                activeGames,
-                Map.ofEntries(
-                        Map.entry(GameType.GO_NOGO, 2),
-                        Map.entry(GameType.TAP_ON_SOUND, 4),
-                        Map.entry(GameType.SHADOW, 3),
-                        Map.entry(GameType.N_BACK, 3),
-                        Map.entry(GameType.STAR_POSITION_MEMORY, 3),
-                        Map.entry(GameType.DIGIT_SPAN, 3),
-                        Map.entry(GameType.SOCIAL_SKILL, 2),
-                        Map.entry(GameType.VOCABULARY_COMPREHENSION, 2),
-                        Map.entry(GameType.REASONING_SPEECH, 2),
-                        Map.entry(GameType.HANOI, 3),
-                        Map.entry(GameType.RAVEN_MATRIX, 1),
-                        Map.entry(GameType.RAVEN_PUZZLE, 2)
-                )
+        return appTrainingSessionService.startTrainingSession(
+                request,
+                reasoningSpeechSources(),
+                vocabularySources(),
+                socialSkillSources()
         );
+    }
 
-        return new StartTrainingSessionResponse(
-                "started",
-                trainingGameAssembler.assemble(selectedGames)
+    @PostMapping("/training-sessions/validate-serial")
+    public ValidateSerialResponse validateSerial(
+            @RequestBody ValidateSerialRequest request
+    ) {
+        return appTrainingSessionService.validateSerial(request);
+    }
+
+    @PostMapping("/training-sessions")
+    public StartTrainingSessionResponse createTrainingSession(
+            @RequestBody CreateTrainingSessionRequest request
+    ) {
+        return appTrainingSessionService.createTrainingSession(
+                request,
+                reasoningSpeechSources(),
+                vocabularySources(),
+                socialSkillSources()
         );
     }
 
@@ -242,20 +255,20 @@ public class AppController {
         );
         for (ReasoningSpeechResultRequest.ReasoningSpeechTrialResult result : results) {
             log.info(
-                    "ReasoningSpeechTrialResult(sessionId={}, questionId={}, selectedIndex={}, isCorrect={}, responseTimeMs={})",
+                    "ReasoningSpeechTrialResult(sessionId={}, orderNo={}, problemId={}, questionId={}, selectedOptionId={}, isCorrect={}, durationMs={}, trialIndex={}, sttText={})",
                     request.sessionId(),
-                    result.questionId(),
-                    result.selectedIndex(),
+                    result.orderNo(),
+                    result.problemId(),
+                    result.resolvedQuestionId(),
+                    result.resolvedSelectedOptionId(),
                     result.isCorrect(),
-                    result.responseTimeMs()
+                    result.resolvedDurationMs(),
+                    result.resolvedTrialIndex(),
+                    result.resolvedSttText()
             );
         }
 
-        return new ReasoningSpeechResultResponse(
-                "received",
-                request.sessionId(),
-                results.size()
-        );
+        return reasoningSpeechResultService.saveResults(request);
     }
 
     @PostMapping("/games/raven-matrix/results")

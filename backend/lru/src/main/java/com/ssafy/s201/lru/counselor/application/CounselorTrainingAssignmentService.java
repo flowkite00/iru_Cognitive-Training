@@ -24,9 +24,14 @@ public class CounselorTrainingAssignmentService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final CounselorTrainingAssignmentRepository repository;
+    private final ChildGameProfileService childGameProfileService;
 
-    public CounselorTrainingAssignmentService(CounselorTrainingAssignmentRepository repository) {
+    public CounselorTrainingAssignmentService(
+            CounselorTrainingAssignmentRepository repository,
+            ChildGameProfileService childGameProfileService
+    ) {
         this.repository = repository;
+        this.childGameProfileService = childGameProfileService;
     }
 
     @Transactional
@@ -39,17 +44,9 @@ public class CounselorTrainingAssignmentService {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
 
-        long assignmentId = repository.insertTrainingAssignment(
-                childId,
-                TEMP_COUNSELOR_ID,
-                request.executionMode().trim(),
-                IN_PROGRESS_STATUS,
-                request.dueAt()
-        );
-
-        for (int index = 0; index < request.items().size(); index++) {
-            repository.insertTrainingAssignmentItem(assignmentId, request.items().get(index), index + 1);
-        }
+        String normalizedExecutionMode = request.executionMode().trim();
+        long assignmentId = upsertTrainingAssignment(childId, normalizedExecutionMode, request);
+        upsertChildGameProfiles(childId, request.items());
 
         return repository.findDetailById(assignmentId)
                 .orElseThrow(() -> notFound(
@@ -108,6 +105,75 @@ public class CounselorTrainingAssignmentService {
                         "assignmentId",
                         assignmentId
                 ));
+    }
+
+    private long upsertTrainingAssignment(
+            Long childId,
+            String executionMode,
+            CreateTrainingAssignmentRequest request
+    ) {
+        return repository.findLatestAssignmentIdForDate(childId, executionMode, request.dueAt().toLocalDate())
+                .map(existingAssignmentId -> updateExistingAssignment(existingAssignmentId, executionMode, request))
+                .orElseGet(() -> createNewAssignment(childId, executionMode, request));
+    }
+
+    private long createNewAssignment(
+            Long childId,
+            String executionMode,
+            CreateTrainingAssignmentRequest request
+    ) {
+        long assignmentId = repository.insertTrainingAssignment(
+                childId,
+                TEMP_COUNSELOR_ID,
+                executionMode,
+                IN_PROGRESS_STATUS,
+                request.dueAt()
+        );
+        replaceAssignmentItems(assignmentId, request.items());
+        return assignmentId;
+    }
+
+    private long updateExistingAssignment(
+            long assignmentId,
+            String executionMode,
+            CreateTrainingAssignmentRequest request
+    ) {
+        if (repository.hasAnySession(assignmentId)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "TRAINING_ASSIGNMENT_NOT_EDITABLE",
+                    "이미 세션이 생성된 훈련 배정은 수정할 수 없습니다.",
+                    List.of(Map.of("field", "trainingAssignmentId", "reason", "session_exists", "value", assignmentId))
+            );
+        }
+
+        repository.updateTrainingAssignment(
+                assignmentId,
+                TEMP_COUNSELOR_ID,
+                executionMode,
+                IN_PROGRESS_STATUS,
+                request.dueAt()
+        );
+        replaceAssignmentItems(assignmentId, request.items());
+        return assignmentId;
+    }
+
+    private void replaceAssignmentItems(long assignmentId, List<CreateTrainingAssignmentItemRequest> items) {
+        repository.deleteTrainingAssignmentItems(assignmentId);
+        for (int index = 0; index < items.size(); index++) {
+            repository.insertTrainingAssignmentItem(assignmentId, items.get(index), index + 1);
+        }
+    }
+
+    private void upsertChildGameProfiles(Long childId, List<CreateTrainingAssignmentItemRequest> items) {
+        for (CreateTrainingAssignmentItemRequest item : items) {
+            childGameProfileService.upsertDifficultyProfile(
+                    childId,
+                    item.domainId(),
+                    item.gameId(),
+                    item.difficultyLevelSnapshot()
+            );
+        }
     }
 
     private void validateCreateRequest(Long childId, CreateTrainingAssignmentRequest request) {
