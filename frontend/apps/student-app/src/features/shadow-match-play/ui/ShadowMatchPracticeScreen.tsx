@@ -6,7 +6,7 @@ import {
   type AudioStatus,
 } from 'expo-audio';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImageBackground, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
@@ -70,6 +70,17 @@ export function ShadowMatchPracticeScreen() {
   const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        instructionAudioPlayerRef.current?.remove();
+        instructionAudioPlayerRef.current = null;
+        feedbackAudioPlayerRef.current?.remove();
+        feedbackAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
 
   const answerOption = useMemo(
     () => PRACTICE_OPTIONS.find((option) => option.isAnswer) ?? PRACTICE_OPTIONS[0],
@@ -255,6 +266,7 @@ export function ShadowMatchPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (

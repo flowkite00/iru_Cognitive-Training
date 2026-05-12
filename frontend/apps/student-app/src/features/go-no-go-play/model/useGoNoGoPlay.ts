@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import {
   getPayloadLevels,
@@ -26,9 +27,12 @@ const NEXT_TRIAL_DELAY_MS = 140;
 
 export type UseGoNoGoPlayResult = {
   currentTrial: GoNoGoTrial | null;
+  isPaused: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   phase: GoNoGoPhase;
+  pauseGame: () => void;
   remainingCount: number;
+  resumeGame: () => void;
   startGame: () => void;
   stimulusLabel: string;
   handleStimulusPress: () => void;
@@ -37,31 +41,129 @@ export type UseGoNoGoPlayResult = {
 export function useGoNoGoPlay(): UseGoNoGoPlayResult {
   const session = useMemo(() => readBackendGoNoGoSession(), []);
   const [phase, setPhase] = useState<GoNoGoPhase>('intro');
+  const [isPaused, setIsPaused] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const recordedTrialIndexesRef = useRef<Set<number>>(new Set());
-  const stimulusStartedAtRef = useRef<number | null>(null);
+  const isPausedRef = useRef(false);
+  const phaseRef = useRef<GoNoGoPhase>('intro');
+  const stimulusElapsedMsRef = useRef(0);
+  const stimulusRunStartedAtRef = useRef<number | null>(null);
+  const stimulusTrialIndexRef = useRef<number | null>(null);
+  const stimulusWallStartedAtRef = useRef<number | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timeoutRemainingMsRef = useRef<number | null>(null);
+  const timeoutStartedAtRef = useRef<number | null>(null);
+  const pausedPhaseRef = useRef<GoNoGoPhase | null>(null);
 
   const currentTrial = session.trials[currentIndex] ?? null;
   const remainingCount =
     phase === 'done' ? 0 : Math.max(session.trials.length - currentIndex, 0);
 
   useEffect(() => {
-    if (phase !== 'intro' && phase !== 'done' && currentTrial) {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
+
+  useEffect(() => {
+    if (!isPaused && phase !== 'intro' && phase !== 'done' && currentTrial) {
       setActiveAttentionResultOrderNo('attention', currentIndex + 1);
     } else {
       setActiveAttentionResultOrderNo('attention', null);
     }
 
     return () => setActiveAttentionResultOrderNo('attention', null);
-  }, [currentIndex, currentTrial, phase]);
+  }, [currentIndex, currentTrial, isPaused, phase]);
 
-  const clearScheduledStep = useCallback(() => {
+  const clearActiveTimeout = useCallback(() => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
+
+    timeoutStartedAtRef.current = null;
+  }, []);
+
+  const resetScheduledStep = useCallback(() => {
+    clearActiveTimeout();
+    timeoutRemainingMsRef.current = null;
+    pausedPhaseRef.current = null;
+  }, [clearActiveTimeout]);
+
+  const scheduleStep = useCallback((
+    ownerPhase: GoNoGoPhase,
+    durationMs: number,
+    callback: () => void,
+  ) => {
+    const normalizedDurationMs = Math.max(durationMs, 0);
+
+    clearActiveTimeout();
+    pausedPhaseRef.current = null;
+    timeoutRemainingMsRef.current = normalizedDurationMs;
+    timeoutStartedAtRef.current = Date.now();
+
+    timeoutRef.current = setTimeout(() => {
+      timeoutRef.current = null;
+      timeoutStartedAtRef.current = null;
+      timeoutRemainingMsRef.current = null;
+      if (pausedPhaseRef.current === ownerPhase) {
+        pausedPhaseRef.current = null;
+      }
+      callback();
+    }, normalizedDurationMs);
+  }, [clearActiveTimeout]);
+
+  const pauseGame = useCallback(() => {
+    const currentPhase = phaseRef.current;
+
+    if (isPausedRef.current || currentPhase === 'intro' || currentPhase === 'done') {
+      return;
+    }
+
+    const now = Date.now();
+
+    if (timeoutRef.current) {
+      const elapsedMs =
+        timeoutStartedAtRef.current == null ? 0 : now - timeoutStartedAtRef.current;
+      timeoutRemainingMsRef.current = Math.max(
+        (timeoutRemainingMsRef.current ?? 0) - elapsedMs,
+        0,
+      );
+      pausedPhaseRef.current = currentPhase;
+    }
+
+    clearActiveTimeout();
+
+    if (currentPhase === 'stimulus' && stimulusRunStartedAtRef.current != null) {
+      stimulusElapsedMsRef.current += now - stimulusRunStartedAtRef.current;
+      stimulusRunStartedAtRef.current = null;
+    }
+
+    isPausedRef.current = true;
+    setIsPaused(true);
+  }, [clearActiveTimeout]);
+
+  const resumeGame = useCallback(() => {
+    const currentPhase = phaseRef.current;
+
+    if (currentPhase === 'intro' || currentPhase === 'done') {
+      return;
+    }
+
+    isPausedRef.current = false;
+    setIsPaused(false);
+  }, []);
+
+  const getStimulusElapsedMs = useCallback((now = Date.now()) => {
+    return (
+      stimulusElapsedMsRef.current +
+      (stimulusRunStartedAtRef.current == null
+        ? 0
+        : now - stimulusRunStartedAtRef.current)
+    );
   }, []);
 
   const moveToNextTrial = useCallback(() => {
@@ -69,6 +171,8 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
       const nextIndex = prevIndex + 1;
 
       if (nextIndex >= session.trials.length) {
+        resetScheduledStep();
+        setIsPaused(false);
         setPhase('done');
         return prevIndex;
       }
@@ -76,7 +180,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
       setPhase('fixation');
       return nextIndex;
     });
-  }, [session.trials.length]);
+  }, [resetScheduledStep, session.trials.length]);
 
   const recordTrialResult = useCallback((response: boolean) => {
     if (!currentTrial) {
@@ -90,10 +194,10 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     recordedTrialIndexesRef.current.add(currentIndex);
 
     const submittedAt = Date.now();
-    const startedAt = stimulusStartedAtRef.current ?? submittedAt;
     const durationMs = response
-      ? submittedAt - startedAt
+      ? getStimulusElapsedMs(submittedAt)
       : currentTrial.stimulusMs ?? session.stimulusMs;
+    const startedAt = stimulusWallStartedAtRef.current ?? submittedAt - durationMs;
     const reactionTimeMs = response ? durationMs : null;
     const isCorrect = currentTrial.stimulusType === 'GO' ? response : !response;
     const result: GameProblemResult = {
@@ -119,66 +223,115 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     };
 
     resultHistoryRef.current = [...resultHistoryRef.current, result];
-  }, [currentIndex, currentTrial, session.stimulusMs]);
+  }, [currentIndex, currentTrial, getStimulusElapsedMs, session.stimulusMs]);
 
   const startGame = useCallback(() => {
-    clearScheduledStep();
+    resetScheduledStep();
+    setIsPaused(false);
     setCurrentIndex(0);
     resultHistoryRef.current = [];
     recordedTrialIndexesRef.current = new Set();
-    stimulusStartedAtRef.current = null;
+    stimulusElapsedMsRef.current = 0;
+    stimulusRunStartedAtRef.current = null;
+    stimulusTrialIndexRef.current = null;
+    stimulusWallStartedAtRef.current = null;
     saveAssignedTrainingGameResults('attention', []);
     setPhase('fixation');
-  }, [clearScheduledStep]);
+  }, [resetScheduledStep]);
 
   const handleStimulusPress = useCallback(() => {
-    if (phase !== 'stimulus' || !currentTrial) {
+    if (isPaused || phase !== 'stimulus' || !currentTrial) {
       return;
     }
 
-    clearScheduledStep();
+    resetScheduledStep();
     recordTrialResult(true);
+    stimulusRunStartedAtRef.current = null;
     setPhase('feedback');
-  }, [clearScheduledStep, currentTrial, phase, recordTrialResult]);
+  }, [currentTrial, isPaused, phase, recordTrialResult, resetScheduledStep]);
 
   useEffect(() => {
-    clearScheduledStep();
+    clearActiveTimeout();
+
+    if (isPaused) {
+      return clearActiveTimeout;
+    }
+
+    const getPhaseDuration = (defaultDurationMs: number) =>
+      pausedPhaseRef.current === phase
+        ? timeoutRemainingMsRef.current ?? defaultDurationMs
+        : defaultDurationMs;
 
     if (phase === 'fixation') {
-      timeoutRef.current = setTimeout(() => {
+      scheduleStep('fixation', getPhaseDuration(currentTrial?.isiMs ?? session.isiMs), () => {
         setPhase('stimulus');
-      }, currentTrial?.isiMs ?? session.isiMs);
+      });
     }
 
     if (phase === 'stimulus') {
-      stimulusStartedAtRef.current = Date.now();
-      timeoutRef.current = setTimeout(() => {
+      if (stimulusTrialIndexRef.current !== currentIndex) {
+        stimulusTrialIndexRef.current = currentIndex;
+        stimulusElapsedMsRef.current = 0;
+        stimulusWallStartedAtRef.current = Date.now();
+      }
+      stimulusRunStartedAtRef.current = Date.now();
+
+      scheduleStep(
+        'stimulus',
+        getPhaseDuration(currentTrial?.stimulusMs ?? session.stimulusMs),
+        () => {
         if (!currentTrial) {
           setPhase('done');
           return;
         }
 
         recordTrialResult(false);
+        stimulusRunStartedAtRef.current = null;
         setPhase('feedback');
-      }, currentTrial.stimulusMs ?? session.stimulusMs);
+        },
+      );
     }
 
     if (phase === 'feedback') {
-      timeoutRef.current = setTimeout(() => {
+      scheduleStep('feedback', getPhaseDuration(HIDE_ANIMATION_MS + NEXT_TRIAL_DELAY_MS), () => {
         moveToNextTrial();
-      }, HIDE_ANIMATION_MS + NEXT_TRIAL_DELAY_MS);
+      });
     }
 
-    return clearScheduledStep;
+    return clearActiveTimeout;
   }, [
-    clearScheduledStep,
+    clearActiveTimeout,
+    currentIndex,
     currentTrial,
+    isPaused,
     moveToNextTrial,
     phase,
     recordTrialResult,
+    scheduleStep,
     session.isiMs,
     session.stimulusMs,
   ]);
+
+  useEffect(() => {
+    if (phase === 'intro' || phase === 'done') {
+      resetScheduledStep();
+      stimulusRunStartedAtRef.current = null;
+    }
+  }, [phase, resetScheduledStep]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState !== 'active') {
+        pauseGame();
+      }
+    });
+    const blurSubscription = AppState.addEventListener('blur', pauseGame);
+
+    return () => {
+      subscription.remove();
+      blurSubscription.remove();
+    };
+  }, [pauseGame]);
 
   useEffect(() => {
     if (phase === 'done') {
@@ -196,6 +349,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
 
   return {
     currentTrial,
+    isPaused,
     layoutTimer: {
       question: {
         durationMs: null,
@@ -209,7 +363,9 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
       },
     },
     phase,
+    pauseGame,
     remainingCount,
+    resumeGame,
     startGame,
     stimulusLabel,
     handleStimulusPress,

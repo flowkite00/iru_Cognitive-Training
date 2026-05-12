@@ -1,7 +1,8 @@
 import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
+import type { ImageSourcePropType } from 'react-native';
 
-export type StaticImageAsset = number | string;
+export type StaticImageAsset = ImageSourcePropType;
 
 type RequireContext = {
   (id: string): { default?: unknown } | unknown;
@@ -58,6 +59,14 @@ async function resolveImageUri(asset: StaticImageAsset) {
     return asset;
   }
 
+  if (typeof asset === 'object' && asset != null && 'uri' in asset) {
+    return typeof asset.uri === 'string' ? asset.uri : null;
+  }
+
+  if (typeof asset !== 'number') {
+    return null;
+  }
+
   const imageAsset = Asset.fromModule(asset);
   await imageAsset.downloadAsync();
 
@@ -73,5 +82,13 @@ function normalizeImageModule(moduleValue: { default?: unknown } | unknown) {
       ? moduleValue.default
       : moduleValue;
 
-  return typeof value === 'number' || typeof value === 'string' ? value : null;
+  if (typeof value === 'number' || typeof value === 'string') {
+    return value;
+  }
+
+  if (value && typeof value === 'object' && 'uri' in value) {
+    return value as StaticImageAsset;
+  }
+
+  return null;
 }

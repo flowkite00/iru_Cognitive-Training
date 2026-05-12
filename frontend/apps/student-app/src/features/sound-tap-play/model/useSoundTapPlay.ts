@@ -1,6 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import nonTargetBeepSource from '@/assets/sounds/sound-tap/non-target-beep.wav';
@@ -211,6 +212,15 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
   const hasRespondedRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const nativeBeepPlayersRef = useRef<NativeBeepPlayers | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        nativeBeepPlayersRef.current?.target.pause();
+        nativeBeepPlayersRef.current?.nonTarget.pause();
+      };
+    }, []),
+  );
 
   const currentTrial = trials[currentIndex] ?? null;
   const remainingCount = phase === 'done' ? 0 : Math.max(trials.length - currentIndex, 0);

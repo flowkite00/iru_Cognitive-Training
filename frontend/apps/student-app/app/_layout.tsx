@@ -1,9 +1,12 @@
+import { Image } from 'expo-image';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { BackHandler } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import 'react-native-reanimated';
 
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import { preloadAppImageAssets } from '@/src/shared/assets';
 import { MainBgmController } from '@/src/shared/audio';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage';
 
@@ -13,11 +16,26 @@ const ROOT_STACK_SCREEN_OPTIONS = {
   headerShown: false,
   navigationBarHidden: true,
   statusBarHidden: true,
+  contentStyle: {
+    backgroundColor: 'transparent',
+  },
 } as const;
 
 export default function RootLayout() {
+  const [areAssetsReady, setAreAssetsReady] = useState(false);
+
   useEffect(() => {
-    void preloadMainPageAssets();
+    let isMounted = true;
+
+    Promise.all([preloadMainPageAssets(), preloadAppImageAssets()]).finally(() => {
+      if (isMounted) {
+        setAreAssetsReady(true);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -27,10 +45,32 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <>
-      <MainBgmController />
-      <Stack screenOptions={ROOT_STACK_SCREEN_OPTIONS} />
+    <View style={styles.root}>
+      {areAssetsReady ? (
+        <>
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            pointerEvents="none"
+            source={introIvoryPaperTextureImage}
+            style={styles.background}
+            transition={0}
+          />
+          <MainBgmController />
+          <Stack screenOptions={ROOT_STACK_SCREEN_OPTIONS} />
+        </>
+      ) : null}
       <StatusBar hidden />
-    </>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  background: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  root: {
+    backgroundColor: '#fff6e6',
+    flex: 1,
+  },
+});

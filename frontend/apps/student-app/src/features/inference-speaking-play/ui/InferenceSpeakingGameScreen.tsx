@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { InferenceSpeakingPlay } from './InferenceSpeakingPlay';
@@ -24,18 +25,24 @@ function InferenceSpeakingGameContent() {
     router.push(INFERENCE_SPEAKING_PRACTICE_ROUTE);
   }, []);
 
+  if (inferenceState.phase === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="inference-speaking" areaId="language">
+        <InferenceSpeakingPlay {...inferenceState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="inference-speaking"
       areaId="language"
-      isAttentionMonitoringActive={
-        inferenceState.phase !== 'intro' && inferenceState.phase !== 'done'
-      }
+      isAttentionMonitoringActive={inferenceState.phase !== 'done'}
       isAreaComplete={inferenceState.phase === 'done'}
       questionTimer={inferenceState.layoutTimer.question}
       remainingQuestionCount={inferenceState.remainingCount}
       showTimer={false}
-      softenChrome={inferenceState.phase !== 'intro'}
+      softenChrome
       totalTimer={inferenceState.layoutTimer.total}
     >
       <InferenceSpeakingPlay {...inferenceState} startPractice={startPractice} />

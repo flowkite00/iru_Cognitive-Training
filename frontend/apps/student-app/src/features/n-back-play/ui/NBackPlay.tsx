@@ -47,9 +47,11 @@ export function NBackPlay({
   currentBackLevel,
   currentSnack,
   hasSubmittedResponse,
+  isPaused,
   introSnackImages,
   phase,
   recordResponse,
+  resumeGame,
   snackScale,
   startGame,
   startPractice,
@@ -92,10 +94,11 @@ export function NBackPlay({
               accessibilityHint={KOREAN_TEXT.tapHint}
               accessibilityLabel="current snack"
               accessibilityRole="button"
+              disabled={isPaused}
               onPress={recordResponse}
               style={({ pressed }) => [
                 styles.snackPressable,
-                pressed && styles.snackTouchPressed,
+                pressed && !isPaused && styles.snackTouchPressed,
                 hasSubmittedResponse && styles.snackPressed,
               ]}
             >
@@ -112,6 +115,22 @@ export function NBackPlay({
           )}
         </View>
       </View>
+
+      {isPaused ? (
+        <View style={styles.pauseOverlay}>
+          <View style={styles.pausePanel}>
+            <Text style={styles.pauseTitle}>일시정지</Text>
+            <Pressable
+              accessibilityLabel="게임 계속 하기"
+              accessibilityRole="button"
+              onPress={resumeGame}
+              style={({ pressed }) => [styles.resumeButton, pressed && styles.startButtonPressed]}
+            >
+              <Text style={styles.resumeButtonText}>게임 계속 하기</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
     </ImageBackground>
   );
 }

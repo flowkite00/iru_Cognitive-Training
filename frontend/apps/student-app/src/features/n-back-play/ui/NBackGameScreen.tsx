@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { NBackPlay } from './NBackPlay';
@@ -36,22 +37,33 @@ function NBackGameContent() {
     router.push(N_BACK_PRACTICE_ROUTE);
   }, []);
 
+  if (nBackState.phase === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="n-back" areaId="memory">
+        <NBackPlay {...nBackState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="n-back"
       areaId="memory"
-      guideTextOverride={
-        nBackState.phase === 'intro' ? undefined : getNBackGuideText(nBackState.currentBackLevel)
-      }
+      guideTextOverride={getNBackGuideText(nBackState.currentBackLevel)}
       isAttentionMonitoringActive={
-        nBackState.phase !== 'intro' && nBackState.phase !== 'finished'
+        !nBackState.isPaused && nBackState.phase !== 'finished'
       }
       isAreaComplete={nBackState.isSessionComplete}
+      onPausePress={nBackState.pauseGame}
+      pauseAccessibilityLabel="n-back pause game"
       questionTimer={nBackState.layoutTimer.question}
       remainingQuestionCount={nBackState.remainingQuestionCount}
+      showPauseButton={
+        !nBackState.isPaused && nBackState.phase !== 'finished'
+      }
       skin="attention"
       showTimer={false}
-      softenChrome={nBackState.phase !== 'intro'}
+      softenChrome
       totalTimer={nBackState.layoutTimer.total}
     >
       <NBackPlay {...nBackState} startPractice={startPractice} />

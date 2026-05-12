@@ -1,4 +1,4 @@
-export type InferenceSpeakingPhase = 'intro' | 'question' | 'done';
+export type InferenceSpeakingPhase = 'intro' | 'question' | 'stt' | 'done';
 
 export type InferenceOption = {
   id: string;
@@ -18,5 +18,6 @@ export type InferenceResponse = {
   questionId: string;
   selectedOptionId: string | null;
   secondsRemaining: number;
+  sttText: string;
 };
 

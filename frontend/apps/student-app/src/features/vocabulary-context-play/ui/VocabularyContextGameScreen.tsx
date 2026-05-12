@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { VocabularyContextPlay } from './VocabularyContextPlay';
@@ -24,18 +25,24 @@ function VocabularyContextGameContent() {
     router.push(VOCABULARY_CONTEXT_PRACTICE_ROUTE);
   }, []);
 
+  if (vocabularyState.phase === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="vocabulary-context" areaId="language">
+        <VocabularyContextPlay {...vocabularyState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="vocabulary-context"
       areaId="language"
-      isAttentionMonitoringActive={
-        vocabularyState.phase !== 'intro' && vocabularyState.phase !== 'done'
-      }
+      isAttentionMonitoringActive={vocabularyState.phase !== 'done'}
       isAreaComplete={vocabularyState.phase === 'done'}
       questionTimer={vocabularyState.layoutTimer.question}
       remainingQuestionCount={vocabularyState.remainingCount}
       showTimer={false}
-      softenChrome={vocabularyState.phase !== 'intro'}
+      softenChrome
       totalTimer={vocabularyState.layoutTimer.total}
     >
       <VocabularyContextPlay {...vocabularyState} startPractice={startPractice} />

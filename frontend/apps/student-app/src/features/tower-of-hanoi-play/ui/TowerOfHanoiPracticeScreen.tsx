@@ -5,7 +5,7 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -84,6 +84,17 @@ export function TowerOfHanoiPracticeScreen() {
   const guideAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const guideAudioSubscriptionRef = useRef<{ remove: () => void } | null>(null);
   const didAutoStartRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        guideAudioSubscriptionRef.current?.remove();
+        guideAudioSubscriptionRef.current = null;
+        guideAudioPlayerRef.current?.remove();
+        guideAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
   const hanoiState = useTowerOfHanoiPlay({
     config: PRACTICE_CONFIG,
     disableTimeLimit: true,
@@ -189,6 +200,7 @@ export function TowerOfHanoiPracticeScreen() {
       questionTimer={hanoiState.layoutTimer.question}
       remainingQuestionCount={hanoiState.phase === 'timed-out' ? 1 : hanoiState.remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={hanoiState.layoutTimer.total}
     >
       <TowerOfHanoiPlay

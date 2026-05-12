@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { SituationalSpeakingPlay } from './SituationalSpeakingPlay';
@@ -20,6 +21,14 @@ function SituationalSpeakingGameContent() {
     router.push('/games/language/situational-speaking-practice');
   };
 
+  if (situationalSpeakingState.phase === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="situational-speaking" areaId="language">
+        <SituationalSpeakingPlay {...situationalSpeakingState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="situational-speaking"
@@ -29,7 +38,7 @@ function SituationalSpeakingGameContent() {
       questionTimer={situationalSpeakingState.layoutTimer.question}
       remainingQuestionCount={situationalSpeakingState.remainingCount}
       showTimer={false}
-      softenChrome={situationalSpeakingState.phase !== 'intro'}
+      softenChrome
       totalTimer={situationalSpeakingState.layoutTimer.total}
     >
       <SituationalSpeakingPlay {...situationalSpeakingState} startPractice={startPractice} />

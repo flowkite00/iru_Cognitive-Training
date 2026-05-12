@@ -6,7 +6,7 @@ import {
   type AudioStatus,
 } from 'expo-audio';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -105,6 +105,17 @@ export function SituationalSpeakingPracticeScreen() {
   const dropTargetRectRef = useRef<DropTargetRect | null>(null);
   const dropTargetRef = useRef<View>(null);
   const isDropTargetActiveRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        audioSubscriptionRef.current?.remove();
+        audioSubscriptionRef.current = null;
+        audioPlayerRef.current?.remove();
+        audioPlayerRef.current = null;
+      };
+    }, []),
+  );
 
   const isInputLocked = phase !== 'input';
 
@@ -279,6 +290,7 @@ export function SituationalSpeakingPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       {phase === 'complete' ? (

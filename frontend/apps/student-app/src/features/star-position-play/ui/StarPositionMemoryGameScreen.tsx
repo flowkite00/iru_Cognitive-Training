@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { StarPositionMemoryPlay } from './StarPositionMemoryPlay';
@@ -24,19 +25,25 @@ function StarPositionMemoryGameContent() {
     router.push(STAR_POSITION_PRACTICE_ROUTE);
   }, []);
 
+  if (starPositionState.phase === 'intro') {
+    return (
+      <GameIntroLayout activeGameId="star-position" areaId="memory">
+        <StarPositionMemoryPlay {...starPositionState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="star-position"
       areaId="memory"
-      isAttentionMonitoringActive={
-        starPositionState.phase !== 'intro' && !starPositionState.sessionEnded
-      }
+      isAttentionMonitoringActive={!starPositionState.sessionEnded}
       isAreaComplete={starPositionState.sessionEnded}
       questionTimer={starPositionState.layoutTimer.question}
       remainingQuestionCount={starPositionState.remainingCount}
       skin="attention"
       showTimer={false}
-      softenChrome={starPositionState.phase !== 'intro'}
+      softenChrome
       totalTimer={starPositionState.layoutTimer.total}
     >
       <StarPositionMemoryPlay

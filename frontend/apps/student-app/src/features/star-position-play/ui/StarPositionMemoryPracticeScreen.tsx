@@ -6,7 +6,7 @@ import {
   type AudioStatus,
 } from 'expo-audio';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -68,6 +68,17 @@ export function StarPositionMemoryPracticeScreen() {
   const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        instructionAudioPlayerRef.current?.remove();
+        instructionAudioPlayerRef.current = null;
+        feedbackAudioPlayerRef.current?.remove();
+        feedbackAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
 
   const currentInstructionKey = useMemo<PracticeInstructionKey | null>(() => {
     if (phase === 'memorize' && !completedInstructionKeys.memorize) {
@@ -317,6 +328,7 @@ export function StarPositionMemoryPracticeScreen() {
       remainingQuestionCount={remainingCount}
       showTimer={false}
       skin="attention"
+      softenChrome
       totalTimer={undefined}
     >
       <View style={styles.gameShell}>

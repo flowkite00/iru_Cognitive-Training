@@ -5,7 +5,7 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ImageBackground, Pressable, Text, View } from 'react-native';
@@ -90,6 +90,19 @@ export function VocabularyContextPracticeScreen() {
     null,
   );
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        instructionAudioSubscriptionRef.current?.remove();
+        instructionAudioSubscriptionRef.current = null;
+        instructionAudioPlayerRef.current?.remove();
+        instructionAudioPlayerRef.current = null;
+        feedbackAudioPlayerRef.current?.remove();
+        feedbackAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
 
   const currentQuestion = PRACTICE_QUESTIONS[questionIndex] ?? null;
   const isInstructionComplete =
@@ -271,6 +284,7 @@ export function VocabularyContextPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       <ImageBackground

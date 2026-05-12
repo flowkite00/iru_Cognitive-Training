@@ -26,15 +26,35 @@ import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
 } from '@/src/features/session-flow/types';
+import {
+  cancelSpeechRecognition,
+  startSpeechRecognition,
+  stopSpeechRecognition,
+  subscribeSpeechRecognition,
+  type SpeechRecognitionError,
+} from '@/src/shared/speech';
 
 import type { InferenceQuestion, InferenceResponse, InferenceSpeakingPhase } from './types';
+
+const EMPTY_STT_TRANSCRIPT = '';
+const DEFAULT_STT_TIME_MS = 10000;
+const STT_LISTENING_TEXT = '음성을 듣는 중이에요...';
+const STT_DONE_TEXT = '생각을 저장했어요.';
+const STT_EMPTY_TEXT = '말을 인식하지 못했어요.';
+const STT_PERMISSION_TEXT = '마이크 권한이 필요해요.';
+const STT_UNAVAILABLE_TEXT = '이 기기에서 음성 인식을 사용할 수 없어요.';
+const STT_ERROR_TEXT = '음성 인식을 실패했어요.';
 
 type InferenceSession = {
   questionTimeMs: number;
   questionSeconds: number;
   questions: InferenceQuestion[];
+  sttSeconds: number;
+  sttTimeMs: number;
   totalTimeLimitMs: number;
 };
+
+type SttCompletionTarget = 'done' | 'next';
 
 export type UseInferenceSpeakingPlayResult = {
   currentQuestion: InferenceQuestion | null;
@@ -43,9 +63,12 @@ export type UseInferenceSpeakingPlayResult = {
   remainingCount: number;
   secondsLeft: number;
   selectedOptionId: string | null;
+  sttSecondsLeft: number;
+  sttText: string;
   totalCount: number;
   startGame: () => void;
   selectOption: (optionId: string) => void;
+  finishSttStep: () => void;
 };
 
 export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
@@ -53,21 +76,34 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const [phase, setPhase] = useState<InferenceSpeakingPhase>('intro');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(session.questionSeconds);
+  const [sttSecondsLeft, setSttSecondsLeft] = useState(session.sttSeconds);
+  const [sttTranscript, setSttTranscript] = useState(EMPTY_STT_TRANSCRIPT);
+  const [sttStatusText, setSttStatusText] = useState(STT_LISTENING_TEXT);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [, setResponses] = useState<InferenceResponse[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const questionStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
+  const isFinishingSttRef = useRef(false);
+  const phaseRef = useRef<InferenceSpeakingPhase>('intro');
+  const sttTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
+  const sttFinalTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
+  const sttPartialTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
+  const sttCompletionTargetRef = useRef<SttCompletionTarget | null>(null);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
 
   useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  useEffect(() => {
     setActiveAttentionResultOrderNo(
       'language',
-      currentQuestion && phase === 'question' ? currentIndex + 1 : null,
+      currentQuestion && (phase === 'question' || phase === 'stt') ? currentIndex + 1 : null,
     );
 
     return () => setActiveAttentionResultOrderNo('language', null);
@@ -80,7 +116,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
   }, []);
 
-  const moveToNextQuestion = useCallback((optionId: string | null) => {
+  const appendResponse = useCallback((sttText: string) => {
     const isCurrentQuestionRecorded = resultHistoryRef.current.some(
       (result) => result.orderNo === currentIndex + 1,
     );
@@ -90,8 +126,9 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
         ...prevResponses,
         {
           questionId: currentQuestion.id,
-          selectedOptionId: optionId,
+          selectedOptionId,
           secondsRemaining: secondsLeft,
+          sttText,
         },
       ]);
       resultHistoryRef.current = [
@@ -101,11 +138,16 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
           question: currentQuestion,
           questionStartedAt: questionStartedAtRef.current,
           secondsLeft,
-          selectedOptionId: optionId,
+          selectedOptionId,
+          sttText,
           trialIndex: currentIndex,
         }),
       ];
     }
+  }, [currentIndex, currentQuestion, secondsLeft, selectedOptionId]);
+
+  const moveToNextQuestion = useCallback(() => {
+    appendResponse(sttTranscriptRef.current);
 
     const nextIndex = currentIndex + 1;
 
@@ -114,20 +156,52 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     } else {
       setSelectedOptionId(null);
       setSecondsLeft(session.questionSeconds);
+      setSttSecondsLeft(session.sttSeconds);
+      sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttCompletionTargetRef.current = null;
+      isFinishingSttRef.current = false;
+      setSttTranscript(EMPTY_STT_TRANSCRIPT);
+      setSttStatusText(STT_LISTENING_TEXT);
       questionStartedAtRef.current = Date.now();
       setCurrentIndex(nextIndex);
       setPhase('question');
     }
-  }, [currentIndex, currentQuestion, secondsLeft, session.questionSeconds, totalCount]);
+  }, [appendResponse, currentIndex, session.questionSeconds, session.sttSeconds, totalCount]);
+
+  const goToStt = useCallback(
+    (optionId: string | null) => {
+      clearTimer();
+      sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttCompletionTargetRef.current = null;
+      setSttTranscript(EMPTY_STT_TRANSCRIPT);
+      setSttStatusText(STT_LISTENING_TEXT);
+      setSelectedOptionId(optionId);
+      setSttSecondsLeft(session.sttSeconds);
+      setPhase('stt');
+    },
+    [clearTimer, session.sttSeconds],
+  );
 
   const startGame = () => {
     clearTimer();
     setCurrentIndex(0);
     setSecondsLeft(session.questionSeconds);
+    setSttSecondsLeft(session.sttSeconds);
     setSelectedOptionId(null);
     setResponses([]);
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('language', []);
+    sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+    sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+    sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+    sttCompletionTargetRef.current = null;
+    isFinishingSttRef.current = false;
+    setSttTranscript(EMPTY_STT_TRANSCRIPT);
+    setSttStatusText(STT_LISTENING_TEXT);
     const startedAt = Date.now();
     gameStartedAtRef.current = startedAt;
     questionStartedAtRef.current = startedAt;
@@ -140,45 +214,71 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
 
     clearTimer();
-    setSelectedOptionId(optionId);
-    moveToNextQuestion(optionId);
+    goToStt(optionId);
   };
+
+  const finishSttStep = useCallback(async () => {
+    if (phase !== 'stt' || isFinishingSttRef.current) {
+      return;
+    }
+
+    sttCompletionTargetRef.current = 'next';
+    isFinishingSttRef.current = true;
+    clearTimer();
+    await stopSpeechRecognition().catch(() => undefined);
+
+    if (phaseRef.current !== 'stt') {
+      return;
+    }
+
+    if ((sttCompletionTargetRef.current as SttCompletionTarget | null) === 'done') {
+      appendResponse(sttTranscriptRef.current);
+      setPhase('done');
+      return;
+    }
+
+    moveToNextQuestion();
+  }, [appendResponse, clearTimer, moveToNextQuestion, phase]);
+
+  const finishSessionFromSttDueToTime = useCallback(async () => {
+    if (phaseRef.current !== 'stt') {
+      return;
+    }
+
+    sttCompletionTargetRef.current = 'done';
+
+    if (isFinishingSttRef.current) {
+      return;
+    }
+
+    isFinishingSttRef.current = true;
+    clearTimer();
+    await stopSpeechRecognition().catch(() => undefined);
+
+    if (phaseRef.current !== 'stt') {
+      return;
+    }
+
+    appendResponse(sttTranscriptRef.current);
+    setPhase('done');
+  }, [appendResponse, clearTimer]);
 
   const finishSessionDueToTime = useCallback(() => {
     if (phase === 'intro' || phase === 'done') {
       return;
     }
 
-    clearTimer();
-
-    const isCurrentQuestionRecorded = resultHistoryRef.current.some(
-      (result) => result.orderNo === currentIndex + 1,
-    );
-
-    if (currentQuestion && !isCurrentQuestionRecorded) {
-      setResponses((prevResponses) => [
-        ...prevResponses,
-        {
-          questionId: currentQuestion.id,
-          selectedOptionId,
-          secondsRemaining: secondsLeft,
-        },
-      ]);
-      resultHistoryRef.current = [
-        ...resultHistoryRef.current,
-        toInferenceProblemResult({
-          gameStartedAt: gameStartedAtRef.current,
-          question: currentQuestion,
-          questionStartedAt: questionStartedAtRef.current,
-          secondsLeft,
-          selectedOptionId,
-          trialIndex: currentIndex,
-        }),
-      ];
+    if (phase === 'stt') {
+      void finishSessionFromSttDueToTime();
+      return;
     }
 
+    clearTimer();
+    void cancelSpeechRecognition().catch(() => undefined);
+    appendResponse(EMPTY_STT_TRANSCRIPT);
+
     setPhase('done');
-  }, [clearTimer, currentIndex, currentQuestion, phase, secondsLeft, selectedOptionId]);
+  }, [appendResponse, clearTimer, finishSessionFromSttDueToTime, phase]);
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
@@ -196,6 +296,12 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       }, 1000);
     }
 
+    if (phase === 'stt') {
+      intervalRef.current = setInterval(() => {
+        setSttSecondsLeft((prevSeconds) => Math.max(prevSeconds - 1, 0));
+      }, 1000);
+    }
+
     return clearTimer;
   }, [clearTimer, currentIndex, phase]);
 
@@ -203,18 +309,123 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     if (phase === 'question' && secondsLeft === 0) {
       const timeout = setTimeout(() => {
         clearTimer();
-        moveToNextQuestion(null);
+        goToStt(null);
       }, 0);
 
       return () => clearTimeout(timeout);
     }
-  }, [clearTimer, moveToNextQuestion, phase, secondsLeft]);
+  }, [clearTimer, goToStt, phase, secondsLeft]);
+
+  useEffect(() => {
+    if (phase === 'stt' && sttSecondsLeft === 0) {
+      const timeout = setTimeout(() => {
+        void finishSttStep();
+      }, 0);
+
+      return () => clearTimeout(timeout);
+    }
+  }, [finishSttStep, phase, sttSecondsLeft]);
 
   useEffect(() => {
     if (phase === 'done') {
       saveAssignedTrainingGameResults('language', resultHistoryRef.current);
     }
   }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'stt') {
+      void cancelSpeechRecognition().catch(() => undefined);
+      return undefined;
+    }
+
+    let isActive = true;
+    let restartTimeout: ReturnType<typeof setTimeout> | null = null;
+    const restartListening = () => {
+      if (restartTimeout || !isActive || isFinishingSttRef.current || phaseRef.current !== 'stt') {
+        return;
+      }
+
+      restartTimeout = setTimeout(() => {
+        restartTimeout = null;
+
+        if (!isActive || isFinishingSttRef.current || phaseRef.current !== 'stt') {
+          return;
+        }
+
+        void startSpeechRecognition('ko-KR').catch((error) => {
+          if (!isActive || sttTranscriptRef.current.length > 0) {
+            return;
+          }
+
+          setSttStatusText(toSttStartErrorText(error));
+        });
+      }, 120);
+    };
+    const updateTranscript = (text: string, isFinal: boolean) => {
+      if (!isActive) {
+        return;
+      }
+
+      const nextTranscript = isFinal
+        ? commitSttTranscript(sttFinalTranscriptRef, sttPartialTranscriptRef, text)
+        : previewSttTranscript(sttFinalTranscriptRef.current, sttPartialTranscriptRef, text);
+
+      sttTranscriptRef.current = nextTranscript;
+      setSttTranscript(nextTranscript);
+      setSttStatusText(STT_DONE_TEXT);
+    };
+    const unsubscribe = subscribeSpeechRecognition({
+      onEnd: () => {
+        if (isActive && sttTranscriptRef.current.length === 0) {
+          setSttStatusText(STT_EMPTY_TEXT);
+        }
+      },
+      onError: (error) => {
+        if (isActive && sttTranscriptRef.current.length === 0) {
+          setSttStatusText(toSttErrorText(error));
+        }
+
+        if (error.code === 'NO_MATCH' || error.code === 'SPEECH_TIMEOUT') {
+          restartListening();
+        }
+      },
+      onPartialResult: (text) => updateTranscript(text, false),
+      onResult: (text) => {
+        updateTranscript(text, true);
+        restartListening();
+      },
+      onStart: () => {
+        if (isActive && sttTranscriptRef.current.length === 0) {
+          setSttStatusText(STT_LISTENING_TEXT);
+        }
+      },
+    });
+
+    void startSpeechRecognition('ko-KR').catch((error) => {
+      if (!isActive || sttTranscriptRef.current.length > 0) {
+        return;
+      }
+
+      setSttStatusText(toSttStartErrorText(error));
+    });
+
+    return () => {
+      isActive = false;
+      if (restartTimeout) {
+        clearTimeout(restartTimeout);
+      }
+      unsubscribe();
+      void cancelSpeechRecognition().catch(() => undefined);
+    };
+  }, [currentIndex, phase]);
+
+  const sttText = useMemo(() => {
+    if (phase !== 'stt') {
+      return '';
+    }
+
+    return sttTranscript || sttStatusText;
+  }, [phase, sttStatusText, sttTranscript]);
 
   return {
     currentQuestion,
@@ -234,9 +445,12 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     remainingCount,
     secondsLeft,
     selectedOptionId,
+    sttSecondsLeft,
+    sttText,
     totalCount,
     startGame,
     selectOption,
+    finishSttStep,
   };
 }
 
@@ -273,7 +487,9 @@ function readBackendInferenceSession(): InferenceSession {
     questionSeconds: toPositiveSeconds(questionTimeMs),
     questionTimeMs,
     questions,
-    totalTimeLimitMs: questions.length * questionTimeMs,
+    sttSeconds: toPositiveSeconds(DEFAULT_STT_TIME_MS),
+    sttTimeMs: DEFAULT_STT_TIME_MS,
+    totalTimeLimitMs: questions.length * (questionTimeMs + DEFAULT_STT_TIME_MS),
   };
 }
 
@@ -305,6 +521,7 @@ function toInferenceProblemResult({
   questionStartedAt,
   secondsLeft,
   selectedOptionId,
+  sttText,
   trialIndex,
 }: {
   gameStartedAt: number | null;
@@ -312,6 +529,7 @@ function toInferenceProblemResult({
   questionStartedAt: number | null;
   secondsLeft: number;
   selectedOptionId: string | null;
+  sttText: string;
   trialIndex: number;
 }): GameProblemResult {
   const submittedAt = Date.now();
@@ -329,6 +547,7 @@ function toInferenceProblemResult({
       questionId: question.id,
       secondsLeft,
       selectedOptionId,
+      sttText,
       trialIndex: trialIndex + 1,
     },
     resultType: 'TRIAL',
@@ -347,4 +566,116 @@ function readDifficultyLevel(value: unknown): InferenceQuestion['level'] {
     [1, 2, 3] as const,
     'REASONING_SPEECH.difficultyLevel',
   );
+}
+
+function toSttErrorText(error: SpeechRecognitionError) {
+  if (error.code === 'INSUFFICIENT_PERMISSIONS') {
+    return STT_PERMISSION_TEXT;
+  }
+
+  if (error.code === 'NO_MATCH' || error.code === 'SPEECH_TIMEOUT') {
+    return STT_EMPTY_TEXT;
+  }
+
+  if (
+    error.code === 'NETWORK' ||
+    error.code === 'NETWORK_TIMEOUT' ||
+    error.code === 'SERVER'
+  ) {
+    return STT_UNAVAILABLE_TEXT;
+  }
+
+  return STT_ERROR_TEXT;
+}
+
+function commitSttTranscript(
+  finalTranscriptRef: { current: string },
+  partialTranscriptRef: { current: string },
+  text: string,
+) {
+  finalTranscriptRef.current = mergeSttTranscript(finalTranscriptRef.current, text);
+  partialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+
+  return finalTranscriptRef.current;
+}
+
+function previewSttTranscript(
+  finalTranscript: string,
+  partialTranscriptRef: { current: string },
+  text: string,
+) {
+  partialTranscriptRef.current = text;
+
+  return mergeSttTranscript(finalTranscript, text);
+}
+
+function mergeSttTranscript(currentText: string, nextText: string) {
+  if (!nextText) {
+    return currentText;
+  }
+
+  if (!currentText || nextText.startsWith(currentText)) {
+    return nextText;
+  }
+
+  if (currentText.endsWith(nextText)) {
+    return currentText;
+  }
+
+  if (isLikelyCorrection(currentText, nextText)) {
+    return nextText.length >= currentText.length ? nextText : currentText;
+  }
+
+  const overlapLength = findTextOverlapLength(currentText, nextText);
+
+  if (overlapLength > 0) {
+    return `${currentText}${nextText.slice(overlapLength)}`;
+  }
+
+  return `${currentText} ${nextText}`;
+}
+
+function isLikelyCorrection(currentText: string, nextText: string) {
+  const commonPrefixLength = findCommonPrefixLength(currentText, nextText);
+  const shorterLength = Math.min(currentText.length, nextText.length);
+
+  return shorterLength >= 6 && commonPrefixLength / shorterLength >= 0.6;
+}
+
+function findCommonPrefixLength(left: string, right: string) {
+  const maxLength = Math.min(left.length, right.length);
+
+  for (let index = 0; index < maxLength; index += 1) {
+    if (left[index] !== right[index]) {
+      return index;
+    }
+  }
+
+  return maxLength;
+}
+
+function findTextOverlapLength(currentText: string, nextText: string) {
+  const maxLength = Math.min(currentText.length, nextText.length);
+
+  for (let length = maxLength; length >= 3; length -= 1) {
+    if (currentText.slice(-length) === nextText.slice(0, length)) {
+      return length;
+    }
+  }
+
+  return 0;
+}
+
+function toSttStartErrorText(error: unknown) {
+  const message = error instanceof Error ? error.message : '';
+
+  if (message.includes('permission')) {
+    return STT_PERMISSION_TEXT;
+  }
+
+  if (message.includes('not available')) {
+    return STT_UNAVAILABLE_TEXT;
+  }
+
+  return STT_ERROR_TEXT;
 }
