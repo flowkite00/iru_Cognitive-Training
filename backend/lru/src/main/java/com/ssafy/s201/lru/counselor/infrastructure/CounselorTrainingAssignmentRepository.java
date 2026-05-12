@@ -12,7 +12,6 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -44,6 +43,50 @@ public class CounselorTrainingAssignmentRepository {
         Boolean exists = jdbcTemplate.queryForObject(
                 sql,
                 new MapSqlParameterSource("childId", childId),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public Optional<Long> findLatestAssignmentIdForDate(
+            long childId,
+            String executionMode,
+            LocalDate dueDate
+    ) {
+        String sql = """
+                SELECT training_assignment_id
+                FROM public.training_assignments
+                WHERE child_id = :childId
+                  AND execution_mode = :executionMode
+                  AND due_at >= :startDateTime
+                  AND due_at < :endDateTime
+                ORDER BY created_at DESC, training_assignment_id DESC
+                LIMIT 1
+                """;
+
+        List<Long> rows = jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("childId", childId)
+                        .addValue("executionMode", executionMode)
+                        .addValue("startDateTime", dueDate.atStartOfDay())
+                        .addValue("endDateTime", dueDate.plusDays(1).atStartOfDay()),
+                (rs, rowNum) -> rs.getLong("training_assignment_id")
+        );
+        return rows.stream().findFirst();
+    }
+
+    public boolean hasAnySession(long assignmentId) {
+        String sql = """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM public.training_sessions
+                    WHERE training_assignment_id = :assignmentId
+                )
+                """;
+        Boolean exists = jdbcTemplate.queryForObject(
+                sql,
+                new MapSqlParameterSource("assignmentId", assignmentId),
                 Boolean.class
         );
         return Boolean.TRUE.equals(exists);
@@ -90,6 +133,33 @@ public class CounselorTrainingAssignmentRepository {
         return keyHolder.getKey().longValue();
     }
 
+    public void updateTrainingAssignment(
+            long assignmentId,
+            long counselorId,
+            String executionMode,
+            String status,
+            LocalDateTime dueAt
+    ) {
+        String sql = """
+                UPDATE public.training_assignments
+                SET counselor_id = :counselorId,
+                    execution_mode = :executionMode,
+                    status = :status,
+                    due_at = :dueAt
+                WHERE training_assignment_id = :assignmentId
+                """;
+
+        jdbcTemplate.update(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("assignmentId", assignmentId)
+                        .addValue("counselorId", counselorId)
+                        .addValue("executionMode", executionMode)
+                        .addValue("status", status)
+                        .addValue("dueAt", dueAt)
+        );
+    }
+
     public long insertTrainingAssignmentItem(
             long trainingAssignmentId,
             CreateTrainingAssignmentItemRequest item,
@@ -133,6 +203,14 @@ public class CounselorTrainingAssignmentRepository {
             throw new IllegalStateException("Failed to create training assignment item");
         }
         return keyHolder.getKey().longValue();
+    }
+
+    public void deleteTrainingAssignmentItems(long assignmentId) {
+        String sql = """
+                DELETE FROM public.training_assignment_items
+                WHERE training_assignment_id = :assignmentId
+                """;
+        jdbcTemplate.update(sql, new MapSqlParameterSource("assignmentId", assignmentId));
     }
 
     public Optional<TrainingAssignmentDetailResponse> findDetailById(long assignmentId) {
@@ -292,20 +370,6 @@ public class CounselorTrainingAssignmentRepository {
         }
         if (executionMode != null) {
             sql.append(" AND execution_mode = :executionMode\n");
-        }
-    }
-
-    private String writePayload(Object payload) {
-        if (payload == null) {
-            return null;
-        }
-        if (payload instanceof String value) {
-            return value;
-        }
-        try {
-            return objectMapper.writeValueAsString(payload);
-        } catch (JsonProcessingException exception) {
-            throw new IllegalArgumentException("generatedPayload must be JSON serializable", exception);
         }
     }
 

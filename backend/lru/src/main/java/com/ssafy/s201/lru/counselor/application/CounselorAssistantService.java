@@ -90,9 +90,9 @@ public class CounselorAssistantService {
             return noSessionResponse(child, requestedDate, contextType, periodScope);
         }
 
-        List<SessionContext> contexts = sessions.stream()
-                .map(this::buildSessionContext)
-                .toList();
+        List<SessionContext> contexts = contextType == AssistantContextType.PERIOD_TREND
+                ? buildSessionContextsBatch(sessions)
+                : sessions.stream().map(this::buildSessionContext).toList();
         List<AssistantEvidenceResponse> evidence = buildEvidence(contexts);
         Map<String, Object> llmContext = buildLlmContext(
                 child,
@@ -265,6 +265,42 @@ public class CounselorAssistantService {
                 windowQuality
         );
         return new SessionContext(session, gameMetrics, attentionSummary, attentionQuality);
+    }
+
+    private List<SessionContext> buildSessionContextsBatch(List<SessionRecord> sessions) {
+        if (sessions == null || sessions.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> sessionIds = sessions.stream()
+                .map(SessionRecord::trainingSessionId)
+                .toList();
+        Map<Long, List<GameMetricRecord>> gameMetricsBySession =
+                aiAnalysisRepository.findGameMetricsBySessionIds(sessionIds);
+        Map<Long, AttentionSummaryRecord> summariesBySession =
+                aiAnalysisRepository.findAttentionSummariesBySessionIds(sessionIds);
+        Map<Long, AttentionWindowQualityRecord> qualitiesBySession =
+                aiAnalysisRepository.findAttentionWindowQualitiesBySessionIds(sessionIds);
+
+        return sessions.stream()
+                .map(session -> {
+                    Optional<AttentionSummaryRecord> attentionSummary =
+                            Optional.ofNullable(summariesBySession.get(session.trainingSessionId()));
+                    Optional<AttentionWindowQualityRecord> windowQuality =
+                            Optional.ofNullable(qualitiesBySession.get(session.trainingSessionId()));
+                    AttentionQualityResponse attentionQuality = attentionQualityService.evaluate(
+                            session.trainingSessionId(),
+                            attentionSummary,
+                            windowQuality
+                    );
+                    return new SessionContext(
+                            session,
+                            gameMetricsBySession.getOrDefault(session.trainingSessionId(), List.of()),
+                            attentionSummary,
+                            attentionQuality
+                    );
+                })
+                .toList();
     }
 
     private Map<String, Object> buildLlmContext(

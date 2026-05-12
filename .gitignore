@@ -1,5 +1,6 @@
 deploy/backend/.env
 deploy/backend/application-prod.env
+frontend/apps/teacher-web/.env
 ml/*
 !ml/round_06_safe_attention_model/
 ml/round_06_safe_attention_model/*

@@ -1,5 +1,7 @@
 package com.ssafy.s201.lru.counselor.infrastructure;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -30,9 +32,14 @@ public class CounselorDashboardRepository {
     private static final String DIRECT_RESULT_GAME_IDS = "3, 7, 8, 9, 10, 11, 12";
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper;
 
-    public CounselorDashboardRepository(NamedParameterJdbcTemplate jdbcTemplate) {
+    public CounselorDashboardRepository(
+            NamedParameterJdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper
+    ) {
         this.jdbcTemplate = jdbcTemplate;
+        this.objectMapper = objectMapper;
     }
 
     public Optional<ChildRecord> findChild(long childId) {
@@ -103,11 +110,13 @@ public class CounselorDashboardRepository {
                 WITH session_items AS (
                     SELECT
                         CASE
-                            WHEN UPPER(s.status) = 'COMPLETED' AND UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
-                                THEN 'COMPLETED_HOME'
+                            WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME' AND UPPER(s.status) = 'COMPLETED'
+                                THEN 'HOME_COMPLETED'
+                            WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
+                                THEN 'HOME_PROGRESSING'
                             WHEN UPPER(s.status) = 'COMPLETED'
-                                THEN 'COMPLETED_CENTER'
-                            ELSE 'PROGRESSING'
+                                THEN 'CENTER_COMPLETED'
+                            ELSE 'CENTER_PROGRESSING'
                         END AS calendar_status,
                         a.training_assignment_id,
                         s.training_session_id,
@@ -138,7 +147,11 @@ public class CounselorDashboardRepository {
                 ),
                 assignment_items AS (
                     SELECT
-                        'ASSIGNED' AS calendar_status,
+                        CASE
+                            WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
+                                THEN 'HOME_ASSIGNED'
+                            ELSE 'CENTER_ASSIGNED'
+                        END AS calendar_status,
                         a.training_assignment_id,
                         NULL::integer AS training_session_id,
                         a.execution_mode,
@@ -481,7 +494,9 @@ public class CounselorDashboardRepository {
                         pr.order_no,
                         pr.started_at,
                         pr.submitted_at,
-                        pr.duration_ms
+                        pr.duration_ms,
+                        pr.presented_payload::text AS presented_payload,
+                        pr.result_payload::text AS result_payload
                     FROM public.training_session_problem_results pr
                     WHERE pr.session_game_id = :sessionGameId
                       AND pr.game_id IN (%s)
@@ -494,7 +509,9 @@ public class CounselorDashboardRepository {
                         pr.order_no,
                         pr.started_at,
                         pr.submitted_at,
-                        pr.duration_ms
+                        pr.duration_ms,
+                        pr.presented_payload::text AS presented_payload,
+                        pr.result_payload::text AS result_payload
                     FROM public.training_session_problem_results pr
                     WHERE pr.session_game_id = :sessionGameId
                       AND pr.game_id IN (%s)
@@ -508,7 +525,9 @@ public class CounselorDashboardRepository {
                         COALESCE((trial.value ->> 'orderNo')::int, pr.order_no) AS order_no,
                         CAST(NULLIF(trial.value ->> 'orderStartedAt', '') AS timestamp) AS started_at,
                         CAST(NULLIF(trial.value ->> 'orderSubmittedAt', '') AS timestamp) AS submitted_at,
-                        NULLIF(trial.value ->> 'durationMs', '')::int AS duration_ms
+                        NULLIF(trial.value ->> 'durationMs', '')::int AS duration_ms,
+                        (trial.value -> 'presentedPayload')::text AS presented_payload,
+                        (trial.value -> 'resultPayload')::text AS result_payload
                     FROM public.training_session_problem_results pr
                     CROSS JOIN LATERAL jsonb_array_elements(
                         CASE
@@ -531,6 +550,8 @@ public class CounselorDashboardRepository {
                         item.started_at,
                         item.submitted_at,
                         item.duration_ms,
+                        item.presented_payload,
+                        item.result_payload,
                         AVG(w.engagement_score) AS attention_score,
                         COUNT(w.window_started_at)::int AS overlap_window_count
                     FROM target_items item
@@ -544,7 +565,9 @@ public class CounselorDashboardRepository {
                         item.order_no,
                         item.started_at,
                         item.submitted_at,
-                        item.duration_ms
+                        item.duration_ms,
+                        item.presented_payload,
+                        item.result_payload
                 )
                 SELECT
                     problem_result_id,
@@ -557,7 +580,9 @@ public class CounselorDashboardRepository {
                         WHEN :mode = 2 THEN (EXTRACT(EPOCH FROM (submitted_at - started_at)) * 1000)::double precision
                         ELSE attention_score
                     END AS score,
-                    overlap_window_count
+                    overlap_window_count,
+                    presented_payload,
+                    result_payload
                 FROM scored_items
                 ORDER BY started_at ASC, order_no ASC, problem_result_id ASC
                 """.formatted(DIRECT_RESULT_GAME_IDS, GENERATED_GAME_IDS, GENERATED_GAME_IDS);
@@ -575,7 +600,9 @@ public class CounselorDashboardRepository {
                         localDateTime(rs, "submitted_at"),
                         nullableInteger(rs, "duration_ms"),
                         nullableDouble(rs, "score"),
-                        nullableInteger(rs, "overlap_window_count")
+                        nullableInteger(rs, "overlap_window_count"),
+                        readPayload(rs.getString("presented_payload")),
+                        readPayload(rs.getString("result_payload"))
                 )
         );
     }
@@ -629,11 +656,13 @@ public class CounselorDashboardRepository {
                 WITH session_items AS (
                     SELECT
                         CASE
-                            WHEN UPPER(s.status) = 'COMPLETED' AND UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
-                                THEN 'COMPLETED_HOME'
+                            WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME' AND UPPER(s.status) = 'COMPLETED'
+                                THEN 'HOME_COMPLETED'
+                            WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
+                                THEN 'HOME_PROGRESSING'
                             WHEN UPPER(s.status) = 'COMPLETED'
-                                THEN 'COMPLETED_CENTER'
-                            ELSE 'PROGRESSING'
+                                THEN 'CENTER_COMPLETED'
+                            ELSE 'CENTER_PROGRESSING'
                         END AS calendar_status,
                         a.training_assignment_id,
                         s.training_session_id,
@@ -652,7 +681,11 @@ public class CounselorDashboardRepository {
                 ),
                 assignment_items AS (
                     SELECT
-                        'ASSIGNED' AS calendar_status,
+                        CASE
+                            WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
+                                THEN 'HOME_ASSIGNED'
+                            ELSE 'CENTER_ASSIGNED'
+                        END AS calendar_status,
                         a.training_assignment_id,
                         NULL::integer AS training_session_id,
                         a.execution_mode,
@@ -804,6 +837,17 @@ public class CounselorDashboardRepository {
     private LocalDateTime localDateTime(ResultSet rs, String column) throws SQLException {
         Timestamp timestamp = rs.getTimestamp(column);
         return timestamp == null ? null : timestamp.toLocalDateTime();
+    }
+
+    private Object readPayload(String payload) {
+        if (payload == null || payload.isBlank() || "null".equalsIgnoreCase(payload)) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(payload, Object.class);
+        } catch (JsonProcessingException exception) {
+            return payload;
+        }
     }
 
     public record FocusAverage(
