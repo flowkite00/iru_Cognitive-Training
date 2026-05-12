@@ -1,5 +1,6 @@
-import { Pressable, Text, View } from 'react-native';
+import { ImageBackground, Pressable, Text, View } from 'react-native';
 
+import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 
 import { styles } from './InferenceSpeakingPlay.styles';
@@ -25,6 +26,15 @@ export function InferenceSpeakingPlay({
 }: InferenceSpeakingPlayProps) {
   return (
     <View style={styles.container}>
+      {phase === 'question' ? (
+        <ImageBackground
+          imageStyle={styles.backgroundImage}
+          resizeMode="cover"
+          source={inferenceSpeakingBackgroundImage}
+          style={styles.backgroundLayer}
+        />
+      ) : null}
+
       {phase === 'intro' ? (
         <View style={styles.centerContent}>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>

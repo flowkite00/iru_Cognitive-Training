@@ -8,10 +8,18 @@ import {
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
+import {
+  Image,
+  ImageBackground,
+  Pressable,
+  Text,
+  View,
+  type ImageSourcePropType,
+} from 'react-native';
 
-import candyImage from '@/assets/images/games/attention/sound-tap/candy.png';
-import icecreamImage from '@/assets/images/games/attention/sound-tap/icecream.png';
+import soundTapCandyImage from '@/assets/images/sound-tap/candy.png';
+import soundTapIcecreamImage from '@/assets/images/sound-tap/icecream.png';
+import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
 import candyCorrectAudio from '@/assets/sounds/practice/sound-tap/candy-correct.mp3';
 import candyGuideAudio from '@/assets/sounds/practice/sound-tap/candy-guide.mp3';
 import candyMissedAudio from '@/assets/sounds/practice/sound-tap/candy-missed.mp3';
@@ -21,7 +29,7 @@ import icecreamWrongAudio from '@/assets/sounds/practice/sound-tap/icecream-wron
 import targetBeepAudio from '@/assets/sounds/sound-tap/target-beep.wav';
 import { GameLayout } from '@/src/widgets/game-layout';
 
-import { styles } from './SoundTapPlay.styles';
+import { soundTapSharedStyles as styles } from './SoundTapShared.styles';
 
 type PracticePhase = 'question' | 'feedback' | 'complete';
 type PracticeKind = 'candy' | 'icecream';
@@ -52,7 +60,7 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     correctAudio: candyCorrectAudio,
     correctMessage: '맞았어요. 소리가 났을 때 사탕을 잘 눌렀어요.',
     guideAudio: candyGuideAudio,
-    image: candyImage,
+    image: soundTapCandyImage,
     kind: 'candy',
     prompt: '소리가 나면 사탕을 눌러보세요.',
     title: '사탕',
@@ -63,7 +71,7 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     correctAudio: icecreamCorrectAudio,
     correctMessage: '맞았어요. 아이스크림을 누르지 않고 잘 기다렸어요.',
     guideAudio: icecreamGuideAudio,
-    image: icecreamImage,
+    image: soundTapIcecreamImage,
     kind: 'icecream',
     prompt: '아이스크림이 보이면 누르지 말고 기다려보세요.',
     title: '아이스크림',
@@ -331,6 +339,13 @@ export function SoundTapPracticeScreen() {
           pressed && isInstructionComplete && styles.fieldPressed,
         ]}
       >
+        {phase === 'question' || phase === 'feedback' ? (
+          <ImageBackground
+            imageStyle={styles.backgroundImage}
+            resizeMode="cover"
+            source={soundTapBackgroundImage}
+            style={styles.backgroundLayer}
+          >
         {phase === 'question' && currentTrial ? (
           <View style={styles.playField}>
             {isInstructionComplete ? (
@@ -381,6 +396,8 @@ export function SoundTapPracticeScreen() {
               </Pressable>
             </View>
           </View>
+        ) : null}
+          </ImageBackground>
         ) : null}
 
         {phase === 'complete' ? (

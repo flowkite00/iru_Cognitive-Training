@@ -18,6 +18,9 @@ export const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
   },
+  mapHidden: {
+    opacity: 0,
+  },
   area: {
     alignItems: 'center',
     justifyContent: 'flex-start',

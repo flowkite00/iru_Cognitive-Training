@@ -8,13 +8,17 @@ import {
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, Text, View } from 'react-native';
 
-import blueBalloonImage from '@/assets/images/games/attention/go_nogo_blue_balloon.png';
-import redBalloonImage from '@/assets/images/games/attention/go_nogo_red_balloon.png';
-import blueBalloonGuideAudio from '@/assets/sounds/practice/go-no-go/blue-balloon-guide.mp3';
-import redBalloonGuideAudio from '@/assets/sounds/practice/go-no-go/red-balloon-guide.mp3';
+import grassStageImage from '@/assets/images/go-nogo/grass_stage.png';
+import magicHatBackImage from '@/assets/images/go-nogo/magic_hat_back.png';
+import magicHatFrontImage from '@/assets/images/go-nogo/magic_hat_front.png';
+import rabbitImage from '@/assets/images/go-nogo/rabbit_idle.png';
+import skyImage from '@/assets/images/go-nogo/sky.png';
+import wolfImage from '@/assets/images/go-nogo/wolf_idle.png';
+import rabbitGuideAudio from '@/assets/sounds/practice/go-no-go/rabbit-guide.mp3';
+import wolfGuideAudio from '@/assets/sounds/practice/go-no-go/wolf-guide.mp3';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -39,22 +43,22 @@ type PracticeTrial = {
 
 const GO_NO_GO_GAME_ROUTE = '/games/attention/go-no-go' as Href;
 const NOGO_WAIT_MS = 2200;
-const RED_BALLOON_GUIDE_AUDIO: AudioSource = redBalloonGuideAudio;
-const BLUE_BALLOON_GUIDE_AUDIO: AudioSource = blueBalloonGuideAudio;
+const WOLF_GUIDE_AUDIO: AudioSource = wolfGuideAudio;
+const RABBIT_GUIDE_AUDIO: AudioSource = rabbitGuideAudio;
 
 const PRACTICE_TRIALS: PracticeTrial[] = [
   {
-    failureMessage: '빨간 풍선이 보이면 눌러요. 다시 해볼까요?',
-    instruction: '빨간 풍선이 보이면 바로 눌러요.',
-    prompt: '빨간 풍선을 눌러보세요.',
+    failureMessage: '늑대가 보이면 눌러요. 다시 해볼까요?',
+    instruction: '늑대가 보이면 바로 눌러요.',
+    prompt: '늑대를 눌러보세요.',
     stimulusType: 'GO',
-    successMessage: '좋아요! 빨간 풍선은 눌렀어요.',
+    successMessage: '좋아요! 늑대를 눌렀어요.',
   },
   {
-    instruction: '파란 풍선이 보이면 누르지 않고 기다려요.',
-    prompt: '파란 풍선은 누르지 말고 기다려요.',
+    instruction: '토끼가 보이면 누르지 않고 기다려요.',
+    prompt: '토끼는 누르지 말고 기다려요.',
     stimulusType: 'NOGO',
-    successMessage: '잘했어요! 파란 풍선은 기다렸어요.',
+    successMessage: '잘했어요! 토끼를 기다렸어요.',
     waitMs: NOGO_WAIT_MS,
   },
 ];
@@ -66,7 +70,7 @@ const KOREAN_TEXT = {
   goToGame: '게임으로 돌아가기',
   next: '다음 연습',
   retry: '다시 해보기',
-  wrongNoGo: '파란 풍선은 누르지 않아요. 다시 한 번 기다려볼까요?',
+  wrongNoGo: '토끼는 누르지 않아요. 다시 한 번 기다려볼까요?',
 } as const;
 
 export function GoNoGoPracticeScreen() {
@@ -78,18 +82,48 @@ export function GoNoGoPracticeScreen() {
   );
   const guideAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const guideAudioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
+  const animalProgress = useMemo(() => new Animated.Value(0), []);
 
   const currentTrial = PRACTICE_TRIALS[trialIndex] ?? null;
   const currentGuideAudioSource =
     currentTrial?.stimulusType === 'GO'
-      ? RED_BALLOON_GUIDE_AUDIO
+      ? WOLF_GUIDE_AUDIO
       : currentTrial?.stimulusType === 'NOGO'
-        ? BLUE_BALLOON_GUIDE_AUDIO
+        ? RABBIT_GUIDE_AUDIO
         : null;
   const isInstructionComplete =
     currentGuideAudioSource == null || completedInstructionTrialIndex === trialIndex;
   const remainingCount =
     phase === 'complete' ? 0 : Math.max(PRACTICE_TRIALS.length - trialIndex, 0);
+  const showPracticeStage = phase !== 'complete';
+
+  useEffect(() => {
+    if (phase !== 'stimulus' || !currentTrial || !isInstructionComplete) {
+      animalProgress.setValue(0);
+      return;
+    }
+
+    animalProgress.setValue(0);
+    Animated.timing(animalProgress, {
+      duration: 320,
+      easing: Easing.out(Easing.cubic),
+      toValue: 1,
+      useNativeDriver: true,
+    }).start();
+  }, [animalProgress, currentTrial, isInstructionComplete, phase, trialIndex]);
+
+  const animalTranslateY = animalProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [190, 0],
+  });
+  const animalScale = animalProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.96, 1],
+  });
+  const animalOpacity = animalProgress.interpolate({
+    inputRange: [0, 0.2, 1],
+    outputRange: [0, 1, 1],
+  });
 
   const finishTrial = useCallback((message: string) => {
     setFeedback({ isCorrect: true, message });
@@ -240,6 +274,10 @@ export function GoNoGoPracticeScreen() {
       totalTimer={undefined}
     >
       <View style={styles.container}>
+        {showPracticeStage ? (
+          <Image contentFit="cover" source={skyImage} style={styles.skyBackground} />
+        ) : null}
+
         {phase === 'complete' ? (
           <View style={styles.centerContent}>
             <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
@@ -263,22 +301,47 @@ export function GoNoGoPracticeScreen() {
         ) : null}
 
         {phase === 'stimulus' && currentTrial ? (
-          <View style={styles.centerContent}>
+          <View style={styles.practiceStageContent}>
             <Text style={styles.promptText}>{keepKoreanWordsTogether(currentTrial.prompt)}</Text>
             <Pressable
               disabled={!isInstructionComplete}
               onPress={handleStimulusPress}
               style={({ pressed }) => [
-                styles.stimulusButton,
-                !isInstructionComplete && styles.stimulusButtonDisabled,
+                styles.sceneButton,
                 pressed && isInstructionComplete && styles.pressed,
               ]}
             >
-              <Image
-                contentFit="contain"
-                source={currentTrial.stimulusType === 'GO' ? redBalloonImage : blueBalloonImage}
-                style={styles.stimulusImage}
-              />
+              <View pointerEvents="none" style={styles.scene}>
+                <Image contentFit="contain" source={grassStageImage} style={styles.grassStage} />
+                <Image contentFit="contain" source={magicHatBackImage} style={styles.hatBack} />
+
+                <View style={styles.animalWindow}>
+                  <Animated.View
+                    style={[
+                      styles.animalMotion,
+                      {
+                        opacity: animalOpacity,
+                        transform: [
+                          { translateY: animalTranslateY },
+                          { scale: animalScale },
+                        ],
+                      },
+                    ]}
+                  >
+                    <View style={!isInstructionComplete && styles.stimulusButtonDisabled}>
+                      <Image
+                        contentFit="contain"
+                        source={currentTrial.stimulusType === 'GO' ? wolfImage : rabbitImage}
+                        style={styles.animalImage}
+                      />
+                    </View>
+                  </Animated.View>
+                </View>
+
+                <View style={styles.hatFrontClip}>
+                  <Image contentFit="contain" source={magicHatFrontImage} style={styles.hatFrontImage} />
+                </View>
+              </View>
             </Pressable>
           </View>
         ) : null}

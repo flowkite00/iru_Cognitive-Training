@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   Animated,
+  ImageBackground,
   LayoutChangeEvent,
   PanResponder,
   Pressable,
@@ -13,7 +14,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { styles } from './RavenMatricesPlay.styles';
+import ravenMatricesBackgroundImage from '@/assets/images/raven/raven-matrices-background.png';
+
+import { styles } from './RavenMatricesShared.styles';
 import type { RavenMatricesOption } from '../model/types';
 import type { UseRavenMatricesPlayResult } from '../model/useRavenMatricesPlay';
 
@@ -142,28 +145,37 @@ export function RavenMatricesPlay({
   }
 
   return (
-    <View
-      collapsable={false}
-      onLayout={handleContentLayout}
-      ref={contentRef}
-      style={styles.content}
-    >
-      <RavenMatricesBoardSection
-        boardImage={currentProblem.boardImage}
-        dropTargetRef={dropTargetRef}
-        isDropTargetActive={isDropTargetActive}
-        onLayout={measureDropTarget}
-        showInstruction={showInstruction}
+    <View style={styles.playContainer}>
+      <ImageBackground
+        imageStyle={styles.backgroundImage}
+        resizeMode="cover"
+        source={ravenMatricesBackgroundImage}
+        style={styles.backgroundLayer}
       />
-      <RavenMatricesOptionSection
-        dragScale={dragScale}
-        isInteractionLocked={isInteractionLocked}
-        onDragStateChange={handleDragStateChange}
-        onOptionDrop={handleOptionDrop}
-        panelStyle={optionPanelStyle}
-        options={currentProblem.options}
-        placedChoiceId={placedChoiceId}
-      />
+
+      <View
+        collapsable={false}
+        onLayout={handleContentLayout}
+        ref={contentRef}
+        style={styles.content}
+      >
+        <RavenMatricesBoardSection
+          boardImage={currentProblem.boardImage}
+          dropTargetRef={dropTargetRef}
+          isDropTargetActive={isDropTargetActive}
+          onLayout={measureDropTarget}
+          showInstruction={showInstruction}
+        />
+        <RavenMatricesOptionSection
+          dragScale={dragScale}
+          isInteractionLocked={isInteractionLocked}
+          onDragStateChange={handleDragStateChange}
+          onOptionDrop={handleOptionDrop}
+          panelStyle={optionPanelStyle}
+          options={currentProblem.options}
+          placedChoiceId={placedChoiceId}
+        />
+      </View>
     </View>
   );
 }
