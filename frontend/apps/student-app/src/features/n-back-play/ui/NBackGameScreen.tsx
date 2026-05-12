@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
+import { Image } from 'expo-image';
 import { useCallback } from 'react';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
@@ -50,10 +51,12 @@ function NBackGameContent() {
       activeGameId="n-back"
       areaId="memory"
       guideTextOverride={getNBackGuideText(nBackState.currentBackLevel)}
+      immersivePlayArea
       isAttentionMonitoringActive={
         !nBackState.isPaused && nBackState.phase !== 'finished'
       }
       isAreaComplete={nBackState.isSessionComplete}
+      isPauseBackdropActive={nBackState.isPaused}
       onPausePress={nBackState.pauseGame}
       pauseAccessibilityLabel="n-back pause game"
       questionTimer={nBackState.layoutTimer.question}
@@ -64,6 +67,16 @@ function NBackGameContent() {
       skin="attention"
       showTimer={false}
       softenChrome
+      stageBackground={
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          priority="high"
+          source={nBackState.backgroundImage}
+          style={{ height: '100%', width: '100%' }}
+          transition={0}
+        />
+      }
       totalTimer={nBackState.layoutTimer.total}
     >
       <NBackPlay {...nBackState} startPractice={startPractice} />

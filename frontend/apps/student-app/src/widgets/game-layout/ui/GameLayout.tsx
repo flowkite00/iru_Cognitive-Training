@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { PropsWithChildren, useCallback, useEffect, useRef, useState } from 'react';
+import { PropsWithChildren, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import remainingBannerImage from '@/assets/images/less.png';
@@ -49,12 +49,19 @@ type GameLayoutProps = PropsWithChildren<{
   softenChrome?: boolean;
   totalTimer?: GameLayoutTimerConfig;
   remainingQuestionCount?: number;
+  stageBackground?: ReactNode;
+  immersivePlayArea?: boolean;
+  isPauseBackdropActive?: boolean;
 }>;
 
 type GameLayoutTimerConfig = GameLayoutTimerState;
 
 const MAIN_ROUTE = '/main' as Href;
 const COMPLETE_ROUTE = '/complete' as Href;
+const REWARD_STAMP_ROUTE = {
+  params: { mode: 'stamp' },
+  pathname: '/reward',
+} as const;
 const SHOW_DEBUG_SKIP_BUTTON = true;
 const KOREAN_TEXT = {
   completeBody: '이 영역의 게임을 마쳤어요.',
@@ -87,6 +94,9 @@ export function GameLayout({
   softenChrome = false,
   totalTimer,
   remainingQuestionCount = 0,
+  stageBackground,
+  immersivePlayArea = false,
+  isPauseBackdropActive = false,
 }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
@@ -95,6 +105,7 @@ export function GameLayout({
   const isPlayableArea = isTrainingAreaPlayable(areaId);
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
+  const hasNavigatedAfterCompletionRef = useRef(false);
   const layoutSkin = skin ?? area.skin;
   const totalDurationMs = normalizeTimerDuration(totalTimer?.durationMs);
   const totalRemainingMs = useCountdownTimer(totalTimer);
@@ -165,7 +176,8 @@ export function GameLayout({
 
       const target = completeTrainingArea(areaId);
 
-      router.replace(target.status === 'all-complete' ? COMPLETE_ROUTE : MAIN_ROUTE);
+      hasNavigatedAfterCompletionRef.current = true;
+      router.replace(target.status === 'all-complete' ? REWARD_STAMP_ROUTE : MAIN_ROUTE);
     } catch (error) {
       console.error('[student-app] failed to submit game results', {
         areaId,
@@ -173,14 +185,16 @@ export function GameLayout({
       });
       setCompletionError(KOREAN_TEXT.resultSaveError);
     } finally {
-      setIsCompleting(false);
+      if (!hasNavigatedAfterCompletionRef.current) {
+        setIsCompleting(false);
+      }
     }
   };
 
   const handleDebugSkipPress = () => {
     const target = completeTrainingArea(areaId);
 
-    router.replace(target.status === 'all-complete' ? COMPLETE_ROUTE : MAIN_ROUTE);
+    router.replace(target.status === 'all-complete' ? REWARD_STAMP_ROUTE : MAIN_ROUTE);
   };
 
   if ((activeGameId && !activeGame) || flowState?.completedAt || !isPlayableArea) {
@@ -191,9 +205,23 @@ export function GameLayout({
     <View style={styles.screen}>
       <ResponsiveStage
         height={GAME_STAGE_HEIGHT}
-        stageStyle={[styles.stage, softenChrome && styles.softStage, skinStyles[layoutSkin].stage]}
+        stageStyle={[
+          styles.stage,
+          softenChrome && styles.softStage,
+          skinStyles[layoutSkin].stage,
+          immersivePlayArea && styles.immersiveStage,
+        ]}
         width={GAME_STAGE_WIDTH}
       >
+        {stageBackground ? (
+          <View pointerEvents="none" style={styles.stageBackground}>
+            {stageBackground}
+          </View>
+        ) : null}
+        {isPauseBackdropActive ? (
+          <View pointerEvents="none" style={styles.stagePauseBackdrop} />
+        ) : null}
+
         <View style={[styles.header, softenChrome && styles.softHeader]}>
           <View style={[styles.guideBar, softenChrome && styles.softGuideBar]}>
             {softenChrome ? (
@@ -267,7 +295,13 @@ export function GameLayout({
           </View>
         </View>
 
-        <View style={[styles.playArea, softenChrome && styles.softPlayArea]}>
+        <View
+          style={[
+            styles.playArea,
+            softenChrome && styles.softPlayArea,
+            immersivePlayArea && styles.immersivePlayArea,
+          ]}
+        >
           {onPracticeExit ? (
             <Pressable
               accessibilityLabel={practiceExitLabel}
@@ -392,6 +426,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: '5.5%',
     paddingTop: '4%',
     width: '100%',
+  },
+  stageBackground: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  stagePauseBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255, 255, 255, 0.66)',
+    zIndex: 18,
+  },
+  immersiveStage: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    borderWidth: 0,
   },
   buttonPressed: {
     opacity: 0.75,
@@ -531,13 +578,13 @@ const styles = StyleSheet.create({
   },
   guideSunImage: {
     aspectRatio: 1,
-    height: '84%',
+    height: '180%',
     marginRight: 0,
   },
   guideTextBanner: {
     flex: 1,
-    height: '74%',
-    maxWidth: 720,
+    height: '100%',
+    maxWidth: 1200,
     position: 'relative',
   },
   guideBannerImage: {
@@ -552,6 +599,13 @@ const styles = StyleSheet.create({
   },
   softPlayArea: {
     borderColor: '#9ec8da',
+  },
+  immersivePlayArea: {
+    borderColor: 'transparent',
+    borderRadius: 0,
+    borderWidth: 0,
+    marginTop: 0,
+    overflow: 'visible',
   },
   practiceExitButton: {
     alignItems: 'center',

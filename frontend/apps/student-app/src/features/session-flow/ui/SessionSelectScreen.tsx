@@ -107,7 +107,7 @@ const SESSION_OPTIONS: SessionOption[] = [
   },
 ];
 
-const NEXT_ROUTE = '/face-check' as Href;
+const NEXT_ROUTE = '/reward' as Href;
 const SCREEN_TEXT = {
   errorMissingChild: '아동 정보가 없어요.',
   errorStartSession: '세션을 시작하지 못했어요.',
