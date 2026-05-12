@@ -28,6 +28,7 @@ class StudentSpeechRecognizerModule(
   private val mainHandler = Handler(Looper.getMainLooper())
   private var recognizer: SpeechRecognizer? = null
   private var isListening = false
+  private var stopPromise: Promise? = null
 
   override fun getName(): String = MODULE_NAME
 
@@ -79,10 +80,18 @@ class StudentSpeechRecognizerModule(
   fun stop(promise: Promise) {
     mainHandler.post {
       try {
-        recognizer?.stopListening()
-        isListening = false
-        promise.resolve(null)
+        val activeRecognizer = recognizer
+
+        if (activeRecognizer == null || !isListening) {
+          promise.resolve(null)
+          return@post
+        }
+
+        stopPromise?.resolve(null)
+        stopPromise = promise
+        activeRecognizer.stopListening()
       } catch (error: Throwable) {
+        stopPromise = null
         promise.reject("STT_STOP_FAILED", error.message, error)
       }
     }
@@ -94,6 +103,7 @@ class StudentSpeechRecognizerModule(
       try {
         recognizer?.cancel()
         isListening = false
+        resolveStopPromise()
         promise.resolve(null)
       } catch (error: Throwable) {
         promise.reject("STT_CANCEL_FAILED", error.message, error)
@@ -124,11 +134,13 @@ class StudentSpeechRecognizerModule(
         putString("message", errorMessage(error))
       },
     )
+    resolveStopPromise()
   }
 
   override fun onResults(results: Bundle?) {
     isListening = false
     sendTranscriptEvent(EVENT_RESULTS, results, true)
+    resolveStopPromise()
   }
 
   override fun onPartialResults(partialResults: Bundle?) {
@@ -143,7 +155,13 @@ class StudentSpeechRecognizerModule(
       recognizer?.destroy()
       recognizer = null
       isListening = false
+      resolveStopPromise()
     }
+  }
+
+  private fun resolveStopPromise() {
+    stopPromise?.resolve(null)
+    stopPromise = null
   }
 
   private fun sendTranscriptEvent(eventName: String, bundle: Bundle?, isFinal: Boolean) {

@@ -5,6 +5,7 @@ import {
   Animated,
   Easing,
   ImageBackground,
+  ImageStyle,
   ImageSourcePropType,
   LayoutChangeEvent,
   Pressable,
@@ -29,8 +30,10 @@ import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-
 import {
   getActiveTrainingAreaId,
   getAssignedTrainingGame,
+  getFaceRecognitionResult,
   getTrainingFlowState,
 } from '@/src/features/session-flow/model/store';
+import { preloadAppImageAssets } from '@/src/shared/assets';
 import {
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,
@@ -47,7 +50,7 @@ type MainArea = {
   label: string;
   route: TrainingAreaRoute;
   signImage: ImageSourcePropType;
-  signStyle: StyleProp<ViewStyle>;
+  signStyle: StyleProp<ImageStyle>;
   style: StyleProp<ViewStyle>;
   buildingStyle: StyleProp<ViewStyle>;
 };
@@ -96,6 +99,7 @@ export function MainPage() {
   const [loadedImageIds, setLoadedImageIds] = useState<Set<string>>(() => new Set());
   const [stageWidth, setStageWidth] = useState(0);
   const [, setFocusRevision] = useState(0);
+  const [isStartingGame, setIsStartingGame] = useState(false);
   const [lockedAreaMessage, setLockedAreaMessage] = useState<string | null>(null);
   const sunFloat = useMemo(() => new Animated.Value(0), []);
   const activeAreaFloat = useMemo(() => new Animated.Value(0), []);
@@ -235,7 +239,11 @@ export function MainPage() {
     }
   }, [flowState?.completedAt]);
 
-  const handleAreaPress = (area: MainArea) => {
+  const handleAreaPress = async (area: MainArea) => {
+    if (isStartingGame) {
+      return;
+    }
+
     if (!flowState) {
       router.push({ pathname: area.route });
       return;
@@ -253,7 +261,21 @@ export function MainPage() {
       return;
     }
 
-    router.push({ pathname: assignedGame.route });
+    if (!getFaceRecognitionResult()) {
+      router.push({
+        pathname: '/face-check',
+        params: { returnTo: assignedGame.route },
+      });
+      return;
+    }
+
+    setIsStartingGame(true);
+    try {
+      await preloadAppImageAssets();
+      router.push({ pathname: assignedGame.route });
+    } finally {
+      setIsStartingGame(false);
+    }
   };
 
   const handleStageLayout = useCallback((event: LayoutChangeEvent) => {
@@ -291,7 +313,6 @@ export function MainPage() {
         <ImageBackground
           onError={() => handleImageLoaded('background')}
           onLoad={() => handleImageLoaded('background')}
-          pointerEvents={areVisibleImagesReady ? 'auto' : 'none'}
           resizeMode="stretch"
           source={backgroundImage}
           style={[styles.map, !areVisibleImagesReady && styles.mapHidden]}
@@ -341,7 +362,11 @@ export function MainPage() {
                 accessibilityLabel={area.accessibilityLabel}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: Boolean(flowState && isCompleted) }}
-                disabled={Boolean(flowState && isCompleted)}
+                disabled={
+                  !areVisibleImagesReady ||
+                  isStartingGame ||
+                  Boolean(flowState && isCompleted)
+                }
                 key={area.id}
                 onPress={() => handleAreaPress(area)}
                 style={({ pressed }) => [

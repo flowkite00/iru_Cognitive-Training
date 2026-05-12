@@ -29,12 +29,17 @@ function GoNoGoGameContent() {
       activeGameId="go-no-go"
       areaId="attention"
       isAttentionMonitoringActive={
-        goNoGoState.phase !== 'intro' && goNoGoState.phase !== 'done'
+        !goNoGoState.isPaused && goNoGoState.phase !== 'intro' && goNoGoState.phase !== 'done'
       }
       isAreaComplete={goNoGoState.phase === 'done'}
+      onPausePress={goNoGoState.pauseGame}
+      pauseAccessibilityLabel="일시정지"
       questionTimer={goNoGoState.layoutTimer.question}
       remainingQuestionCount={goNoGoState.remainingCount}
       showTimer={false}
+      showPauseButton={
+        !goNoGoState.isPaused && goNoGoState.phase !== 'intro' && goNoGoState.phase !== 'done'
+      }
       totalTimer={goNoGoState.layoutTimer.total}
     >
       <GoNoGoPlay {...goNoGoState} startPractice={startPractice} />

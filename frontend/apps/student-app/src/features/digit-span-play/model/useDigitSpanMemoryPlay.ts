@@ -4,6 +4,7 @@ import {
   type AudioPlayer,
   type AudioStatus,
 } from 'expo-audio';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 
@@ -189,6 +190,14 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     const runtime = globalThis as SpeechRuntime;
     runtime.speechSynthesis?.cancel();
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        stopSpeechPlayback();
+      };
+    }, [stopSpeechPlayback]),
+  );
 
   const clearSpeech = useCallback(() => {
     stopSpeechPlayback();

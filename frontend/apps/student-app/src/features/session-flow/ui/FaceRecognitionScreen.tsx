@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Pressable, Text, View } from 'react-native';
@@ -8,6 +8,7 @@ import type { ViewStyle } from 'react-native';
 import leftEarImage from '@/assets/images/ear_l.png';
 import rightEarImage from '@/assets/images/ear_r.png';
 import noseImage from '@/assets/images/nose.png';
+import { preloadAppImageAssets } from '@/src/shared/assets';
 import {
   ONBOARDING_STAGE_HEIGHT,
   ONBOARDING_STAGE_WIDTH,
@@ -23,6 +24,7 @@ import {
 import { useFaceRecognitionGate } from '../model/useFaceRecognitionGate';
 
 const NEXT_ROUTE = '/main' as Href;
+const GAME_ROUTE_PREFIX = '/games/';
 const DEFAULT_REMAINING_SECONDS = 4;
 const DEFAULT_STATUS_TEXT = '얼굴을 화면에 맞춰주세요.';
 
@@ -36,6 +38,7 @@ type FaceGuideState = {
 };
 
 export function FaceRecognitionScreen() {
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
   const [cameraStatusText, setCameraStatusText] = useState(DEFAULT_STATUS_TEXT);
   const [isEnteringMainPage, setIsEnteringMainPage] = useState(false);
   const [previewRotationDegrees, setPreviewRotationDegrees] =
@@ -51,6 +54,7 @@ export function FaceRecognitionScreen() {
   const { recognizeFace, status } = useFaceRecognitionGate({
     onCompleted: () => undefined,
   });
+  const nextRoute = useMemo(() => toFaceCheckReturnRoute(returnTo), [returnTo]);
   useEffect(() => {
     void preloadMainPageAssets();
   }, []);
@@ -61,9 +65,13 @@ export function FaceRecognitionScreen() {
     }
 
     setIsEnteringMainPage(true);
-    await preloadMainPageAssets();
-    router.replace(NEXT_ROUTE);
-  }, [isEnteringMainPage]);
+    if (nextRoute === NEXT_ROUTE) {
+      await preloadMainPageAssets();
+    } else {
+      await preloadAppImageAssets();
+    }
+    router.replace(nextRoute);
+  }, [isEnteringMainPage, nextRoute]);
   const handleRotatePreview = useCallback(() => {
     setPreviewRotationDegrees((currentDegrees) => {
       switch (currentDegrees) {
@@ -246,4 +254,12 @@ export function FaceRecognitionScreen() {
       </ResponsiveStage>
     </View>
   );
+}
+
+function toFaceCheckReturnRoute(returnTo: string | undefined): Href {
+  if (returnTo?.startsWith(GAME_ROUTE_PREFIX)) {
+    return returnTo as Href;
+  }
+
+  return NEXT_ROUTE;
 }

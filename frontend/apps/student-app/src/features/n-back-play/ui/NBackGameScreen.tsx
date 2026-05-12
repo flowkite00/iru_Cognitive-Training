@@ -29,11 +29,16 @@ function NBackGameContent() {
       activeGameId="n-back"
       areaId="memory"
       isAttentionMonitoringActive={
-        nBackState.phase !== 'intro' && nBackState.phase !== 'finished'
+        !nBackState.isPaused && nBackState.phase !== 'intro' && nBackState.phase !== 'finished'
       }
       isAreaComplete={nBackState.isSessionComplete}
+      onPausePress={nBackState.pauseGame}
+      pauseAccessibilityLabel="n-back pause game"
       questionTimer={nBackState.layoutTimer.question}
       remainingQuestionCount={nBackState.remainingQuestionCount}
+      showPauseButton={
+        !nBackState.isPaused && nBackState.phase !== 'intro' && nBackState.phase !== 'finished'
+      }
       skin="attention"
       totalTimer={nBackState.layoutTimer.total}
     >

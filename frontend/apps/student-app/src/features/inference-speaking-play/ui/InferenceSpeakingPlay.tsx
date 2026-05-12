@@ -15,18 +15,25 @@ const KOREAN_TEXT = {
   intro: '이야기를 읽고 단서를 연결해서 알맞은 답을 골라요. 이 게임은 4분 안에 진행돼요.',
   practice: '연습문제',
   start: '시작하기',
+  sttGuide: '답을 고른 이유를 말해보세요.',
+  sttPrompt: '왜 그렇게 생각했나요?',
+  sttTime: '말하기',
+  skipStt: '말하기 끝내기',
 } as const;
 
 export function InferenceSpeakingPlay({
   currentQuestion,
+  finishSttStep,
   phase,
   selectOption,
   startGame,
   startPractice,
+  sttSecondsLeft,
+  sttText,
 }: InferenceSpeakingPlayProps) {
   return (
     <View style={styles.container}>
-      {phase === 'question' ? (
+      {phase === 'question' || phase === 'stt' ? (
         <ImageBackground
           imageStyle={styles.backgroundImage}
           resizeMode="cover"
@@ -82,6 +89,30 @@ export function InferenceSpeakingPlay({
               ))}
             </View>
           </View>
+        </View>
+      ) : null}
+
+      {phase === 'stt' ? (
+        <View style={styles.centerContent}>
+          <View style={styles.sttCard}>
+            <Text style={styles.sttPrompt}>{KOREAN_TEXT.sttPrompt}</Text>
+            <Text style={styles.sttGuide}>{keepKoreanWordsTogether(KOREAN_TEXT.sttGuide)}</Text>
+            <View style={styles.sttStatusBox}>
+              <View style={styles.sttTimerBadge}>
+                <Text style={styles.sttTimer}>
+                  {KOREAN_TEXT.sttTime} {sttSecondsLeft}초
+                </Text>
+              </View>
+              <Text style={styles.sttText}>{keepKoreanWordsTogether(sttText)}</Text>
+            </View>
+          </View>
+
+          <Pressable
+            onPress={finishSttStep}
+            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.primaryButtonText}>{KOREAN_TEXT.skipStt}</Text>
+          </Pressable>
         </View>
       ) : null}
     </View>

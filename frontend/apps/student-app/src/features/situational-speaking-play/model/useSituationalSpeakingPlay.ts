@@ -6,6 +6,7 @@ import {
   type AudioStatus,
 } from 'expo-audio';
 import { Image as ExpoImage } from 'expo-image';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 
@@ -212,6 +213,14 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     audioPlayerRef.current.remove();
     audioPlayerRef.current = null;
   }, [clearAudioPlaybackStartTimeout, clearAudioStatusSubscription]);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        stopProblemAudio();
+      };
+    }, [stopProblemAudio]),
+  );
 
   const startQuestionTimer = useCallback(
     (problem: SituationalSpeakingProblem) => {

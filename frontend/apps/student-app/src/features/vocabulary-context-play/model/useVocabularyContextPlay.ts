@@ -82,11 +82,19 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const questionStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isFinishingSttRef = useRef(false);
+  const phaseRef = useRef<VocabularyContextPhase>('intro');
   const sttTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
+  const sttFinalTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
+  const sttPartialTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
 
   useEffect(() => {
     const activeOrderNo =
@@ -108,6 +116,9 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     (optionId: string | null) => {
       clearTimer();
       sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      isFinishingSttRef.current = false;
       setSttTranscript(EMPTY_STT_TRANSCRIPT);
       setSttStatusText(STT_LISTENING_TEXT);
       setSelectedOptionId(optionId);
@@ -176,8 +187,11 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     setAnswerSecondsLeft(session.answerSeconds);
     setSttSecondsLeft(session.sttSeconds);
     sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+    sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+    sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
     setSttTranscript(EMPTY_STT_TRANSCRIPT);
     setSttStatusText(STT_LISTENING_TEXT);
+    isFinishingSttRef.current = false;
     const startedAt = Date.now();
     gameStartedAtRef.current = startedAt;
     questionStartedAtRef.current = startedAt;
@@ -192,15 +206,17 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     goToStt(optionId);
   };
 
-  const finishSttStep = useCallback(() => {
-    if (phase !== 'stt') {
+  const finishSttStep = useCallback(async () => {
+    if (phase !== 'stt' || isFinishingSttRef.current) {
       return;
     }
 
-    void stopSpeechRecognition().catch(() => undefined);
+    isFinishingSttRef.current = true;
+    clearTimer();
+    await stopSpeechRecognition().catch(() => undefined);
     appendResponse(sttTranscriptRef.current);
     moveToNextQuestion();
-  }, [appendResponse, moveToNextQuestion, phase]);
+  }, [appendResponse, clearTimer, moveToNextQuestion, phase]);
 
   const finishSessionDueToTime = useCallback(() => {
     if (phase === 'intro' || phase === 'done') {
@@ -208,6 +224,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     }
 
     clearTimer();
+    isFinishingSttRef.current = true;
     void cancelSpeechRecognition().catch(() => undefined);
     appendResponse(phase === 'stt' ? sttTranscriptRef.current : EMPTY_STT_TRANSCRIPT);
     setPhase('done');
@@ -252,6 +269,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     if (phase === 'stt' && sttSecondsLeft === 0) {
       const timeout = setTimeout(() => {
         clearTimer();
+        isFinishingSttRef.current = true;
         void stopSpeechRecognition().catch(() => undefined);
         appendResponse(sttTranscriptRef.current);
         moveToNextQuestion();
@@ -274,13 +292,39 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     }
 
     let isActive = true;
-    const updateTranscript = (text: string) => {
+    let restartTimeout: ReturnType<typeof setTimeout> | null = null;
+    const restartListening = () => {
+      if (restartTimeout || !isActive || isFinishingSttRef.current || phaseRef.current !== 'stt') {
+        return;
+      }
+
+      restartTimeout = setTimeout(() => {
+        restartTimeout = null;
+
+        if (!isActive || isFinishingSttRef.current || phaseRef.current !== 'stt') {
+          return;
+        }
+
+        void startSpeechRecognition('ko-KR').catch((error) => {
+          if (!isActive || sttTranscriptRef.current.length > 0) {
+            return;
+          }
+
+          setSttStatusText(toSttStartErrorText(error));
+        });
+      }, 120);
+    };
+    const updateTranscript = (text: string, isFinal: boolean) => {
       if (!isActive) {
         return;
       }
 
-      sttTranscriptRef.current = text;
-      setSttTranscript(text);
+      const nextTranscript = isFinal
+        ? commitSttTranscript(sttFinalTranscriptRef, sttPartialTranscriptRef, text)
+        : previewSttTranscript(sttFinalTranscriptRef.current, sttPartialTranscriptRef, text);
+
+      sttTranscriptRef.current = nextTranscript;
+      setSttTranscript(nextTranscript);
       setSttStatusText(STT_DONE_TEXT);
     };
     const unsubscribe = subscribeSpeechRecognition({
@@ -293,9 +337,16 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
         if (isActive && sttTranscriptRef.current.length === 0) {
           setSttStatusText(toSttErrorText(error));
         }
+
+        if (error.code === 'NO_MATCH' || error.code === 'SPEECH_TIMEOUT') {
+          restartListening();
+        }
       },
-      onPartialResult: updateTranscript,
-      onResult: updateTranscript,
+      onPartialResult: (text) => updateTranscript(text, false),
+      onResult: (text) => {
+        updateTranscript(text, true);
+        restartListening();
+      },
       onStart: () => {
         if (isActive && sttTranscriptRef.current.length === 0) {
           setSttStatusText(STT_LISTENING_TEXT);
@@ -313,6 +364,9 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
 
     return () => {
       isActive = false;
+      if (restartTimeout) {
+        clearTimeout(restartTimeout);
+      }
       unsubscribe();
       void cancelSpeechRecognition().catch(() => undefined);
     };
@@ -417,6 +471,43 @@ function toSttErrorText(error: SpeechRecognitionError) {
   }
 
   return STT_ERROR_TEXT;
+}
+
+function commitSttTranscript(
+  finalTranscriptRef: { current: string },
+  partialTranscriptRef: { current: string },
+  text: string,
+) {
+  finalTranscriptRef.current = mergeSttTranscript(finalTranscriptRef.current, text);
+  partialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+
+  return finalTranscriptRef.current;
+}
+
+function previewSttTranscript(
+  finalTranscript: string,
+  partialTranscriptRef: { current: string },
+  text: string,
+) {
+  partialTranscriptRef.current = text;
+
+  return mergeSttTranscript(finalTranscript, text);
+}
+
+function mergeSttTranscript(currentText: string, nextText: string) {
+  if (!nextText) {
+    return currentText;
+  }
+
+  if (!currentText || nextText.startsWith(currentText)) {
+    return nextText;
+  }
+
+  if (currentText.endsWith(nextText)) {
+    return currentText;
+  }
+
+  return `${currentText} ${nextText}`;
 }
 
 function toSttStartErrorText(error: unknown) {
