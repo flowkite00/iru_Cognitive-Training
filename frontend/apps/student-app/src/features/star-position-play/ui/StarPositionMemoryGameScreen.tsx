@@ -35,6 +35,8 @@ function StarPositionMemoryGameContent() {
       questionTimer={starPositionState.layoutTimer.question}
       remainingQuestionCount={starPositionState.remainingCount}
       skin="attention"
+      showTimer={false}
+      softenChrome={starPositionState.phase !== 'intro'}
       totalTimer={starPositionState.layoutTimer.total}
     >
       <StarPositionMemoryPlay

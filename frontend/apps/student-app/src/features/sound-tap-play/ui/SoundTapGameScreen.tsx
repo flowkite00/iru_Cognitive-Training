@@ -34,6 +34,8 @@ function SoundTapGameContent() {
       isAreaComplete={soundTapState.phase === 'done'}
       questionTimer={soundTapState.layoutTimer.question}
       remainingQuestionCount={soundTapState.remainingCount}
+      showTimer={false}
+      softenChrome={soundTapState.phase !== 'intro'}
       totalTimer={soundTapState.layoutTimer.total}
     >
       <SoundTapPlay {...soundTapState} startPractice={startPractice} />

@@ -34,6 +34,8 @@ function DigitSpanMemoryGameContent() {
       isAreaComplete={digitSpanState.stage === 'finished'}
       questionTimer={digitSpanState.layoutTimer.question}
       remainingQuestionCount={digitSpanState.remainingCount}
+      showTimer={false}
+      softenChrome={digitSpanState.stage !== 'intro'}
       totalTimer={digitSpanState.layoutTimer.total}
     >
       <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />

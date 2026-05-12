@@ -33,6 +33,8 @@ function RavenMatricesGameContent() {
       isAreaComplete={ravenMatricesState.isSessionComplete}
       questionTimer={ravenMatricesState.layoutTimer.question}
       remainingQuestionCount={ravenMatricesState.remainingQuestionCount}
+      showTimer={false}
+      softenChrome={ravenMatricesState.phase !== 'intro'}
       totalTimer={ravenMatricesState.layoutTimer.total}
     >
       <RavenMatricesPlay

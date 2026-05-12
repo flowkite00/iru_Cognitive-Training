@@ -54,6 +54,9 @@ export const styles = StyleSheet.create({
   buildingImageLocked: {
     opacity: 0.5,
   },
+  buildingImageCompleted: {
+    opacity: 0.42,
+  },
   buildingLockedTint: {
     left: 0,
     opacity: 0.24,
@@ -132,6 +135,19 @@ export const styles = StyleSheet.create({
   },
   areaSignLocked: {
     opacity: 0.56,
+  },
+  areaSignCompleted: {
+    opacity: 0.42,
+  },
+  areaCompletedBadge: {
+    height: 176,
+    left: '50%',
+    marginLeft: -88,
+    marginTop: -108,
+    position: 'absolute',
+    top: '45%',
+    width: 176,
+    zIndex: 3,
   },
   sunGuide: {
     alignItems: 'center',
