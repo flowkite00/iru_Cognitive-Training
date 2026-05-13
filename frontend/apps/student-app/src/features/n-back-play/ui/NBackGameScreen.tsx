@@ -36,8 +36,10 @@ export function NBackGameScreen() {
 function NBackGameContent() {
   const nBackState = useNBackPlay();
   const startPractice = useCallback(() => {
-    router.push(N_BACK_PRACTICE_ROUTE);
-  }, []);
+    router.push(
+      `${N_BACK_PRACTICE_ROUTE}?difficultyLevel=${nBackState.introDifficultyLevel}` as Href,
+    );
+  }, [nBackState.introDifficultyLevel]);
 
   if (nBackState.phase === 'intro') {
     return (

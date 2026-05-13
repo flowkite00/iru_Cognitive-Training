@@ -43,10 +43,17 @@ function VocabularyContextGameContent() {
     <GameLayout
       activeGameId="vocabulary-context"
       areaId="language"
-      isAttentionMonitoringActive={vocabularyState.phase !== 'done'}
+      isAttentionMonitoringActive={!vocabularyState.isPaused && vocabularyState.phase !== 'done'}
       isAreaComplete={vocabularyState.phase === 'done'}
+      isPauseBackdropActive={vocabularyState.isPaused}
+      onPausePress={vocabularyState.pauseGame}
+      onResumePress={vocabularyState.resumeGame}
       questionTimer={vocabularyState.layoutTimer.question}
       remainingQuestionCount={vocabularyState.remainingCount}
+      showPauseButton={
+        !vocabularyState.isPaused &&
+        vocabularyState.phase !== 'done'
+      }
       showTimer={false}
       softenChrome
       totalTimer={vocabularyState.layoutTimer.total}

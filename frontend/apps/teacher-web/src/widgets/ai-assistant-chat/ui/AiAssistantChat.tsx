@@ -30,7 +30,7 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
               AI counselor assistant
             </Typography>
             <Typography variant="muted">
-              Ask naturally, such as "May 6 attention" or "recent weak areas".
+              Ask naturally, such as &quot;May 6 attention&quot; or &quot;recent weak areas&quot;.
             </Typography>
           </div>
           <span className="ai-assistant__badge">{assistant.sourceLabel}</span>

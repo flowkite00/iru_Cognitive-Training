@@ -43,10 +43,19 @@ function DigitSpanMemoryGameContent() {
     <GameLayout
       activeGameId="digit-span"
       areaId="memory"
-      isAttentionMonitoringActive={digitSpanState.stage !== 'finished'}
+      isAttentionMonitoringActive={!digitSpanState.isPaused && digitSpanState.stage !== 'finished'}
       isAreaComplete={digitSpanState.stage === 'finished'}
+      isPauseBackdropActive={digitSpanState.isPaused}
+      onPausePress={digitSpanState.pauseGame}
+      onResumePress={digitSpanState.resumeGame}
       questionTimer={digitSpanState.layoutTimer.question}
       remainingQuestionCount={digitSpanState.remainingCount}
+      showPauseButton={
+        !digitSpanState.isPaused &&
+        digitSpanState.stage === 'playing' &&
+        digitSpanState.isInputReady &&
+        digitSpanState.outcome === null
+      }
       showTimer={false}
       softenChrome
       totalTimer={digitSpanState.layoutTimer.total}

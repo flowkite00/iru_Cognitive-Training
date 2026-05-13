@@ -37,6 +37,7 @@ import {
   getTrainingFlowState,
 } from '@/src/features/session-flow/model/store';
 import {
+  AssetLoadingOverlay,
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,
   ResponsiveStage,
@@ -151,6 +152,9 @@ export function MainPage() {
           : MAIN_PAGE_VISIBLE_IMAGE_IDS;
   const areVisibleImagesReady =
     areMainPageAssetsReady && requiredImageIds.every((imageId) => loadedImageIds.has(imageId));
+  const loadingMessage = isStartingGame
+    ? '게임을 준비하고 있어요. 잠시만 기다려주세요'
+    : '잠시만 기다려주세요';
   const encouragementMessage =
     SUN_ENCOURAGEMENT_MESSAGES[
       Math.min(flowState?.completedAreaIds.length ?? 0, SUN_ENCOURAGEMENT_MESSAGES.length - 1)
@@ -332,7 +336,11 @@ export function MainPage() {
   }, []);
 
   if (!areMainPageAssetsReady) {
-    return <View style={styles.screen} />;
+    return (
+      <View style={styles.screen}>
+        <AssetLoadingOverlay />
+      </View>
+    );
   }
 
   return (
@@ -491,6 +499,9 @@ export function MainPage() {
           })}
         </ImageBackground>
       </ResponsiveStage>
+      {!areVisibleImagesReady || isStartingGame ? (
+        <AssetLoadingOverlay message={loadingMessage} />
+      ) : null}
     </View>
   );
 }

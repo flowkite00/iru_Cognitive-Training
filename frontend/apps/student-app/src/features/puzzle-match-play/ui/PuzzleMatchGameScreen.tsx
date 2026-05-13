@@ -43,11 +43,22 @@ function PuzzleMatchGameContent() {
       activeGameId="puzzle-match"
       areaId="problem-solving"
       isAttentionMonitoringActive={
-        puzzleMatchState.phase === 'play' && !puzzleMatchState.isSessionComplete
+        puzzleMatchState.phase === 'play' &&
+        !puzzleMatchState.isPaused &&
+        !puzzleMatchState.isSessionComplete
       }
       isAreaComplete={puzzleMatchState.isSessionComplete}
+      isPauseBackdropActive={puzzleMatchState.isPaused}
+      onPausePress={puzzleMatchState.pauseGame}
+      onResumePress={puzzleMatchState.resumeGame}
       questionTimer={puzzleMatchState.layoutTimer.question}
       remainingQuestionCount={puzzleMatchState.remainingQuestionCount}
+      showPauseButton={
+        puzzleMatchState.phase === 'play' &&
+        !puzzleMatchState.isPaused &&
+        !puzzleMatchState.isInteractionLocked &&
+        !puzzleMatchState.isSessionComplete
+      }
       showTimer={false}
       softenChrome
       totalTimer={puzzleMatchState.layoutTimer.total}
