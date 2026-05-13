@@ -75,15 +75,46 @@ public class AiAnalysisRepository {
 
     public List<GameMetricRecord> findGameMetrics(long trainingSessionId) {
         String sql = """
+                WITH representative_session_games AS (
+                    SELECT
+                        session_game_id,
+                        domain_id,
+                        game_id,
+                        difficulty_level_snapshot,
+                        game_order,
+                        game_average_focus_score
+                    FROM (
+                        SELECT
+                            tsg.session_game_id,
+                            tsg.domain_id,
+                            tsg.game_id,
+                            tsg.difficulty_level_snapshot,
+                            tsg.game_order,
+                            tsg.game_average_focus_score,
+                            ROW_NUMBER() OVER (
+                                PARTITION BY tsg.domain_id
+                                ORDER BY
+                                    tsg.difficulty_level_snapshot DESC NULLS LAST,
+                                    tsg.game_order ASC NULLS LAST,
+                                    tsg.session_game_id ASC
+                            ) AS row_no
+                        FROM public.training_session_games tsg
+                        WHERE tsg.training_session_id = :trainingSessionId
+                    ) ranked
+                    WHERE ranked.row_no = 1
+                )
                 SELECT
                     tsg.session_game_id,
                     tsg.domain_id,
                     gd.domain_code,
                     gd.name_ko AS domain_name,
-                    pr.game_id,
+                    tsg.game_id,
                     g.game_code,
                     g.name_ko AS game_name,
+                    tsg.difficulty_level_snapshot,
                     COUNT(*) AS problem_count,
+                    SUM(CASE WHEN pr.is_correct = 1 THEN 1 ELSE 0 END) AS correct_count,
+                    SUM(CASE WHEN pr.is_correct = 0 THEN 1 ELSE 0 END) AS wrong_count,
                     AVG(CASE WHEN pr.is_correct = 1 THEN 100.0 ELSE 0.0 END) AS accuracy,
                     AVG(pr.duration_ms) AS avg_duration_ms,
                     SUM(COALESCE(pr.answer_change_count, 0)) AS answer_change_count,
@@ -96,13 +127,22 @@ public class AiAnalysisRepository {
                             ELSE 0
                         END
                     ) AS too_fast_wrong_count
+                    ,
+                    AVG(tsg.game_average_focus_score) AS avg_focus_score,
+                    AVG(attention.focused_ratio) AS focused_ratio,
+                    AVG(attention.away_ratio) AS away_ratio,
+                    AVG(attention.drowsy_ratio) AS drowsy_ratio
                 FROM public.training_session_problem_results pr
-                INNER JOIN public.training_session_games tsg
+                INNER JOIN representative_session_games tsg
                     ON tsg.session_game_id = pr.session_game_id
                 LEFT JOIN public.games g
-                    ON g.game_id = pr.game_id
+                    ON g.game_id = tsg.game_id
                 LEFT JOIN public.game_domains gd
                     ON gd.domain_id = tsg.domain_id
+                LEFT JOIN public.training_session_attention_summaries attention
+                    ON attention.training_session_id = pr.training_session_id
+                   AND attention.session_game_id = tsg.session_game_id
+                   AND attention.scope_type = 'GAME'
                 WHERE pr.training_session_id = :trainingSessionId
                   AND COALESCE(pr.result_type, '') <> 'SPLIT_SOURCE'
                 GROUP BY
@@ -110,10 +150,12 @@ public class AiAnalysisRepository {
                     tsg.domain_id,
                     gd.domain_code,
                     gd.name_ko,
-                    pr.game_id,
+                    tsg.game_id,
+                    tsg.difficulty_level_snapshot,
+                    tsg.game_order,
                     g.game_code,
                     g.name_ko
-                ORDER BY tsg.domain_id ASC, tsg.session_game_id ASC, pr.game_id ASC
+                ORDER BY tsg.domain_id ASC, tsg.game_order ASC, tsg.session_game_id ASC, tsg.game_id ASC
                 """;
 
         return jdbcTemplate.query(
@@ -131,7 +173,14 @@ public class AiAnalysisRepository {
                         nullableDouble(rs, "accuracy"),
                         nullableDouble(rs, "avg_duration_ms"),
                         nullableInteger(rs, "answer_change_count"),
-                        nullableInteger(rs, "too_fast_wrong_count")
+                        nullableInteger(rs, "too_fast_wrong_count"),
+                        nullableInteger(rs, "difficulty_level_snapshot"),
+                        nullableInteger(rs, "correct_count"),
+                        nullableInteger(rs, "wrong_count"),
+                        nullableDouble(rs, "avg_focus_score"),
+                        nullableDouble(rs, "focused_ratio"),
+                        nullableDouble(rs, "away_ratio"),
+                        nullableDouble(rs, "drowsy_ratio")
                 )
         );
     }
@@ -204,7 +253,14 @@ public class AiAnalysisRepository {
                                     nullableDouble(rs, "accuracy"),
                                     nullableDouble(rs, "avg_duration_ms"),
                                     nullableInteger(rs, "answer_change_count"),
-                                    nullableInteger(rs, "too_fast_wrong_count")
+                                    nullableInteger(rs, "too_fast_wrong_count"),
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null
                             ));
                 }
         );
@@ -468,7 +524,14 @@ public class AiAnalysisRepository {
                         nullableDouble(rs, "accuracy"),
                         nullableDouble(rs, "avg_duration_ms"),
                         nullableInteger(rs, "answer_change_count"),
-                        nullableInteger(rs, "too_fast_wrong_count")
+                        nullableInteger(rs, "too_fast_wrong_count"),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null
                 )
         );
     }
@@ -554,7 +617,14 @@ public class AiAnalysisRepository {
             Double accuracy,
             Double avgDurationMs,
             Integer answerChangeCount,
-            Integer tooFastWrongCount
+            Integer tooFastWrongCount,
+            Integer difficultyLevel,
+            Integer correctCount,
+            Integer wrongCount,
+            Double avgFocusScore,
+            Double focusedRatio,
+            Double awayRatio,
+            Double drowsyRatio
     ) {
     }
 
