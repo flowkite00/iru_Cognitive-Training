@@ -54,9 +54,12 @@ export type UseStarPositionMemoryPlayResult = {
   handleSlotPress: (slotIndex: number) => void;
   highlightedSlotIndex: number | null;
   correctionSlotIndex: number | null;
+  isPaused: boolean;
   layoutTimer: GameLayoutTimerStatePair;
+  pauseGame: () => void;
   phase: Phase;
   remainingCount: number;
+  resumeGame: () => void;
   round: RoundState;
   roundOutcome: 'failed' | 'success' | null;
   sessionEnded: boolean;
@@ -90,12 +93,17 @@ export function useStarPositionMemoryPlay(
   const [roundOutcome, setRoundOutcome] = useState<'failed' | 'success' | null>(null);
   const [highlightedSlotIndex, setHighlightedSlotIndex] = useState<number | null>(null);
   const [correctionSlotIndex, setCorrectionSlotIndex] = useState<number | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
 
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nextRoundTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const roundSettledRef = useRef(false);
   const roundStartedAtRef = useRef(0);
   const gameStartedAtRef = useRef<number | null>(null);
+  const recallRemainingMsRef = useRef(0);
+  const recallTimerStartedAtRef = useRef<number | null>(null);
+  const recallTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pauseStartedAtRef = useRef<number | null>(null);
   const selectedSlotIndicesRef = useRef<number[]>([]);
   const mistakeCountRef = useRef(0);
   const sessionRemainingRef = useRef(session.totalSessionMs);
@@ -111,12 +119,14 @@ export function useStarPositionMemoryPlay(
 
   useEffect(() => {
     const activeOrderNo =
-      !sessionEnded && (phase === 'memorize' || phase === 'recall') ? roundIndex + 1 : null;
+      !isPaused && !sessionEnded && (phase === 'memorize' || phase === 'recall')
+        ? roundIndex + 1
+        : null;
 
     setActiveAttentionResultOrderNo('memory', activeOrderNo);
 
     return () => setActiveAttentionResultOrderNo('memory', null);
-  }, [phase, roundIndex, sessionEnded]);
+  }, [isPaused, phase, roundIndex, sessionEnded]);
 
   const guideText =
     phase === 'memorize'
@@ -158,7 +168,31 @@ export function useStarPositionMemoryPlay(
     }
   }, []);
 
+  const clearRecallTimer = useCallback(() => {
+    if (recallTimeoutRef.current) {
+      clearTimeout(recallTimeoutRef.current);
+      recallTimeoutRef.current = null;
+    }
+    recallTimerStartedAtRef.current = null;
+  }, []);
+
+  const pauseRecallTimer = useCallback(() => {
+    if (recallTimeoutRef.current) {
+      clearTimeout(recallTimeoutRef.current);
+      recallTimeoutRef.current = null;
+    }
+
+    if (recallTimerStartedAtRef.current !== null) {
+      recallRemainingMsRef.current = Math.max(
+        recallRemainingMsRef.current - (Date.now() - recallTimerStartedAtRef.current),
+        0,
+      );
+      recallTimerStartedAtRef.current = null;
+    }
+  }, []);
+
   useEffect(() => clearTimers, [clearTimers]);
+  useEffect(() => clearRecallTimer, [clearRecallTimer]);
 
   const prepareRound = useCallback(
     (nextRoundIndex: number) => {
@@ -173,6 +207,8 @@ export function useStarPositionMemoryPlay(
 
       roundSettledRef.current = false;
       roundStartedAtRef.current = Date.now();
+      recallRemainingMsRef.current = nextRound.responseTimeMs;
+      pauseStartedAtRef.current = null;
       selectedSlotIndicesRef.current = [];
       mistakeCountRef.current = 0;
       setRound(nextRound);
@@ -184,6 +220,7 @@ export function useStarPositionMemoryPlay(
       setRoundOutcome(null);
       setHighlightedSlotIndex(null);
       setCorrectionSlotIndex(null);
+      setIsPaused(false);
     },
     [clearTimers, session.rounds],
   );
@@ -202,11 +239,12 @@ export function useStarPositionMemoryPlay(
 
   const completeRound = useCallback(
     (outcome: 'failed' | 'success') => {
-      if (roundSettledRef.current) {
+      if (isPaused || roundSettledRef.current) {
         return;
       }
 
       roundSettledRef.current = true;
+      clearRecallTimer();
       setRoundOutcome(outcome);
       setPhase('transition');
       const submittedAt = Date.now();
@@ -247,11 +285,20 @@ export function useStarPositionMemoryPlay(
         prepareRound(nextRoundIndex);
       }, resultDelayMs);
     },
-    [persistResults, prepareRound, resultDelayMs, round, roundIndex, session.rounds.length],
+    [
+      clearRecallTimer,
+      isPaused,
+      persistResults,
+      prepareRound,
+      resultDelayMs,
+      round,
+      roundIndex,
+      session.rounds.length,
+    ],
   );
 
   const finishSessionDueToTime = useCallback(() => {
-    if (phase === 'intro' || sessionEnded) {
+    if (isPaused || phase === 'intro' || sessionEnded) {
       return;
     }
 
@@ -281,12 +328,13 @@ export function useStarPositionMemoryPlay(
       saveAssignedTrainingGameResults('memory', resultHistoryRef.current);
     }
     setSessionRemainingMs(0);
-  }, [clearTimers, persistResults, phase, round, sessionEnded]);
+  }, [clearTimers, isPaused, persistResults, phase, round, sessionEnded]);
 
   useTotalTimeLimit({
     durationMs: session.totalSessionMs,
-    isRunning: !disableResponseLimit && phase !== 'intro' && !sessionEnded,
+    isRunning: !disableResponseLimit && !isPaused && phase !== 'intro' && !sessionEnded,
     onExpire: finishSessionDueToTime,
+    preserveRemainingOnStop: true,
     resetKey: 'star-position-session',
   });
 
@@ -295,7 +343,7 @@ export function useStarPositionMemoryPlay(
   };
 
   const handleSlotPress = (slotIndex: number) => {
-    if (phase !== 'recall' || roundOutcome || sessionEnded) {
+    if (isPaused || phase !== 'recall' || roundOutcome || sessionEnded) {
       return;
     }
 
@@ -338,12 +386,41 @@ export function useStarPositionMemoryPlay(
     }
   };
 
+  const pauseGame = useCallback(() => {
+    if (isPaused || sessionEnded || roundOutcome || phase !== 'recall') {
+      return;
+    }
+
+    clearTimers();
+    pauseRecallTimer();
+    setHighlightedSlotIndex(null);
+    pauseStartedAtRef.current = Date.now();
+    setIsPaused(true);
+  }, [clearTimers, isPaused, pauseRecallTimer, phase, roundOutcome, sessionEnded]);
+
+  const resumeGame = useCallback(() => {
+    if (sessionEnded || phase === 'intro') {
+      return;
+    }
+
+    const pauseStartedAt = pauseStartedAtRef.current;
+    if (pauseStartedAt !== null) {
+      const pauseDurationMs = Date.now() - pauseStartedAt;
+      roundStartedAtRef.current += pauseDurationMs;
+      if (gameStartedAtRef.current !== null) {
+        gameStartedAtRef.current += pauseDurationMs;
+      }
+    }
+    pauseStartedAtRef.current = null;
+    setIsPaused(false);
+  }, [phase, sessionEnded]);
+
   useEffect(() => {
     if (disableResponseLimit) {
       return undefined;
     }
 
-    if (phase === 'intro' || sessionEnded) {
+    if (isPaused || phase === 'intro' || sessionEnded) {
       clearTimers();
       return;
     }
@@ -353,10 +430,10 @@ export function useStarPositionMemoryPlay(
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [clearTimers, disableResponseLimit, phase, sessionEnded]);
+  }, [clearTimers, disableResponseLimit, isPaused, phase, sessionEnded]);
 
   useEffect(() => {
-    if (phase !== 'memorize' || sessionEnded) {
+    if (phase !== 'memorize' || isPaused || sessionEnded) {
       return;
     }
 
@@ -376,21 +453,24 @@ export function useStarPositionMemoryPlay(
     }, stepDuration);
 
     return () => clearTimeout(stepTimeout);
-  }, [memorizeStep, phase, round.cues.length, round.displayTimeMs, sessionEnded]);
+  }, [isPaused, memorizeStep, phase, round.cues.length, round.displayTimeMs, sessionEnded]);
 
   useEffect(() => {
-    if (disableResponseLimit || phase !== 'recall' || roundOutcome || sessionEnded) {
+    if (disableResponseLimit || isPaused || phase !== 'recall' || roundOutcome || sessionEnded) {
       return;
     }
 
-    const recallTimeout = setTimeout(() => {
+    recallTimeoutRef.current = setTimeout(() => {
       completeRound('failed');
-    }, round.responseTimeMs);
+    }, Math.max(recallRemainingMsRef.current, 0));
+    recallTimerStartedAtRef.current = Date.now();
 
-    return () => clearTimeout(recallTimeout);
+    return pauseRecallTimer;
   }, [
     completeRound,
     disableResponseLimit,
+    isPaused,
+    pauseRecallTimer,
     phase,
     round.id,
     round.responseTimeMs,
@@ -432,20 +512,24 @@ export function useStarPositionMemoryPlay(
     handleSlotPress,
     highlightedSlotIndex,
     correctionSlotIndex,
+    isPaused,
     layoutTimer: {
       question: {
         durationMs: disableResponseLimit ? null : round.responseTimeMs,
-        isRunning: !disableResponseLimit && phase === 'recall' && !sessionEnded && !roundOutcome,
+        isRunning:
+          !disableResponseLimit && !isPaused && phase === 'recall' && !sessionEnded && !roundOutcome,
         resetKey: round.id,
       },
       total: {
         durationMs: disableResponseLimit ? null : session.totalSessionMs,
-        isRunning: !disableResponseLimit && phase !== 'intro' && !sessionEnded,
+        isRunning: !disableResponseLimit && !isPaused && phase !== 'intro' && !sessionEnded,
         resetKey: 'star-position-session',
       },
     },
+    pauseGame,
     phase,
     remainingCount,
+    resumeGame,
     round,
     roundOutcome,
     sessionEnded,

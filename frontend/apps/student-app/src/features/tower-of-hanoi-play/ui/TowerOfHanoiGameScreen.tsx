@@ -37,10 +37,14 @@ function TowerOfHanoiGameContent() {
     <GameLayout
       activeGameId="tower-of-hanoi"
       areaId="problem-solving"
-      isAttentionMonitoringActive={hanoiState.phase === 'playing'}
+      isAttentionMonitoringActive={!hanoiState.isPaused && hanoiState.phase === 'playing'}
       isAreaComplete={hanoiState.phase === 'cleared' || hanoiState.phase === 'timed-out'}
+      isPauseBackdropActive={hanoiState.isPaused}
+      onPausePress={hanoiState.pauseGame}
+      onResumePress={hanoiState.resumeGame}
       questionTimer={hanoiState.layoutTimer.question}
       remainingQuestionCount={hanoiState.remainingCount}
+      showPauseButton={!hanoiState.isPaused && hanoiState.phase === 'playing'}
       showTimer={false}
       softenChrome
       totalTimer={hanoiState.layoutTimer.total}

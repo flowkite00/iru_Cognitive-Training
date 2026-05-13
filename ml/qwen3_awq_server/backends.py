@@ -53,7 +53,13 @@ class VllmProxyBackend(ChatBackend):
                 headers=headers,
                 json=payload,
             )
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                raise RuntimeError(
+                    "vLLM request failed: "
+                    f"status={response.status_code}, body={response.text[:2000]}"
+                ) from exc
             body = response.json()
 
         content = body.get("choices", [{}])[0].get("message", {}).get("content", "")

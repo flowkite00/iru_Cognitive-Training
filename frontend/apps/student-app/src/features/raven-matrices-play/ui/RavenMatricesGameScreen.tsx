@@ -37,11 +37,22 @@ function RavenMatricesGameContent() {
       activeGameId="raven-matrices"
       areaId="problem-solving"
       isAttentionMonitoringActive={
-        ravenMatricesState.phase === 'play' && !ravenMatricesState.isSessionComplete
+        ravenMatricesState.phase === 'play' &&
+        !ravenMatricesState.isPaused &&
+        !ravenMatricesState.isSessionComplete
       }
       isAreaComplete={ravenMatricesState.isSessionComplete}
+      isPauseBackdropActive={ravenMatricesState.isPaused}
+      onPausePress={ravenMatricesState.pauseGame}
+      onResumePress={ravenMatricesState.resumeGame}
       questionTimer={ravenMatricesState.layoutTimer.question}
       remainingQuestionCount={ravenMatricesState.remainingQuestionCount}
+      showPauseButton={
+        ravenMatricesState.phase === 'play' &&
+        !ravenMatricesState.isPaused &&
+        !ravenMatricesState.isInteractionLocked &&
+        !ravenMatricesState.isSessionComplete
+      }
       showTimer={false}
       softenChrome
       totalTimer={ravenMatricesState.layoutTimer.total}

@@ -86,9 +86,12 @@ export type UseSoundTapPlayResult = {
   responseTimeMs: number;
   targetPosition: TargetPosition;
   isGoSignal: boolean;
+  isPaused: boolean;
   summary: SoundTapSummary;
   startGame: () => void;
   handleTap: () => void;
+  pauseGame: () => void;
+  resumeGame: () => void;
 };
 
 export type UseSoundTapPlayOptions = {
@@ -213,10 +216,16 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
   const [targetPosition, setTargetPosition] = useState<TargetPosition>(() => createTargetPosition());
   const [results, setResults] = useState<TimedSoundTapTrialResult[]>([]);
   const [lastFeedback, setLastFeedback] = useState<SoundTapFeedback | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const currentIndexRef = useRef(0);
   const signalStartedAtRef = useRef<number | null>(null);
   const trialStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
+  const stepRemainingMsRef = useRef(0);
+  const stepStartedAtRef = useRef<number | null>(null);
+  const stepKeyRef = useRef<string | null>(null);
+  const pauseStartedAtRef = useRef<number | null>(null);
   const hasRespondedRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const nativeBeepPlayersRef = useRef<NativeBeepPlayers | null>(null);
@@ -234,19 +243,50 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
   const remainingCount = phase === 'done' ? 0 : Math.max(trials.length - currentIndex, 0);
 
   useEffect(() => {
+    currentIndexRef.current = currentIndex;
+  }, [currentIndex]);
+
+  useEffect(() => {
     const activeOrderNo =
-      currentTrial && (phase === 'waiting' || phase === 'signal') ? currentIndex + 1 : null;
+      currentTrial && !isPaused && (phase === 'waiting' || phase === 'signal')
+        ? currentIndex + 1
+        : null;
 
     setActiveAttentionResultOrderNo('attention', activeOrderNo);
 
     return () => setActiveAttentionResultOrderNo('attention', null);
-  }, [currentIndex, currentTrial, phase]);
+  }, [currentIndex, currentTrial, isPaused, phase]);
 
   const clearScheduledStep = () => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
+    stepStartedAtRef.current = null;
+  };
+
+  const pauseScheduledStep = () => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+
+    if (stepStartedAtRef.current !== null) {
+      stepRemainingMsRef.current = Math.max(
+        stepRemainingMsRef.current - (Date.now() - stepStartedAtRef.current),
+        0,
+      );
+      stepStartedAtRef.current = null;
+    }
+  };
+
+  const readStepDuration = (key: string, durationMs: number) => {
+    if (stepKeyRef.current !== key) {
+      stepKeyRef.current = key;
+      stepRemainingMsRef.current = durationMs;
+    }
+
+    return Math.max(stepRemainingMsRef.current, 0);
   };
 
   const appendResult = (result: SoundTapTrialResult) => {
@@ -311,12 +351,16 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     setCurrentIndex(0);
     setResults([]);
     setLastFeedback(null);
+    setIsPaused(false);
     if (persistResults) {
       saveAssignedTrainingGameResults('attention', []);
     }
     setTargetPosition(createTargetPosition());
     hasRespondedRef.current = false;
     signalStartedAtRef.current = null;
+    stepKeyRef.current = null;
+    stepRemainingMsRef.current = 0;
+    pauseStartedAtRef.current = null;
     const startedAt = Date.now();
     gameStartedAtRef.current = startedAt;
     trialStartedAtRef.current = startedAt;
@@ -324,7 +368,13 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
   };
 
   const handleTap = () => {
-    if (!currentTrial || phase === 'intro' || phase === 'done' || phase === 'transition') {
+    if (
+      isPaused ||
+      !currentTrial ||
+      phase === 'intro' ||
+      phase === 'done' ||
+      phase === 'transition'
+    ) {
       return;
     }
 
@@ -358,7 +408,7 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
   };
 
   const finishSessionDueToTime = () => {
-    if (phase === 'intro' || phase === 'done') {
+    if (isPaused || phase === 'intro' || phase === 'done') {
       return;
     }
 
@@ -381,15 +431,56 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     setPhase('done');
   };
 
+  const pauseGame = () => {
+    if (isPaused || phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    pauseScheduledStep();
+    nativeBeepPlayersRef.current?.target.pause();
+    nativeBeepPlayersRef.current?.nonTarget.pause();
+    void audioContextRef.current?.suspend?.();
+    pauseStartedAtRef.current = Date.now();
+    setIsPaused(true);
+  };
+
+  const resumeGame = () => {
+    if (phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    void audioContextRef.current?.resume?.();
+    const pauseStartedAt = pauseStartedAtRef.current;
+    if (pauseStartedAt !== null) {
+      const pauseDurationMs = Date.now() - pauseStartedAt;
+      if (trialStartedAtRef.current !== null) {
+        trialStartedAtRef.current += pauseDurationMs;
+      }
+      if (signalStartedAtRef.current !== null) {
+        signalStartedAtRef.current += pauseDurationMs;
+      }
+      if (gameStartedAtRef.current !== null) {
+        gameStartedAtRef.current += pauseDurationMs;
+      }
+    }
+    pauseStartedAtRef.current = null;
+    setIsPaused(false);
+  };
+
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
-    isRunning: !disableResponseLimit && phase !== 'intro' && phase !== 'done',
+    isRunning: !disableResponseLimit && !isPaused && phase !== 'intro' && phase !== 'done',
     onExpire: finishSessionDueToTime,
+    preserveRemainingOnStop: true,
     resetKey: 'sound-tap-session',
   });
 
   useEffect(() => {
     clearScheduledStep();
+
+    if (isPaused) {
+      return clearScheduledStep;
+    }
 
     if (!currentTrial) {
       if (phase !== 'intro') {
@@ -414,7 +505,8 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
         signalStartedAtRef.current = Date.now();
         setPhase('signal');
         playSignal(currentTrial.go, audioContextRef.current, nativeBeepPlayersRef.current);
-      }, currentTrial.jitterMs);
+      }, readStepDuration(`${currentIndexRef.current}:waiting`, currentTrial.jitterMs));
+      stepStartedAtRef.current = Date.now();
     }
 
     if (phase === 'signal') {
@@ -433,15 +525,20 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
           reactionTimeMs: null,
           responseTimeMs: currentTrial.responseTimeMs,
         });
-      }, currentTrial.responseTimeMs);
+      }, readStepDuration(`${currentIndexRef.current}:signal`, currentTrial.responseTimeMs));
+      stepStartedAtRef.current = Date.now();
     }
 
     if (phase === 'transition') {
-      timeoutRef.current = setTimeout(moveToNextTrial, transitionMs);
+      timeoutRef.current = setTimeout(
+        moveToNextTrial,
+        readStepDuration(`${currentIndexRef.current}:transition`, transitionMs),
+      );
+      stepStartedAtRef.current = Date.now();
     }
 
     return clearScheduledStep;
-  }, [currentTrial, disableResponseLimit, phase, transitionMs]);
+  }, [currentTrial, disableResponseLimit, isPaused, phase, transitionMs]);
 
   useEffect(() => {
     return () => {
@@ -470,12 +567,12 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     layoutTimer: {
       question: {
         durationMs: disableResponseLimit ? null : currentTrial?.responseTimeMs ?? session.responseTimeMs,
-        isRunning: !disableResponseLimit && phase === 'signal',
+        isRunning: !disableResponseLimit && !isPaused && phase === 'signal',
         resetKey: `${currentIndex}-signal`,
       },
       total: {
         durationMs: disableResponseLimit ? null : session.totalTimeLimitMs,
-        isRunning: !disableResponseLimit && phase !== 'intro' && phase !== 'done',
+        isRunning: !disableResponseLimit && !isPaused && phase !== 'intro' && phase !== 'done',
         resetKey: 'sound-tap-session',
       },
     },
@@ -484,10 +581,13 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     responseTimeMs: currentTrial?.responseTimeMs ?? session.responseTimeMs,
     targetPosition,
     isGoSignal: currentTrial?.go ?? true,
+    isPaused,
     lastFeedback,
     summary,
     startGame,
     handleTap,
+    pauseGame,
+    resumeGame,
   };
 }
 
