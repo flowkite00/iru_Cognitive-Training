@@ -1,3 +1,4 @@
+export { AssetLoadingOverlay } from './AssetLoadingOverlay';
 export {
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,

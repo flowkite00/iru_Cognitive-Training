@@ -39,8 +39,10 @@ type GameLayoutProps = PropsWithChildren<{
   isAttentionMonitoringActive?: boolean;
   guideTextOverride?: string;
   onPausePress?: () => void;
+  onResumePress?: () => void;
   onPracticeExit?: () => void;
   pauseAccessibilityLabel?: string;
+  resumeAccessibilityLabel?: string;
   practiceExitLabel?: string;
   questionTimer?: GameLayoutTimerConfig;
   showTimer?: boolean;
@@ -84,8 +86,10 @@ export function GameLayout({
   isAreaComplete = false,
   isAttentionMonitoringActive,
   onPausePress,
+  onResumePress,
   onPracticeExit,
   pauseAccessibilityLabel = 'pause game',
+  resumeAccessibilityLabel = 'resume game',
   practiceExitLabel = '게임으로 가기',
   questionTimer,
   showTimer = true,
@@ -220,6 +224,21 @@ export function GameLayout({
         ) : null}
         {isPauseBackdropActive ? (
           <View pointerEvents="none" style={styles.stagePauseBackdrop} />
+        ) : null}
+        {isPauseBackdropActive && onResumePress ? (
+          <View style={styles.pauseOverlay}>
+            <View style={styles.pausePanel}>
+              <Text style={styles.pauseTitle}>일시정지</Text>
+              <Pressable
+                accessibilityLabel={resumeAccessibilityLabel}
+                accessibilityRole="button"
+                onPress={onResumePress}
+                style={({ pressed }) => [styles.resumeButton, pressed && styles.buttonPressed]}
+              >
+                <Text style={styles.resumeButtonText}>게임 계속 하기</Text>
+              </Pressable>
+            </View>
+          </View>
         ) : null}
 
         <View style={[styles.header, softenChrome && styles.softHeader]}>
@@ -644,6 +663,50 @@ const styles = StyleSheet.create({
     top: '48%',
     width: 58,
     zIndex: 80,
+  },
+  pauseOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 70,
+  },
+  pausePanel: {
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderColor: '#242424',
+    borderRadius: 18,
+    borderWidth: 2,
+    gap: 18,
+    justifyContent: 'center',
+    minWidth: 310,
+    paddingHorizontal: 34,
+    paddingVertical: 28,
+  },
+  pauseTitle: {
+    color: '#242424',
+    fontSize: 30,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 38,
+    textAlign: 'center',
+  },
+  resumeButton: {
+    alignItems: 'center',
+    backgroundColor: '#242424',
+    borderRadius: 14,
+    justifyContent: 'center',
+    minHeight: 54,
+    minWidth: 190,
+    paddingHorizontal: 26,
+    paddingVertical: 13,
+  },
+  resumeButtonText: {
+    color: '#ffffff',
+    fontSize: 19,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 25,
+    textAlign: 'center',
   },
   placeholderGame: {
     alignItems: 'center',
