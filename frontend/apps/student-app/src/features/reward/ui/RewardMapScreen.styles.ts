@@ -95,6 +95,9 @@ export const styles = StyleSheet.create({
     opacity: 0.86,
     transform: [{ scale: 0.98 }],
   },
+  startButtonDisabled: {
+    opacity: 0.68,
+  },
   startButtonText: {
     color: '#ffffff',
     fontSize: 22,
@@ -105,5 +108,19 @@ export const styles = StyleSheet.create({
     textShadowColor: 'rgba(22, 62, 85, 0.28)',
     textShadowOffset: { height: 2, width: 0 },
     textShadowRadius: 2,
+  },
+  feedbackText: {
+    bottom: 10,
+    color: '#a33d2f',
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0,
+    lineHeight: 22,
+    position: 'absolute',
+    textAlign: 'center',
+    zIndex: 9,
+  },
+  feedbackTextHidden: {
+    opacity: 0,
   },
 });

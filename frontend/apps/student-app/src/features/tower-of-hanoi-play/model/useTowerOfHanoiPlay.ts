@@ -414,7 +414,7 @@ function toHanoiProblemResult({
       targetPeg: config.targetPeg,
       timeLimitMs: config.timeLimitMs,
     },
-    resultType: 'SUMMARY',
+    resultType: 'TRIAL',
     selectedAnswer: isSuccess ? 'CLEARED' : 'TIMEOUT',
     ...createResultTiming({
       gameStartedAt,
