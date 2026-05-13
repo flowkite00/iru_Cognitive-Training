@@ -3,20 +3,20 @@ import {
   type AudioPlayer,
   type AudioSource,
 } from 'expo-audio';
+import { Image as ExpoImage } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
-  ImageBackground,
   Pressable,
   Text,
   View,
   type ImageSourcePropType,
 } from 'react-native';
 
-import soundTapCandyImage from '@/assets/images/sound-tap/candy.png';
-import soundTapIcecreamImage from '@/assets/images/sound-tap/icecream.png';
+import greenBalloonImage from '@/assets/images/n-back/green_ballroon.png';
+import redBalloonImage from '@/assets/images/n-back/red_balloon.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
 import candyGuideAudio from '@/assets/sounds/practice/sound-tap/candy-guide.mp3';
 import icecreamGuideAudio from '@/assets/sounds/practice/sound-tap/icecream-guide.mp3';
@@ -62,7 +62,7 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     correctAudio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
     correctMessage: '맞았어요. 소리가 났을 때 사탕을 잘 눌렀어요.',
     guideAudio: candyGuideAudio,
-    image: soundTapCandyImage,
+    image: redBalloonImage,
     kind: 'candy',
     prompt: '소리가 나면 사탕을 눌러보세요.',
     title: '사탕',
@@ -73,7 +73,7 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     correctAudio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
     correctMessage: '맞았어요. 아이스크림을 누르지 않고 잘 기다렸어요.',
     guideAudio: icecreamGuideAudio,
-    image: soundTapIcecreamImage,
+    image: greenBalloonImage,
     kind: 'icecream',
     prompt: '아이스크림이 보이면 누르지 말고 기다려보세요.',
     title: '아이스크림',
@@ -299,12 +299,25 @@ export function SoundTapPracticeScreen() {
       areaId="attention"
       isAttentionMonitoringActive={false}
       isAreaComplete={false}
+      immersivePlayArea={phase === 'question' || phase === 'feedback'}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
       practiceExitLabel="게임으로 돌아가기"
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
       softenChrome
+      stageBackground={
+        phase === 'question' || phase === 'feedback' ? (
+          <ExpoImage
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            priority="high"
+            source={soundTapBackgroundImage}
+            style={styles.backgroundImage}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       <Pressable
@@ -316,12 +329,7 @@ export function SoundTapPracticeScreen() {
         ]}
       >
         {phase === 'question' || phase === 'feedback' ? (
-          <ImageBackground
-            imageStyle={styles.backgroundImage}
-            resizeMode="cover"
-            source={soundTapBackgroundImage}
-            style={styles.backgroundLayer}
-          >
+          <View style={styles.backgroundLayer}>
         {phase === 'question' && currentTrial ? (
           <View style={styles.playField}>
             {isInstructionComplete ? (
@@ -375,7 +383,7 @@ export function SoundTapPracticeScreen() {
             </View>
           </View>
         ) : null}
-          </ImageBackground>
+          </View>
         ) : null}
 
         {phase === 'complete' ? (

@@ -1,7 +1,7 @@
-import { Image, ImageBackground, Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 
-import soundTapCandyImage from '@/assets/images/sound-tap/candy.png';
-import soundTapIcecreamImage from '@/assets/images/sound-tap/icecream.png';
+import greenBalloonImage from '@/assets/images/n-back/green_ballroon.png';
+import redBalloonImage from '@/assets/images/n-back/red_balloon.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
@@ -16,28 +16,23 @@ type SoundTapPlayProps = UseSoundTapPlayResult & {
 
 const KOREAN_TEXT = {
   area: '주의력',
-  description: '사탕이면 눌러요. 아이스크림이면 기다려요.',
-  hold: '기다려요',
-  nonTarget: '아이스크림',
+  description: '빨간 풍선이 보이면 누르고, 초록 풍선이 보이면 기다려요.',
   start: '시작하기',
-  tapNow: '지금 탭!',
-  target: '사탕',
-  title: '소리나면 탭하기',
-  waiting: '소리를 기다려요',
+  title: '소리가 나면 탭하기',
 } as const;
 
 const PRACTICE_TEXT = {
   completeBody: '소리를 듣고 언제 눌러야 하는지 연습했어요. 이제 실제 게임으로 돌아갈 수 있어요.',
   completeTitle: '연습 완료',
-  description: '소리가 나오면 바로 사탕을 눌러요. 아이스크림이 나오면 누르지 않고 기다려요.',
+  description: '소리가 나오면 빨간 풍선을 누르고, 초록 풍선이 나오면 누르지 않고 기다려요.',
   goToGame: '게임으로 돌아가기',
-  retry: '다시해보기',
+  retry: '다시 해보기',
   start: '연습 시작',
-  title: '소리나면 탭하기 연습문제',
+  title: '소리가 나면 탭하기 연습문제',
 } as const;
 
-const TARGET_IMAGE = soundTapCandyImage;
-const NON_TARGET_IMAGE = soundTapIcecreamImage;
+const TARGET_IMAGE = redBalloonImage;
+const NON_TARGET_IMAGE = greenBalloonImage;
 
 export function SoundTapPlay({
   currentTrial,
@@ -68,11 +63,7 @@ export function SoundTapPlay({
             {introMode === 'practice' ? PRACTICE_TEXT.title : KOREAN_TEXT.title}
           </Text>
           <Text style={styles.description}>
-            {introMode === 'practice' ? (
-              PRACTICE_TEXT.description
-            ) : (
-              KOREAN_TEXT.description
-            )}
+            {introMode === 'practice' ? PRACTICE_TEXT.description : KOREAN_TEXT.description}
           </Text>
 
           {introMode === 'practice' ? <PracticeGuide /> : <DemoImages />}
@@ -131,43 +122,38 @@ export function SoundTapPlay({
       ) : null}
 
       {phase === 'waiting' || phase === 'signal' || phase === 'transition' ? (
-        <ImageBackground
-          imageStyle={styles.backgroundImage}
-          resizeMode="cover"
-          source={soundTapBackgroundImage}
-          style={styles.backgroundLayer}
-        >
-        <View style={styles.playField}>
-          {showWaitingDot ? <View style={styles.readyDot} /> : null}
+        <View style={styles.backgroundLayer}>
+          <View style={styles.playField}>
+            {showWaitingDot ? <View style={styles.readyDot} /> : null}
 
-          {introMode === 'practice' && phase === 'transition' && lastFeedback ? (
-            <View
-              style={[
-                styles.feedbackPanel,
-                lastFeedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
-              ]}
-            >
-              <Text
+            {introMode === 'practice' && phase === 'transition' && lastFeedback ? (
+              <View
                 style={[
-                  styles.feedbackTitle,
-                  lastFeedback.isCorrect ? styles.correctText : styles.wrongText,
+                  styles.feedbackPanel,
+                  lastFeedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
                 ]}
               >
-                {lastFeedback.isCorrect ? '정답!' : '괜찮아요'}
-              </Text>
-              <Text style={styles.feedbackMessage}>{lastFeedback.message}</Text>
-            </View>
-          ) : null}
+                <Text
+                  style={[
+                    styles.feedbackTitle,
+                    lastFeedback.isCorrect ? styles.correctText : styles.wrongText,
+                  ]}
+                >
+                  {lastFeedback.isCorrect ? '정답!' : '괜찮아요'}
+                </Text>
+                <Text style={styles.feedbackMessage}>{lastFeedback.message}</Text>
+              </View>
+            ) : null}
 
-          {showSignal && currentTrial ? (
-            <Image
-              resizeMode="contain"
-              source={signalImage}
-              style={[styles.signalImage, { left: targetPosition.left, top: targetPosition.top }]}
-            />
-          ) : null}
+            {showSignal && currentTrial ? (
+              <Image
+                resizeMode="contain"
+                source={signalImage}
+                style={[styles.signalImage, { left: targetPosition.left, top: targetPosition.top }]}
+              />
+            ) : null}
+          </View>
         </View>
-        </ImageBackground>
       ) : null}
     </Pressable>
   );
@@ -181,16 +167,16 @@ function DemoImages() {
           <Text style={styles.goBadgeText}>O</Text>
         </View>
         <Image resizeMode="contain" source={TARGET_IMAGE} style={styles.demoImage} />
-        <Text style={styles.demoLabel}>사탕</Text>
-        <Text style={styles.demoDescription}>보이면 톡! 눌러요.</Text>
+        <Text style={styles.demoLabel}>빨간 풍선</Text>
+        <Text style={styles.demoDescription}>보이면 바로 눌러요.</Text>
       </View>
       <View style={styles.demoGuideCard}>
         <View style={[styles.ruleBadge, styles.noGoBadge]}>
           <Text style={styles.noGoBadgeText}>X</Text>
         </View>
         <Image resizeMode="contain" source={NON_TARGET_IMAGE} style={styles.demoImage} />
-        <Text style={styles.demoLabel}>아이스크림</Text>
-        <Text style={styles.demoDescription}>보이면 멈춰요.</Text>
+        <Text style={styles.demoLabel}>초록 풍선</Text>
+        <Text style={styles.demoDescription}>보이면 기다려요.</Text>
       </View>
     </View>
   );
@@ -205,7 +191,7 @@ function PracticeGuide() {
           source={TARGET_IMAGE}
           style={styles.practiceRuleImage}
         />
-        <Text style={[styles.practiceRuleTitle, styles.targetText]}>사탕</Text>
+        <Text style={[styles.practiceRuleTitle, styles.targetText]}>빨간 풍선</Text>
         <Text style={styles.practiceRuleText}>보이면 바로 탭해요.</Text>
       </View>
       <View style={styles.practiceRuleCard}>
@@ -214,7 +200,7 @@ function PracticeGuide() {
           source={NON_TARGET_IMAGE}
           style={styles.practiceRuleImage}
         />
-        <Text style={[styles.practiceRuleTitle, styles.nonTargetText]}>아이스크림</Text>
+        <Text style={[styles.practiceRuleTitle, styles.nonTargetText]}>초록 풍선</Text>
         <Text style={styles.practiceRuleText}>누르지 않고 기다려요.</Text>
       </View>
     </View>

@@ -302,6 +302,7 @@ export function StarPositionMemoryPracticeScreen() {
     <GameLayout
       activeGameId="star-position"
       areaId="memory"
+      immersivePlayArea={shouldShowPlayBackground}
       isAttentionMonitoringActive={false}
       isAreaComplete={false}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
@@ -311,14 +312,22 @@ export function StarPositionMemoryPracticeScreen() {
       showTimer={false}
       skin="attention"
       softenChrome
+      stageBackground={
+        shouldShowPlayBackground ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            priority="high"
+            source={nightImage}
+            style={styles.nightBackground}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       <View style={styles.gameShell}>
         <View style={styles.boardFrame}>
-          {shouldShowPlayBackground ? (
-            <Image contentFit="cover" source={nightImage} style={styles.nightBackground} />
-          ) : null}
-
           {shouldShowPlayBackground ? (
             <>
               <Text style={styles.guideText}>
