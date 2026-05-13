@@ -3,11 +3,14 @@ package com.ssafy.s201.lru.app.domain.game.reasoningspeech;
 import com.ssafy.s201.lru.app.application.port.GamePayloadGenerator;
 import com.ssafy.s201.lru.app.domain.GameType;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.ssafy.s201.lru.app.application.GameAssetUrlService;
+import com.ssafy.s201.lru.app.infrastructure.repository.GameAssetRepository;
 import com.ssafy.s201.lru.app.infrastructure.repository.ReasoningSpeechProblemRepository;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,14 +20,24 @@ import org.springframework.stereotype.Service;
 public class ReasoningSpeechGameService implements GamePayloadGenerator<ReasoningSpeechGameConfig> {
 
     private final ReasoningSpeechProblemRepository reasoningSpeechProblemRepository;
+    private final GameAssetRepository gameAssetRepository;
+    private final GameAssetUrlService gameAssetUrlService;
 
     public ReasoningSpeechGameService() {
         this.reasoningSpeechProblemRepository = null;
+        this.gameAssetRepository = null;
+        this.gameAssetUrlService = null;
     }
 
     @Autowired
-    public ReasoningSpeechGameService(ReasoningSpeechProblemRepository reasoningSpeechProblemRepository) {
+    public ReasoningSpeechGameService(
+            ReasoningSpeechProblemRepository reasoningSpeechProblemRepository,
+            GameAssetRepository gameAssetRepository,
+            GameAssetUrlService gameAssetUrlService
+    ) {
         this.reasoningSpeechProblemRepository = reasoningSpeechProblemRepository;
+        this.gameAssetRepository = gameAssetRepository;
+        this.gameAssetUrlService = gameAssetUrlService;
     }
 
     @Override
@@ -61,9 +74,14 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
                                         .toList()
                         ).stream()
                         .collect(Collectors.groupingBy(ReasoningSpeechProblemRepository.ReasoningSpeechChoiceRecord::problemId));
+        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId = findProblemAssets(problems);
 
         List<ReasoningSpeechQuestion> questions = problems.stream()
-                .map(problem -> toQuestion(problem, choicesByProblemId.get(problem.problemId()), config.choiceCount()))
+                .map(problem -> toQuestion(
+                        problem,
+                        choicesByProblemId.get(problem.problemId()),
+                        sourceAssetsByProblemId.get(problem.problemId())
+                ))
                 .toList();
 
         return new ReasoningSpeechGameData(
@@ -86,6 +104,7 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
 
             questions.add(new ReasoningSpeechQuestion(
                     String.valueOf(order),
+                    "",
                     "",
                     source.questionSentence(),
                     options
@@ -174,9 +193,9 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
     private ReasoningSpeechQuestion toQuestion(
             ReasoningSpeechProblemRepository.ReasoningSpeechProblemRecord problem,
             List<ReasoningSpeechProblemRepository.ReasoningSpeechChoiceRecord> choiceRecords,
-            int expectedChoiceCount
+            GameAssetRepository.ProblemAssetRecord sourceAsset
     ) {
-        if (choiceRecords == null || choiceRecords.size() != expectedChoiceCount) {
+        if (choiceRecords == null || choiceRecords.size() < 2) {
             throw new IllegalArgumentException("Reasoning speech problem choices do not match the expected choice count");
         }
 
@@ -201,10 +220,37 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
 
         return new ReasoningSpeechQuestion(
                 String.valueOf(problem.problemId()),
+                contextImageUrl(sourceAsset).orElse(""),
                 readStoryText(problem.contentConfig()),
                 problem.questionText(),
                 options
         );
+    }
+
+    private Map<Long, GameAssetRepository.ProblemAssetRecord> findProblemAssets(
+            List<ReasoningSpeechProblemRepository.ReasoningSpeechProblemRecord> problems
+    ) {
+        if (gameAssetRepository == null) {
+            return Map.of();
+        }
+        return gameAssetRepository.findProblemAssets(
+                        problems.stream()
+                                .map(ReasoningSpeechProblemRepository.ReasoningSpeechProblemRecord::problemId)
+                                .toList(),
+                        List.of("source")
+                ).stream()
+                .collect(Collectors.toMap(
+                        GameAssetRepository.ProblemAssetRecord::problemId,
+                        asset -> asset,
+                        (left, right) -> left
+                ));
+    }
+
+    private Optional<String> contextImageUrl(GameAssetRepository.ProblemAssetRecord asset) {
+        if (asset == null || gameAssetUrlService == null) {
+            return Optional.empty();
+        }
+        return Optional.of(gameAssetUrlService.getImageUrl(asset.bucketName(), asset.objectKey()));
     }
 
     private String readStoryText(JsonNode contentConfig) {
