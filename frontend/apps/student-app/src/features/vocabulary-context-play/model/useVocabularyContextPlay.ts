@@ -663,11 +663,13 @@ function readBackendVocabularySession(): VocabularySession {
     const context = `VOCABULARY_COMPREHENSION.levels[${levelIndex}].payload`;
     const questions = requireArray(payload.questions, `${context}.questions`);
     const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+    const expectedChoiceCount = optionalNumber(payload, 'choiceCount');
 
     return questions.map((question, index) =>
       toVocabularyQuestion(
         question,
         difficultyLevel,
+        expectedChoiceCount,
         `${context}.questions[${index}]`,
       ),
     );
@@ -706,10 +708,15 @@ function readBackendVocabularySession(): VocabularySession {
 function toVocabularyQuestion(
   question: unknown,
   difficultyLevel: number,
+  expectedChoiceCount: number | undefined,
   context: string,
 ): VocabularyQuestion {
   const backendQuestion = requireRecord(question, context);
-  const options = readBackendTextChoiceOptions(backendQuestion.options, `${context}.options`);
+  const options = readBackendTextChoiceOptions(
+    backendQuestion.options,
+    `${context}.options`,
+    { expectedChoiceCount },
+  );
   const answerOption = requireAnswerTextChoiceOption(options, `${context}.options`);
 
   return {

@@ -32,6 +32,11 @@ export type BackendImageChoiceProblem = {
   questionId: string;
 };
 
+const EXPECTED_CHOICE_COUNT_BY_GAME_TYPE: Record<string, number> = {
+  RAVEN_MATRIX: 4,
+  RAVEN_PUZZLE: 4,
+};
+
 export function readBackendImageChoiceProblems(
   levels: BackendGameLevel[],
   gameType: string,
@@ -174,8 +179,18 @@ function readBackendImageChoiceProblem(
     .map((option, index) => readBackendImageChoiceOption(option, `${context}.options[${index}]`, index))
     .sort((first, second) => first.optionIndex - second.optionIndex);
 
-  if (!options.some((option) => option.isAnswer)) {
-    throw new Error(`${context}.options: expected answer option.`);
+  const expectedChoiceCount = EXPECTED_CHOICE_COUNT_BY_GAME_TYPE[config.gameType];
+  if (expectedChoiceCount != null && options.length !== expectedChoiceCount) {
+    throw new Error(`${context}.options: expected ${expectedChoiceCount} options.`);
+  }
+
+  if (options.length < 2) {
+    throw new Error(`${context}.options: expected at least two options.`);
+  }
+
+  const answerCount = options.filter((option) => option.isAnswer).length;
+  if (answerCount !== 1) {
+    throw new Error(`${context}.options: expected exactly one answer option.`);
   }
   const boardImageUrl = readBoardImageUrl(backendQuestion, context);
 
