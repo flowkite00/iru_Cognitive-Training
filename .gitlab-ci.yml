@@ -38,6 +38,16 @@ backend:deploy:
     - sudo cp -r "$CI_PROJECT_DIR/$TEACHER_WEB_DIR/dist/." "$DEPLOY_DIR/web/"
     - sudo cp "$JAR_PATH" "$DEPLOY_DIR/app.jar"
     - sudo chown -R ubuntu:ubuntu "$DEPLOY_DIR/docker-compose.prod.yml" "$DEPLOY_DIR/Dockerfile.prod" "$DEPLOY_DIR/nginx" "$DEPLOY_DIR/web" "$DEPLOY_DIR/app.jar"
+    - |
+      if [ -n "${AI_LLM_BASE_URL:-}" ]; then
+        sudo sh -c "
+          if grep -q '^AI_LLM_BASE_URL=' '$DEPLOY_DIR/.env'; then
+            sed -i 's|^AI_LLM_BASE_URL=.*|AI_LLM_BASE_URL=$AI_LLM_BASE_URL|' '$DEPLOY_DIR/.env'
+          else
+            printf '\nAI_LLM_BASE_URL=%s\n' '$AI_LLM_BASE_URL' >> '$DEPLOY_DIR/.env'
+          fi
+        "
+      fi
     - cd "$DEPLOY_DIR"
     - docker compose --env-file .env -f docker-compose.prod.yml build app
     - docker rm -f lru-app || true
