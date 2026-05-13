@@ -8,6 +8,7 @@ import 'react-native-reanimated';
 import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
 import { preloadAppImageAssets } from '@/src/shared/assets';
 import { MainBgmController } from '@/src/shared/audio';
+import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage';
 
 const ROOT_STACK_SCREEN_OPTIONS = {
@@ -59,7 +60,9 @@ export default function RootLayout() {
           <MainBgmController />
           <Stack screenOptions={ROOT_STACK_SCREEN_OPTIONS} />
         </>
-      ) : null}
+      ) : (
+        <AssetLoadingOverlay />
+      )}
       <StatusBar hidden />
     </View>
   );

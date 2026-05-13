@@ -24,7 +24,7 @@ import {
 const COMPLETE_TEXT = {
   description: '오늘 모든 게임을 마쳤어요.',
   backToStart: '처음으로',
-  // description: '오늘의 네 가지 게임을 모두 마쳤어요.',
+  description: '오늘의 네 가지 게임을 모두 마쳤어요.',
   retryAttentionUpload: '다시 저장',
   sessionSelect: '세션 선택으로',
   title: '정말 멋져요!',

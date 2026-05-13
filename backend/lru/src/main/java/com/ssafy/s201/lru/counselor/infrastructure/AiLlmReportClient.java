@@ -14,6 +14,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -59,6 +60,7 @@ public class AiLlmReportClient {
         this.temperature = temperature;
         this.maxTokens = Math.max(256, maxTokens);
         this.httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(this.timeout)
                 .build();
     }
@@ -75,17 +77,23 @@ public class AiLlmReportClient {
         }
 
         try {
+            String requestBody = buildRequestBody(
+                    session,
+                    gameMetrics,
+                    attentionSummary,
+                    attentionQuality,
+                    fallbackFacts
+            );
+            String url = chatCompletionsUrl();
+            log.info("LLM report request. url={}, bodyBytes={}", url, requestBody.getBytes(StandardCharsets.UTF_8).length);
+
             HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(chatCompletionsUrl()))
+                    .uri(URI.create(url))
+                    .version(HttpClient.Version.HTTP_1_1)
                     .timeout(timeout)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(buildRequestBody(
-                            session,
-                            gameMetrics,
-                            attentionSummary,
-                            attentionQuality,
-                            fallbackFacts
-                    )));
+                    .header("Accept", "application/json")
+                    .header("Content-Type", "application/json; charset=utf-8")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(requestBody.getBytes(StandardCharsets.UTF_8)));
 
             if (hasText(apiKey)) {
                 requestBuilder.header("Authorization", "Bearer " + apiKey);
@@ -131,7 +139,6 @@ public class AiLlmReportClient {
         body.put("model", model);
         body.put("temperature", temperature);
         body.put("max_tokens", maxTokens);
-        body.put("response_format", Map.of("type", "json_object"));
         body.put("messages", List.of(
                 Map.of("role", "system", "content", systemPrompt()),
                 Map.of("role", "user", "content", userPrompt(payload))

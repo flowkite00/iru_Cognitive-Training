@@ -4,6 +4,7 @@ import java.util.List;
 
 public record ReasoningSpeechQuestion(
         String questionId,
+        String contextImageUrl,
         String storyText,
         String question,
         List<ReasoningSpeechOption> options

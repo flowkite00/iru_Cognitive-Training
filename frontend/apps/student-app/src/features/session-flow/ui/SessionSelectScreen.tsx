@@ -12,6 +12,7 @@ import {
 
 import { styles } from './SessionSelectScreen.styles';
 import { isChildNotFoundError, startTrainingSession } from '../api';
+import { preloadAssignedTrainingGameAssets } from '../model/preloadTrainingGameAssets';
 import {
   clearSessionFlow,
   getAgeSession,
@@ -146,6 +147,7 @@ export function SessionSelectScreen() {
         ageSession.childId,
       );
       saveLearningSessionSelection(selectedSession.id, backendSession);
+      void preloadAssignedTrainingGameAssets(backendSession.games);
       router.replace(NEXT_ROUTE);
     } catch (error) {
       if (isChildNotFoundError(error)) {

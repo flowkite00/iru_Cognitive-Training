@@ -6,14 +6,17 @@ import {
   type TrainingGameId,
 } from '@/src/entities/training-game';
 
-import type { AttentionInferenceSource } from '../../attention-monitoring/model/attentionInference';
-import type { AttentionRuntimeLabel } from '../../attention-monitoring/model/attentionRuntimeModel';
 import {
   ATTENTION_MODEL_VERSION,
   ATTENTION_SCORING_VERSION,
   createAttentionSummaryPayload,
   createAttentionWindowPayload,
 } from '../../attention-monitoring/model/attentionWindow';
+import { resetCompletedRewardProgress } from '../../reward/model/rewardProgress';
+import { completeTrainingSession, saveGameResults } from '../api';
+import { toBackendTimestamp } from './resultTiming';
+import type { AttentionInferenceSource } from '../../attention-monitoring/model/attentionInference';
+import type { AttentionRuntimeLabel } from '../../attention-monitoring/model/attentionRuntimeModel';
 import type {
   AttentionDisplayStatus,
   AttentionSamplePayload,
@@ -21,7 +24,6 @@ import type {
   AttentionSummaryPayload,
   AttentionWindowPayload,
 } from '../../attention-monitoring/model/types';
-import { completeTrainingSession, saveGameResults } from '../api';
 import type {
   AgeSession,
   BackendGameType,
@@ -33,7 +35,6 @@ import type {
   TrainingSessionNo,
   TrainingSessionStartResponse,
 } from '../types';
-import { toBackendTimestamp } from './resultTiming';
 
 export const TRAINING_FLOW_AREA_ORDER: TrainingAreaId[] = [
   'attention',
@@ -151,6 +152,7 @@ export type TrainingFlowCompletionTarget =
     };
 
 export function saveAgeSession(session: AgeSession) {
+  resetCompletedRewardProgress();
   currentAffiliation = normalizeAffiliation(session.affiliation);
   currentAgeSession = session;
   currentLearningSessionSelection = null;
@@ -211,6 +213,8 @@ export function saveLearningSessionSelection(
   sessionId: LearningSessionId,
   backendSession: TrainingSessionStartResponse,
 ) {
+  resetCompletedRewardProgress();
+
   currentLearningSessionSelection = {
     backendSession,
     selectedAt: Date.now(),
@@ -240,6 +244,7 @@ export function getLearningSessionSelection() {
 }
 
 export function clearLearningSessionSelection() {
+  resetCompletedRewardProgress();
   currentLearningSessionSelection = null;
   currentTrainingFlow = null;
   clearAttentionMonitoring();
@@ -823,6 +828,7 @@ export function completeTrainingArea(areaId: TrainingAreaId): TrainingFlowComple
 }
 
 export function clearSessionFlow() {
+  resetCompletedRewardProgress();
   currentAgeSession = null;
   currentLearningSessionSelection = null;
   currentFaceRecognitionResult = null;

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
+import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -27,7 +28,12 @@ function TowerOfHanoiGameContent() {
 
   if (hanoiState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="tower-of-hanoi" areaId="problem-solving">
+      <GameIntroLayout
+        activeGameId="tower-of-hanoi"
+        areaId="problem-solving"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <TowerOfHanoiPlay {...hanoiState} startPractice={startPractice} />
       </GameIntroLayout>
     );
@@ -37,10 +43,14 @@ function TowerOfHanoiGameContent() {
     <GameLayout
       activeGameId="tower-of-hanoi"
       areaId="problem-solving"
-      isAttentionMonitoringActive={hanoiState.phase === 'playing'}
+      isAttentionMonitoringActive={!hanoiState.isPaused && hanoiState.phase === 'playing'}
       isAreaComplete={hanoiState.phase === 'cleared' || hanoiState.phase === 'timed-out'}
+      isPauseBackdropActive={hanoiState.isPaused}
+      onPausePress={hanoiState.pauseGame}
+      onResumePress={hanoiState.resumeGame}
       questionTimer={hanoiState.layoutTimer.question}
       remainingQuestionCount={hanoiState.remainingCount}
+      showPauseButton={!hanoiState.isPaused && hanoiState.phase === 'playing'}
       showTimer={false}
       softenChrome
       totalTimer={hanoiState.layoutTimer.total}

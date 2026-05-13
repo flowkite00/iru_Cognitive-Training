@@ -24,6 +24,19 @@ export function saveRewardStampCount(stampCount: number) {
   return nextState.stampCount;
 }
 
+export function resetCompletedRewardProgress() {
+  const currentState = readRewardProgressState();
+
+  if (currentState.stampCount < MAX_REWARD_STAMP_COUNT) {
+    return currentState;
+  }
+
+  const nextState = createEmptyRewardProgressState();
+  persistRewardProgressState(nextState);
+
+  return nextState;
+}
+
 export function addRewardStamp() {
   const currentState = readRewardProgressState();
   const nextStampCount = saveRewardStampCount(currentState.stampCount + 1);

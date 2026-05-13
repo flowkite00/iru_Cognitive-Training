@@ -58,11 +58,14 @@ type SttCompletionTarget = 'done' | 'next';
 
 export type UseInferenceSpeakingPlayResult = {
   currentQuestion: InferenceQuestion | null;
+  isPaused: boolean;
   layoutTimer: GameLayoutTimerStatePair;
+  pauseGame: () => void;
   phase: InferenceSpeakingPhase;
   remainingCount: number;
   secondsLeft: number;
   selectedOptionId: string | null;
+  resumeGame: () => void;
   sttSecondsLeft: number;
   sttText: string;
   totalCount: number;
@@ -80,10 +83,12 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const [sttTranscript, setSttTranscript] = useState(EMPTY_STT_TRANSCRIPT);
   const [sttStatusText, setSttStatusText] = useState(STT_LISTENING_TEXT);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
   const [, setResponses] = useState<InferenceResponse[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const questionStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
+  const pauseStartedAtRef = useRef<number | null>(null);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const isFinishingSttRef = useRef(false);
   const phaseRef = useRef<InferenceSpeakingPhase>('intro');
@@ -103,11 +108,13 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   useEffect(() => {
     setActiveAttentionResultOrderNo(
       'language',
-      currentQuestion && (phase === 'question' || phase === 'stt') ? currentIndex + 1 : null,
+      currentQuestion && !isPaused && (phase === 'question' || phase === 'stt')
+        ? currentIndex + 1
+        : null,
     );
 
     return () => setActiveAttentionResultOrderNo('language', null);
-  }, [currentIndex, currentQuestion, phase]);
+  }, [currentIndex, currentQuestion, isPaused, phase]);
 
   const clearTimer = useCallback(() => {
     if (intervalRef.current) {
@@ -192,6 +199,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     setSecondsLeft(session.questionSeconds);
     setSttSecondsLeft(session.sttSeconds);
     setSelectedOptionId(null);
+    setIsPaused(false);
     setResponses([]);
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('language', []);
@@ -205,11 +213,12 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     const startedAt = Date.now();
     gameStartedAtRef.current = startedAt;
     questionStartedAtRef.current = startedAt;
+    pauseStartedAtRef.current = null;
     setPhase('question');
   };
 
   const selectOption = (optionId: string) => {
-    if (phase !== 'question') {
+    if (isPaused || phase !== 'question') {
       return;
     }
 
@@ -218,7 +227,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   };
 
   const finishSttStep = useCallback(async () => {
-    if (phase !== 'stt' || isFinishingSttRef.current) {
+    if (isPaused || phase !== 'stt' || isFinishingSttRef.current) {
       return;
     }
 
@@ -238,7 +247,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
 
     moveToNextQuestion();
-  }, [appendResponse, clearTimer, moveToNextQuestion, phase]);
+  }, [appendResponse, clearTimer, isPaused, moveToNextQuestion, phase]);
 
   const finishSessionFromSttDueToTime = useCallback(async () => {
     if (phaseRef.current !== 'stt') {
@@ -264,7 +273,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   }, [appendResponse, clearTimer]);
 
   const finishSessionDueToTime = useCallback(() => {
-    if (phase === 'intro' || phase === 'done') {
+    if (isPaused || phase === 'intro' || phase === 'done') {
       return;
     }
 
@@ -278,17 +287,52 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     appendResponse(EMPTY_STT_TRANSCRIPT);
 
     setPhase('done');
-  }, [appendResponse, clearTimer, finishSessionFromSttDueToTime, phase]);
+  }, [appendResponse, clearTimer, finishSessionFromSttDueToTime, isPaused, phase]);
+
+  const pauseGame = useCallback(() => {
+    if (isPaused || phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    clearTimer();
+    void cancelSpeechRecognition().catch(() => undefined);
+    pauseStartedAtRef.current = Date.now();
+    setIsPaused(true);
+  }, [clearTimer, isPaused, phase]);
+
+  const resumeGame = useCallback(() => {
+    if (phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    const pauseStartedAt = pauseStartedAtRef.current;
+    if (pauseStartedAt !== null) {
+      const pauseDurationMs = Date.now() - pauseStartedAt;
+      if (questionStartedAtRef.current !== null) {
+        questionStartedAtRef.current += pauseDurationMs;
+      }
+      if (gameStartedAtRef.current !== null) {
+        gameStartedAtRef.current += pauseDurationMs;
+      }
+    }
+    pauseStartedAtRef.current = null;
+    setIsPaused(false);
+  }, [phase]);
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
-    isRunning: phase !== 'intro' && phase !== 'done',
+    isRunning: !isPaused && phase !== 'intro' && phase !== 'done',
     onExpire: finishSessionDueToTime,
+    preserveRemainingOnStop: true,
     resetKey: 'inference-speaking-session',
   });
 
   useEffect(() => {
     clearTimer();
+
+    if (isPaused) {
+      return clearTimer;
+    }
 
     if (phase === 'question') {
       intervalRef.current = setInterval(() => {
@@ -303,10 +347,10 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
 
     return clearTimer;
-  }, [clearTimer, currentIndex, phase]);
+  }, [clearTimer, currentIndex, isPaused, phase]);
 
   useEffect(() => {
-    if (phase === 'question' && secondsLeft === 0) {
+    if (!isPaused && phase === 'question' && secondsLeft === 0) {
       const timeout = setTimeout(() => {
         clearTimer();
         goToStt(null);
@@ -314,17 +358,17 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
 
       return () => clearTimeout(timeout);
     }
-  }, [clearTimer, goToStt, phase, secondsLeft]);
+  }, [clearTimer, goToStt, isPaused, phase, secondsLeft]);
 
   useEffect(() => {
-    if (phase === 'stt' && sttSecondsLeft === 0) {
+    if (!isPaused && phase === 'stt' && sttSecondsLeft === 0) {
       const timeout = setTimeout(() => {
         void finishSttStep();
       }, 0);
 
       return () => clearTimeout(timeout);
     }
-  }, [finishSttStep, phase, sttSecondsLeft]);
+  }, [finishSttStep, isPaused, phase, sttSecondsLeft]);
 
   useEffect(() => {
     if (phase === 'done') {
@@ -333,7 +377,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   }, [phase]);
 
   useEffect(() => {
-    if (phase !== 'stt') {
+    if (phase !== 'stt' || isPaused) {
       void cancelSpeechRecognition().catch(() => undefined);
       return undefined;
     }
@@ -417,7 +461,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       unsubscribe();
       void cancelSpeechRecognition().catch(() => undefined);
     };
-  }, [currentIndex, phase]);
+  }, [currentIndex, isPaused, phase]);
 
   const sttText = useMemo(() => {
     if (phase !== 'stt') {
@@ -429,22 +473,25 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
 
   return {
     currentQuestion,
+    isPaused,
     layoutTimer: {
       question: {
         durationMs: session.questionTimeMs,
-        isRunning: phase === 'question',
+        isRunning: !isPaused && phase === 'question',
         resetKey: `${currentIndex}-question`,
       },
       total: {
         durationMs: session.totalTimeLimitMs,
-        isRunning: phase !== 'intro' && phase !== 'done',
+        isRunning: !isPaused && phase !== 'intro' && phase !== 'done',
         resetKey: 'inference-speaking-session',
       },
     },
+    pauseGame,
     phase,
     remainingCount,
     secondsLeft,
     selectedOptionId,
+    resumeGame,
     sttSecondsLeft,
     sttText,
     totalCount,
@@ -462,12 +509,14 @@ function readBackendInferenceSession(): InferenceSession {
   const questions = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
     const context = `REASONING_SPEECH.levels[${levelIndex}].payload`;
     const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+    const expectedChoiceCount = optionalNumber(payload, 'choiceCount');
     const levelQuestions = requireArray(payload.questions, `${context}.questions`);
 
     return levelQuestions.map((question, index) =>
       toInferenceQuestion(
         question,
         difficultyLevel,
+        expectedChoiceCount,
         `${context}.questions[${index}]`,
       ),
     );
@@ -496,10 +545,15 @@ function readBackendInferenceSession(): InferenceSession {
 function toInferenceQuestion(
   question: unknown,
   difficultyLevel: number,
+  expectedChoiceCount: number | undefined,
   context: string,
 ): InferenceQuestion {
   const backendQuestion = requireRecord(question, context);
-  const options = readBackendTextChoiceOptions(backendQuestion.options, `${context}.options`);
+  const options = readBackendTextChoiceOptions(
+    backendQuestion.options,
+    `${context}.options`,
+    { expectedChoiceCount },
+  );
   const answer = requireAnswerTextChoiceOption(options, `${context}.options`);
 
   return {

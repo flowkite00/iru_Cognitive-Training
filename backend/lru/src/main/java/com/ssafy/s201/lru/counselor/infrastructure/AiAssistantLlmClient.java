@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,7 +42,7 @@ public class AiAssistantLlmClient {
             @Value("${ai.llm.model:Qwen/Qwen3-4B-AWQ}") String model,
             @Value("${ai.llm.timeout-seconds:8}") long timeoutSeconds,
             @Value("${ai.llm.temperature:0.2}") double temperature,
-            @Value("${ai.llm.max-tokens:900}") int maxTokens
+            @Value("${ai.llm.assistant.max-tokens:${ai.llm.max-tokens:512}}") int maxTokens
     ) {
         this.objectMapper = objectMapper;
         this.enabled = enabled;
@@ -52,6 +53,7 @@ public class AiAssistantLlmClient {
         this.temperature = temperature;
         this.maxTokens = Math.max(256, maxTokens);
         this.httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(this.timeout)
                 .build();
     }
@@ -66,17 +68,21 @@ public class AiAssistantLlmClient {
             body.put("model", model);
             body.put("temperature", temperature);
             body.put("max_tokens", maxTokens);
-            body.put("response_format", Map.of("type", "json_object"));
             body.put("messages", List.of(
                     Map.of("role", "system", "content", systemPrompt()),
                     Map.of("role", "user", "content", userPrompt(question, context))
             ));
+            String requestBody = objectMapper.writeValueAsString(body);
+            String url = chatCompletionsUrl();
+            log.info("AI assistant request. url={}, bodyBytes={}", url, requestBody.getBytes(StandardCharsets.UTF_8).length);
 
             HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(chatCompletionsUrl()))
+                    .uri(URI.create(url))
+                    .version(HttpClient.Version.HTTP_1_1)
                     .timeout(timeout)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)));
+                    .header("Accept", "application/json")
+                    .header("Content-Type", "application/json; charset=utf-8")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(requestBody.getBytes(StandardCharsets.UTF_8)));
 
             if (hasText(apiKey)) {
                 requestBuilder.header("Authorization", "Bearer " + apiKey);
@@ -92,7 +98,8 @@ public class AiAssistantLlmClient {
                 return Optional.empty();
             }
 
-            JsonNode root = objectMapper.readTree(extractJsonObject(extractMessageContent(response.body())));
+            String content = extractMessageContent(response.body());
+            JsonNode root = parseAnswerContent(content);
             String answer = text(root, "answer");
             if (!hasText(answer)) {
                 return Optional.empty();
@@ -119,6 +126,7 @@ public class AiAssistantLlmClient {
                   "answer": "short Korean answer for the counselor",
                   "evidence": ["specific fact from the provided context"]
                 }
+                Do not use markdown or code fences.
                 """;
     }
 
@@ -185,6 +193,17 @@ public class AiAssistantLlmClient {
         }
 
         throw new IllegalArgumentException("LLM answer JSON object was not closed.");
+    }
+
+    private JsonNode parseAnswerContent(String content) throws JsonProcessingException {
+        try {
+            return objectMapper.readTree(extractJsonObject(content));
+        } catch (IllegalArgumentException exception) {
+            Map<String, Object> fallback = new LinkedHashMap<>();
+            fallback.put("answer", content == null ? "" : content.strip());
+            fallback.put("evidence", List.of());
+            return objectMapper.valueToTree(fallback);
+        }
     }
 
     private List<String> strings(JsonNode node) {

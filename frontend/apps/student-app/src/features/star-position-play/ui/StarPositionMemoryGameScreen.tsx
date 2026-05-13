@@ -41,11 +41,20 @@ function StarPositionMemoryGameContent() {
       activeGameId="star-position"
       areaId="memory"
       immersivePlayArea
-      isAttentionMonitoringActive={!starPositionState.sessionEnded}
+      isAttentionMonitoringActive={!starPositionState.isPaused && !starPositionState.sessionEnded}
       isAreaComplete={starPositionState.sessionEnded}
+      isPauseBackdropActive={starPositionState.isPaused}
+      onPausePress={starPositionState.pauseGame}
+      onResumePress={starPositionState.resumeGame}
       questionTimer={starPositionState.layoutTimer.question}
       remainingQuestionCount={starPositionState.remainingCount}
       skin="attention"
+      showPauseButton={
+        !starPositionState.isPaused &&
+        !starPositionState.sessionEnded &&
+        starPositionState.roundOutcome === null &&
+        starPositionState.phase === 'recall'
+      }
       showTimer={false}
       softenChrome
       stageBackground={

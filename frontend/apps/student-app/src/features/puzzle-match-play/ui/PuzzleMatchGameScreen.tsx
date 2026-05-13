@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 
+import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -26,7 +27,12 @@ function PuzzleMatchGameContent() {
 
   if (puzzleMatchState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="puzzle-match" areaId="problem-solving">
+      <GameIntroLayout
+        activeGameId="puzzle-match"
+        areaId="problem-solving"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <PuzzleMatchPlay {...puzzleMatchState} startPractice={startPractice} />
       </GameIntroLayout>
     );
@@ -37,11 +43,22 @@ function PuzzleMatchGameContent() {
       activeGameId="puzzle-match"
       areaId="problem-solving"
       isAttentionMonitoringActive={
-        puzzleMatchState.phase === 'play' && !puzzleMatchState.isSessionComplete
+        puzzleMatchState.phase === 'play' &&
+        !puzzleMatchState.isPaused &&
+        !puzzleMatchState.isSessionComplete
       }
       isAreaComplete={puzzleMatchState.isSessionComplete}
+      isPauseBackdropActive={puzzleMatchState.isPaused}
+      onPausePress={puzzleMatchState.pauseGame}
+      onResumePress={puzzleMatchState.resumeGame}
       questionTimer={puzzleMatchState.layoutTimer.question}
       remainingQuestionCount={puzzleMatchState.remainingQuestionCount}
+      showPauseButton={
+        puzzleMatchState.phase === 'play' &&
+        !puzzleMatchState.isPaused &&
+        !puzzleMatchState.isInteractionLocked &&
+        !puzzleMatchState.isSessionComplete
+      }
       showTimer={false}
       softenChrome
       totalTimer={puzzleMatchState.layoutTimer.total}

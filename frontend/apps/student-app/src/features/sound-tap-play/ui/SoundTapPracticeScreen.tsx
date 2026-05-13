@@ -1,9 +1,7 @@
 import {
   createAudioPlayer,
-  setAudioModeAsync,
   type AudioPlayer,
   type AudioSource,
-  type AudioStatus,
 } from 'expo-audio';
 import { Image as ExpoImage } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
@@ -20,14 +18,17 @@ import {
 import greenBalloonImage from '@/assets/images/n-back/green_ballroon.png';
 import redBalloonImage from '@/assets/images/n-back/red_balloon.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
-import candyCorrectAudio from '@/assets/sounds/practice/sound-tap/candy-correct.mp3';
 import candyGuideAudio from '@/assets/sounds/practice/sound-tap/candy-guide.mp3';
-import candyMissedAudio from '@/assets/sounds/practice/sound-tap/candy-missed.mp3';
-import icecreamCorrectAudio from '@/assets/sounds/practice/sound-tap/icecream-correct.mp3';
 import icecreamGuideAudio from '@/assets/sounds/practice/sound-tap/icecream-guide.mp3';
-import icecreamWrongAudio from '@/assets/sounds/practice/sound-tap/icecream-wrong.mp3';
 import targetBeepAudio from '@/assets/sounds/sound-tap/target-beep.wav';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { soundTapSharedStyles as styles } from './SoundTapShared.styles';
@@ -58,25 +59,25 @@ const ICECREAM_WAIT_MS = 2200;
 
 const PRACTICE_TRIALS: PracticeTrial[] = [
   {
-    correctAudio: candyCorrectAudio,
+    correctAudio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
     correctMessage: '맞았어요. 소리가 났을 때 사탕을 잘 눌렀어요.',
     guideAudio: candyGuideAudio,
     image: redBalloonImage,
     kind: 'candy',
     prompt: '소리가 나면 사탕을 눌러보세요.',
     title: '사탕',
-    wrongAudio: candyMissedAudio,
+    wrongAudio: PRACTICE_WRONG_FEEDBACK_AUDIO,
     wrongMessage: '소리가 나면 사탕을 눌러야 해요. 다시 해볼게요.',
   },
   {
-    correctAudio: icecreamCorrectAudio,
+    correctAudio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
     correctMessage: '맞았어요. 아이스크림을 누르지 않고 잘 기다렸어요.',
     guideAudio: icecreamGuideAudio,
     image: greenBalloonImage,
     kind: 'icecream',
     prompt: '아이스크림이 보이면 누르지 말고 기다려보세요.',
     title: '아이스크림',
-    wrongAudio: icecreamWrongAudio,
+    wrongAudio: PRACTICE_WRONG_FEEDBACK_AUDIO,
     wrongMessage: '아이스크림은 누르지 않아야 해요. 다시 해볼게요.',
   },
 ];
@@ -182,7 +183,7 @@ export function SoundTapPracticeScreen() {
       showFeedback({
         audio: currentTrial.correctAudio,
         isCorrect: true,
-        message: currentTrial.correctMessage,
+        message: PRACTICE_CORRECT_FEEDBACK_TEXT,
       });
       return;
     }
@@ -190,7 +191,7 @@ export function SoundTapPracticeScreen() {
     showFeedback({
       audio: currentTrial.wrongAudio,
       isCorrect: false,
-      message: currentTrial.wrongMessage,
+      message: PRACTICE_WRONG_FEEDBACK_TEXT,
     });
   }, [currentTrial, isInstructionComplete, phase, showFeedback]);
 
@@ -204,40 +205,13 @@ export function SoundTapPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(currentTrial.guideAudio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedInstruction = false;
-    const completeInstruction = () => {
-      if (hasCompletedInstruction) {
-        return;
-      }
-
-      hasCompletedInstruction = true;
-      instructionAudioSubscriptionRef.current?.remove();
-      instructionAudioSubscriptionRef.current = null;
-      setCompletedInstructionTrialIndex(trialIndex);
-    };
-
-    instructionAudioSubscriptionRef.current = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
+    const { cleanup, player } = playAudioSourceWithCompletion(currentTrial.guideAudio, {
+      onComplete: () => {
+        setCompletedInstructionTrialIndex(trialIndex);
       },
-    );
+      warnLabel: 'sound tap practice guide audio',
+    });
     instructionAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
       instructionAudioSubscriptionRef.current?.remove();
@@ -245,7 +219,7 @@ export function SoundTapPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [currentTrial, phase, trialIndex]);
 
@@ -290,7 +264,7 @@ export function SoundTapPracticeScreen() {
       showFeedback({
         audio: currentTrial.correctAudio,
         isCorrect: true,
-        message: currentTrial.correctMessage,
+        message: PRACTICE_CORRECT_FEEDBACK_TEXT,
       });
     }, ICECREAM_WAIT_MS);
 
@@ -305,44 +279,17 @@ export function SoundTapPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
+    const { cleanup, player } = playAudioSourceWithCompletion(feedback.audio, {
+      onComplete: () => setIsFeedbackAudioComplete(true),
+      warnLabel: 'sound tap practice feedback audio',
     });
-
-    const player = createAudioPlayer(feedback.audio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedFeedbackAudio = false;
-    const completeFeedbackAudio = () => {
-      if (hasCompletedFeedbackAudio) {
-        return;
-      }
-
-      hasCompletedFeedbackAudio = true;
-      setIsFeedbackAudioComplete(true);
-    };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeFeedbackAudio();
-        }
-      },
-    );
     feedbackAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
-      subscription.remove();
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [feedback?.audio, phase]);
 
@@ -411,7 +358,9 @@ export function SoundTapPracticeScreen() {
                   feedback.isCorrect ? styles.correctText : styles.wrongText,
                 ]}
               >
-                {feedback.isCorrect ? '맞았어요!' : '다시 해볼게요'}
+                {feedback.isCorrect
+                  ? PRACTICE_CORRECT_FEEDBACK_TEXT
+                  : PRACTICE_WRONG_FEEDBACK_TEXT}
               </Text>
               <Text style={styles.feedbackMessage}>{feedback.message}</Text>
               <Pressable

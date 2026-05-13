@@ -22,8 +22,10 @@ export function ShadowMatchGameScreen() {
 function ShadowMatchGameContent() {
   const shadowMatchState = useShadowMatchPlay();
   const startPractice = useCallback(() => {
-    router.push(SHADOW_MATCH_PRACTICE_ROUTE);
-  }, []);
+    router.push(
+      `${SHADOW_MATCH_PRACTICE_ROUTE}?difficultyLevel=${shadowMatchState.introDifficultyLevel}` as Href,
+    );
+  }, [shadowMatchState.introDifficultyLevel]);
 
   if (shadowMatchState.phase === 'intro') {
     return (
@@ -38,10 +40,18 @@ function ShadowMatchGameContent() {
       activeGameId="shadow-match"
       areaId="attention"
       guideTextOverride={shadowMatchState.currentLevel.guideText}
-      isAttentionMonitoringActive={shadowMatchState.phase !== 'done'}
+      isAttentionMonitoringActive={!shadowMatchState.isPaused && shadowMatchState.phase !== 'done'}
       isAreaComplete={shadowMatchState.phase === 'done'}
+      isPauseBackdropActive={shadowMatchState.isPaused}
+      onPausePress={shadowMatchState.pauseGame}
+      onResumePress={shadowMatchState.resumeGame}
       questionTimer={shadowMatchState.layoutTimer.question}
       remainingQuestionCount={shadowMatchState.remainingCount}
+      showPauseButton={
+        !shadowMatchState.isPaused &&
+        shadowMatchState.phase === 'playing' &&
+        shadowMatchState.selectedOptionId === null
+      }
       showTimer={false}
       softenChrome
       totalTimer={shadowMatchState.layoutTimer.total}

@@ -28,6 +28,7 @@ import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving
 import problemSignImage from '@/assets/images/mainpage/problem.png';
 import sunImage from '@/assets/images/mainpage/sun.png';
 import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-game';
+import { resetCompletedRewardProgress } from '@/src/features/reward/model/rewardProgress';
 import { preloadTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
 import {
   getActiveTrainingAreaId,
@@ -36,6 +37,7 @@ import {
   getTrainingFlowState,
 } from '@/src/features/session-flow/model/store';
 import {
+  AssetLoadingOverlay,
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,
   ResponsiveStage,
@@ -150,6 +152,9 @@ export function MainPage() {
           : MAIN_PAGE_VISIBLE_IMAGE_IDS;
   const areVisibleImagesReady =
     areMainPageAssetsReady && requiredImageIds.every((imageId) => loadedImageIds.has(imageId));
+  const loadingMessage = isStartingGame
+    ? '게임을 준비하고 있어요. 잠시만 기다려주세요'
+    : '잠시만 기다려주세요';
   const encouragementMessage =
     SUN_ENCOURAGEMENT_MESSAGES[
       Math.min(flowState?.completedAreaIds.length ?? 0, SUN_ENCOURAGEMENT_MESSAGES.length - 1)
@@ -265,12 +270,13 @@ export function MainPage() {
     }
   }, [flowState?.completedAt]);
 
-  const handleAreaPress = async (area: MainArea) => {
+  const handleAreaPress = (area: MainArea) => {
     if (isStartingGameRef.current || isStartingGame) {
       return;
     }
 
     if (!flowState) {
+      resetCompletedRewardProgress();
       router.push({ pathname: area.route });
       return;
     }
@@ -305,13 +311,8 @@ export function MainPage() {
 
     isStartingGameRef.current = true;
     setIsStartingGame(true);
-    try {
-      await preloadTrainingGameAssets(area.id, assignedGame.id);
-      router.push({ pathname: assignedGame.route });
-    } finally {
-      isStartingGameRef.current = false;
-      setIsStartingGame(false);
-    }
+    void preloadTrainingGameAssets(area.id, assignedGame.id);
+    router.push({ pathname: assignedGame.route });
   };
 
   const handleStageLayout = useCallback((event: LayoutChangeEvent) => {
@@ -335,7 +336,11 @@ export function MainPage() {
   }, []);
 
   if (!areMainPageAssetsReady) {
-    return <View style={styles.screen} />;
+    return (
+      <View style={styles.screen}>
+        <AssetLoadingOverlay />
+      </View>
+    );
   }
 
   return (
@@ -494,6 +499,9 @@ export function MainPage() {
           })}
         </ImageBackground>
       </ResponsiveStage>
+      {!areVisibleImagesReady || isStartingGame ? (
+        <AssetLoadingOverlay message={loadingMessage} />
+      ) : null}
     </View>
   );
 }

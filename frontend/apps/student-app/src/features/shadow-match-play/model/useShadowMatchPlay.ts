@@ -7,17 +7,16 @@ import shadowLevel1OptionB from '@/assets/images/shadow/level1/option_B_heart.pn
 import shadowLevel1OptionC from '@/assets/images/shadow/level1/option_C_spade.png';
 import shadowLevel1OptionD from '@/assets/images/shadow/level1/option_D_shield.png';
 import shadowLevel1Problem from '@/assets/images/shadow/level1/problem.png';
-import shadowLevel2Angle from '@/assets/images/shadow/level2/angle.png';
 import shadowLevel2OptionA from '@/assets/images/shadow/level2/option_a.png';
 import shadowLevel2OptionB from '@/assets/images/shadow/level2/option_b.png';
 import shadowLevel2OptionC from '@/assets/images/shadow/level2/option_c.png';
 import shadowLevel2OptionD from '@/assets/images/shadow/level2/option_d.png';
 import shadowLevel2Problem from '@/assets/images/shadow/level2/problem.png';
-import shadowLevel4OptionA from '@/assets/images/shadow/level4/option_a.png';
-import shadowLevel4OptionB from '@/assets/images/shadow/level4/option_b.png';
-import shadowLevel4OptionC from '@/assets/images/shadow/level4/option_c.png';
-import shadowLevel4OptionD from '@/assets/images/shadow/level4/option_d.png';
-import shadowLevel4Problem from '@/assets/images/shadow/level4/problem.png';
+import shadowLevel3OptionA from '@/assets/images/shadow/level3/option_a.png';
+import shadowLevel3OptionB from '@/assets/images/shadow/level3/option_b.png';
+import shadowLevel3OptionC from '@/assets/images/shadow/level3/option_c.png';
+import shadowLevel3OptionD from '@/assets/images/shadow/level3/option_d.png';
+import shadowLevel3Problem from '@/assets/images/shadow/level3/problem.png';
 import {
   getPayloadLevels,
   optionalNumber,
@@ -43,6 +42,10 @@ import type {
   GameProblemResult,
 } from '@/src/features/session-flow/types';
 
+import {
+  toShadowMatchDifficultyLevel,
+  type ShadowMatchDifficultyLevel,
+} from './difficulty';
 import type { ShadowMatchLevel, ShadowMatchOption, ShadowMatchPhase } from './types';
 
 const MIN_SHADOW_ANSWER_TIME_MS = 8000;
@@ -57,21 +60,19 @@ const LOCAL_SHADOW_INTRO_LEVELS: ShadowMatchLevel[] = [
     questionId: 'intro-1',
   }),
   createLocalShadowIntroLevel({
-    answerIndex: 0,
+    answerIndex: 1,
     difficultyLevel: 2,
-    helperImage: shadowLevel2Angle,
-    helperImagePosition: 'side',
     id: 'intro-shadow-level-2',
     options: [shadowLevel2OptionA, shadowLevel2OptionB, shadowLevel2OptionC, shadowLevel2OptionD],
     problemImage: shadowLevel2Problem,
     questionId: 'intro-2',
   }),
   createLocalShadowIntroLevel({
-    answerIndex: 0,
-    difficultyLevel: 2,
-    id: 'intro-shadow-level-4',
-    options: [shadowLevel4OptionA, shadowLevel4OptionB, shadowLevel4OptionC, shadowLevel4OptionD],
-    problemImage: shadowLevel4Problem,
+    answerIndex: 3,
+    difficultyLevel: 3,
+    id: 'intro-shadow-level-3',
+    options: [shadowLevel3OptionA, shadowLevel3OptionB, shadowLevel3OptionC, shadowLevel3OptionD],
+    problemImage: shadowLevel3Problem,
     questionId: 'intro-4',
   }),
 ];
@@ -87,13 +88,19 @@ const LOCAL_SHADOW_SAME_SHAPE_INTRO_LEVEL = createLocalShadowIntroLevel({
 export type UseShadowMatchPlayResult = {
   currentLevel: ShadowMatchLevel;
   currentProblemNumber: number;
+  debugDifficultyLevel: ShadowMatchDifficultyLevel | null;
   handleOptionPress: (optionId: ShadowMatchOption['id']) => void;
+  introDifficultyLevel: ShadowMatchDifficultyLevel;
   introGuideItems: ShadowIntroGuideItem[];
+  isPaused: boolean;
   isPreparingAssets: boolean;
   layoutTimer: GameLayoutTimerStatePair;
+  pauseGame: () => void;
   phase: ShadowMatchPhase;
   remainingCount: number;
   restart: () => void;
+  resumeGame: () => void;
+  selectDebugDifficultyLevel: (difficultyLevel: ShadowMatchDifficultyLevel) => void;
   selectedOptionId: ShadowMatchOption['id'] | null;
   startGame: () => void;
   totalProblemCount: number;
@@ -108,18 +115,30 @@ export type ShadowIntroGuideItem = {
 
 export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const sequence = useMemo<ShadowMatchLevel[]>(() => readBackendShadowLevels(), []);
+  const sessionDifficultyLevel = toShadowMatchDifficultyLevel(sequence[0]?.difficultyLevel) ?? 1;
+  const [debugDifficultyLevel, setDebugDifficultyLevel] =
+    useState<ShadowMatchDifficultyLevel | null>(null);
+  const introDifficultyLevel = debugDifficultyLevel ?? sessionDifficultyLevel;
   const totalProblemCount = sequence.length;
   const totalTimeLimitMs = useMemo(
     () => sequence.reduce((sum, level) => sum + level.answerTimeMs, 0),
     [sequence],
   );
-  const introGuideItems = useMemo(() => createShadowIntroGuideItems(sequence), [sequence]);
+  const introGuideItems = useMemo(
+    () => createShadowIntroGuideItems(sequence, introDifficultyLevel),
+    [introDifficultyLevel, sequence],
+  );
   const [phase, setPhase] = useState<ShadowMatchPhase>('intro');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPreparingAssets, setIsPreparingAssets] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [selectedOptionId, setSelectedOptionId] = useState<ShadowMatchOption['id'] | null>(null);
   const questionStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
+  const questionRemainingMsRef = useRef(0);
+  const questionTimerStartedAtRef = useRef<number | null>(null);
+  const questionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pauseStartedAtRef = useRef<number | null>(null);
   const roundSettledRef = useRef(false);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
 
@@ -127,10 +146,13 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const remainingCount = phase === 'done' ? 0 : totalProblemCount - currentIndex;
 
   useEffect(() => {
-    setActiveAttentionResultOrderNo('attention', phase === 'playing' ? currentIndex + 1 : null);
+    setActiveAttentionResultOrderNo(
+      'attention',
+      phase === 'playing' && !isPaused ? currentIndex + 1 : null,
+    );
 
     return () => setActiveAttentionResultOrderNo('attention', null);
-  }, [currentIndex, phase]);
+  }, [currentIndex, isPaused, phase]);
 
   const startGame = async () => {
     if (isPreparingAssets) {
@@ -141,12 +163,15 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     await preloadShadowImages(sequence);
     setCurrentIndex(0);
     setSelectedOptionId(null);
+    setIsPaused(false);
     roundSettledRef.current = false;
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('attention', []);
     const startedAt = Date.now();
     gameStartedAtRef.current = startedAt;
     questionStartedAtRef.current = startedAt;
+    questionRemainingMsRef.current = sequence[0]?.answerTimeMs ?? 0;
+    pauseStartedAtRef.current = null;
     setPhase('playing');
     setIsPreparingAssets(false);
   };
@@ -155,17 +180,45 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     setCurrentIndex(0);
     setSelectedOptionId(null);
     roundSettledRef.current = false;
+    setIsPaused(false);
+    pauseStartedAtRef.current = null;
+    questionRemainingMsRef.current = sequence[0]?.answerTimeMs ?? 0;
     resultHistoryRef.current = [];
     setPhase('intro');
   };
 
+  const clearQuestionTimeout = useCallback(() => {
+    if (questionTimeoutRef.current) {
+      clearTimeout(questionTimeoutRef.current);
+      questionTimeoutRef.current = null;
+    }
+    questionTimerStartedAtRef.current = null;
+  }, []);
+
+  const pauseQuestionTimeout = useCallback(() => {
+    if (questionTimeoutRef.current) {
+      clearTimeout(questionTimeoutRef.current);
+      questionTimeoutRef.current = null;
+    }
+
+    if (questionTimerStartedAtRef.current !== null) {
+      questionRemainingMsRef.current = Math.max(
+        questionRemainingMsRef.current - (Date.now() - questionTimerStartedAtRef.current),
+        0,
+      );
+      questionTimerStartedAtRef.current = null;
+    }
+  }, []);
+
   const completeCurrentProblem = useCallback(
     (selectedOption: ShadowMatchOption | null) => {
-      if (phase !== 'playing' || roundSettledRef.current) {
+      if (phase !== 'playing' || isPaused || roundSettledRef.current) {
         return;
       }
 
       roundSettledRef.current = true;
+      clearQuestionTimeout();
+      questionRemainingMsRef.current = currentLevel.answerTimeMs;
       setSelectedOptionId(selectedOption?.id ?? null);
       resultHistoryRef.current = [
         ...resultHistoryRef.current,
@@ -187,14 +240,15 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
 
       setCurrentIndex((current) => current + 1);
       questionStartedAtRef.current = Date.now();
+      questionRemainingMsRef.current = sequence[currentIndex + 1]?.answerTimeMs ?? 0;
       roundSettledRef.current = false;
       setSelectedOptionId(null);
     },
-    [currentIndex, currentLevel, phase, totalProblemCount],
+    [clearQuestionTimeout, currentIndex, currentLevel, isPaused, phase, sequence, totalProblemCount],
   );
 
   const handleOptionPress = (optionId: ShadowMatchOption['id']) => {
-    if (phase !== 'playing' || roundSettledRef.current) {
+    if (phase !== 'playing' || isPaused || roundSettledRef.current) {
       return;
     }
 
@@ -208,7 +262,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   };
 
   const finishSessionDueToTime = useCallback(() => {
-    if (phase !== 'playing') {
+    if (phase !== 'playing' || isPaused) {
       return;
     }
 
@@ -229,48 +283,92 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     saveAssignedTrainingGameResults('attention', resultHistoryRef.current);
     setSelectedOptionId(null);
     setPhase('done');
-  }, [currentIndex, currentLevel, phase]);
+  }, [currentIndex, currentLevel, isPaused, phase]);
+
+  const pauseGame = useCallback(() => {
+    if (phase !== 'playing' || isPaused || roundSettledRef.current) {
+      return;
+    }
+
+    pauseQuestionTimeout();
+    pauseStartedAtRef.current = Date.now();
+    setIsPaused(true);
+  }, [isPaused, pauseQuestionTimeout, phase]);
+
+  const resumeGame = useCallback(() => {
+    if (phase !== 'playing') {
+      return;
+    }
+
+    const pauseStartedAt = pauseStartedAtRef.current;
+    if (pauseStartedAt !== null) {
+      const pauseDurationMs = Date.now() - pauseStartedAt;
+      if (questionStartedAtRef.current !== null) {
+        questionStartedAtRef.current += pauseDurationMs;
+      }
+      if (gameStartedAtRef.current !== null) {
+        gameStartedAtRef.current += pauseDurationMs;
+      }
+    }
+    pauseStartedAtRef.current = null;
+    setIsPaused(false);
+  }, [phase]);
 
   useTotalTimeLimit({
     durationMs: totalTimeLimitMs,
-    isRunning: phase !== 'intro' && phase !== 'done',
+    isRunning: !isPaused && phase !== 'intro' && phase !== 'done',
     onExpire: finishSessionDueToTime,
+    preserveRemainingOnStop: true,
     resetKey: 'shadow-match-session',
   });
 
   useEffect(() => {
-    if (phase !== 'playing' || roundSettledRef.current) {
+    if (phase !== 'playing' || isPaused || roundSettledRef.current) {
       return;
     }
 
-    const timeout = setTimeout(() => {
+    questionTimeoutRef.current = setTimeout(() => {
       completeCurrentProblem(null);
-    }, currentLevel.answerTimeMs);
+    }, Math.max(questionRemainingMsRef.current, 0));
+    questionTimerStartedAtRef.current = Date.now();
 
-    return () => clearTimeout(timeout);
-  }, [completeCurrentProblem, currentLevel.answerTimeMs, currentLevel.id, phase]);
+    return pauseQuestionTimeout;
+  }, [
+    completeCurrentProblem,
+    currentLevel.answerTimeMs,
+    currentLevel.id,
+    isPaused,
+    pauseQuestionTimeout,
+    phase,
+  ]);
 
   return {
     currentLevel,
     currentProblemNumber: currentIndex + 1,
+    debugDifficultyLevel,
     handleOptionPress,
+    introDifficultyLevel,
     introGuideItems,
+    isPaused,
     isPreparingAssets,
     layoutTimer: {
       question: {
         durationMs: currentLevel.answerTimeMs,
-        isRunning: phase === 'playing' && selectedOptionId === null,
+        isRunning: phase === 'playing' && !isPaused && selectedOptionId === null,
         resetKey: currentLevel.id,
       },
       total: {
         durationMs: totalTimeLimitMs,
-        isRunning: phase !== 'intro' && phase !== 'done',
+        isRunning: !isPaused && phase !== 'intro' && phase !== 'done',
         resetKey: 'shadow-match-session',
       },
     },
+    pauseGame,
     phase,
     remainingCount,
     restart,
+    resumeGame,
+    selectDebugDifficultyLevel: setDebugDifficultyLevel,
     selectedOptionId,
     startGame,
     totalProblemCount,
@@ -351,15 +449,20 @@ function toShadowLevel(
 
 function createShadowIntroGuideItems(
   sequence: readonly ShadowMatchLevel[],
+  difficultyLevel: ShadowMatchDifficultyLevel,
 ): ShadowIntroGuideItem[] {
   const stableSequence = LOCAL_SHADOW_INTRO_LEVELS.length > 0
     ? LOCAL_SHADOW_INTRO_LEVELS
     : [...sequence].sort(compareShadowLevelsForIntroGuide);
   const findByType = (type: ShadowIntroGuideItem['type']) =>
     stableSequence.find((level) => getShadowGuideType(level) === type);
+  const findByDifficulty = (difficultyLevel: ShadowMatchDifficultyLevel) =>
+    stableSequence.find(
+      (level) => toShadowMatchDifficultyLevel(level.difficultyLevel) === difficultyLevel,
+    );
   const fallbackLevel = stableSequence[0] ?? sequence[0];
 
-  return [
+  const guideItems: ShadowIntroGuideItem[] = [
     {
       description: '접은 그림을 펼쳤을 때 빈칸에 맞는 조각을 골라요.',
       level: findByType('missing') ?? fallbackLevel,
@@ -368,7 +471,7 @@ function createShadowIntroGuideItems(
     },
     {
       description: '흩어진 조각이 어떤 그림이 될지 떠올려요.',
-      level: findByType('assemble') ?? fallbackLevel,
+      level: findByDifficulty(3) ?? findByType('assemble') ?? fallbackLevel,
       title: '조각 모아 보기',
       type: 'assemble',
     },
@@ -379,6 +482,23 @@ function createShadowIntroGuideItems(
       type: 'same',
     },
   ];
+
+  if (difficultyLevel === 1) {
+    return guideItems.filter((item) => item.type === 'missing');
+  }
+
+  if (difficultyLevel === 2) {
+    return [
+      {
+        description: '보기와 같은 모양의 그림을 골라요.',
+        level: findByDifficulty(2) ?? findByType('assemble') ?? fallbackLevel,
+        title: '같은 모양 찾기',
+        type: 'same',
+      },
+    ];
+  }
+
+  return guideItems.filter((item) => item.type === 'assemble');
 }
 
 function createLocalShadowIntroLevel({
@@ -446,18 +566,18 @@ function getShadowGuideType(level: ShadowMatchLevel): ShadowIntroGuideItem['type
 
 function getShadowGuideText(difficultyLevel: number, hasAngleImage: boolean) {
   if (hasAngleImage) {
-    return '그림을 화살표 방향으로 돌린 모양을 아래에서 찾아요.';
+    return '그림과 똑같은 모양을 찾아요.';
   }
 
   if (difficultyLevel <= 1) {
-    return '접힌 그림을 펼쳤을 때 빈칸에 들어갈 조각을 골라요.';
+    return '접힌 그림을 펼쳤을 때 맞는 조각을 골라요.';
   }
 
   if (difficultyLevel >= 2) {
-    return '조각들을 모아 만들 수 있는 그림을 아래에서 골라요.';
+    return '조각들을 모아 만든 그림을 아래에서 골라요.';
   }
 
-  return '접힌 그림을 펼쳤을 때 빈칸에 들어갈 조각을 골라요.';
+  return '접힌 그림을 펼쳤을 때 맞는 조각을 골라요.';
 }
 
 function toShadowOption(
