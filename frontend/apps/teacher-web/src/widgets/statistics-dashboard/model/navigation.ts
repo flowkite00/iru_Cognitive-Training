@@ -35,11 +35,11 @@ export const areaMetaById: Record<AreaId, (typeof areaTabs)[number]> = {
 };
 
 export const statisticsTabs = [
-  { icon: faChartPie, id: 'overall', label: '전체 통계' },
-  { icon: faClipboardList, id: 'records', label: '기록' },
-  { icon: faGamepad, id: 'next-difficulty', label: '다음 게임 난이도' },
-  { icon: faClockRotateLeft, id: 'latest-round', label: '최신 회차 통계' },
-  { icon: faChartLine, id: 'cumulative', label: '누적 통계' },
+  { icon: faChartPie, id: 'overall', label: '메인 페이지' },
+  { icon: faClipboardList, id: 'records', label: '훈련 내역' },
+  { icon: faGamepad, id: 'next-difficulty', label: '훈련 일정' },
+  { icon: faClockRotateLeft, id: 'latest-round', label: '일자 데이터' },
+  { icon: faChartLine, id: 'cumulative', label: '누적 데이터' },
 ] as const;
 
 export type StatisticsTabId = (typeof statisticsTabs)[number]['id'];

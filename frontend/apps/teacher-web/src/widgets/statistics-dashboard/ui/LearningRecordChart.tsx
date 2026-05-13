@@ -39,11 +39,11 @@ function LearningRecordGameChip({ game }: { game: LearningRecordGame }) {
 
 export function LearningRecordChart({ records }: LearningRecordChartProps) {
   return (
-    <Card aria-label="학습 기록표" className="model-card learning-record-card">
+    <Card aria-label="훈련 내역표" className="model-card learning-record-card">
       <CardHeader className="learning-record-header">
         <div className="learning-record-title-group">
           <CardDescription className="learning-record-eyebrow">
-            학습 기록
+            훈련 내역
           </CardDescription>
           <CardTitle className="learning-record-title">
             날짜별 게임 진행 단계

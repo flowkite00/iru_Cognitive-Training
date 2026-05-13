@@ -270,7 +270,7 @@ export function OverallStatisticsPage({
                           id="next-difficulty-title"
                           variant="h1"
                         >
-                          다음 게임 난이도
+                          훈련 일정
                         </Typography>
                       </div>
                     </header>
@@ -339,7 +339,7 @@ export function OverallStatisticsPage({
                           <span className="dashboard-child-name">
                             {childManagement.selectedChildName}
                           </span>{' '}
-                          아동의 학습 기록
+                          아동의 훈련 내역
                         </Typography>
                       </div>
                     </header>

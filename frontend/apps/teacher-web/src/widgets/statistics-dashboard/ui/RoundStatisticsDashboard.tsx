@@ -465,7 +465,7 @@ export function RoundStatisticsDashboard({
       <header className="dashboard-header round-dashboard-header">
         <div className="dashboard-title-group">
           <Typography as="h1" className="dashboard-title" id="latest-round-title" variant="h1">
-            회차 통계
+            일별 데이터
           </Typography>
         </div>
         <ShadButton className="round-back-button" onClick={onBack} size="sm" variant="outline">
