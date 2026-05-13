@@ -130,6 +130,10 @@ export const styles = StyleSheet.create({
     resizeMode: 'contain',
     width: 224,
   },
+  ruleSnackImageCompact: {
+    height: 170,
+    width: 170,
+  },
   ruleSnackItem: {
     alignItems: 'center',
     borderColor: 'transparent',
@@ -141,6 +145,10 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingTop: 4,
     width: 270,
+  },
+  ruleSnackItemCompact: {
+    height: 224,
+    width: 200,
   },
   ruleSnackLabel: {
     color: '#4d4d4d',
@@ -160,6 +168,9 @@ export const styles = StyleSheet.create({
     gap: 48,
     justifyContent: 'center',
   },
+  ruleSnackRowCompact: {
+    gap: 20,
+  },
   ruleSnackTarget: {
     borderColor: 'transparent',
   },
@@ -170,6 +181,44 @@ export const styles = StyleSheet.create({
     lineHeight: 52,
     marginBottom: 10,
     textAlign: 'center',
+  },
+  debugDifficultyButton: {
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderColor: '#4f6f45',
+    borderRadius: 12,
+    borderWidth: 2,
+    height: 42,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  debugDifficultyButtonSelected: {
+    backgroundColor: '#4f6f45',
+  },
+  debugDifficultyButtonText: {
+    color: '#4f6f45',
+    fontSize: 15,
+    fontWeight: '900',
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  debugDifficultyButtonTextSelected: {
+    color: '#ffffff',
+  },
+  debugDifficultyHint: {
+    color: '#4d4d4d',
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  debugDifficultyRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    justifyContent: 'center',
+    marginBottom: 14,
   },
   overlay: {
     alignItems: 'center',

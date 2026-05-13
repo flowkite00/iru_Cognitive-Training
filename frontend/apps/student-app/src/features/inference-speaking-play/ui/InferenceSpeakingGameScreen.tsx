@@ -37,10 +37,17 @@ function InferenceSpeakingGameContent() {
     <GameLayout
       activeGameId="inference-speaking"
       areaId="language"
-      isAttentionMonitoringActive={inferenceState.phase !== 'done'}
+      isAttentionMonitoringActive={!inferenceState.isPaused && inferenceState.phase !== 'done'}
       isAreaComplete={inferenceState.phase === 'done'}
+      isPauseBackdropActive={inferenceState.isPaused}
+      onPausePress={inferenceState.pauseGame}
+      onResumePress={inferenceState.resumeGame}
       questionTimer={inferenceState.layoutTimer.question}
       remainingQuestionCount={inferenceState.remainingCount}
+      showPauseButton={
+        !inferenceState.isPaused &&
+        inferenceState.phase !== 'done'
+      }
       showTimer={false}
       softenChrome
       totalTimer={inferenceState.layoutTimer.total}

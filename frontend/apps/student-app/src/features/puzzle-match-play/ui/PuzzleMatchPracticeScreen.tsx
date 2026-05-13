@@ -303,14 +303,17 @@ export function PuzzleMatchPracticeScreen() {
           handleOptionSelect={handleOptionSelect}
           introOptionImages={PRACTICE_PROBLEM.options.slice(0, 2).map((option) => option.image)}
           isInteractionLocked={isInteractionLocked}
+          isPaused={false}
           isPreparingAssets={false}
           isSessionComplete={false}
           layoutTimer={{
             question: { durationMs: null, isRunning: false, resetKey: 'practice-puzzle-question' },
             total: { durationMs: null, isRunning: false, resetKey: 'practice-puzzle-total' },
           }}
+          pauseGame={() => undefined}
           phase="play"
           remainingQuestionCount={1}
+          resumeGame={() => undefined}
           selectedChoiceId={selectedChoiceId}
           showInstruction={false}
           startGame={restartPractice}

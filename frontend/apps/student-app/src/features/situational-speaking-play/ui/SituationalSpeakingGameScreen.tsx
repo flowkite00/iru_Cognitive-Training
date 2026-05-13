@@ -33,10 +33,21 @@ function SituationalSpeakingGameContent() {
     <GameLayout
       activeGameId="situational-speaking"
       areaId="language"
-      isAttentionMonitoringActive={situationalSpeakingState.phase === 'playing'}
+      isAttentionMonitoringActive={
+        !situationalSpeakingState.isPaused && situationalSpeakingState.phase === 'playing'
+      }
       isAreaComplete={situationalSpeakingState.sessionEnded}
+      isPauseBackdropActive={situationalSpeakingState.isPaused}
+      onPausePress={situationalSpeakingState.pauseGame}
+      onResumePress={situationalSpeakingState.resumeGame}
       questionTimer={situationalSpeakingState.layoutTimer.question}
       remainingQuestionCount={situationalSpeakingState.remainingCount}
+      showPauseButton={
+        !situationalSpeakingState.isPaused &&
+        situationalSpeakingState.phase === 'playing' &&
+        situationalSpeakingState.isQuestionReady &&
+        situationalSpeakingState.selectedChoiceId === null
+      }
       showTimer={false}
       softenChrome
       totalTimer={situationalSpeakingState.layoutTimer.total}

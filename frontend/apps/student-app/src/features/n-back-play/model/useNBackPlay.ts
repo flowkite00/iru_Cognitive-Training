@@ -10,7 +10,6 @@ import {
   getPayloadLevels,
   requireArray,
   requireBoolean,
-  requireDifficultyLevel,
   requireNumber,
   requirePositiveNumber,
   requireRecord,
@@ -29,7 +28,13 @@ import type {
   GameProblemResult,
 } from '@/src/features/session-flow/types';
 
+import {
+  getNBackGuideBackLevel,
+  toNBackDifficultyLevel,
+  type NBackGuideBackLevel,
+} from './difficulty';
 import type { NBackPhase, NBackSession, NBackTrial, NBackTrialResult } from './types';
+import type { NBackDifficultyLevel } from './types';
 
 const BLANK_DURATION_MS = 1000;
 const LOCAL_SNACK_IMAGES = [
@@ -41,7 +46,10 @@ const LOCAL_SNACK_IMAGES = [
 export type UseNBackPlayResult = {
   currentBackLevel: number;
   currentSnack: ImageSourcePropType | null;
+  debugDifficultyLevel: NBackDifficultyLevel | null;
   hasSubmittedResponse: boolean;
+  introBackLevel: NBackGuideBackLevel;
+  introDifficultyLevel: NBackDifficultyLevel;
   introSnackImages: readonly ImageSourcePropType[];
   isPaused: boolean;
   isSessionComplete: boolean;
@@ -51,6 +59,7 @@ export type UseNBackPlayResult = {
   recordResponse: () => void;
   remainingQuestionCount: number;
   resumeGame: () => void;
+  selectDebugDifficultyLevel: (difficultyLevel: NBackDifficultyLevel) => void;
   snackScale: Animated.Value;
   startGame: () => void;
   backgroundImage: ImageSourcePropType;
@@ -58,6 +67,9 @@ export type UseNBackPlayResult = {
 
 export function useNBackPlay(): UseNBackPlayResult {
   const session = useMemo(() => readBackendNBackSession(), []);
+  const [debugDifficultyLevel, setDebugDifficultyLevel] = useState<NBackDifficultyLevel | null>(
+    null,
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [phase, setPhase] = useState<NBackPhase>('intro');
   const [isPaused, setIsPaused] = useState(false);
@@ -81,6 +93,8 @@ export function useNBackPlay(): UseNBackPlayResult {
 
   const currentTrial = session.problems[currentIndex] ?? null;
   const currentBackLevel = currentTrial?.backLevel ?? session.problems[0]?.backLevel ?? 1;
+  const introDifficultyLevel = debugDifficultyLevel ?? session.difficultyLevel;
+  const introBackLevel = getNBackGuideBackLevel(introDifficultyLevel);
   const currentSnack = currentTrial ? getSnackSource(session, currentTrial) : null;
   const introSnackImages = useMemo(
     () => LOCAL_SNACK_IMAGES,
@@ -421,7 +435,10 @@ export function useNBackPlay(): UseNBackPlayResult {
   return {
     currentBackLevel,
     currentSnack,
+    debugDifficultyLevel,
     hasSubmittedResponse,
+    introBackLevel,
+    introDifficultyLevel,
     introSnackImages,
     isPaused,
     isSessionComplete,
@@ -442,6 +459,7 @@ export function useNBackPlay(): UseNBackPlayResult {
     recordResponse,
     remainingQuestionCount,
     resumeGame,
+    selectDebugDifficultyLevel: setDebugDifficultyLevel,
     snackScale,
     startGame,
     backgroundImage: snackBoothBackgroundImage,
@@ -497,11 +515,19 @@ function toNBackProblemResult({
 
 function readBackendNBackSession(): NBackSession {
   const payloadLevels = getPayloadLevels(getBackendTrainingGameLevels('memory'), 'N_BACK');
-  const firstPayload = payloadLevels[0].payload;
-  const problems = payloadLevels.flatMap(({ payload }, levelIndex) => {
+  const firstPayloadLevel = payloadLevels[0];
+  const firstPayload = firstPayloadLevel.payload;
+  const firstDifficultyLevel = readDifficultyLevel(
+    firstPayload.difficultyLevel ?? firstPayloadLevel.level.difficultyLevel,
+    'N_BACK.levels[0].difficultyLevel',
+  );
+  const problems = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
     const context = `N_BACK.levels[${levelIndex}].payload`;
     const answerTimeMs = requirePositiveNumber(payload, 'answerTimeMs', context);
-    const difficultyLevel = readDifficultyLevel(payload.difficultyLevel);
+    const difficultyLevel = readDifficultyLevel(
+      payload.difficultyLevel ?? level.difficultyLevel,
+      `${context}.difficultyLevel`,
+    );
     const questions = requireArray(payload.questions, `${context}.questions`);
 
     return questions.map((question, index) =>
@@ -516,7 +542,7 @@ function readBackendNBackSession(): NBackSession {
   return {
     answerTimeMs: requirePositiveNumber(firstPayload, 'answerTimeMs', 'N_BACK.levels[0].payload'),
     checkPer: requireNumber(firstPayload, 'checkPer', 'N_BACK.levels[0].payload'),
-    difficultyLevel: readDifficultyLevel(firstPayload.difficultyLevel),
+    difficultyLevel: firstDifficultyLevel,
     node_types: LOCAL_SNACK_IMAGES.length,
     problemCount: problems.length,
     totalTimeLimitMs: problems.reduce(
@@ -577,8 +603,14 @@ function getSnackSource(session: NBackSession, trial: NBackTrial) {
   return assetUri;
 }
 
-function readDifficultyLevel(value: unknown): NBackSession['difficultyLevel'] {
-  return requireDifficultyLevel(value, [1, 2, 3] as const, 'N_BACK.difficultyLevel');
+function readDifficultyLevel(value: unknown, context: string): NBackSession['difficultyLevel'] {
+  const difficultyLevel = toNBackDifficultyLevel(value);
+
+  if (difficultyLevel == null) {
+    throw new Error(`${context}: expected one of 1, 2, 3.`);
+  }
+
+  return difficultyLevel;
 }
 
 function buildNBackTrialResult(params: {
