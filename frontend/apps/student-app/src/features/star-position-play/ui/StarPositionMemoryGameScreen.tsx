@@ -1,11 +1,14 @@
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
+import { Image } from 'expo-image';
 import { useCallback } from 'react';
 
+import nightImage from '@/assets/images/star-position/night.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
+import { styles } from './StarPositionMemoryShared.styles';
 import { StarPositionMemoryPlay } from './StarPositionMemoryPlay';
 import { useStarPositionMemoryPlay } from '../model/useStarPositionMemoryPlay';
 
@@ -37,6 +40,7 @@ function StarPositionMemoryGameContent() {
     <GameLayout
       activeGameId="star-position"
       areaId="memory"
+      immersivePlayArea
       isAttentionMonitoringActive={!starPositionState.sessionEnded}
       isAreaComplete={starPositionState.sessionEnded}
       questionTimer={starPositionState.layoutTimer.question}
@@ -44,6 +48,16 @@ function StarPositionMemoryGameContent() {
       skin="attention"
       showTimer={false}
       softenChrome
+      stageBackground={
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          priority="high"
+          source={nightImage}
+          style={styles.nightBackground}
+          transition={0}
+        />
+      }
       totalTimer={starPositionState.layoutTimer.total}
     >
       <StarPositionMemoryPlay

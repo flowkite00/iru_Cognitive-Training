@@ -180,8 +180,6 @@ export function StarPositionMemoryPlay({
       style={[styles.gameShell, responsiveStyles.gameShell, styles.playGameShell]}
     >
       <View style={[styles.boardFrame, responsiveStyles.boardFrame]}>
-        <Image contentFit="cover" source={nightImage} style={styles.nightBackground} />
-
         {DECORATIVE_SPARKLES.map((sparkle, index) => (
           <View
             key={`${sparkle.left}-${sparkle.top}-${index}`}

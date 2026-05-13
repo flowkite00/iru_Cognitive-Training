@@ -26,7 +26,7 @@ export const styles = StyleSheet.create({
     alignSelf: 'center',
     alignItems: 'center',
     position: 'absolute',
-    top: 104,
+    top: 86,
     zIndex: 2,
   },
   backLevelBadge: {

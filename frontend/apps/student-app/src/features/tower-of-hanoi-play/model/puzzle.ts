@@ -45,7 +45,7 @@ const DROP_AREA = {
   top: 0.31,
 } as const;
 
-const DISK_WIDTHS = [96, 134, 172, 210] as const;
+const DISK_WIDTHS = [96, 134, 172, 210, 248] as const;
 
 const DISK_LAYOUT = {
   1: {

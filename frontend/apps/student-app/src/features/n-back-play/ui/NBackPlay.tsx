@@ -51,6 +51,7 @@ export function NBackPlay({
   snackScale,
   startGame,
   startPractice,
+  backgroundImage,
 }: NBackPlayProps) {
   if (phase === 'finished') {
     return <View style={styles.playAreaContent} />;
