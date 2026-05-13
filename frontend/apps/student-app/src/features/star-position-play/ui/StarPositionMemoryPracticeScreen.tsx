@@ -17,6 +17,7 @@ import starPositionCorrectAudio from '@/assets/sounds/practice/star-position/cor
 import starPositionMemorizeGuideAudio from '@/assets/sounds/practice/star-position/memorize-guide.mp3';
 import starPositionRecallGuideAudio from '@/assets/sounds/practice/star-position/recall-guide.mp3';
 import starPositionWrongAudio from '@/assets/sounds/practice/star-position/wrong.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './StarPositionMemoryShared.styles';
@@ -72,9 +73,9 @@ export function StarPositionMemoryPracticeScreen() {
   useFocusEffect(
     useCallback(() => {
       return () => {
-        instructionAudioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
         instructionAudioPlayerRef.current = null;
-        feedbackAudioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
         feedbackAudioPlayerRef.current = null;
       };
     }, []),
@@ -118,6 +119,10 @@ export function StarPositionMemoryPracticeScreen() {
     phase === 'memorize' || phase === 'recall' || phase === 'feedback';
 
   const returnToGame = useCallback(() => {
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+    instructionAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     router.replace(STAR_POSITION_GAME_ROUTE);
   }, []);
 
@@ -192,7 +197,7 @@ export function StarPositionMemoryPracticeScreen() {
   }, []);
 
   useEffect(() => {
-    instructionAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
     if (currentInstructionKey == null) {
@@ -241,7 +246,7 @@ export function StarPositionMemoryPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [completeInstruction, currentInstructionAudio, currentInstructionKey]);
 
@@ -267,7 +272,7 @@ export function StarPositionMemoryPracticeScreen() {
   }, [cueStep, isInstructionComplete, phase]);
 
   useEffect(() => {
-    feedbackAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
     feedbackAudioPlayerRef.current = null;
 
     if (phase !== 'feedback' || feedback?.audio == null) {
@@ -312,7 +317,7 @@ export function StarPositionMemoryPracticeScreen() {
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [feedback?.audio, phase]);
 

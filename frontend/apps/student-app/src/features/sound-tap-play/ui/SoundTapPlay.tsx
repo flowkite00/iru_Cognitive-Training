@@ -3,6 +3,7 @@ import { Image, ImageBackground, Pressable, Text, View } from 'react-native';
 import soundTapCandyImage from '@/assets/images/sound-tap/candy.png';
 import soundTapIcecreamImage from '@/assets/images/sound-tap/icecream.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './SoundTapPlay.styles';
 import type { UseSoundTapPlayResult } from '../model/useSoundTapPlay';
@@ -15,6 +16,7 @@ type SoundTapPlayProps = UseSoundTapPlayResult & {
 
 const KOREAN_TEXT = {
   area: '주의력',
+  description: '사탕이면 눌러요. 아이스크림이면 기다려요.',
   hold: '기다려요',
   nonTarget: '아이스크림',
   start: '시작하기',
@@ -58,6 +60,7 @@ export function SoundTapPlay({
       onPress={handleTap}
       style={({ pressed }) => [styles.container, pressed && styles.fieldPressed]}
     >
+      {phase === 'intro' ? <HiddenMountedImages sources={[soundTapBackgroundImage]} /> : null}
       {phase === 'intro' ? (
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
@@ -68,17 +71,7 @@ export function SoundTapPlay({
             {introMode === 'practice' ? (
               PRACTICE_TEXT.description
             ) : (
-              <>
-                <Text>소리가 나면 </Text>
-                <Text style={styles.targetObjectText}>{KOREAN_TEXT.target}</Text>
-                <Text>은 </Text>
-                <Text style={styles.targetText}>바로 탭</Text>
-                <Text>, </Text>
-                <Text style={styles.nonTargetObjectText}>{KOREAN_TEXT.nonTarget}</Text>
-                <Text>은 </Text>
-                <Text style={styles.nonTargetText}>누르지 않고 기다려요</Text>
-                <Text>.{'\n'}소리가 난 뒤 그림을 보고 빠르게 판단해요.</Text>
-              </>
+              KOREAN_TEXT.description
             )}
           </Text>
 
@@ -183,16 +176,22 @@ export function SoundTapPlay({
 function DemoImages() {
   return (
     <View style={styles.demoRow}>
-      <Image
-        resizeMode="contain"
-        source={TARGET_IMAGE}
-        style={styles.demoImage}
-      />
-      <Image
-        resizeMode="contain"
-        source={NON_TARGET_IMAGE}
-        style={styles.demoImage}
-      />
+      <View style={styles.demoGuideCard}>
+        <View style={[styles.ruleBadge, styles.goBadge]}>
+          <Text style={styles.goBadgeText}>O</Text>
+        </View>
+        <Image resizeMode="contain" source={TARGET_IMAGE} style={styles.demoImage} />
+        <Text style={styles.demoLabel}>사탕</Text>
+        <Text style={styles.demoDescription}>보이면 톡! 눌러요.</Text>
+      </View>
+      <View style={styles.demoGuideCard}>
+        <View style={[styles.ruleBadge, styles.noGoBadge]}>
+          <Text style={styles.noGoBadgeText}>X</Text>
+        </View>
+        <Image resizeMode="contain" source={NON_TARGET_IMAGE} style={styles.demoImage} />
+        <Text style={styles.demoLabel}>아이스크림</Text>
+        <Text style={styles.demoDescription}>보이면 멈춰요.</Text>
+      </View>
     </View>
   );
 }

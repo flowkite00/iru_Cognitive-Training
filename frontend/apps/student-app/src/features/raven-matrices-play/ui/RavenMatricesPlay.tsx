@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 
 import ravenMatricesBackgroundImage from '@/assets/images/raven/raven-matrices-background.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './RavenMatricesShared.styles';
 import type { RavenMatricesOption } from '../model/types';
@@ -37,11 +38,10 @@ type DropTargetRect = {
 
 const KOREAN_TEXT = {
   area: '문제 해결',
-  description:
-    '그림의 비어 있는 부분에 맞는 선택지를 빈 칸으로 끌어다 놓아요.',
+  description: '빈칸에 어울리는 그림을 골라요.',
   instruction: '빈 칸에 어울리는 그림을 끌어다 놓아요.',
   start: '시작하기',
-  title: '레이븐 매트릭스 - 규칙을 찾아요',
+  title: '레이븐 매트릭스 - 빈칸에 맞는 그림 찾기',
 } as const;
 
 export function RavenMatricesPlay({
@@ -197,6 +197,7 @@ function RavenMatricesIntroSection({
 }: RavenMatricesIntroSectionProps) {
   return (
     <View style={styles.introContainer}>
+      <HiddenMountedImages sources={[ravenMatricesBackgroundImage]} />
       <Text style={styles.introAreaText}>{KOREAN_TEXT.area}</Text>
       <Text style={styles.introTitle}>{KOREAN_TEXT.title}</Text>
       <Text style={styles.introDescription}>{KOREAN_TEXT.description}</Text>

@@ -28,13 +28,13 @@ import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving
 import problemSignImage from '@/assets/images/mainpage/problem.png';
 import sunImage from '@/assets/images/mainpage/sun.png';
 import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-game';
+import { preloadTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
 import {
   getActiveTrainingAreaId,
   getAssignedTrainingGame,
   getFaceRecognitionResult,
   getTrainingFlowState,
 } from '@/src/features/session-flow/model/store';
-import { preloadAppImageAssets } from '@/src/shared/assets';
 import {
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,
@@ -295,6 +295,7 @@ export function MainPage() {
     if (!getFaceRecognitionResult()) {
       isStartingGameRef.current = true;
       setIsStartingGame(true);
+      void preloadTrainingGameAssets(area.id, assignedGame.id);
       router.push({
         pathname: '/face-check',
         params: { returnTo: assignedGame.route },
@@ -305,7 +306,7 @@ export function MainPage() {
     isStartingGameRef.current = true;
     setIsStartingGame(true);
     try {
-      await preloadAppImageAssets();
+      await preloadTrainingGameAssets(area.id, assignedGame.id);
       router.push({ pathname: assignedGame.route });
     } finally {
       isStartingGameRef.current = false;

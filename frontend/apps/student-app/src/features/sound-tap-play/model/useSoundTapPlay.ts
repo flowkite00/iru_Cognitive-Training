@@ -28,6 +28,7 @@ import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
 } from '@/src/features/session-flow/types';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 
 import type { SoundTapPhase, SoundTapTrial, SoundTapTrialResult } from './types';
 
@@ -130,6 +131,11 @@ const createNativeBeepPlayers = (): NativeBeepPlayers | null => {
   };
 };
 
+const disposeNativeBeepPlayers = (players: NativeBeepPlayers | null) => {
+  stopAndRemoveAudioPlayer(players?.target);
+  stopAndRemoveAudioPlayer(players?.nonTarget);
+};
+
 const playNativeSignal = (go: boolean, players: NativeBeepPlayers | null) => {
   const player = go ? players?.target : players?.nonTarget;
 
@@ -141,6 +147,8 @@ const playNativeSignal = (go: boolean, players: NativeBeepPlayers | null) => {
   player.pause();
   void player.seekTo(0).then(() => {
     player.play();
+  }).catch(() => {
+    // The route may blur and dispose the player while a signal is being rewound.
   });
 };
 
@@ -216,8 +224,8 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
   useFocusEffect(
     useCallback(() => {
       return () => {
-        nativeBeepPlayersRef.current?.target.pause();
-        nativeBeepPlayersRef.current?.nonTarget.pause();
+        disposeNativeBeepPlayers(nativeBeepPlayersRef.current);
+        nativeBeepPlayersRef.current = null;
       };
     }, []),
   );
@@ -437,8 +445,7 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
 
   useEffect(() => {
     return () => {
-      nativeBeepPlayersRef.current?.target.remove();
-      nativeBeepPlayersRef.current?.nonTarget.remove();
+      disposeNativeBeepPlayers(nativeBeepPlayersRef.current);
       nativeBeepPlayersRef.current = null;
     };
   }, []);

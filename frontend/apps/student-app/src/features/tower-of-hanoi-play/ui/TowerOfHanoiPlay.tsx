@@ -12,6 +12,7 @@ import hanoiPoleBlueImage from '@/assets/images/hanoi/hanoi-pole-blue.png';
 import hanoiPoleLavenderImage from '@/assets/images/hanoi/hanoi-pole-lavender.png';
 import hanoiPolePeachImage from '@/assets/images/hanoi/hanoi-pole-peach.png';
 import hanoiRibbonLabelImage from '@/assets/images/hanoi/hanoi-ribbon-label.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { GAME_STAGE_WIDTH } from '@/src/shared/ui';
 
 import { styles } from './TowerOfHanoiPlay.styles';
@@ -65,10 +66,7 @@ const POLE_IMAGES = {
 const INTRO_TEXT = {
   area: '문제해결',
   title: '하노이 탑 - 원반 옮기기',
-  description: '원반을 하나씩 옮겨요. 모든 원반을 오른쪽 도착 기둥에 차곡차곡 쌓아보세요.',
-  ruleMove: '하나씩 옮겨요',
-  ruleSmall: '작은 원반 위에 큰 원반은 안 돼요',
-  ruleGoal: '도착 기둥에 모두 모아요',
+  description: '세 기둥 사이에서 원반을 하나씩 옮겨 도착에 쌓아요.',
   start: '시작하기',
 } as const;
 
@@ -188,6 +186,7 @@ export function TowerOfHanoiPlay({
   if (phase === 'intro') {
     return (
       <View style={[styles.gameShell, responsiveStyles.gameShell]}>
+        <HiddenMountedImages sources={[hanoiBackgroundImage]} />
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>
@@ -370,43 +369,21 @@ function MiniHanoiGuide() {
   return (
     <View style={styles.guideWrap}>
       <View style={styles.miniBoard}>
-        <View style={styles.guideExamples}>
-          <View style={[styles.ruleExample, styles.correctExample]}>
-            <Text style={styles.exampleTitle}>좋아요!</Text>
-            <MiniPole>
-              <MiniDisk color={SOFT_DISK_COLORS[2]} width={132} />
-              <MiniDisk color={SOFT_DISK_COLORS[1]} width={100} />
-              <MiniDisk color={SOFT_DISK_COLORS[0]} width={68} />
-            </MiniPole>
-            <Text style={styles.exampleCaption}>작은 원반이 위!</Text>
-          </View>
-
-          <View style={[styles.ruleExample, styles.wrongExample]}>
-            <Text style={styles.exampleTitle}>안 돼요!</Text>
-            <MiniPole>
-              <MiniDisk color={SOFT_DISK_COLORS[0]} width={68} />
-              <MiniDisk color={SOFT_DISK_COLORS[2]} width={132} />
-            </MiniPole>
-            <Text style={styles.exampleCaption}>큰 원반은 위에 안 돼요.</Text>
-          </View>
-
-          <View style={[styles.ruleExample, styles.completeExample]}>
-            <Text style={styles.exampleTitle}>완성!</Text>
-            <MiniPole variant="target">
-              <MiniDisk color={SOFT_DISK_COLORS[2]} width={132} />
-              <MiniDisk color={SOFT_DISK_COLORS[1]} width={100} />
-              <MiniDisk color={SOFT_DISK_COLORS[0]} width={68} />
-            </MiniPole>
-            <Text style={styles.exampleCaption}>도착 기둥에 모아요.</Text>
-          </View>
+        <View style={styles.simpleHanoiScene}>
+          <MiniPole label="시작">
+            <MiniDisk color={SOFT_DISK_COLORS[2]} width={190} />
+            <MiniDisk color={SOFT_DISK_COLORS[1]} width={146} />
+            <MiniDisk color={SOFT_DISK_COLORS[0]} width={102} />
+          </MiniPole>
+          <MiniPole label="중간" />
+          <MiniPole label="도착" variant="target">
+            <MiniDisk color={SOFT_DISK_COLORS[2]} width={190} />
+            <MiniDisk color={SOFT_DISK_COLORS[1]} width={146} />
+            <MiniDisk color={SOFT_DISK_COLORS[0]} width={102} />
+          </MiniPole>
         </View>
       </View>
 
-      <View style={styles.ruleRow}>
-        <Text style={styles.ruleText}>{INTRO_TEXT.ruleMove}</Text>
-        <Text style={styles.ruleText}>{INTRO_TEXT.ruleSmall}</Text>
-        <Text style={styles.ruleText}>{INTRO_TEXT.ruleGoal}</Text>
-      </View>
     </View>
   );
 }

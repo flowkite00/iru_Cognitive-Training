@@ -4,6 +4,7 @@ import { LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 
 import nightImage from '@/assets/images/star-position/night.png';
 import xImage from '@/assets/images/star-position/x.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './StarPositionMemoryShared.styles';
 import type { UseStarPositionMemoryPlayResult } from '../model/useStarPositionMemoryPlay';
@@ -40,6 +41,7 @@ const MAX_UI_SCALE = 1.18;
 
 const INTRO_TEXT = {
   area: '기억력',
+  description: '반짝인 별의 자리를 기억해요.',
   title: '별 위치 기억하기',
   start: '시작하기',
 } as const;
@@ -92,6 +94,7 @@ export function StarPositionMemoryPlay({
         onLayout={handleGameLayout}
         style={[styles.gameShell, responsiveStyles.gameShell]}
       >
+        <HiddenMountedImages sources={[nightImage]} />
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>
@@ -101,11 +104,7 @@ export function StarPositionMemoryPlay({
             {introMode === 'practice' ? (
               PRACTICE_TEXT.description
             ) : (
-              <>
-                <Text>반짝이는 별의 위치와 순서를 기억했다가 같은 순서로 눌러요.{'\n'}</Text>
-                <Text style={styles.distractorText}>X</Text>
-                <Text>가 나오면 누르지 말고 지나가요.</Text>
-              </>
+              INTRO_TEXT.description
             )}
           </Text>
 
@@ -120,8 +119,8 @@ export function StarPositionMemoryPlay({
                     <View
                       style={[
                         styles.slotImageAligner,
-                        slotIndex === 1 && styles.slotImageGlow,
-                        slotIndex === 1 && responsiveStyles.slotImageGlow,
+                        styles.slotImageGlow,
+                        responsiveStyles.slotImageGlow,
                       ]}
                     >
                       <Image
@@ -130,7 +129,7 @@ export function StarPositionMemoryPlay({
                         style={[
                           styles.slotImage,
                           responsiveStyles.slotImage,
-                          slotIndex === 1 && styles.slotImageActive,
+                          styles.slotImageActive,
                         ]}
                       />
                     </View>
@@ -138,28 +137,6 @@ export function StarPositionMemoryPlay({
                 </View>
               </View>
             ))}
-            {introMode === 'practice' ? (
-              <View style={styles.practiceDistractorGuide}>
-                <View style={[styles.slotButton, responsiveStyles.slotButton]}>
-                  <View style={[styles.slotDiamond, responsiveStyles.slotDiamond]}>
-                    <View style={styles.slotDiamondInner}>
-                      <View style={styles.slotImageAligner}>
-                        <Image
-                          contentFit="contain"
-                          source={xImage}
-                          style={[
-                            styles.slotImage,
-                            responsiveStyles.slotImage,
-                            styles.slotImageDistractor,
-                          ]}
-                        />
-                      </View>
-                    </View>
-                  </View>
-                </View>
-                <Text style={styles.practiceDistractorText}>X는 누르지 않아요</Text>
-              </View>
-            ) : null}
           </View>
 
           <View style={styles.actionRow}>
