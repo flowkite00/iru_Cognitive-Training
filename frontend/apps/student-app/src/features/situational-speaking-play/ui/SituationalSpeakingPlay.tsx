@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 
 import { styles } from './SituationalSpeakingShared.styles';
@@ -55,8 +56,13 @@ const MAX_UI_SCALE = 1.16;
 const INTRO_TEXT = {
   area: '언어',
   title: '상황에 맞는 말하기',
-  description: '대화를 보고 알맞은 말을 골라 말풍선으로 옮겨보아요.',
+  description: '상황을 보고 어울리는 대답을 골라요.',
   start: '시작하기',
+} as const;
+
+const INTRO_DEMO = {
+  answer: '고마워.',
+  situation: '친구가 장난감을 빌려줬어요.',
 } as const;
 
 export function SituationalSpeakingPlay({
@@ -170,10 +176,13 @@ export function SituationalSpeakingPlay({
         ref={gameShellRef}
         style={[styles.gameShell, responsiveStyles.gameShell]}
       >
+        <HiddenMountedImages sources={[situationalSpeakingBackgroundImage]} />
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>{INTRO_TEXT.title}</Text>
           <Text style={styles.description}>{keepKoreanWordsTogether(INTRO_TEXT.description)}</Text>
+
+          <SituationalIntroDemo />
 
           <View style={styles.actionRow}>
             {startPractice ? (
@@ -287,6 +296,21 @@ export function SituationalSpeakingPlay({
           </View>
         </View>
 
+      </View>
+    </View>
+  );
+}
+
+function SituationalIntroDemo() {
+  return (
+    <View style={styles.demoConversation}>
+      <View style={styles.demoSpeechBubble}>
+        <Text style={styles.demoSpeakerText}>A</Text>
+        <Text style={styles.demoSpeechText}>{keepKoreanWordsTogether(INTRO_DEMO.situation)}</Text>
+      </View>
+      <View style={[styles.demoSpeechBubble, styles.demoAnswerBubble]}>
+        <Text style={styles.demoSpeakerText}>B</Text>
+        <Text style={styles.demoSpeechText}>{INTRO_DEMO.answer}</Text>
       </View>
     </View>
   );

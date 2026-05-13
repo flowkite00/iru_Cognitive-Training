@@ -7,6 +7,7 @@ import magicHatBackImage from '@/assets/images/go-nogo/magic_hat_back.png';
 import magicHatFrontImage from '@/assets/images/go-nogo/magic_hat_front.png';
 import rabbitImage from '@/assets/images/go-nogo/rabbit_idle.png';
 import wolfImage from '@/assets/images/go-nogo/wolf_idle.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './GoNoGoPlay.styles';
 import type { UseGoNoGoPlayResult } from '../model/useGoNoGoPlay';
@@ -97,17 +98,24 @@ export function GoNoGoPlay({
     <View style={styles.container}>
       {phase === 'intro' ? (
         <View style={styles.centerContent}>
+          <HiddenMountedImages sources={[skyImage]} />
           <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
           <Text style={styles.description}>{KOREAN_TEXT.description}</Text>
 
           <View style={styles.balloonPreviewRow}>
             <View style={styles.balloonGuide}>
+              <View style={[styles.ruleBadge, styles.goBadge]}>
+                <Text style={styles.goBadgeText}>O</Text>
+              </View>
               <Image contentFit="contain" source={wolfImage} style={styles.previewImage} />
               <Text style={[styles.balloonName, styles.wolfName]}>{KOREAN_TEXT.wolfName}</Text>
               <Text style={styles.balloonDescription}>{KOREAN_TEXT.wolfDescription}</Text>
             </View>
             <View style={styles.balloonGuide}>
+              <View style={[styles.ruleBadge, styles.noGoBadge]}>
+                <Text style={styles.noGoBadgeText}>X</Text>
+              </View>
               <Image contentFit="contain" source={rabbitImage} style={styles.previewImage} />
               <Text style={[styles.balloonName, styles.rabbitName]}>{KOREAN_TEXT.rabbitName}</Text>
               <Text style={styles.balloonDescription}>{KOREAN_TEXT.rabbitDescription}</Text>

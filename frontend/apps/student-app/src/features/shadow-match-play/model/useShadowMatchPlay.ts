@@ -75,6 +75,14 @@ const LOCAL_SHADOW_INTRO_LEVELS: ShadowMatchLevel[] = [
     questionId: 'intro-4',
   }),
 ];
+const LOCAL_SHADOW_SAME_SHAPE_INTRO_LEVEL = createLocalShadowIntroLevel({
+  answerIndex: 0,
+  difficultyLevel: 2,
+  id: 'intro-shadow-same-shape',
+  options: [shadowLevel2Problem, shadowLevel2OptionB, shadowLevel2OptionC, shadowLevel2OptionD],
+  problemImage: shadowLevel2Problem,
+  questionId: 'intro-same-shape',
+});
 
 export type UseShadowMatchPlayResult = {
   currentLevel: ShadowMatchLevel;
@@ -95,7 +103,7 @@ export type ShadowIntroGuideItem = {
   description: string;
   level: ShadowMatchLevel;
   title: string;
-  type: 'assemble' | 'missing' | 'rotate';
+  type: 'assemble' | 'missing' | 'rotate' | 'same';
 };
 
 export function useShadowMatchPlay(): UseShadowMatchPlayResult {
@@ -365,10 +373,10 @@ function createShadowIntroGuideItems(
       type: 'assemble',
     },
     {
-      description: '화살표처럼 돌리면 어떤 모양인지 봐요.',
-      level: findByType('rotate') ?? fallbackLevel,
-      title: '돌린 모양 찾기',
-      type: 'rotate',
+      description: '보기에서 같은 모양을 골라요.',
+      level: LOCAL_SHADOW_SAME_SHAPE_INTRO_LEVEL,
+      title: '같은 모양 찾기',
+      type: 'same',
     },
   ];
 }

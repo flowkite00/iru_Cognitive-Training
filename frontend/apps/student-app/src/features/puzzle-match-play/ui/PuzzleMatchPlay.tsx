@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 
 import puzzleMatchBackgroundImage from '@/assets/images/puzzle/puzzle-match-background.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './PuzzleMatchShared.styles';
 import type { PuzzleMatchOption } from '../model/types';
@@ -37,13 +38,12 @@ type DropTargetRect = {
 
 const KOREAN_TEXT = {
   area: '문제 해결',
-  description: '빈칸에 들어갈 알맞은 조각을 찾아 끌어다 놓아보세요.',
+  description: '빈칸에 맞는 조각을 골라요.',
   dragHint: '알맞은 조각을 빈칸으로 끌어다 놓아요.',
-  guidePiece: '조각',
   guideTarget: '빈칸',
   instruction: '빈칸에 알맞은 조각을 찾아요.',
   start: '시작하기',
-  title: '퍼즐 맞추기',
+  title: '빈칸에 맞는 조각 찾기',
 } as const;
 
 export function PuzzleMatchPlay({
@@ -199,6 +199,7 @@ function PuzzleMatchIntroSection({
 }: PuzzleMatchIntroSectionProps) {
   return (
     <View style={styles.introContainer}>
+      <HiddenMountedImages sources={[puzzleMatchBackgroundImage]} />
       <Text style={styles.introAreaText}>{KOREAN_TEXT.area}</Text>
       <Text style={styles.introTitle}>{KOREAN_TEXT.title}</Text>
       <Text style={styles.introDescription}>{KOREAN_TEXT.description}</Text>
@@ -278,9 +279,6 @@ function PuzzleMatchMiniGuide({ boardImage, optionImage }: PuzzleMatchMiniGuideP
               style={styles.guideImage}
             />
           </View>
-          <View pointerEvents="none" style={styles.guideFingerDot} />
-          <View pointerEvents="none" style={styles.guideDragTrail} />
-          <Text style={styles.guidePieceLabel}>{KOREAN_TEXT.guidePiece}</Text>
         </View>
       </View>
 

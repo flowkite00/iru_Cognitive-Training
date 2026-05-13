@@ -8,7 +8,6 @@ import type { ViewStyle } from 'react-native';
 import leftEarImage from '@/assets/images/ear_l.png';
 import rightEarImage from '@/assets/images/ear_r.png';
 import noseImage from '@/assets/images/nose.png';
-import { preloadAppImageAssets } from '@/src/shared/assets';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage/model/preloadMainPageAssets';
 
 import { styles } from './FaceRecognitionScreen.styles';
@@ -16,6 +15,7 @@ import {
   MediaPipeCameraPreview,
   type CameraPreviewRotationDegrees,
 } from './MediaPipeCameraPreview';
+import { preloadTrainingGameRouteAssets } from '../model/preloadTrainingGameAssets';
 import { useFaceRecognitionGate } from '../model/useFaceRecognitionGate';
 
 const NEXT_ROUTE = '/main' as Href;
@@ -68,7 +68,7 @@ export function FaceRecognitionScreen() {
     if (nextRoute === NEXT_ROUTE) {
       await preloadMainPageAssets();
     } else {
-      await preloadAppImageAssets();
+      await preloadTrainingGameRouteAssets(String(nextRoute));
     }
     router.replace(nextRoute);
   }, [completeFaceRecognition, isEnteringMainPage, isRecognized, nextRoute]);

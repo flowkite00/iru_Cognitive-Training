@@ -24,6 +24,7 @@ import oneBackRememberAudio from '@/assets/sounds/practice/n-back/one-back-remem
 import oneBackTargetAudio from '@/assets/sounds/practice/n-back/one-back-target.mp3';
 import twoBackCompareAudio from '@/assets/sounds/practice/n-back/two-back-compare.mp3';
 import twoBackTargetAudio from '@/assets/sounds/practice/n-back/two-back-target.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -145,7 +146,7 @@ export function NBackPracticeScreen() {
       return () => {
         instructionAudioSubscriptionRef.current?.remove();
         instructionAudioSubscriptionRef.current = null;
-        instructionAudioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
         instructionAudioPlayerRef.current = null;
       };
     }, []),
@@ -183,6 +184,10 @@ export function NBackPracticeScreen() {
   });
 
   const returnToGame = useCallback(() => {
+    instructionAudioSubscriptionRef.current?.remove();
+    instructionAudioSubscriptionRef.current = null;
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+    instructionAudioPlayerRef.current = null;
     router.replace(N_BACK_GAME_ROUTE);
   }, []);
 
@@ -253,7 +258,7 @@ export function NBackPracticeScreen() {
   useEffect(() => {
     instructionAudioSubscriptionRef.current?.remove();
     instructionAudioSubscriptionRef.current = null;
-    instructionAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
     if (phase !== 'show' || !currentTrial || !currentTrial.instructionAudio) {
@@ -301,7 +306,7 @@ export function NBackPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [currentTrial, phase, trialIndex]);
 
