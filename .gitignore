@@ -32,6 +32,8 @@ ml/qwen3_awq_server/logs/
 awesome-codex-subagents
 *.log
 .codex*
+javac.*.args
+**/lru-runtime-classpath.txt
 
 # Local UI/browser QA artifacts
 /tmp/chrome-*/
