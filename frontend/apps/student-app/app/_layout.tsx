@@ -6,6 +6,7 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 import 'react-native-reanimated';
 
 import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import { preloadAppImageAssets } from '@/src/shared/assets';
 import { MainBgmController } from '@/src/shared/audio';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage';
 
@@ -26,7 +27,7 @@ export default function RootLayout() {
   useEffect(() => {
     let isMounted = true;
 
-    preloadMainPageAssets().finally(() => {
+    Promise.all([preloadMainPageAssets(), preloadAppImageAssets()]).finally(() => {
       if (isMounted) {
         setAreAssetsReady(true);
       }

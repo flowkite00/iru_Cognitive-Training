@@ -2,10 +2,20 @@ import { Asset } from 'expo-asset';
 import { Image as ExpoImage } from 'expo-image';
 import { Image as ReactNativeImage, type ImageSourcePropType } from 'react-native';
 
+import leftEarImage from '@/assets/images/ear_l.png';
+import rightEarImage from '@/assets/images/ear_r.png';
+import noseImage from '@/assets/images/nose.png';
+
 export type StaticImageAsset = ImageSourcePropType;
 
+const COMMON_APP_IMAGE_ASSETS: readonly StaticImageAsset[] = [
+  leftEarImage,
+  noseImage,
+  rightEarImage,
+];
+
 export function preloadAppImageAssets() {
-  return Promise.resolve(true);
+  return preloadImageAssets(COMMON_APP_IMAGE_ASSETS);
 }
 
 export async function preloadImageAssets(assets: readonly StaticImageAsset[]) {
