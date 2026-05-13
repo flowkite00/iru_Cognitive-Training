@@ -13,16 +13,30 @@ export type BackendTextChoiceOption = {
   text: string;
 };
 
+type ReadBackendTextChoiceOptionsConfig = {
+  expectedChoiceCount?: number;
+};
+
 export function readBackendTextChoiceOptions(
   value: unknown,
   context: string,
+  { expectedChoiceCount }: ReadBackendTextChoiceOptionsConfig = {},
 ): BackendTextChoiceOption[] {
   const options = requireArray(value, context)
     .map((option, index) => readBackendTextChoiceOption(option, `${context}[${index}]`, index))
     .sort((first, second) => first.order - second.order);
 
-  if (options.length === 0) {
-    throw new Error(`${context}: expected at least one option.`);
+  if (expectedChoiceCount != null && options.length !== expectedChoiceCount) {
+    throw new Error(`${context}: expected ${expectedChoiceCount} options.`);
+  }
+
+  if (options.length < 2) {
+    throw new Error(`${context}: expected at least two options.`);
+  }
+
+  const answerCount = options.filter((option) => option.isAnswer).length;
+  if (answerCount !== 1) {
+    throw new Error(`${context}: expected exactly one answer option.`);
   }
 
   return options;

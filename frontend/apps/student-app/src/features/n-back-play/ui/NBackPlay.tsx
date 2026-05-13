@@ -1,9 +1,12 @@
+import { Image } from 'expo-image';
 import {
   Animated,
   Pressable,  Text,
   View,
 } from 'react-native';
 
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './NBackPlay.styles';
@@ -61,6 +64,7 @@ export function NBackPlay({
   snackScale,
   startGame,
   startPractice,
+  backgroundImage,
 }: NBackPlayProps) {
   if (phase === 'finished') {
     return <View style={styles.playAreaContent} />;
@@ -189,18 +193,30 @@ function NBackIntroSection({
             accessibilityLabel="practice n-back game"
             accessibilityRole="button"
             onPress={onPractice}
-            style={({ pressed }) => [styles.practiceButton, pressed && styles.startButtonPressed]}
+            style={({ pressed }) => [styles.arrowButton, pressed && styles.startButtonPressed]}
           >
-            <Text style={styles.practiceButtonText}>연습문제</Text>
+            <Image
+              contentFit="contain"
+              pointerEvents="none"
+              source={leftArrowImage}
+              style={styles.arrowButtonImage}
+            />
+            <Text style={styles.arrowButtonLabel}>연습문제</Text>
           </Pressable>
         ) : null}
         <Pressable
           accessibilityLabel="start n-back game"
           accessibilityRole="button"
           onPress={onStart}
-          style={({ pressed }) => [styles.startButton, pressed && styles.startButtonPressed]}
+          style={({ pressed }) => [styles.arrowButton, pressed && styles.startButtonPressed]}
         >
-          <Text style={styles.startButtonText}>{KOREAN_TEXT.start}</Text>
+          <Image
+            contentFit="contain"
+            pointerEvents="none"
+            source={rightArrowImage}
+            style={styles.arrowButtonImage}
+          />
+          <Text style={styles.arrowButtonLabel}>{KOREAN_TEXT.start}</Text>
         </Pressable>
       </View>
     </View>

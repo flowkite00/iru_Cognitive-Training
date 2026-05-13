@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { PropsWithChildren, useCallback, useEffect } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
 import introShrubLeftImage from '@/assets/images/intro/intro-shrub-left.png';
 import introShrubRightImage from '@/assets/images/intro/intro-shrub-right.png';
@@ -22,12 +22,20 @@ import { GAME_STAGE_HEIGHT, GAME_STAGE_WIDTH, ResponsiveStage } from '@/src/shar
 type GameIntroLayoutProps = PropsWithChildren<{
   activeGameId: TrainingGameId;
   areaId: TrainingAreaId;
+  backgroundImage?: ImageSourcePropType;
+  frameless?: boolean;
 }>;
 
 const MAIN_ROUTE = '/main' as Href;
 const COMPLETE_ROUTE = '/complete' as Href;
 
-export function GameIntroLayout({ activeGameId, areaId, children }: GameIntroLayoutProps) {
+export function GameIntroLayout({
+  activeGameId,
+  areaId,
+  backgroundImage,
+  children,
+  frameless = false,
+}: GameIntroLayoutProps) {
   const activeGame = getTrainingGame(areaId, activeGameId);
   const assignedGame = getAssignedTrainingGame(areaId);
   const flowState = getTrainingFlowState();
@@ -70,34 +78,39 @@ export function GameIntroLayout({ activeGameId, areaId, children }: GameIntroLay
     <View style={styles.screen}>
       <ResponsiveStage
         height={GAME_STAGE_HEIGHT}
-        stageStyle={styles.stage}
+        stageStyle={[styles.stage, frameless && styles.framelessStage]}
         width={GAME_STAGE_WIDTH}
       >
-        <View style={styles.panel}>
+        <View style={[styles.panel, frameless && styles.framelessPanel]}>
           <Image
             cachePolicy="memory-disk"
             contentFit="cover"
             pointerEvents="none"
-            source={introSkyPaperTextureImage}
-            style={styles.panelBackground}
+            source={backgroundImage ?? introSkyPaperTextureImage}
+            style={[styles.panelBackground, frameless && styles.framelessBackground]}
             transition={0}
           />
-          <Image
-            cachePolicy="memory-disk"
-            contentFit="contain"
-            pointerEvents="none"
-            source={introShrubLeftImage}
-            style={styles.shrubLeft}
-            transition={0}
-          />
-          <Image
-            cachePolicy="memory-disk"
-            contentFit="contain"
-            pointerEvents="none"
-            source={introShrubRightImage}
-            style={styles.shrubRight}
-            transition={0}
-          />
+          {frameless ? <View pointerEvents="none" style={styles.framelessOverlay} /> : null}
+          {frameless ? null : (
+            <>
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                pointerEvents="none"
+                source={introShrubLeftImage}
+                style={styles.shrubLeft}
+                transition={0}
+              />
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                pointerEvents="none"
+                source={introShrubRightImage}
+                style={styles.shrubRight}
+                transition={0}
+              />
+            </>
+          )}
           <View style={styles.content}>{children}</View>
         </View>
       </ResponsiveStage>
@@ -109,6 +122,22 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     zIndex: 2,
+  },
+  framelessBackground: {
+    borderRadius: 0,
+  },
+  framelessPanel: {
+    borderRadius: 0,
+    borderWidth: 0,
+  },
+  framelessOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255, 255, 255, 0.34)',
+    zIndex: 1,
+  },
+  framelessStage: {
+    paddingHorizontal: 0,
+    paddingVertical: 0,
   },
   panel: {
     borderColor: '#242424',

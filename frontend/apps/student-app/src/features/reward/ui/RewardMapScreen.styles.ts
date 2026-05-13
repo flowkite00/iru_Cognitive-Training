@@ -66,7 +66,7 @@ export const styles = StyleSheet.create({
     zIndex: 2,
   },
   characterImage: {
-    bottom: -54,
+    bottom: -24,
     height: 330,
     left: 26,
     position: 'absolute',

@@ -23,6 +23,7 @@ export const soundTapSharedStyles = StyleSheet.create({
   },
   backgroundImage: {
     height: '100%',
+    opacity: 0.88,
     width: '100%',
   },
   areaText: {

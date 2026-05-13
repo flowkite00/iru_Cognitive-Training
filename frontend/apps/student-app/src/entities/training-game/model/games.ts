@@ -49,7 +49,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
         route: '/games/memory/star-position',
       },
       {
-        guideText: '들려준 숫자를 잘 기억해서 순서에 맞게 눌러요.',
+        guideText: '숫자를 잘 기억해서 순서에 맞게 눌러요.',
         id: 'digit-span',
         order: 3,
         title: '숫자 기억 순방향/역방향',

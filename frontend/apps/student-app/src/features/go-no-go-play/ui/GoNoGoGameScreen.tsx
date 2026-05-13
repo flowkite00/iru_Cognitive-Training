@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
+import backgroundImage from '@/assets/images/background2.png';
 import skyImage from '@/assets/images/go-nogo/sky.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
@@ -30,7 +31,12 @@ function GoNoGoGameContent() {
 
   if (goNoGoState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="go-no-go" areaId="attention">
+      <GameIntroLayout
+        activeGameId="go-no-go"
+        areaId="attention"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <GoNoGoPlay {...goNoGoState} startPractice={startPractice} />
       </GameIntroLayout>
     );

@@ -423,25 +423,21 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
     return null;
   }
 
-  if (item.calendarStatus === 'COMPLETED_HOME' || item.calendarStatus === 'HOME_COMPLETED') {
+  if (item.calendarStatus === 'HOME_COMPLETED') {
     return {
       ...createTrainingCalendarMark(markDate, 'homework'),
       trainingSessionId: item.trainingSessionId,
     };
   }
 
-  if (item.calendarStatus === 'COMPLETED_CENTER' || item.calendarStatus === 'CENTER_COMPLETED') {
+  if (item.calendarStatus === 'CENTER_COMPLETED') {
     return {
       ...createTrainingCalendarMark(markDate, 'center'),
       trainingSessionId: item.trainingSessionId,
     };
   }
 
-  if (
-    item.calendarStatus === 'ASSIGNED' ||
-    item.calendarStatus === 'HOME_ASSIGNED' ||
-    item.calendarStatus === 'CENTER_ASSIGNED'
-  ) {
+  if (item.calendarStatus === 'HOME_ASSIGNED' || item.calendarStatus === 'CENTER_ASSIGNED') {
     return {
       ...createPendingTrainingCalendarMark(
         markDate,
@@ -452,11 +448,26 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
     };
   }
 
+  if (
+    item.calendarStatus === 'HOME_PROGRESSING' ||
+    item.calendarStatus === 'CENTER_PROGRESSING'
+  ) {
+    return {
+      ...createPendingTrainingCalendarMark(
+        markDate,
+        isHomeTraining(item.executionMode) ? 'homework' : 'center',
+        true,
+      ),
+      trainingSessionId: item.trainingSessionId,
+    };
+  }
+
   return {
-    color: 'var(--primary)',
-    date: normalizeCalendarDate(markDate),
-    label: '훈련 진행중',
-    status: 'inProgress',
+    ...createPendingTrainingCalendarMark(
+      markDate,
+      isHomeTraining(item.executionMode) ? 'homework' : 'center',
+      false,
+    ),
     trainingSessionId: item.trainingSessionId,
   };
 }
@@ -469,11 +480,9 @@ function isTrainingCalendarMark(
 
 function getTrainingCalendarItemDate(item: TrainingSessionCalendarItem) {
   const dateText =
-    item.calendarStatus === 'ASSIGNED' ||
-    item.calendarStatus === 'HOME_ASSIGNED' ||
-    item.calendarStatus === 'CENTER_ASSIGNED'
+    item.calendarStatus === 'HOME_ASSIGNED' || item.calendarStatus === 'CENTER_ASSIGNED'
       ? item.dueAt || item.createdAt
-      : item.calendarStatus.startsWith('COMPLETED') || item.calendarStatus.endsWith('_COMPLETED')
+      : item.calendarStatus === 'HOME_COMPLETED' || item.calendarStatus === 'CENTER_COMPLETED'
         ? item.endedAt || item.startedAt || item.createdAt || item.dueAt
         : item.startedAt || item.createdAt || item.dueAt;
 
@@ -482,10 +491,6 @@ function getTrainingCalendarItemDate(item: TrainingSessionCalendarItem) {
 
 function isHomeTraining(executionMode: string | null) {
   return executionMode?.toUpperCase() === 'HOME';
-}
-
-function normalizeCalendarDate(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
 function toTrainingAssignmentItems(

@@ -5,11 +5,15 @@ import {
   ImageBackground,
   LayoutChangeEvent,
   PanResponder,
-  Pressable,  Text,
+  Pressable,
+  Text,
   View,
   type PanResponderGestureState,
 } from 'react-native';
 
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
@@ -54,7 +58,7 @@ const MIN_UI_SCALE = 0.68;
 const MAX_UI_SCALE = 1.16;
 
 const INTRO_TEXT = {
-  area: '언어',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
   title: '상황에 맞는 말하기',
   description: '상황을 보고 어울리는 대답을 골라요.',
   start: '시작하기',
@@ -189,9 +193,15 @@ export function SituationalSpeakingPlay({
               <Pressable
                 accessibilityRole="button"
                 onPress={startPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
               >
-                <Text style={styles.secondaryButtonText}>연습문제</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>연습문제</Text>
               </Pressable>
             ) : null}
           <Pressable
@@ -201,12 +211,18 @@ export function SituationalSpeakingPlay({
             disabled={isPreparingAssets}
             onPress={startGame}
             style={({ pressed }) => [
-              styles.startButton,
+              styles.arrowButton,
               isPreparingAssets && styles.startButtonDisabled,
               pressed && !isPreparingAssets && styles.buttonPressed,
             ]}
           >
-            <Text style={styles.startButtonText}>
+            <Image
+              contentFit="contain"
+              pointerEvents="none"
+              source={rightArrowImage}
+              style={styles.arrowButtonImage}
+            />
+            <Text style={styles.arrowButtonLabel}>
               {isPreparingAssets ? '준비 중...' : INTRO_TEXT.start}
             </Text>
           </Pressable>
@@ -305,10 +321,22 @@ function SituationalIntroDemo() {
   return (
     <View style={styles.demoConversation}>
       <View style={styles.demoSpeechBubble}>
+        <Image
+          contentFit="cover"
+          pointerEvents="none"
+          source={introIvoryPaperTextureImage}
+          style={styles.demoSpeechBubbleBackground}
+        />
         <Text style={styles.demoSpeakerText}>A</Text>
         <Text style={styles.demoSpeechText}>{keepKoreanWordsTogether(INTRO_DEMO.situation)}</Text>
       </View>
       <View style={[styles.demoSpeechBubble, styles.demoAnswerBubble]}>
+        <Image
+          contentFit="cover"
+          pointerEvents="none"
+          source={introIvoryPaperTextureImage}
+          style={styles.demoSpeechBubbleBackground}
+        />
         <Text style={styles.demoSpeakerText}>B</Text>
         <Text style={styles.demoSpeechText}>{INTRO_DEMO.answer}</Text>
       </View>

@@ -16,9 +16,14 @@ const monthFormatter = new Intl.DateTimeFormat('ko-KR', {
 });
 
 export type CalendarMark = {
-  color: string;
   date: Date;
   label?: string;
+  color?: string;
+  markers?: Array<{
+    color: string;
+    label?: string;
+    variant?: 'solid' | 'ring';
+  }>;
   variant?: 'solid' | 'ring';
 };
 
@@ -52,6 +57,22 @@ function isSameDay(left?: Date, right?: Date) {
 
 function getMarkedDate(day: Date, markedDates: CalendarMark[]) {
   return markedDates.find((markedDate) => isSameDay(day, markedDate.date));
+}
+
+function getDisplayMarkers(mark?: CalendarMark) {
+  if (!mark) {
+    return [];
+  }
+
+  if (mark.markers?.length) {
+    return mark.markers;
+  }
+
+  if (!mark.color) {
+    return [];
+  }
+
+  return [{ color: mark.color, label: mark.label, variant: mark.variant }];
 }
 
 export function Calendar({
@@ -118,6 +139,7 @@ export function Calendar({
           const isSelected = isSameDay(day, selected);
           const isToday = isSameDay(day, today);
           const markedDate = getMarkedDate(day, markedDates);
+          const displayMarkers = !isOutside ? getDisplayMarkers(markedDate) : [];
           const markLabel = markedDate && !isOutside ? `, ${markedDate.label ?? '표시됨'}` : '';
 
           return (
@@ -128,8 +150,7 @@ export function Calendar({
                 'ui-calendar__day',
                 isOutside && 'ui-calendar__day--outside',
                 isToday && 'ui-calendar__day--today',
-                markedDate && !isOutside && 'ui-calendar__day--marked',
-                markedDate?.variant === 'ring' && !isOutside && 'ui-calendar__day--mark-ring',
+                displayMarkers.length > 0 && 'ui-calendar__day--marked',
                 isSelected && 'ui-calendar__day--selected',
                 rippleDayTime === dayTime && 'ui-calendar__day--ripple',
               )}
@@ -140,14 +161,23 @@ export function Calendar({
                 }
               }}
               onClick={() => selectDay(day)}
-              style={
-                markedDate
-                  ? ({ '--calendar-mark-color': markedDate.color } as CSSProperties)
-                  : undefined
-              }
               type="button"
             >
-              <span>{day.getDate()}</span>
+              <span className="ui-calendar__day-number">{day.getDate()}</span>
+              {displayMarkers.length > 0 ? (
+                <span aria-hidden="true" className="ui-calendar__markers">
+                  {displayMarkers.map((marker, index) => (
+                    <span
+                      className={cn(
+                        'ui-calendar__marker',
+                        marker.variant === 'ring' && 'ui-calendar__marker--ring',
+                      )}
+                      key={`${day.toISOString()}-${marker.color}-${marker.variant ?? 'solid'}-${index}`}
+                      style={{ '--calendar-mark-color': marker.color } as CSSProperties}
+                    />
+                  ))}
+                </span>
+              ) : null}
             </button>
           );
         })}
