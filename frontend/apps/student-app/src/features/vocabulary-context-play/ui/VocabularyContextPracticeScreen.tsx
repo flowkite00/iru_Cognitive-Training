@@ -110,6 +110,7 @@ const PRACTICE_QUESTIONS: PracticeQuestion[] = [
     targetWord: '미안해',
   },
 ];
+const VALIDATED_PRACTICE_QUESTIONS = validatePracticeQuestions(PRACTICE_QUESTIONS);
 
 const KOREAN_TEXT = {
   area: '언어',
@@ -125,9 +126,33 @@ const KOREAN_TEXT = {
 } as const;
 
 function selectRandomPracticeQuestion() {
-  const index = Math.floor(Math.random() * PRACTICE_QUESTIONS.length);
+  const index = Math.floor(Math.random() * VALIDATED_PRACTICE_QUESTIONS.length);
 
-  return PRACTICE_QUESTIONS[index];
+  return VALIDATED_PRACTICE_QUESTIONS[index];
+}
+
+function validatePracticeQuestions(questions: PracticeQuestion[]) {
+  if (questions.length !== 3) {
+    throw new Error('VocabularyContextPracticeScreen: expected exactly 3 practice questions.');
+  }
+
+  questions.forEach((question) => {
+    if (question.options.length !== 3) {
+      throw new Error(`${question.id}: expected exactly 3 practice options.`);
+    }
+
+    const answerCount = question.options.filter((option) => option.id === question.answerId).length;
+
+    if (answerCount !== 1) {
+      throw new Error(`${question.id}: expected exactly one matching answer option.`);
+    }
+
+    if (!question.instructionAudio) {
+      throw new Error(`${question.id}: expected instruction audio asset.`);
+    }
+  });
+
+  return questions;
 }
 
 export function VocabularyContextPracticeScreen() {

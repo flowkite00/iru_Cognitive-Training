@@ -54,7 +54,7 @@ type PracticeChoice = {
 type PracticeProblem = {
   choices: PracticeChoice[];
   correctText: string;
-  guideAudio?: AudioSource;
+  guideAudio: AudioSource;
   id: string;
   image: ImageSourcePropType;
   speakerLine: string;
@@ -181,6 +181,7 @@ const PRACTICE_PROBLEMS: PracticeProblem[] = [
       '다람쥐가 풍선을 놓쳐 “내 풍선이 하늘로 날아가 버렸어.”라고 했어요. 어떤 말을 하면 좋을까요?',
   },
 ];
+const VALIDATED_PRACTICE_PROBLEMS = validatePracticeProblems(PRACTICE_PROBLEMS);
 
 const KOREAN_TEXT = {
   completeBody:
@@ -196,9 +197,37 @@ const KOREAN_TEXT = {
 } as const;
 
 function selectRandomPracticeProblem() {
-  const index = Math.floor(Math.random() * PRACTICE_PROBLEMS.length);
+  const index = Math.floor(Math.random() * VALIDATED_PRACTICE_PROBLEMS.length);
 
-  return PRACTICE_PROBLEMS[index];
+  return VALIDATED_PRACTICE_PROBLEMS[index];
+}
+
+function validatePracticeProblems(problems: PracticeProblem[]) {
+  if (problems.length !== 3) {
+    throw new Error('SituationalSpeakingPracticeScreen: expected exactly 3 practice problems.');
+  }
+
+  problems.forEach((problem) => {
+    if (problem.choices.length !== 3) {
+      throw new Error(`${problem.id}: expected exactly 3 practice choices.`);
+    }
+
+    const correctChoices = problem.choices.filter((choice) => choice.isCorrect);
+
+    if (correctChoices.length !== 1) {
+      throw new Error(`${problem.id}: expected exactly one correct practice choice.`);
+    }
+
+    if (correctChoices[0]?.text !== problem.correctText) {
+      throw new Error(`${problem.id}: correctText must match the correct choice text.`);
+    }
+
+    if (!problem.guideAudio) {
+      throw new Error(`${problem.id}: expected guide audio asset.`);
+    }
+  });
+
+  return problems;
 }
 
 export function SituationalSpeakingPracticeScreen() {

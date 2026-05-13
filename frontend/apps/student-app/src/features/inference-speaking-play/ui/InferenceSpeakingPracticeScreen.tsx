@@ -115,6 +115,7 @@ const PRACTICE_QUESTIONS: PracticeQuestion[] = [
     wrongAudio: PRACTICE_WRONG_FEEDBACK_AUDIO,
   },
 ];
+const VALIDATED_PRACTICE_QUESTIONS = validatePracticeQuestions(PRACTICE_QUESTIONS);
 
 const KOREAN_TEXT = {
   area: '언어',
@@ -130,9 +131,33 @@ const KOREAN_TEXT = {
 } as const;
 
 function selectRandomPracticeQuestion() {
-  const index = Math.floor(Math.random() * PRACTICE_QUESTIONS.length);
+  const index = Math.floor(Math.random() * VALIDATED_PRACTICE_QUESTIONS.length);
 
-  return PRACTICE_QUESTIONS[index];
+  return VALIDATED_PRACTICE_QUESTIONS[index];
+}
+
+function validatePracticeQuestions(questions: PracticeQuestion[]) {
+  if (questions.length !== 3) {
+    throw new Error('InferenceSpeakingPracticeScreen: expected exactly 3 practice questions.');
+  }
+
+  questions.forEach((question) => {
+    if (question.options.length !== 3) {
+      throw new Error(`${question.id}: expected exactly 3 practice options.`);
+    }
+
+    const answerCount = question.options.filter((option) => option.id === question.answerId).length;
+
+    if (answerCount !== 1) {
+      throw new Error(`${question.id}: expected exactly one matching answer option.`);
+    }
+
+    if (!question.instructionAudio || !question.correctAudio || !question.wrongAudio) {
+      throw new Error(`${question.id}: expected instruction and feedback audio assets.`);
+    }
+  });
+
+  return questions;
 }
 
 export function InferenceSpeakingPracticeScreen() {
