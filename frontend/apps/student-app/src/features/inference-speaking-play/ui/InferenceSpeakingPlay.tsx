@@ -1,6 +1,7 @@
 import { ImageBackground, Pressable, Text, View } from 'react-native';
 
 import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 
 import { styles } from './InferenceSpeakingPlay.styles';
@@ -33,6 +34,9 @@ export function InferenceSpeakingPlay({
 }: InferenceSpeakingPlayProps) {
   return (
     <View style={styles.container}>
+      {phase === 'intro' ? (
+        <HiddenMountedImages sources={[inferenceSpeakingBackgroundImage]} />
+      ) : null}
       {phase === 'question' || phase === 'stt' ? (
         <ImageBackground
           imageStyle={styles.backgroundImage}

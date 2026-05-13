@@ -2,8 +2,8 @@ import { router, usePathname } from 'expo-router';
 import { PropsWithChildren, useEffect, useState } from 'react';
 
 import type { TrainingAreaId, TrainingGameId } from '@/src/entities/training-game';
-import { preloadAppImageAssets } from '@/src/shared/assets';
 
+import { preloadTrainingGameAssets } from '../model/preloadTrainingGameAssets';
 import {
   getFaceRecognitionResult,
   getAssignedTrainingGame,
@@ -59,8 +59,8 @@ export function AssignedGameGate({
       };
     }
 
-    preloadAppImageAssets().then((preloaded) => {
-      if (isMounted && preloaded) {
+    preloadTrainingGameAssets(areaId, gameId).finally(() => {
+      if (isMounted) {
         setAreGameAssetsReady(true);
       }
     });
@@ -68,7 +68,7 @@ export function AssignedGameGate({
     return () => {
       isMounted = false;
     };
-  }, [canRenderGame]);
+  }, [areaId, canRenderGame, gameId]);
 
   if (requiresFaceRecognition || !canRenderGame || !areGameAssetsReady) {
     return null;

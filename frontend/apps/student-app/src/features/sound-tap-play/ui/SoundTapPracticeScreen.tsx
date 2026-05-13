@@ -27,6 +27,7 @@ import icecreamCorrectAudio from '@/assets/sounds/practice/sound-tap/icecream-co
 import icecreamGuideAudio from '@/assets/sounds/practice/sound-tap/icecream-guide.mp3';
 import icecreamWrongAudio from '@/assets/sounds/practice/sound-tap/icecream-wrong.mp3';
 import targetBeepAudio from '@/assets/sounds/sound-tap/target-beep.wav';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { soundTapSharedStyles as styles } from './SoundTapShared.styles';
@@ -101,11 +102,11 @@ export function SoundTapPracticeScreen() {
       return () => {
         instructionAudioSubscriptionRef.current?.remove();
         instructionAudioSubscriptionRef.current = null;
-        instructionAudioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
         instructionAudioPlayerRef.current = null;
-        targetBeepPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(targetBeepPlayerRef.current);
         targetBeepPlayerRef.current = null;
-        feedbackAudioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
         feedbackAudioPlayerRef.current = null;
       };
     }, []),
@@ -118,9 +119,21 @@ export function SoundTapPracticeScreen() {
     phase === 'complete' ? 0 : Math.max(PRACTICE_TRIALS.length - trialIndex, 0);
   const isLastTrial = trialIndex + 1 >= PRACTICE_TRIALS.length;
 
-  const returnToGame = useCallback(() => {
-    router.replace(SOUND_TAP_GAME_ROUTE);
+  const stopPracticeAudio = useCallback(() => {
+    instructionAudioSubscriptionRef.current?.remove();
+    instructionAudioSubscriptionRef.current = null;
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+    instructionAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(targetBeepPlayerRef.current);
+    targetBeepPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
   }, []);
+
+  const returnToGame = useCallback(() => {
+    stopPracticeAudio();
+    router.replace(SOUND_TAP_GAME_ROUTE);
+  }, [stopPracticeAudio]);
 
   const showFeedback = useCallback((nextFeedback: PracticeFeedback) => {
     setIsFeedbackAudioComplete(false);
@@ -184,7 +197,7 @@ export function SoundTapPracticeScreen() {
   useEffect(() => {
     instructionAudioSubscriptionRef.current?.remove();
     instructionAudioSubscriptionRef.current = null;
-    instructionAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
     if (phase !== 'question' || !currentTrial?.guideAudio) {
@@ -232,7 +245,7 @@ export function SoundTapPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [currentTrial, phase, trialIndex]);
 
@@ -259,7 +272,7 @@ export function SoundTapPracticeScreen() {
       if (targetBeepPlayerRef.current === player) {
         targetBeepPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [currentTrial, isInstructionComplete, phase, trialIndex]);
 
@@ -285,7 +298,7 @@ export function SoundTapPracticeScreen() {
   }, [currentTrial, isInstructionComplete, phase, showFeedback]);
 
   useEffect(() => {
-    feedbackAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
     feedbackAudioPlayerRef.current = null;
 
     if (phase !== 'feedback' || !feedback?.audio) {
@@ -329,7 +342,7 @@ export function SoundTapPracticeScreen() {
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [feedback?.audio, phase]);
 
