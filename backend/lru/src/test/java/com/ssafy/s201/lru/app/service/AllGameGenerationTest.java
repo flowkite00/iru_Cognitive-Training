@@ -92,7 +92,11 @@ class AllGameGenerationTest {
         assertEquals(20, result.problemCount());
         assertTrue(result.checkPer() >= 45 && result.checkPer() <= 65);
         assertEquals(950, result.answerTimeMs());
-        assertEquals(20, result.questions().size());
+        assertEquals(22, result.questions().size());
+        assertEquals(20, result.questions().stream().filter(NBackProblem::scored).count());
+        assertEquals(2, result.questions().stream().filter(problem -> !problem.scored()).count());
+        assertTrue(result.questions().subList(0, 2).stream().noneMatch(NBackProblem::scored));
+        assertTrue(result.questions().subList(2, result.questions().size()).stream().allMatch(NBackProblem::scored));
 
         for (NBackProblem problem : result.questions()) {
             assertTrue(problem.assetId() >= 1 && problem.assetId() <= 3);
