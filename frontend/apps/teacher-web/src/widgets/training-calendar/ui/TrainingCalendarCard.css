@@ -70,11 +70,15 @@
 }
 
 .calendar-legend__dot--in-progress {
-  background: var(--primary);
+  background: var(--calendar-in-progress);
+}
+
+.calendar-legend__dot--completed {
+  background: var(--calendar-completed);
 }
 
 .calendar-legend__dot--untrained {
-  border: 2px solid var(--primary);
+  border: 2px solid var(--calendar-untrained);
   background: var(--surface);
 }
 
