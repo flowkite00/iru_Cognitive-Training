@@ -17,7 +17,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 14,
+    gap: 100,
     justifyContent: 'center',
   },
   passage: {

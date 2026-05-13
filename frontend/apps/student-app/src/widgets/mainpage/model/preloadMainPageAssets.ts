@@ -1,4 +1,5 @@
 import backgroundImage from '@/assets/images/background.png';
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
 import focusSectionImage from '@/assets/images/mainpage/focus-section.png';
 import focusSignImage from '@/assets/images/mainpage/focus.png';
 import languageSectionImage from '@/assets/images/mainpage/language-section.png';
@@ -17,6 +18,7 @@ import {
 
 const MAIN_PAGE_IMAGE_ASSETS: readonly StaticImageAsset[] = [
   backgroundImage,
+  introIvoryPaperTextureImage,
   focusSectionImage,
   focusSignImage,
   languageSectionImage,

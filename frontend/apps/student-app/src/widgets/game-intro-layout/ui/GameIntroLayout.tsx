@@ -148,9 +148,8 @@ const styles = StyleSheet.create({
     aspectRatio: 16 / 10,
     maxHeight: '100%',
     maxWidth: '100%',
-    paddingBottom: '5.2%',
     paddingHorizontal: '5.5%',
-    paddingTop: '3.4%',
+    paddingVertical: '4.3%',
     width: '100%',
   },
 });

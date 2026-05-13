@@ -4,6 +4,8 @@ import {
   View,
 } from 'react-native';
 
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
+
 import { styles } from './NBackPlay.styles';
 import type { UseNBackPlayResult } from '../model/useNBackPlay';
 
@@ -14,16 +16,11 @@ type NBackPlayProps = UseNBackPlayResult & {
 const KOREAN_TEXT = {
   area: '기억력',
   description:
-    '간식이 하나씩 나와요. 지금 간식이 이전 간식과 같으면 클릭!',
-  currentSnackLabel: '지금 간식(클릭)',
-  focusCue: '이번 게임은 매우 빨라요! 정신집중!',
-  previousSnackLabel: '한번 전',
-  skippedSnackLabel: '한번 전',
-  twoBackSnackLabel: '두번 전',
+    '바로 전 간식과 같으면 눌러요. 다르면 기다려요.',
+  currentSnackLabel: '지금',
+  previousSnackLabel: '바로 전',
   oneBackTitle: '1-BACK',
-  oneBackDescription: '지금 간식이 한번 전 간식과 같으면 클릭!',
-  twoBackTitle: '2-BACK',
-  twoBackDescription: '지금 간식이 두번 전 간식과 같으면 클릭!',
+  oneBackDescription: '같으면 톡!',
   instructionFallback: '번 전 간식과 같으면 클릭!',
   start: '시작하기',
   tapHint: '같으면 탭하기',
@@ -62,6 +59,7 @@ export function NBackPlay({
   if (phase === 'intro') {
     return (
       <View style={styles.simpleIntroScreen}>
+        <HiddenMountedImages sources={[backgroundImage]} />
         <NBackIntroSection
           introSnackImages={introSnackImages}
           onPractice={startPractice}
@@ -150,17 +148,7 @@ function NBackIntroSection({ introSnackImages, onPractice, onStart }: NBackIntro
           ]}
           title={KOREAN_TEXT.oneBackTitle}
         />
-        <NBackRuleCard
-          description={KOREAN_TEXT.twoBackDescription}
-          items={[
-            { image: introSnackImages[1], isTarget: true, label: KOREAN_TEXT.twoBackSnackLabel },
-            { image: introSnackImages[2], label: KOREAN_TEXT.skippedSnackLabel },
-            { image: introSnackImages[1], isCurrent: true, label: KOREAN_TEXT.currentSnackLabel },
-          ]}
-          title={KOREAN_TEXT.twoBackTitle}
-        />
       </View>
-      <Text style={styles.focusCueText}>{KOREAN_TEXT.focusCue}</Text>
 
       <View style={styles.introButtonRow}>
         {onPractice ? (

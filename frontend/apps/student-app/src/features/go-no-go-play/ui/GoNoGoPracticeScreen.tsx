@@ -19,6 +19,7 @@ import skyImage from '@/assets/images/go-nogo/sky.png';
 import wolfImage from '@/assets/images/go-nogo/wolf_idle.png';
 import rabbitGuideAudio from '@/assets/sounds/practice/go-no-go/rabbit-guide.mp3';
 import wolfGuideAudio from '@/assets/sounds/practice/go-no-go/wolf-guide.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -89,7 +90,7 @@ export function GoNoGoPracticeScreen() {
       return () => {
         guideAudioSubscriptionRef.current?.remove();
         guideAudioSubscriptionRef.current = null;
-        guideAudioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
         guideAudioPlayerRef.current = null;
       };
     }, []),
@@ -160,6 +161,10 @@ export function GoNoGoPracticeScreen() {
   }, [trialIndex]);
 
   const returnToGame = useCallback(() => {
+    guideAudioSubscriptionRef.current?.remove();
+    guideAudioSubscriptionRef.current = null;
+    stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
+    guideAudioPlayerRef.current = null;
     router.replace(GO_NO_GO_GAME_ROUTE);
   }, []);
 
@@ -216,7 +221,7 @@ export function GoNoGoPracticeScreen() {
   useEffect(() => {
     guideAudioSubscriptionRef.current?.remove();
     guideAudioSubscriptionRef.current = null;
-    guideAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
     guideAudioPlayerRef.current = null;
 
     if (!currentTrial || phase !== 'stimulus') {
@@ -268,7 +273,7 @@ export function GoNoGoPracticeScreen() {
       if (guideAudioPlayerRef.current === player) {
         guideAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [currentGuideAudioSource, currentTrial, phase, trialIndex]);
 
