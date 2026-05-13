@@ -1,6 +1,6 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { Image } from 'expo-image';
 import { useCallback } from 'react';
 
 import { AssignedGameGate } from '@/src/features/session-flow';
@@ -35,8 +35,10 @@ export function NBackGameScreen() {
 function NBackGameContent() {
   const nBackState = useNBackPlay();
   const startPractice = useCallback(() => {
-    router.push(N_BACK_PRACTICE_ROUTE);
-  }, []);
+    router.push(
+      `${N_BACK_PRACTICE_ROUTE}?difficultyLevel=${nBackState.introDifficultyLevel}` as Href,
+    );
+  }, [nBackState.introDifficultyLevel]);
 
   if (nBackState.phase === 'intro') {
     return (

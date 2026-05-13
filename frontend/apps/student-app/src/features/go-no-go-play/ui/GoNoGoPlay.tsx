@@ -6,6 +6,7 @@ import grassStageImage from '@/assets/images/go-nogo/grass_stage.png';
 import magicHatBackImage from '@/assets/images/go-nogo/magic_hat_back.png';
 import magicHatFrontImage from '@/assets/images/go-nogo/magic_hat_front.png';
 import rabbitImage from '@/assets/images/go-nogo/rabbit_idle.png';
+import skyImage from '@/assets/images/go-nogo/sky.png';
 import wolfImage from '@/assets/images/go-nogo/wolf_idle.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 

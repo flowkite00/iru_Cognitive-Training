@@ -26,11 +26,14 @@ export type UsePuzzleMatchPlayResult = {
   handleOptionSelect: (option: PuzzleMatchOption) => void;
   introOptionImages: readonly ImageSourcePropType[];
   isInteractionLocked: boolean;
+  isPaused: boolean;
   isPreparingAssets: boolean;
   isSessionComplete: boolean;
   layoutTimer: GameLayoutTimerStatePair;
+  pauseGame: () => void;
   phase: PuzzleMatchPhase;
   remainingQuestionCount: number;
+  resumeGame: () => void;
   selectedChoiceId: number | null;
   startGame: () => void;
 };

@@ -276,15 +276,18 @@ export function RavenMatricesPracticeScreen() {
           handleOptionSelect={handleOptionSelect}
           introOptionImages={PRACTICE_PROBLEM.options.slice(0, 2).map((option) => option.image)}
           isInteractionLocked={isInteractionLocked}
+          isPaused={false}
           isPreparingAssets={false}
           isSessionComplete={false}
           layoutTimer={{
             question: { durationMs: null, isRunning: false, resetKey: 'practice-raven-question' },
             total: { durationMs: null, isRunning: false, resetKey: 'practice-raven-total' },
           }}
+          pauseGame={() => undefined}
           phase="play"
           placedChoiceId={placedChoiceId}
           remainingQuestionCount={1}
+          resumeGame={() => undefined}
           showInstruction={false}
           startGame={restartPractice}
         />

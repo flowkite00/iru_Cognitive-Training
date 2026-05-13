@@ -34,12 +34,15 @@ export type UseRavenMatricesPlayResult = {
   handleOptionSelect: (option: RavenMatricesOption) => void;
   introOptionImages: readonly ImageSourcePropType[];
   isInteractionLocked: boolean;
+  isPaused: boolean;
   isPreparingAssets: boolean;
   isSessionComplete: boolean;
   layoutTimer: GameLayoutTimerStatePair;
+  pauseGame: () => void;
   phase: RavenMatricesPhase;
   placedChoiceId: number | null;
   remainingQuestionCount: number;
+  resumeGame: () => void;
   startGame: () => void;
 };
 

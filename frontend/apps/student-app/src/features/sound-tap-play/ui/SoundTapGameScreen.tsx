@@ -37,10 +37,18 @@ function SoundTapGameContent() {
     <GameLayout
       activeGameId="sound-tap"
       areaId="attention"
-      isAttentionMonitoringActive={soundTapState.phase !== 'done'}
+      isAttentionMonitoringActive={!soundTapState.isPaused && soundTapState.phase !== 'done'}
       isAreaComplete={soundTapState.phase === 'done'}
+      isPauseBackdropActive={soundTapState.isPaused}
+      onPausePress={soundTapState.pauseGame}
+      onResumePress={soundTapState.resumeGame}
       questionTimer={soundTapState.layoutTimer.question}
       remainingQuestionCount={soundTapState.remainingCount}
+      showPauseButton={
+        !soundTapState.isPaused &&
+        soundTapState.phase !== 'done' &&
+        soundTapState.phase !== 'transition'
+      }
       showTimer={false}
       softenChrome
       totalTimer={soundTapState.layoutTimer.total}

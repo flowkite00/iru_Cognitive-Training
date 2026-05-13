@@ -45,11 +45,11 @@ import shadowLevel2OptionB from '@/assets/images/shadow/level2/option_b.png';
 import shadowLevel2OptionC from '@/assets/images/shadow/level2/option_c.png';
 import shadowLevel2OptionD from '@/assets/images/shadow/level2/option_d.png';
 import shadowLevel2Problem from '@/assets/images/shadow/level2/problem.png';
-import shadowLevel4OptionA from '@/assets/images/shadow/level4/option_a.png';
-import shadowLevel4OptionB from '@/assets/images/shadow/level4/option_b.png';
-import shadowLevel4OptionC from '@/assets/images/shadow/level4/option_c.png';
-import shadowLevel4OptionD from '@/assets/images/shadow/level4/option_d.png';
-import shadowLevel4Problem from '@/assets/images/shadow/level4/problem.png';
+import shadowLevel3OptionA from '@/assets/images/shadow/level3/option_a.png';
+import shadowLevel3OptionB from '@/assets/images/shadow/level3/option_b.png';
+import shadowLevel3OptionC from '@/assets/images/shadow/level3/option_c.png';
+import shadowLevel3OptionD from '@/assets/images/shadow/level3/option_d.png';
+import shadowLevel3Problem from '@/assets/images/shadow/level3/problem.png';
 import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
 import situationalSpeakingReferenceImage from '@/assets/images/situational-speaking/references/animal-cast-reference.png';
 import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
@@ -129,11 +129,11 @@ const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset
     shadowLevel2OptionC,
     shadowLevel2OptionD,
     shadowLevel2Problem,
-    shadowLevel4OptionA,
-    shadowLevel4OptionB,
-    shadowLevel4OptionC,
-    shadowLevel4OptionD,
-    shadowLevel4Problem,
+    shadowLevel3OptionA,
+    shadowLevel3OptionB,
+    shadowLevel3OptionC,
+    shadowLevel3OptionD,
+    shadowLevel3Problem,
   ],
   'situational-speaking': [
     situationalSpeakingBackgroundImage,
