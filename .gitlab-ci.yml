@@ -40,13 +40,30 @@ backend:deploy:
     - sudo chown -R ubuntu:ubuntu "$DEPLOY_DIR/docker-compose.prod.yml" "$DEPLOY_DIR/Dockerfile.prod" "$DEPLOY_DIR/nginx" "$DEPLOY_DIR/web" "$DEPLOY_DIR/app.jar"
     - |
       if [ -n "${AI_LLM_BASE_URL:-}" ]; then
-        sudo sh -c "
-          if grep -q '^AI_LLM_BASE_URL=' '$DEPLOY_DIR/.env'; then
-            sed -i 's|^AI_LLM_BASE_URL=.*|AI_LLM_BASE_URL=$AI_LLM_BASE_URL|' '$DEPLOY_DIR/.env'
-          else
-            printf '\nAI_LLM_BASE_URL=%s\n' '$AI_LLM_BASE_URL' >> '$DEPLOY_DIR/.env'
-          fi
-        "
+        ENV_TMP="$(mktemp)"
+        if [ -f "$DEPLOY_DIR/.env" ]; then
+          cp "$DEPLOY_DIR/.env" "$ENV_TMP"
+        else
+          : > "$ENV_TMP"
+        fi
+        awk -v value="$AI_LLM_BASE_URL" '
+          BEGIN { found = 0 }
+          /^AI_LLM_BASE_URL=/ {
+            print "AI_LLM_BASE_URL=" value
+            found = 1
+            next
+          }
+          { print }
+          END {
+            if (!found) {
+              print "AI_LLM_BASE_URL=" value
+            }
+          }
+        ' "$ENV_TMP" > "$ENV_TMP.next"
+        mv "$ENV_TMP.next" "$ENV_TMP"
+        sudo cp "$ENV_TMP" "$DEPLOY_DIR/.env"
+        sudo chown ubuntu:ubuntu "$DEPLOY_DIR/.env"
+        rm -f "$ENV_TMP"
       fi
     - cd "$DEPLOY_DIR"
     - docker compose --env-file .env -f docker-compose.prod.yml build app
