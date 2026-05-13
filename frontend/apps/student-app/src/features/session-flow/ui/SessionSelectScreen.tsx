@@ -109,8 +109,6 @@ const SESSION_OPTIONS: SessionOption[] = [
 ];
 
 const NEXT_ROUTE = '/reward' as Href;
-const DEV_INFERENCE_SPEAKING_PRACTICE_ROUTE =
-  '/games/language/inference-speaking-practice' as Href;
 const SCREEN_TEXT = {
   errorMissingChild: '아동 정보가 없어요.',
   errorStartSession: '세션을 시작하지 못했어요.',
@@ -166,10 +164,6 @@ export function SessionSelectScreen() {
   const handleAgeEntryPress = () => {
     clearSessionFlow();
     router.replace('/');
-  };
-
-  const handleDevInferencePracticePress = () => {
-    router.push(DEV_INFERENCE_SPEAKING_PRACTICE_ROUTE);
   };
 
   return (
@@ -262,22 +256,6 @@ export function SessionSelectScreen() {
               ))}
             </View>
           </View>
-
-          {__DEV__ ? (
-            <Pressable
-              accessibilityLabel="개발용 추론 연습 보기"
-              accessibilityRole="button"
-              disabled={isSubmitting}
-              onPress={handleDevInferencePracticePress}
-              style={({ pressed }) => [
-                styles.devPracticeButton,
-                isSubmitting && styles.sessionButtonDisabled,
-                pressed && !isSubmitting && styles.sessionButtonPressed,
-              ]}
-            >
-              <Text style={styles.devPracticeButtonText}>개발용: 추론 연습 보기</Text>
-            </Pressable>
-          ) : null}
 
           <Pressable
             accessibilityLabel={`${SCREEN_TEXT.session} ${selectedSession.id} ${SCREEN_TEXT.start}`}
