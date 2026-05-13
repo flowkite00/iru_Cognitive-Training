@@ -423,21 +423,25 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
     return null;
   }
 
-  if (item.calendarStatus === 'COMPLETED_HOME') {
+  if (item.calendarStatus === 'COMPLETED_HOME' || item.calendarStatus === 'HOME_COMPLETED') {
     return {
       ...createTrainingCalendarMark(markDate, 'homework'),
       trainingSessionId: item.trainingSessionId,
     };
   }
 
-  if (item.calendarStatus === 'COMPLETED_CENTER') {
+  if (item.calendarStatus === 'COMPLETED_CENTER' || item.calendarStatus === 'CENTER_COMPLETED') {
     return {
       ...createTrainingCalendarMark(markDate, 'center'),
       trainingSessionId: item.trainingSessionId,
     };
   }
 
-  if (item.calendarStatus === 'ASSIGNED') {
+  if (
+    item.calendarStatus === 'ASSIGNED' ||
+    item.calendarStatus === 'HOME_ASSIGNED' ||
+    item.calendarStatus === 'CENTER_ASSIGNED'
+  ) {
     return {
       ...createPendingTrainingCalendarMark(
         markDate,
@@ -465,9 +469,11 @@ function isTrainingCalendarMark(
 
 function getTrainingCalendarItemDate(item: TrainingSessionCalendarItem) {
   const dateText =
-    item.calendarStatus === 'ASSIGNED'
+    item.calendarStatus === 'ASSIGNED' ||
+    item.calendarStatus === 'HOME_ASSIGNED' ||
+    item.calendarStatus === 'CENTER_ASSIGNED'
       ? item.dueAt || item.createdAt
-      : item.calendarStatus.startsWith('COMPLETED')
+      : item.calendarStatus.startsWith('COMPLETED') || item.calendarStatus.endsWith('_COMPLETED')
         ? item.endedAt || item.startedAt || item.createdAt || item.dueAt
         : item.startedAt || item.createdAt || item.dueAt;
 
