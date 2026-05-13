@@ -42,7 +42,8 @@ backend:deploy:
       if [ -n "${AI_LLM_BASE_URL:-}" ]; then
         ENV_TMP="$(mktemp)"
         if [ -f "$DEPLOY_DIR/.env" ]; then
-          cp "$DEPLOY_DIR/.env" "$ENV_TMP"
+          sudo cp "$DEPLOY_DIR/.env" "$ENV_TMP"
+          sudo chown "$(id -u):$(id -g)" "$ENV_TMP"
         else
           : > "$ENV_TMP"
         fi
