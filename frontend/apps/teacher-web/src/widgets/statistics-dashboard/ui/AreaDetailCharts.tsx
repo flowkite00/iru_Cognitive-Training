@@ -249,7 +249,7 @@ export function AreaDetailCharts({ areaId, childId, onBack }: AreaDetailChartsPr
 
         console.error('Failed to load domain game statistics', error);
         setStatistics(null);
-        setStatisticsError('누적 통계를 불러오지 못해 임시 그래프를 표시하고 있어요.');
+        setStatisticsError('누적 데이터를 불러오지 못해 임시 그래프를 표시하고 있어요.');
       });
 
     return () => {

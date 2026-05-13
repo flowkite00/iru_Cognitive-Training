@@ -1,50 +1,46 @@
 import { faUserGroup } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { ChevronDown, ChevronLeft, ChevronRight, UserRound } from 'lucide-react';
-
-import { Button } from '@/shared/ui';
 import {
-  TabsList,
-  TabsTrigger,
-} from '@/shared/ui/primitives/tabs';
-import { statisticsTabs } from '@/widgets/statistics-dashboard';
+  Cake,
+  CalendarDays,
+  KeyRound,
+  Phone,
+  ShieldCheck,
+  Trash2,
+  UserRound,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+
+import type { ChildProfile } from '@/entities/student';
+import { formatProfileDate } from '@/entities/student';
+import { Badge } from '@/shared/ui/primitives/badge';
+import { Button } from '@/shared/ui/primitives/button';
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/shared/ui/primitives/card';
 
 type StatisticsSidebarProps = {
-  activeChildName: string;
+  activeChild: ChildProfile | null;
   isChildListOpen: boolean;
-  isCollapsed: boolean;
+  onDeleteSerial: (childId: string) => void;
   onOpenChildList: () => void;
-  onToggleCollapsed: () => void;
+  onOpenSerialModal: (child: ChildProfile) => void;
 };
 
 export function StatisticsSidebar({
-  activeChildName,
+  activeChild,
   isChildListOpen,
-  isCollapsed,
+  onDeleteSerial,
   onOpenChildList,
-  onToggleCollapsed,
+  onOpenSerialModal,
 }: StatisticsSidebarProps) {
   return (
     <div className="statistics-navbar-shell">
-      <div className="statistics-navbar-header">
-        <Button
-          aria-expanded={!isCollapsed}
-          aria-label={isCollapsed ? '통계 메뉴 펼치기' : '통계 메뉴 접기'}
-          className="statistics-navbar-toggle"
-          onClick={onToggleCollapsed}
-          size="icon"
-          title={isCollapsed ? '메뉴 펼치기' : '메뉴 접기'}
-          variant="ghost"
-        >
-          {isCollapsed ? (
-            <ChevronRight aria-hidden="true" />
-          ) : (
-            <ChevronLeft aria-hidden="true" />
-          )}
-        </Button>
-      </div>
-
-      <aside className="statistics-navbar" aria-label="통계 메뉴">
+      <aside className="statistics-navbar" aria-label="아동 관리 사이드바">
         <nav className="statistics-nav-section" aria-label="아이 관리">
           <p className="statistics-nav-section-title">아이 관리</p>
           <Button
@@ -66,9 +62,9 @@ export function StatisticsSidebar({
           </Button>
         </nav>
 
-        {isChildListOpen ? (
-          <section className="statistics-nav-section" aria-label="대시보드 메뉴 안내">
-            <p className="statistics-nav-section-title">대시보드</p>
+        {isChildListOpen || !activeChild ? (
+          <section className="statistics-nav-section" aria-label="아동 상세 안내">
+            <p className="statistics-nav-section-title">아동 상세</p>
             <div className="statistics-dashboard-disabled-card">
               <span className="statistics-dashboard-disabled-card__icon">
                 <UserRound aria-hidden="true" />
@@ -80,42 +76,121 @@ export function StatisticsSidebar({
             </div>
           </section>
         ) : (
-          <>
-            <section className="statistics-active-child" aria-label="현재 선택된 아이">
-              <span className="statistics-active-child__avatar">
-                <UserRound aria-hidden="true" />
-              </span>
-              <span className="statistics-active-child__body">
-                <span className="statistics-active-child__eyebrow">현재 아동</span>
-                <strong>{activeChildName}</strong>
-              </span>
-              <ChevronDown aria-hidden="true" className="statistics-active-child__chevron" />
-            </section>
+          <section className="statistics-nav-section statistics-child-profile-section">
+            <p className="statistics-nav-section-title">아동 상세</p>
+            <Card
+              aria-label={`${activeChild.name} 아동 상세 정보`}
+              className="statistics-child-profile-card"
+            >
+              <CardHeader className="statistics-child-profile-header">
+                <span className="statistics-child-profile-avatar" aria-hidden="true">
+                  <UserRound />
+                </span>
+                <div className="statistics-child-profile-heading">
+                  <span>현재 아동</span>
+                  <CardTitle className="statistics-child-profile-name">
+                    {activeChild.name}
+                    <Badge className="statistics-child-profile-badge" variant="outline">
+                      {activeChild.gender}
+                    </Badge>
+                  </CardTitle>
+                </div>
+              </CardHeader>
 
-            <nav className="statistics-nav-section" aria-label={`${activeChildName} 통계 메뉴`}>
-              <p className="statistics-nav-section-title">대시보드</p>
-              <TabsList className="statistics-tab-list grid w-full" variant="line">
-                {statisticsTabs.map((tab) => (
-                  <TabsTrigger
-                    aria-label={tab.label}
-                    className="statistics-tab-trigger statistics-nav-button w-full"
-                    key={tab.id}
-                    title={tab.label}
-                    value={tab.id}
+              <CardContent className="statistics-child-profile-content">
+                <section className="statistics-child-serial-card" aria-label="임시 시리얼 번호">
+                  <span className="statistics-child-serial-card__label">
+                    <KeyRound aria-hidden="true" />
+                    임시 시리얼 번호
+                  </span>
+                  <strong>{activeChild.serialNumber || '설정 전'}</strong>
+                  <span className="statistics-child-serial-card__validity">
+                    유효기간{' '}
+                    {activeChild.serialValidUntil
+                      ? formatProfileDate(activeChild.serialValidUntil)
+                      : '설정 전'}
+                  </span>
+                </section>
+
+                <div className="statistics-child-profile-facts">
+                  <ChildProfileFact
+                    icon={<Cake aria-hidden="true" />}
+                    label="생년월일"
+                    value={formatProfileDate(activeChild.birthDate)}
+                  />
+                  <ChildProfileFact
+                    icon={<ShieldCheck aria-hidden="true" />}
+                    label="보호자"
+                    value={activeChild.guardianName || '-'}
+                  />
+                  <ChildProfileFact
+                    icon={<CalendarDays aria-hidden="true" />}
+                    label="등록일자"
+                    value={formatProfileDate(activeChild.registeredAt)}
+                  />
+                  <ChildProfileFact
+                    icon={<KeyRound aria-hidden="true" />}
+                    label="외부 시리얼"
+                    value={activeChild.externalSerialNumber || '-'}
+                  />
+                  <ChildProfileFact
+                    icon={<Phone aria-hidden="true" />}
+                    label="보호자 연락처"
+                    value={activeChild.guardianPhone || '-'}
+                    wide
+                  />
+                </div>
+
+                <div className="statistics-child-profile-memo">
+                  <span>메모</span>
+                  <p>{activeChild.memo || '등록된 메모가 없습니다.'}</p>
+                </div>
+              </CardContent>
+
+              <CardFooter className="statistics-child-serial-actions">
+                <Button
+                  onClick={() => onOpenSerialModal(activeChild)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  <KeyRound aria-hidden="true" />
+                  임시 시리얼 발급
+                </Button>
+                {activeChild.serialNumber ? (
+                  <Button
+                    className="statistics-child-serial-delete"
+                    onClick={() => onDeleteSerial(activeChild.id)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
                   >
-                    <FontAwesomeIcon
-                      aria-hidden="true"
-                      className="statistics-nav-icon"
-                      icon={tab.icon}
-                    />
-                    <span className="statistics-nav-label">{tab.label}</span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </nav>
-          </>
+                    <Trash2 aria-hidden="true" />
+                    임시 시리얼 폐기
+                  </Button>
+                ) : null}
+              </CardFooter>
+            </Card>
+          </section>
         )}
       </aside>
+    </div>
+  );
+}
+
+type ChildProfileFactProps = {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  wide?: boolean;
+};
+
+function ChildProfileFact({ icon, label, value, wide = false }: ChildProfileFactProps) {
+  return (
+    <div className={`statistics-child-profile-fact${wide ? ' is-wide' : ''}`}>
+      <span className="statistics-child-profile-fact__icon">{icon}</span>
+      <span className="statistics-child-profile-fact__label">{label}</span>
+      <strong title={value}>{value}</strong>
     </div>
   );
 }
