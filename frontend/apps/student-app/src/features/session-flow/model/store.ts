@@ -214,6 +214,11 @@ export function saveLearningSessionSelection(
   backendSession: TrainingSessionStartResponse,
 ) {
   resetCompletedRewardProgress();
+  const completedSessionGameIds = backendSession.completedSessionGameIds ?? [];
+  const completedAreaIds = deriveCompletedAreaIdsFromSessionGames(
+    backendSession.games,
+    completedSessionGameIds,
+  );
 
   currentLearningSessionSelection = {
     backendSession,
@@ -225,11 +230,11 @@ export function saveLearningSessionSelection(
     areaOrder: [...TRAINING_FLOW_AREA_ORDER],
     attentionSubmittedAreaIds: [],
     backendCompletedAt: null,
-    completedAreaIds: [],
+    completedAreaIds,
     completedAt: null,
     games: backendSession.games,
     pendingGameResultsByArea: {},
-    sessionGameResultSubmittedIds: [],
+    sessionGameResultSubmittedIds: completedSessionGameIds,
     sessionId,
     sessionNo: backendSession.sessionNo,
     startedAt: Date.now(),
@@ -683,6 +688,30 @@ export function getAssignedBackendTrainingGame(areaId: TrainingAreaId) {
   const gameType = BACKEND_GAME_TYPE_BY_TRAINING_GAME_ID[assignedGame.id];
 
   return currentTrainingFlow.games.find((game) => game.gameType === gameType) ?? null;
+}
+
+function deriveCompletedAreaIdsFromSessionGames(
+  backendGames: BackendTrainingGame[],
+  completedSessionGameIds: number[],
+) {
+  if (completedSessionGameIds.length === 0) {
+    return [];
+  }
+
+  const completedSessionGameIdSet = new Set(completedSessionGameIds);
+
+  return TRAINING_FLOW_AREA_ORDER.filter((areaId) => {
+    const area = getTrainingArea(areaId);
+
+    return area.games.some((game) => {
+      const backendGameType = BACKEND_GAME_TYPE_BY_TRAINING_GAME_ID[game.id];
+      const backendGame = backendGames.find(
+        (candidate) => candidate.gameType === backendGameType,
+      );
+
+      return backendGame != null && completedSessionGameIdSet.has(backendGame.sessionGameId);
+    });
+  });
 }
 
 export function getBackendTrainingGamePayload(areaId: TrainingAreaId) {

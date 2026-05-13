@@ -49,6 +49,7 @@ function getBackLevelInstruction(backLevel: number) {
 
 export function NBackPlay({
   backgroundImage,
+  canRecordResponse,
   currentBackLevel,
   currentSnack,
   debugDifficultyLevel,
@@ -64,7 +65,6 @@ export function NBackPlay({
   snackScale,
   startGame,
   startPractice,
-  backgroundImage,
 }: NBackPlayProps) {
   if (phase === 'finished') {
     return <View style={styles.playAreaContent} />;
@@ -103,11 +103,11 @@ export function NBackPlay({
               accessibilityHint={KOREAN_TEXT.tapHint}
               accessibilityLabel="current snack"
               accessibilityRole="button"
-              disabled={isPaused}
+              disabled={!canRecordResponse}
               onPress={recordResponse}
               style={({ pressed }) => [
                 styles.snackPressable,
-                pressed && !isPaused && styles.snackTouchPressed,
+                pressed && canRecordResponse && styles.snackTouchPressed,
                 hasSubmittedResponse && styles.snackPressed,
               ]}
             >

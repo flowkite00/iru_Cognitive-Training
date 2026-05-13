@@ -124,6 +124,7 @@ public class GameDefinitionConfigMapper {
             );
             case RAVEN_MATRIX -> new RavenMatrixGameConfig(
                     null,
+                    definition.gameId(),
                     getTempAssetIds(definition.gameType()),
                     difficultyLevel,
                     problemCount,
@@ -131,6 +132,7 @@ public class GameDefinitionConfigMapper {
             );
             case RAVEN_PUZZLE -> new RavenPuzzleGameConfig(
                     null,
+                    definition.gameId(),
                     getTempAssetIds(definition.gameType()),
                     difficultyLevel,
                     problemCount,

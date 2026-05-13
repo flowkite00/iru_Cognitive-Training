@@ -11,13 +11,9 @@ import {
 } from '@/src/shared/ui';
 
 import { styles } from './SessionSelectScreen.styles';
-import { isChildNotFoundError, startTrainingSession } from '../api';
-import { preloadAssignedTrainingGameAssets } from '../model/preloadTrainingGameAssets';
 import {
   clearSessionFlow,
   getAgeSession,
-  getTrainingSessionNo,
-  saveLearningSessionSelection,
 } from '../model/store';
 import type { LearningSessionId } from '../types';
 
@@ -127,7 +123,7 @@ export function SessionSelectScreen() {
     SESSION_OPTIONS.find((session) => session.id === selectedSessionId) ?? SESSION_OPTIONS[0];
   const isSubmitting = pendingSessionId !== null;
 
-  const handleStartPress = async () => {
+  const handleStartPress = () => {
     if (isSubmitting) {
       return;
     }
@@ -141,24 +137,7 @@ export function SessionSelectScreen() {
 
     setErrorMessage(null);
     setPendingSessionId(selectedSession.id);
-    try {
-      const backendSession = await startTrainingSession(
-        getTrainingSessionNo(selectedSession.id),
-        ageSession.childId,
-      );
-      saveLearningSessionSelection(selectedSession.id, backendSession);
-      void preloadAssignedTrainingGameAssets(backendSession.games);
-      router.replace(NEXT_ROUTE);
-    } catch (error) {
-      if (isChildNotFoundError(error)) {
-        clearSessionFlow();
-        router.replace('/');
-        return;
-      }
-      setErrorMessage(SCREEN_TEXT.errorStartSession);
-    } finally {
-      setPendingSessionId(null);
-    }
+    router.replace(NEXT_ROUTE);
   };
 
   const handleAgeEntryPress = () => {
