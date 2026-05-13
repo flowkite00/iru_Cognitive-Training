@@ -43,6 +43,9 @@
   --border-strong: #ded4c4;
   --card: #fbfaf5;
   --card-foreground: var(--notion-dark);
+  --calendar-completed: #2f7358;
+  --calendar-in-progress: #5f9a7c;
+  --calendar-untrained: #5f9a7c;
   --chart-1: var(--notion-black);
   --chart-2: #d8aa36;
   --chart-3: #d3e5ef;

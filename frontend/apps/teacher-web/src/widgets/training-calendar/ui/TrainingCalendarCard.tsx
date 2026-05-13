@@ -37,6 +37,10 @@ export function TrainingCalendarCard({
           숙제
         </span>
         <span className="calendar-legend__item">
+          <span className="calendar-legend__dot calendar-legend__dot--completed" />
+          완료
+        </span>
+        <span className="calendar-legend__item">
           <span className="calendar-legend__dot calendar-legend__dot--in-progress" />
           진행중
         </span>

@@ -1,19 +1,25 @@
-const flexPrimary = 'var(--primary)';
+const flexProgress = 'var(--calendar-in-progress)';
 const flexAccent = 'var(--accent)';
+const flexComplete = 'var(--calendar-completed)';
+const flexUntrained = 'var(--calendar-untrained)';
 
 export type TrainingDateStatus = 'center' | 'homework' | 'inProgress' | 'untrained';
 export type PlannedTrainingStatus = Extract<TrainingDateStatus, 'center' | 'homework'>;
 export type PendingTrainingStatus = Extract<TrainingDateStatus, 'inProgress' | 'untrained'>;
 export type CalendarMarkVariant = 'solid' | 'ring';
+export type CalendarMarker = {
+  color: string;
+  label: string;
+  variant?: CalendarMarkVariant;
+};
 
 export type TrainingCalendarMark = {
-  color: string;
   date: Date;
   label: string;
+  markers: CalendarMarker[];
   plannedStatus?: PlannedTrainingStatus;
   status: TrainingDateStatus;
   trainingSessionId?: number | null;
-  variant?: CalendarMarkVariant;
 };
 
 const plannedTrainingMarkMeta = {
@@ -26,25 +32,24 @@ const plannedTrainingMarkMeta = {
     label: '숙제 훈련',
     variant: 'ring' as const,
   },
-} satisfies Record<
-  PlannedTrainingStatus,
-  Pick<TrainingCalendarMark, 'color' | 'label' | 'variant'>
->;
+} satisfies Record<PlannedTrainingStatus, CalendarMarker>;
 
 const pendingTrainingMarkMeta = {
   inProgress: {
-    color: flexPrimary,
+    color: flexProgress,
     label: '훈련 진행중',
   },
   untrained: {
-    color: flexPrimary,
+    color: flexUntrained,
     label: '훈련 미진행',
     variant: 'ring' as const,
   },
-} satisfies Record<
-  PendingTrainingStatus,
-  Pick<TrainingCalendarMark, 'color' | 'label' | 'variant'>
->;
+} satisfies Record<PendingTrainingStatus, CalendarMarker>;
+
+const completedTrainingMarkerMeta = {
+  color: flexComplete,
+  label: '훈련 완료',
+} satisfies CalendarMarker;
 
 function getCalendarDayKey(date: Date) {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
@@ -58,11 +63,12 @@ export function createTrainingCalendarMark(
   date: Date,
   status: PlannedTrainingStatus,
 ): TrainingCalendarMark {
-  const meta = plannedTrainingMarkMeta[status];
+  const plannedMeta = plannedTrainingMarkMeta[status];
 
   return {
-    ...meta,
     date: normalizeCalendarDate(date),
+    label: `${plannedMeta.label}, ${completedTrainingMarkerMeta.label}`,
+    markers: [plannedMeta, completedTrainingMarkerMeta],
     plannedStatus: status,
     status,
   };
@@ -74,11 +80,13 @@ export function createPendingTrainingCalendarMark(
   isTrainingInProgress: boolean,
 ): TrainingCalendarMark {
   const status: PendingTrainingStatus = isTrainingInProgress ? 'inProgress' : 'untrained';
-  const meta = pendingTrainingMarkMeta[status];
+  const plannedMeta = plannedTrainingMarkMeta[plannedStatus];
+  const pendingMeta = pendingTrainingMarkMeta[status];
 
   return {
-    ...meta,
     date: normalizeCalendarDate(date),
+    label: `${plannedMeta.label}, ${pendingMeta.label}`,
+    markers: [plannedMeta, pendingMeta],
     plannedStatus,
     status,
   };
@@ -118,18 +126,9 @@ export function buildMonthlyTrainingMarks(month: Date): TrainingCalendarMark[] {
   return [
     ...[4, 11, 18].map((date) => createTrainingCalendarMark(buildDate(date), 'center')),
     ...[5, 12, 28].map((date) => createTrainingCalendarMark(buildDate(date), 'homework')),
-    ...[6, 13].map((date) => ({
-      color: flexPrimary,
-      date: buildDate(date),
-      label: '훈련 진행중',
-      status: 'inProgress' as const,
-    })),
-    ...[20, 27].map((date) => ({
-      color: flexPrimary,
-      date: buildDate(date),
-      label: '훈련 미진행',
-      status: 'untrained' as const,
-      variant: 'ring' as const,
-    })),
+    ...[6, 13].map((date) => createPendingTrainingCalendarMark(buildDate(date), 'center', true)),
+    ...[20, 27].map((date) =>
+      createPendingTrainingCalendarMark(buildDate(date), 'homework', false),
+    ),
   ];
 }
