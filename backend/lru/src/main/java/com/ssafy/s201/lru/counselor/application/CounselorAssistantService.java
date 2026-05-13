@@ -46,6 +46,10 @@ public class CounselorAssistantService {
     private static final int WRONG_PROBLEM_LIMIT = 10;
     private static final int RECOMMENDATION_RECENT_SESSION_LIMIT = 5;
     private static final int MAX_QUESTION_LENGTH = 500;
+    private static final int LLM_PERIOD_SESSION_LIMIT = 8;
+    private static final int LLM_EVIDENCE_LIMIT = 10;
+    private static final int LLM_TEXT_FIELD_LIMIT = 300;
+    private static final int LLM_CHOICE_LIMIT = 6;
     private static final Pattern FULL_DATE_PATTERN = Pattern.compile("(20\\d{2})[-./](\\d{1,2})[-./](\\d{1,2})");
     private static final Pattern MONTH_DAY_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:월|[-./])\\s*(\\d{1,2})\\s*(?:일)?");
 
@@ -321,10 +325,14 @@ public class CounselorAssistantService {
         context.put("contextType", contextType.name());
         context.put("child", childPayload);
         context.put("scope", scopePayload(requestedDate, contextType, periodScope, contexts));
-        context.put("evidence", evidence);
-        context.put("sessions", contexts.stream()
-                .map(contextItem -> toSessionResponse(contextItem.session()))
+        context.put("evidence", evidence.stream().limit(LLM_EVIDENCE_LIMIT).toList());
+        List<SessionContext> sessionRefs = contextType == AssistantContextType.PERIOD_TREND
+                ? sampledContexts(contexts, LLM_PERIOD_SESSION_LIMIT)
+                : contexts;
+        context.put("sessions", sessionRefs.stream()
+                .map(contextItem -> sessionRefPayload(contextItem.session()))
                 .toList());
+        context.put("compression", compressionPolicy());
         context.put("data", contextData(child, requestedDate, contextType, periodScope, contexts));
         context.put("answerRules", answerRules());
         return context;
@@ -406,6 +414,7 @@ public class CounselorAssistantService {
     }
 
     private Map<String, Object> periodTrendData(PeriodScope periodScope, List<SessionContext> contexts) {
+        List<SessionContext> trendContexts = sampledContexts(contexts, LLM_PERIOD_SESSION_LIMIT);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("period", Map.of(
                 "from", periodScope.fromDate(),
@@ -413,7 +422,9 @@ public class CounselorAssistantService {
                 "bucket", periodScope.bucket()
         ));
         data.put("sessionCount", contexts.size());
-        data.put("sessionTrend", contexts.stream().map(this::compactSessionPayload).toList());
+        data.put("includedSessionCount", trendContexts.size());
+        data.put("bucketTrend", periodBucketTrend(periodScope, contexts));
+        data.put("sampleSessions", trendContexts.stream().map(this::trendSessionPayload).toList());
         data.put("domainTrends", aggregateDomainMetrics(contexts));
         data.put("firstVsSecondHalf", firstVsSecondHalf(contexts));
         return data;
@@ -475,7 +486,7 @@ public class CounselorAssistantService {
 
     private Map<String, Object> compactSessionPayload(SessionContext context) {
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("session", context.session());
+        payload.put("session", sessionRefPayload(context.session()));
         payload.put("overallAccuracy", overallAccuracy(context));
         payload.put("avgDurationMs", overallAvgDuration(context));
         payload.put("problemCount", context.gameMetrics().stream()
@@ -488,9 +499,13 @@ public class CounselorAssistantService {
                 .filter(value -> value != null)
                 .mapToInt(Integer::intValue)
                 .sum());
-        payload.put("attentionSummary", context.attentionSummary().orElse(null));
-        payload.put("attentionQuality", context.attentionQuality());
-        payload.put("gameMetrics", context.gameMetrics());
+        payload.put("attentionSummary", context.attentionSummary()
+                .map(this::attentionSummaryPayload)
+                .orElse(null));
+        payload.put("attentionQuality", attentionQualityPayload(context.attentionQuality()));
+        payload.put("gameMetrics", context.gameMetrics().stream()
+                .map(this::gameMetricPayload)
+                .toList());
         return payload;
     }
 
@@ -504,24 +519,184 @@ public class CounselorAssistantService {
         payload.put("domainName", problem.domainName());
         payload.put("gameName", problem.gameName());
         Map<String, Object> problemDetail = new LinkedHashMap<>();
-        problemDetail.put("title", problem.problemTitle());
-        problemDetail.put("stemText", problem.stemText());
-        problemDetail.put("questionText", problem.questionText());
-        problemDetail.put("instructionText", problem.instructionText());
+        problemDetail.put("title", truncateText(problem.problemTitle()));
+        problemDetail.put("stemText", truncateText(problem.stemText()));
+        problemDetail.put("questionText", truncateText(problem.questionText()));
+        problemDetail.put("instructionText", truncateText(problem.instructionText()));
         problemDetail.put("difficultyLevel", problem.difficultyLevel());
-        problemDetail.put("choices", jsonValue(problem.choicesJson()));
-        problemDetail.put("problemAssets", jsonValue(problem.problemAssetsJson()));
-        problemDetail.put("choiceAssets", jsonValue(problem.choiceAssetsJson()));
+        problemDetail.put("choices", choicesPayload(problem.choicesJson()));
         payload.put("problem", problemDetail);
-        payload.put("selectedAnswer", problem.selectedAnswer());
+        payload.put("selectedAnswer", truncateText(problem.selectedAnswer()));
         payload.put("durationMs", problem.durationMs());
         payload.put("answerChangeCount", problem.answerChangeCount());
         payload.put("createdAt", problem.createdAt());
         payload.put("pattern", problem.durationMs() != null && problem.durationMs() <= 200
                 ? "TOO_FAST_WRONG"
                 : safeInt(problem.answerChangeCount()) > 0 ? "ANSWER_CHANGED_WRONG" : "WRONG");
-        payload.put("resultPayload", problem.resultPayload());
         return payload;
+    }
+
+    private Map<String, Object> compressionPolicy() {
+        Map<String, Object> compression = new LinkedHashMap<>();
+        compression.put("rawAssetsIncluded", false);
+        compression.put("rawResultPayloadIncluded", false);
+        compression.put("note", "Large raw assets and result JSON are omitted. Use only provided metrics, summaries, and truncated problem text.");
+        return compression;
+    }
+
+    private Map<String, Object> sessionRefPayload(SessionRecord session) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("trainingSessionId", session.trainingSessionId());
+        payload.put("measuredAt", session.measuredAt());
+        payload.put("status", session.status());
+        return payload;
+    }
+
+    private Map<String, Object> attentionSummaryPayload(AttentionSummaryRecord summary) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("avgEngagementScore", summary.avgEngagementScore());
+        payload.put("focusedRatio", summary.focusedRatio());
+        payload.put("wanderingRatio", summary.wanderingRatio());
+        payload.put("drowsyRatio", summary.drowsyRatio());
+        payload.put("awayRatio", summary.awayRatio());
+        payload.put("maxAwayDurationMs", summary.maxAwayDurationMs());
+        payload.put("totalAwayDurationMs", summary.totalAwayDurationMs());
+        return payload;
+    }
+
+    private Map<String, Object> attentionQualityPayload(AttentionQualityResponse attentionQuality) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("qualityScore", attentionQuality.qualityScore());
+        payload.put("qualityLevel", attentionQuality.qualityLevel());
+        payload.put("shouldExcludeFromTrend", attentionQuality.shouldExcludeFromTrend());
+        return payload;
+    }
+
+    private Map<String, Object> trendSessionPayload(SessionContext context) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("session", sessionRefPayload(context.session()));
+        payload.put("overallAccuracy", overallAccuracy(context));
+        payload.put("avgDurationMs", overallAvgDuration(context));
+        payload.put("focusedRatio", context.attentionSummary()
+                .map(AttentionSummaryRecord::focusedRatio)
+                .orElse(null));
+        payload.put("awayRatio", context.attentionSummary()
+                .map(AttentionSummaryRecord::awayRatio)
+                .orElse(null));
+        payload.put("attentionQuality", attentionQualityPayload(context.attentionQuality()));
+        return payload;
+    }
+
+    private Map<String, Object> gameMetricPayload(GameMetricRecord metric) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("domainName", metric.domainName());
+        payload.put("gameName", metric.gameName());
+        payload.put("problemCount", metric.problemCount());
+        payload.put("accuracy", metric.accuracy());
+        payload.put("avgDurationMs", metric.avgDurationMs());
+        payload.put("answerChangeCount", metric.answerChangeCount());
+        payload.put("tooFastWrongCount", metric.tooFastWrongCount());
+        return payload;
+    }
+
+    private List<SessionContext> sampledContexts(List<SessionContext> contexts, int limit) {
+        if (contexts.size() <= limit) {
+            return contexts;
+        }
+
+        List<SessionContext> sampled = new ArrayList<>();
+        int lastIndex = -1;
+        for (int index = 0; index < limit; index++) {
+            int sourceIndex = (int) Math.round(index * (contexts.size() - 1) / (double) (limit - 1));
+            if (sourceIndex != lastIndex) {
+                sampled.add(contexts.get(sourceIndex));
+                lastIndex = sourceIndex;
+            }
+        }
+        return List.copyOf(sampled);
+    }
+
+    private Object choicesPayload(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(rawJson);
+            if (!node.isArray()) {
+                return truncateText(rawJson);
+            }
+            List<Map<String, Object>> choices = new ArrayList<>();
+            for (JsonNode choice : node) {
+                if (choices.size() >= LLM_CHOICE_LIMIT) {
+                    break;
+                }
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("choiceNo", choice.path("choiceNo").isNumber() ? choice.path("choiceNo").asInt() : null);
+                item.put("choiceText", truncateText(choice.path("choiceText").asText(null)));
+                item.put("isCorrect", choice.path("isCorrect").isBoolean()
+                        ? choice.path("isCorrect").asBoolean()
+                        : choice.path("isCorrect").isNumber() ? choice.path("isCorrect").asInt() : null);
+                choices.add(item);
+            }
+            return choices;
+        } catch (IOException exception) {
+            return truncateText(rawJson);
+        }
+    }
+
+    private String truncateText(String value) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = value.replaceAll("\\s+", " ").trim();
+        if (normalized.length() <= LLM_TEXT_FIELD_LIMIT) {
+            return normalized;
+        }
+        return normalized.substring(0, LLM_TEXT_FIELD_LIMIT) + "...";
+    }
+
+    private List<Map<String, Object>> periodBucketTrend(PeriodScope periodScope, List<SessionContext> contexts) {
+        Map<String, List<SessionContext>> buckets = new LinkedHashMap<>();
+        for (SessionContext context : contexts) {
+            String key = periodBucketKey(periodScope, context.session());
+            buckets.computeIfAbsent(key, ignored -> new ArrayList<>()).add(context);
+        }
+
+        return buckets.entrySet().stream()
+                .map(entry -> {
+                    List<SessionContext> bucketContexts = entry.getValue();
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("bucket", entry.getKey());
+                    item.put("sessionCount", bucketContexts.size());
+                    item.put("avgAccuracy", average(bucketContexts.stream().map(this::overallAccuracy).toList()));
+                    item.put("avgDurationMs", average(bucketContexts.stream().map(this::overallAvgDuration).toList()));
+                    item.put("avgFocusedRatio", average(bucketContexts.stream()
+                            .map(context -> context.attentionSummary()
+                                    .map(AttentionSummaryRecord::focusedRatio)
+                                    .orElse(null))
+                            .toList()));
+                    item.put("avgAwayRatio", average(bucketContexts.stream()
+                            .map(context -> context.attentionSummary()
+                                    .map(AttentionSummaryRecord::awayRatio)
+                                    .orElse(null))
+                            .toList()));
+                    item.put("firstSessionAt", bucketContexts.get(0).session().measuredAt());
+                    item.put("lastSessionAt", bucketContexts.get(bucketContexts.size() - 1).session().measuredAt());
+                    return item;
+                })
+                .toList();
+    }
+
+    private String periodBucketKey(PeriodScope periodScope, SessionRecord session) {
+        if (session.measuredAt() == null) {
+            return "unknown";
+        }
+        LocalDate measuredDate = session.measuredAt().toLocalDate();
+        if ("week".equals(periodScope.bucket())) {
+            LocalDate weekStart = measuredDate.minusDays(measuredDate.getDayOfWeek().getValue() - 1L);
+            return weekStart.toString();
+        }
+        return measuredDate.getYear() + "-" + String.format("%02d", measuredDate.getMonthValue());
     }
 
     private Map<String, Object> aggregateSummary(List<SessionContext> contexts) {
@@ -581,10 +756,44 @@ public class CounselorAssistantService {
         List<SessionContext> secondHalf = contexts.subList(split, contexts.size());
         Double firstAccuracy = average(firstHalf.stream().map(this::overallAccuracy).toList());
         Double secondAccuracy = average(secondHalf.stream().map(this::overallAccuracy).toList());
+        Double firstDuration = average(firstHalf.stream().map(this::overallAvgDuration).toList());
+        Double secondDuration = average(secondHalf.stream().map(this::overallAvgDuration).toList());
+        Double firstFocusedRatio = average(firstHalf.stream()
+                .map(context -> context.attentionSummary()
+                        .map(AttentionSummaryRecord::focusedRatio)
+                        .orElse(null))
+                .toList());
+        Double secondFocusedRatio = average(secondHalf.stream()
+                .map(context -> context.attentionSummary()
+                        .map(AttentionSummaryRecord::focusedRatio)
+                        .orElse(null))
+                .toList());
+        Double firstAwayRatio = average(firstHalf.stream()
+                .map(context -> context.attentionSummary()
+                        .map(AttentionSummaryRecord::awayRatio)
+                        .orElse(null))
+                .toList());
+        Double secondAwayRatio = average(secondHalf.stream()
+                .map(context -> context.attentionSummary()
+                        .map(AttentionSummaryRecord::awayRatio)
+                        .orElse(null))
+                .toList());
+
         comparison.put("available", true);
+        comparison.put("firstHalfSessionCount", firstHalf.size());
+        comparison.put("secondHalfSessionCount", secondHalf.size());
         comparison.put("firstHalfAccuracy", firstAccuracy);
         comparison.put("secondHalfAccuracy", secondAccuracy);
         comparison.put("deltaAccuracy", delta(firstAccuracy, secondAccuracy));
+        comparison.put("firstHalfAvgDurationMs", firstDuration);
+        comparison.put("secondHalfAvgDurationMs", secondDuration);
+        comparison.put("deltaAvgDurationMs", delta(firstDuration, secondDuration));
+        comparison.put("firstHalfFocusedRatio", firstFocusedRatio);
+        comparison.put("secondHalfFocusedRatio", secondFocusedRatio);
+        comparison.put("deltaFocusedRatio", delta(firstFocusedRatio, secondFocusedRatio));
+        comparison.put("firstHalfAwayRatio", firstAwayRatio);
+        comparison.put("secondHalfAwayRatio", secondAwayRatio);
+        comparison.put("deltaAwayRatio", delta(firstAwayRatio, secondAwayRatio));
         return comparison;
     }
 
