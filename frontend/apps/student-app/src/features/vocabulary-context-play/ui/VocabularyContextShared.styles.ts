@@ -176,9 +176,9 @@ export const sharedVocabularyContextStyles = {
   },
   title: {
     color: '#242424',
-    fontSize: 34,
+    fontSize: 44,
     fontWeight: '900',
-    marginBottom: 12,
+    marginBottom: 15,
     textAlign: 'center',
   },
 } satisfies SharedVocabularyContextStyles;

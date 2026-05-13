@@ -28,6 +28,7 @@ import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving
 import problemSignImage from '@/assets/images/mainpage/problem.png';
 import sunImage from '@/assets/images/mainpage/sun.png';
 import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-game';
+import { resetCompletedRewardProgress } from '@/src/features/reward/model/rewardProgress';
 import { preloadTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
 import {
   getActiveTrainingAreaId,
@@ -269,12 +270,13 @@ export function MainPage() {
     }
   }, [flowState?.completedAt]);
 
-  const handleAreaPress = async (area: MainArea) => {
+  const handleAreaPress = (area: MainArea) => {
     if (isStartingGameRef.current || isStartingGame) {
       return;
     }
 
     if (!flowState) {
+      resetCompletedRewardProgress();
       router.push({ pathname: area.route });
       return;
     }
@@ -309,13 +311,8 @@ export function MainPage() {
 
     isStartingGameRef.current = true;
     setIsStartingGame(true);
-    try {
-      await preloadTrainingGameAssets(area.id, assignedGame.id);
-      router.push({ pathname: assignedGame.route });
-    } finally {
-      isStartingGameRef.current = false;
-      setIsStartingGame(false);
-    }
+    void preloadTrainingGameAssets(area.id, assignedGame.id);
+    router.push({ pathname: assignedGame.route });
   };
 
   const handleStageLayout = useCallback((event: LayoutChangeEvent) => {

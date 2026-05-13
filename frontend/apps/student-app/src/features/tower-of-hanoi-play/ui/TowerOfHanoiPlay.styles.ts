@@ -8,6 +8,36 @@ export const styles = StyleSheet.create({
     gap: 100,
     justifyContent: 'center',
   },
+  introButtonRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 56,
+    justifyContent: 'center',
+  },
+  arrowButton: {
+    alignItems: 'center',
+    height: 172,
+    justifyContent: 'center',
+    position: 'relative',
+    width: 268,
+  },
+  arrowButtonImage: {
+    height: '100%',
+    position: 'absolute',
+    width: '100%',
+  },
+  arrowButtonLabel: {
+    color: '#5b3216',
+    fontSize: 31,
+    fontWeight: '900',
+    lineHeight: 39,
+    marginBottom: 22,
+    textAlign: 'center',
+    textShadowColor: 'rgba(255, 220, 151, 0.55)',
+    textShadowOffset: { height: 1, width: 0 },
+    textShadowRadius: 1,
+  },
   gameShell: {
     flex: 1,
     overflow: 'hidden',
@@ -86,6 +116,7 @@ export const styles = StyleSheet.create({
   guideWrap: {
     alignItems: 'center',
     marginBottom: 26,
+    transform: [{ translateY: -14 }],
     width: '100%',
   },
   practiceGuideWrap: {
@@ -234,9 +265,15 @@ export const styles = StyleSheet.create({
     marginBottom: 16,
     maxWidth: 900,
     minHeight: 268,
+    overflow: 'hidden',
     paddingHorizontal: 28,
     paddingVertical: 20,
+    position: 'relative',
     width: '94%',
+  },
+  miniBoardBackground: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 0,
   },
   miniDisk: {
     alignItems: 'center',
@@ -284,6 +321,7 @@ export const styles = StyleSheet.create({
     gap: 28,
     justifyContent: 'center',
     width: '100%',
+    zIndex: 1,
   },
   guideExamples: {
     alignItems: 'center',
@@ -396,7 +434,7 @@ export const styles = StyleSheet.create({
   },
   introTitle: {
     color: '#4c3821',
-    fontSize: 30,
+    fontSize: 35,
     fontWeight: '900',
     marginBottom: 12,
     textAlign: 'center',

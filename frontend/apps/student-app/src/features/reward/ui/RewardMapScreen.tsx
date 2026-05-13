@@ -19,6 +19,7 @@ import {
   MAX_REWARD_STAMP_COUNT,
   addRewardStampForTrainingSession,
   getRewardStampCount,
+  resetCompletedRewardProgress,
 } from '../model/rewardProgress';
 
 const NEXT_ROUTE = '/face-check' as Href;
@@ -36,7 +37,9 @@ export function RewardMapScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const isStampMode = params.mode === 'stamp';
   const hasHandledStampRewardRef = useRef(false);
-  const [stampCount, setStampCount] = useState(() => getRewardStampCount());
+  const [stampCount, setStampCount] = useState(() => (
+    isStampMode ? getRewardStampCount() : resetCompletedRewardProgress().stampCount
+  ));
   const [highlightedStampId, setHighlightedStampId] = useState<number | null>(null);
 
   useEffect(() => {

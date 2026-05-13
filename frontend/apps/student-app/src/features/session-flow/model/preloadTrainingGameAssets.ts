@@ -66,6 +66,7 @@ import { TRAINING_AREAS } from '@/src/entities/training-game';
 import { preloadImageAssets, type StaticImageAsset } from '@/src/shared/assets';
 
 import { getAssignedBackendTrainingGame } from './store';
+import type { BackendGameType, BackendTrainingGame } from '../types';
 
 const GAME_ASSET_PRELOAD_TIMEOUT_MS = 8000;
 const GAME_INTRO_ASSETS: readonly StaticImageAsset[] = [
@@ -161,6 +162,21 @@ const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset
   ],
 };
 
+const TRAINING_GAME_ID_BY_BACKEND_GAME_TYPE: Record<BackendGameType, TrainingGameId> = {
+  DIGIT_SPAN: 'digit-span',
+  GO_NOGO: 'go-no-go',
+  HANOI: 'tower-of-hanoi',
+  N_BACK: 'n-back',
+  RAVEN_MATRIX: 'raven-matrices',
+  RAVEN_PUZZLE: 'puzzle-match',
+  REASONING_SPEECH: 'inference-speaking',
+  SHADOW: 'shadow-match',
+  SOCIAL_SKILL: 'situational-speaking',
+  STAR_POSITION_MEMORY: 'star-position',
+  TAP_ON_SOUND: 'sound-tap',
+  VOCABULARY_COMPREHENSION: 'vocabulary-context',
+};
+
 const preloadPromises = new Map<string, Promise<boolean>>();
 
 export function preloadTrainingGameAssets(areaId: TrainingAreaId, gameId: TrainingGameId) {
@@ -196,8 +212,53 @@ export function preloadTrainingGameRouteAssets(route: string) {
   return preloadTrainingGameAssets(routeTarget.areaId, routeTarget.gameId);
 }
 
-async function preloadTrainingGameAssetsOnce(areaId: TrainingAreaId, gameId: TrainingGameId) {
-  const backendImageUrls = getAssignedBackendImageUrls(areaId);
+export function preloadAssignedTrainingGameAssets(games: readonly BackendTrainingGame[]) {
+  const preloadTasks = games
+    .map((backendGame) => {
+      const target = findBackendGameTarget(backendGame);
+
+      if (!target) {
+        return null;
+      }
+
+      const cacheKey = `${target.areaId}:${target.gameId}:${backendGame.sessionGameId}`;
+
+      if (!preloadPromises.has(cacheKey)) {
+        preloadPromises.set(
+          cacheKey,
+          preloadTrainingGameAssetsOnce(target.areaId, target.gameId, backendGame).catch(
+            (error: unknown) => {
+              preloadPromises.delete(cacheKey);
+              console.warn('[student-app] failed to preload assigned training game assets', {
+                areaId: target.areaId,
+                error,
+                gameId: target.gameId,
+                sessionGameId: backendGame.sessionGameId,
+              });
+
+              return false;
+            },
+          ),
+        );
+      }
+
+      return preloadPromises.get(cacheKey) ?? Promise.resolve(false);
+    })
+    .filter((task): task is Promise<boolean> => task != null);
+
+  if (preloadTasks.length === 0) {
+    return Promise.resolve(false);
+  }
+
+  return Promise.all(preloadTasks).then((results) => results.some(Boolean));
+}
+
+async function preloadTrainingGameAssetsOnce(
+  areaId: TrainingAreaId,
+  gameId: TrainingGameId,
+  backendGame = getAssignedBackendTrainingGame(areaId),
+) {
+  const backendImageUrls = getBackendImageUrls(backendGame);
   const assets: StaticImageAsset[] = [
     ...GAME_INTRO_ASSETS,
     ...GAME_LAYOUT_ASSETS,
@@ -213,8 +274,7 @@ async function preloadTrainingGameAssetsOnce(areaId: TrainingAreaId, gameId: Tra
   ]);
 }
 
-function getAssignedBackendImageUrls(areaId: TrainingAreaId) {
-  const backendGame = getAssignedBackendTrainingGame(areaId);
+function getBackendImageUrls(backendGame: BackendTrainingGame | null | undefined) {
   const imageUrls = new Set<string>();
 
   backendGame?.levels.forEach((level) => collectBackendImageUrls(level.payload, imageUrls));
@@ -265,6 +325,24 @@ function findGameRouteTarget(route: string): {
       return {
         areaId: area.id,
         gameId: game.id,
+      };
+    }
+  }
+
+  return null;
+}
+
+function findBackendGameTarget(backendGame: BackendTrainingGame): {
+  areaId: TrainingAreaId;
+  gameId: TrainingGameId;
+} | null {
+  const gameId = TRAINING_GAME_ID_BY_BACKEND_GAME_TYPE[backendGame.gameType];
+
+  for (const area of TRAINING_AREAS) {
+    if (area.games.some((game) => game.id === gameId)) {
+      return {
+        areaId: area.id,
+        gameId,
       };
     }
   }

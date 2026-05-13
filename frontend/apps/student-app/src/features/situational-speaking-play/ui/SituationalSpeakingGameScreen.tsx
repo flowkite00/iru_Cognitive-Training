@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 
+import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -23,7 +24,12 @@ function SituationalSpeakingGameContent() {
 
   if (situationalSpeakingState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="situational-speaking" areaId="language">
+      <GameIntroLayout
+        activeGameId="situational-speaking"
+        areaId="language"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <SituationalSpeakingPlay {...situationalSpeakingState} startPractice={startPractice} />
       </GameIntroLayout>
     );
