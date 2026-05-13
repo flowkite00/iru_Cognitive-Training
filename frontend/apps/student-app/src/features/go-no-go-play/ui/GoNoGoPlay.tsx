@@ -21,10 +21,10 @@ type GoNoGoPlayProps = UseGoNoGoPlayResult & {
 };
 
 const KOREAN_TEXT = {
-  area: '',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
   title: '마법 모자 친구들',
   description:
-    '',
+    '', // 규칙 설명은 아래 카드 안에서 보여주기 때문에 상단 설명은 비워둡니다.
   wolfName: '늑대',
   wolfDescription: '보이면 톡! 눌러요.',
   rabbitName: '토끼',

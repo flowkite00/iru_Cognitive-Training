@@ -68,9 +68,9 @@ const POLE_IMAGES = {
 } as const;
 
 const INTRO_TEXT = {
-  area: '',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
   title: '원반 이동하기',
-  description: '',
+  description: '', // 미니 가이드가 설명 역할을 하므로 게임 인트로 상단 설명은 비워둡니다.
   start: '시작하기',
 } as const;
 

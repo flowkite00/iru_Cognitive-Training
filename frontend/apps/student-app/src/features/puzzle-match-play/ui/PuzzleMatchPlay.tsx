@@ -40,8 +40,8 @@ type DropTargetRect = {
 };
 
 const KOREAN_TEXT = {
-  area: '',
-  description: '',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
+  description: '', // 예시 블록이 설명 역할을 하므로 상단 설명은 비워둡니다.
   dragHint: '알맞은 조각을 빈칸으로 끌어다 놓아요.',
   guideTarget: '빈칸',
   instruction: '빈칸에 알맞은 조각을 찾아요.',

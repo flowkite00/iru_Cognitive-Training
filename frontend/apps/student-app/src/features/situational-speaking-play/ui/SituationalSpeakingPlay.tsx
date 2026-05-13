@@ -58,7 +58,7 @@ const MIN_UI_SCALE = 0.68;
 const MAX_UI_SCALE = 1.16;
 
 const INTRO_TEXT = {
-  area: '',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
   title: '상황에 맞는 말하기',
   description: '상황을 보고 어울리는 대답을 골라요.',
   start: '시작하기',

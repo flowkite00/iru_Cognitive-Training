@@ -35,7 +35,7 @@ const MIN_UI_SCALE = 0.72;
 const MAX_UI_SCALE = 1.22;
 
 const INTRO_TEXT = {
-  area: '',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
   title: '숫자 순서 기억하기',
   description: '처음에는 순서대로, 다음에는 거꾸로 눌러요.',
   start: '시작하기',
