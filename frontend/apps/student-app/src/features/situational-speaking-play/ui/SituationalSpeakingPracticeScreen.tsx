@@ -22,6 +22,7 @@ import {
 import contextImage from '@/assets/images/situational-speaking/references/animal-cast-reference.png';
 import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
 import guideAudio from '@/assets/sounds/situational-speaking/situation-question-talking.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './SituationalSpeakingShared.styles';
@@ -111,7 +112,7 @@ export function SituationalSpeakingPracticeScreen() {
       return () => {
         audioSubscriptionRef.current?.remove();
         audioSubscriptionRef.current = null;
-        audioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(audioPlayerRef.current);
         audioPlayerRef.current = null;
       };
     }, []),
@@ -120,6 +121,10 @@ export function SituationalSpeakingPracticeScreen() {
   const isInputLocked = phase !== 'input';
 
   const returnToGame = useCallback(() => {
+    audioSubscriptionRef.current?.remove();
+    audioSubscriptionRef.current = null;
+    stopAndRemoveAudioPlayer(audioPlayerRef.current);
+    audioPlayerRef.current = null;
     router.replace(SITUATIONAL_GAME_ROUTE);
   }, []);
 
@@ -212,7 +217,7 @@ export function SituationalSpeakingPracticeScreen() {
   useEffect(() => {
     audioSubscriptionRef.current?.remove();
     audioSubscriptionRef.current = null;
-    audioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(audioPlayerRef.current);
     audioPlayerRef.current = null;
 
     if (phase !== 'listen' || !PRACTICE_PROBLEM.guideAudio) {
@@ -274,7 +279,7 @@ export function SituationalSpeakingPracticeScreen() {
       if (audioPlayerRef.current === player) {
         audioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [phase]);
 

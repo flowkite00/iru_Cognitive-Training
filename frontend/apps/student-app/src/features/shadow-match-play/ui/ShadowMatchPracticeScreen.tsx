@@ -20,6 +20,7 @@ import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-back
 import shadowMatchCorrectAudio from '@/assets/sounds/practice/shadow-match/correct.mp3';
 import shadowMatchGuideAudio from '@/assets/sounds/practice/shadow-match/guide.mp3';
 import shadowMatchWrongAudio from '@/assets/sounds/practice/shadow-match/wrong.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './ShadowMatchShared.styles';
@@ -74,9 +75,9 @@ export function ShadowMatchPracticeScreen() {
   useFocusEffect(
     useCallback(() => {
       return () => {
-        instructionAudioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
         instructionAudioPlayerRef.current = null;
-        feedbackAudioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
         feedbackAudioPlayerRef.current = null;
       };
     }, []),
@@ -88,6 +89,10 @@ export function ShadowMatchPracticeScreen() {
   );
 
   const returnToGame = useCallback(() => {
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+    instructionAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     router.replace(SHADOW_MATCH_GAME_ROUTE);
   }, []);
 
@@ -127,7 +132,7 @@ export function ShadowMatchPracticeScreen() {
   }, [isInstructionComplete, phase]);
 
   useEffect(() => {
-    instructionAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
     if (phase !== 'question') {
@@ -186,12 +191,12 @@ export function ShadowMatchPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [phase]);
 
   useEffect(() => {
-    feedbackAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
     feedbackAudioPlayerRef.current = null;
 
     if (phase !== 'feedback' || !feedback) {
@@ -250,7 +255,7 @@ export function ShadowMatchPracticeScreen() {
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [feedback, phase]);
 

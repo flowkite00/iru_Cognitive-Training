@@ -14,6 +14,7 @@ import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking
 import inferenceSpeakingCorrectAudio from '@/assets/sounds/practice/inference-speaking/correct.mp3';
 import inferenceSpeakingGuideAudio from '@/assets/sounds/practice/inference-speaking/guide.mp3';
 import inferenceSpeakingWrongAudio from '@/assets/sounds/practice/inference-speaking/wrong.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -101,9 +102,9 @@ export function InferenceSpeakingPracticeScreen() {
   useFocusEffect(
     useCallback(() => {
       return () => {
-        instructionAudioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
         instructionAudioPlayerRef.current = null;
-        feedbackAudioPlayerRef.current?.remove();
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
         feedbackAudioPlayerRef.current = null;
       };
     }, []),
@@ -119,6 +120,10 @@ export function InferenceSpeakingPracticeScreen() {
   const shouldShowPlayBackground = phase === 'question' || phase === 'feedback';
 
   const returnToGame = useCallback(() => {
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+    instructionAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     router.replace(INFERENCE_SPEAKING_GAME_ROUTE);
   }, []);
 
@@ -179,7 +184,7 @@ export function InferenceSpeakingPracticeScreen() {
   );
 
   useEffect(() => {
-    instructionAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
     if (phase !== 'question' || !currentQuestion?.instructionAudio) {
@@ -224,12 +229,12 @@ export function InferenceSpeakingPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [currentQuestion, phase, questionIndex]);
 
   useEffect(() => {
-    feedbackAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
     feedbackAudioPlayerRef.current = null;
 
     if (phase !== 'feedback' || feedback?.audio == null) {
@@ -274,7 +279,7 @@ export function InferenceSpeakingPracticeScreen() {
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [feedback?.audio, phase]);
 

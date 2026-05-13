@@ -1,6 +1,7 @@
 import { ImageBackground, Pressable, Text, View } from 'react-native';
 
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 
 import { styles } from './VocabularyContextPlay.styles';
@@ -34,6 +35,7 @@ export function VocabularyContextPlay({
   if (phase === 'intro') {
     return (
       <View style={styles.container}>
+        <HiddenMountedImages sources={[vocabularyContextBackgroundImage]} />
         <View style={styles.centerContent}>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
           <Text style={styles.description}>{keepKoreanWordsTogether(KOREAN_TEXT.intro)}</Text>
