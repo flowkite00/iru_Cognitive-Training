@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
+import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -27,7 +28,12 @@ function DigitSpanMemoryGameContent() {
 
   if (digitSpanState.stage === 'intro') {
     return (
-      <GameIntroLayout activeGameId="digit-span" areaId="memory">
+      <GameIntroLayout
+        activeGameId="digit-span"
+        areaId="memory"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />
       </GameIntroLayout>
     );

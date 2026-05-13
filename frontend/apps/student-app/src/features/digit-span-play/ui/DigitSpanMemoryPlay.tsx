@@ -1,7 +1,11 @@
+import { Image } from 'expo-image';
 import { useCallback, useMemo, useState } from 'react';
 import { ImageBackground, LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 
 import digitSpanBackgroundImage from '@/assets/images/digit-span/digit-span-background.png';
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './DigitSpanMemoryShared.styles';
@@ -31,7 +35,7 @@ const MIN_UI_SCALE = 0.72;
 const MAX_UI_SCALE = 1.22;
 
 const INTRO_TEXT = {
-  area: '기억력',
+  area: '',
   title: '숫자 순서 기억하기',
   description: '처음에는 순서대로, 다음에는 거꾸로 눌러요.',
   start: '시작하기',
@@ -109,9 +113,15 @@ export function DigitSpanMemoryPlay({
               <Pressable
                 accessibilityRole="button"
                 onPress={startPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
               >
-                <Text style={styles.secondaryButtonText}>연습문제</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>연습문제</Text>
               </Pressable>
             ) : null}
             <Pressable
@@ -119,11 +129,17 @@ export function DigitSpanMemoryPlay({
               accessibilityRole="button"
               onPress={startGame}
               style={({ pressed }) => [
-                styles.startButton,
+                styles.arrowButton,
                 pressed && styles.buttonPressed,
               ]}
             >
-              <Text style={styles.startButtonText}>{INTRO_TEXT.start}</Text>
+              <Image
+                contentFit="contain"
+                pointerEvents="none"
+                source={rightArrowImage}
+                style={styles.arrowButtonImage}
+              />
+              <Text style={styles.arrowButtonLabel}>{INTRO_TEXT.start}</Text>
             </Pressable>
           </View>
         </View>
@@ -151,6 +167,12 @@ function DigitDemoCard({
 }) {
   return (
     <View style={styles.demoCard}>
+      <Image
+        contentFit="cover"
+        pointerEvents="none"
+        source={introIvoryPaperTextureImage}
+        style={styles.demoCardBackground}
+      />
       <View style={styles.demoCardHeader}>
         <View style={styles.demoStepBadge}>
           <Text style={styles.demoStepBadgeText}>{step}</Text>

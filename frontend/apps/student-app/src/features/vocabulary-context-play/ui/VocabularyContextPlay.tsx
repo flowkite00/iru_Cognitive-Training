@@ -1,5 +1,10 @@
+import { Image } from 'expo-image';
 import { ImageBackground, Pressable, Text, View } from 'react-native';
 
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
+import vocabularyIntroCookiesImage from '@/assets/images/vocabulary-context/V1-03-rabbit-panda-share-cookies.png';
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
@@ -12,9 +17,9 @@ type VocabularyContextPlayProps = UseVocabularyContextPlayResult & {
 };
 
 const KOREAN_TEXT = {
-  title: '어휘 맥락 이해 - 무슨 뜻일까요',
+  title: '뜻을 찾아라! - 이 말은 무슨 뜻일까?',
   intro:
-    '문장 속 힌트를 찾아 밑줄 친 말의 뜻을 골라요.\n이번 문제는 왜 그렇게 생각했는지 말로 설명해줘야 해요!',
+    '',
   start: '시작하기',
   sttTime: '말하기',
   sttPrompt: '왜 그렇게 생각했나요?',
@@ -39,20 +44,62 @@ export function VocabularyContextPlay({
         <View style={styles.centerContent}>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
           <Text style={styles.description}>{keepKoreanWordsTogether(KOREAN_TEXT.intro)}</Text>
+          <View style={styles.introAssetRow}>
+            <View style={styles.introAssetBlock}>
+              <Image
+                contentFit="cover"
+                pointerEvents="none"
+                source={introIvoryPaperTextureImage}
+                style={styles.introAssetBlockBackground}
+              />
+              <Image
+                contentFit="contain"
+                pointerEvents="none"
+                source={vocabularyIntroCookiesImage}
+                style={styles.introAssetImage}
+              />
+              <View style={styles.introMeaningPanel}>
+                <Text style={styles.introMeaningTitle}>
+                  간식이 두 개예요{'\n'}친구와 하나씩 나누었어요
+                </Text>
+                <View style={[styles.introMeaningOption, styles.introMeaningOptionPink]}>
+                  <Text style={styles.introMeaningOptionText}>1. 숨기다</Text>
+                </View>
+                <View style={[styles.introMeaningOption, styles.introMeaningOptionPink]}>
+                  <Text style={styles.introMeaningOptionText}>2. 버리다</Text>
+                </View>
+                <View style={[styles.introMeaningOption, styles.introMeaningOptionPink]}>
+                  <Text style={styles.introMeaningOptionText}>3. 같이 먹는다</Text>
+                </View>
+              </View>
+            </View>
+          </View>
           <View style={styles.introButtonRow}>
             {startPractice ? (
               <Pressable
                 onPress={startPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.pressed]}
               >
-                <Text style={styles.secondaryButtonText}>연습문제</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>연습문제</Text>
               </Pressable>
             ) : null}
             <Pressable
               onPress={startGame}
-              style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.arrowButton, pressed && styles.pressed]}
             >
-              <Text style={styles.primaryButtonText}>{KOREAN_TEXT.start}</Text>
+              <Image
+                contentFit="contain"
+                pointerEvents="none"
+                source={rightArrowImage}
+                style={styles.arrowButtonImage}
+              />
+              <Text style={styles.arrowButtonLabel}>{KOREAN_TEXT.start}</Text>
             </Pressable>
           </View>
         </View>

@@ -43,6 +43,7 @@ const STAMP_POSITIONS: StampPosition[] = [
 const MAP_WIDTH = 960;
 const MAP_HEIGHT = 720;
 const STAMP_SIZE = 150;
+const FINAL_STAMP_SIZE = 180;
 const STAGE_WIDTH = 1080;
 const STAGE_HEIGHT = 780;
 const MAP_TOP = 34;
@@ -139,6 +140,7 @@ export function TreasureMap({
         {visibleStamps.map((stamp) => {
           const isFinalStamp = stamp.id === 15;
           const isHighlighted = stamp.id === highlightedStampId;
+          const stampSize = isFinalStamp ? FINAL_STAMP_SIZE : STAMP_SIZE;
 
           return (
             <Animated.View
@@ -146,10 +148,10 @@ export function TreasureMap({
               style={[
                 styles.stamp,
                 {
-                  height: STAMP_SIZE,
-                  left: stamp.x * MAP_WIDTH - STAMP_SIZE / 2,
-                  top: stamp.y * MAP_HEIGHT - STAMP_SIZE / 2,
-                  width: STAMP_SIZE,
+                  height: stampSize,
+                  left: stamp.x * MAP_WIDTH - stampSize / 2,
+                  top: stamp.y * MAP_HEIGHT - stampSize / 2,
+                  width: stampSize,
                 },
                 isHighlighted && highlightedStampStyle,
               ]}

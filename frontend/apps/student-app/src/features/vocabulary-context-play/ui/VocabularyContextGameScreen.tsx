@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
+import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -27,7 +28,12 @@ function VocabularyContextGameContent() {
 
   if (vocabularyState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="vocabulary-context" areaId="language">
+      <GameIntroLayout
+        activeGameId="vocabulary-context"
+        areaId="language"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <VocabularyContextPlay {...vocabularyState} startPractice={startPractice} />
       </GameIntroLayout>
     );

@@ -14,7 +14,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
 import puzzleMatchBackgroundImage from '@/assets/images/puzzle/puzzle-match-background.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './PuzzleMatchShared.styles';
@@ -37,8 +40,8 @@ type DropTargetRect = {
 };
 
 const KOREAN_TEXT = {
-  area: '문제 해결',
-  description: '빈칸에 맞는 조각을 골라요.',
+  area: '',
+  description: '',
   dragHint: '알맞은 조각을 빈칸으로 끌어다 놓아요.',
   guideTarget: '빈칸',
   instruction: '빈칸에 알맞은 조각을 찾아요.',
@@ -213,12 +216,18 @@ function PuzzleMatchIntroSection({
             disabled={isPreparingAssets}
             onPress={onStartPractice}
             style={({ pressed }) => [
-              styles.secondaryButton,
+              styles.arrowButton,
               isPreparingAssets && styles.startButtonDisabled,
               pressed && !isPreparingAssets && styles.buttonPressed,
             ]}
           >
-            <Text style={styles.secondaryButtonText}>연습문제</Text>
+            <Image
+              contentFit="contain"
+              pointerEvents="none"
+              source={leftArrowImage}
+              style={styles.arrowButtonImage}
+            />
+            <Text style={styles.arrowButtonLabel}>연습문제</Text>
           </Pressable>
         ) : null}
         <Pressable
@@ -228,12 +237,18 @@ function PuzzleMatchIntroSection({
           disabled={isPreparingAssets}
           onPress={onStart}
           style={({ pressed }) => [
-            styles.startButton,
+            styles.arrowButton,
             isPreparingAssets && styles.startButtonDisabled,
             pressed && !isPreparingAssets && styles.buttonPressed,
           ]}
         >
-          <Text style={styles.startButtonText}>
+          <Image
+            contentFit="contain"
+            pointerEvents="none"
+            source={rightArrowImage}
+            style={styles.arrowButtonImage}
+          />
+          <Text style={styles.arrowButtonLabel}>
             {isPreparingAssets ? '준비 중...' : KOREAN_TEXT.start}
           </Text>
         </Pressable>
@@ -250,6 +265,12 @@ type PuzzleMatchMiniGuideProps = {
 function PuzzleMatchMiniGuide({ boardImage, optionImage }: PuzzleMatchMiniGuideProps) {
   return (
     <View style={styles.guideWrap}>
+      <Image
+        contentFit="cover"
+        pointerEvents="none"
+        source={introIvoryPaperTextureImage}
+        style={styles.guideWrapBackground}
+      />
       <View style={styles.guideStep}>
         <View style={styles.guideBoardThumb}>
           <Image

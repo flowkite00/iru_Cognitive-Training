@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 
+import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -26,7 +27,12 @@ function PuzzleMatchGameContent() {
 
   if (puzzleMatchState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="puzzle-match" areaId="problem-solving">
+      <GameIntroLayout
+        activeGameId="puzzle-match"
+        areaId="problem-solving"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <PuzzleMatchPlay {...puzzleMatchState} startPractice={startPractice} />
       </GameIntroLayout>
     );
