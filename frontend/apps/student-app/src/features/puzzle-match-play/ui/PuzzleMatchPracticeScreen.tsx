@@ -5,7 +5,7 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -18,6 +18,7 @@ import puzzleOption4Image from '@/assets/images/puzzle/퍼즐형 3단계 20번 �
 import puzzleCorrectAudio from '@/assets/sounds/practice/puzzle-match/correct.mp3';
 import puzzleGuideAudio from '@/assets/sounds/practice/puzzle-match/guide.mp3';
 import puzzleWrongAudio from '@/assets/sounds/practice/puzzle-match/wrong.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { PuzzleMatchPlay } from './PuzzleMatchPlay';
@@ -74,6 +75,17 @@ export function PuzzleMatchPracticeScreen() {
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
 
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+        instructionAudioPlayerRef.current = null;
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+        feedbackAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
+
   const correctOption = useMemo(
     () => PRACTICE_PROBLEM.options.find((option) => option.choiceId === CORRECT_CHOICE_ID),
     [],
@@ -81,6 +93,10 @@ export function PuzzleMatchPracticeScreen() {
   const isInteractionLocked = phase !== 'question' || !isInstructionComplete;
 
   const returnToGame = useCallback(() => {
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+    instructionAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     router.replace(PUZZLE_MATCH_GAME_ROUTE);
   }, []);
 
@@ -138,7 +154,7 @@ export function PuzzleMatchPracticeScreen() {
   );
 
   useEffect(() => {
-    instructionAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
     if (phase !== 'question') {
@@ -197,12 +213,12 @@ export function PuzzleMatchPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [phase]);
 
   useEffect(() => {
-    feedbackAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
     feedbackAudioPlayerRef.current = null;
 
     if (phase !== 'feedback' || !feedback) {
@@ -261,7 +277,7 @@ export function PuzzleMatchPracticeScreen() {
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [feedback, phase]);
 
@@ -277,6 +293,7 @@ export function PuzzleMatchPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
@@ -286,14 +303,17 @@ export function PuzzleMatchPracticeScreen() {
           handleOptionSelect={handleOptionSelect}
           introOptionImages={PRACTICE_PROBLEM.options.slice(0, 2).map((option) => option.image)}
           isInteractionLocked={isInteractionLocked}
+          isPaused={false}
           isPreparingAssets={false}
           isSessionComplete={false}
           layoutTimer={{
             question: { durationMs: null, isRunning: false, resetKey: 'practice-puzzle-question' },
             total: { durationMs: null, isRunning: false, resetKey: 'practice-puzzle-total' },
           }}
+          pauseGame={() => undefined}
           phase="play"
           remainingQuestionCount={1}
+          resumeGame={() => undefined}
           selectedChoiceId={selectedChoiceId}
           showInstruction={false}
           startGame={restartPractice}

@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Pressable, Text, View } from 'react-native';
@@ -8,11 +8,6 @@ import type { ViewStyle } from 'react-native';
 import leftEarImage from '@/assets/images/ear_l.png';
 import rightEarImage from '@/assets/images/ear_r.png';
 import noseImage from '@/assets/images/nose.png';
-import {
-  ONBOARDING_STAGE_HEIGHT,
-  ONBOARDING_STAGE_WIDTH,
-  ResponsiveStage,
-} from '@/src/shared/ui';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage/model/preloadMainPageAssets';
 
 import { styles } from './FaceRecognitionScreen.styles';
@@ -20,9 +15,11 @@ import {
   MediaPipeCameraPreview,
   type CameraPreviewRotationDegrees,
 } from './MediaPipeCameraPreview';
+import { preloadTrainingGameRouteAssets } from '../model/preloadTrainingGameAssets';
 import { useFaceRecognitionGate } from '../model/useFaceRecognitionGate';
 
 const NEXT_ROUTE = '/main' as Href;
+const GAME_ROUTE_PREFIX = '/games/';
 const DEFAULT_REMAINING_SECONDS = 4;
 const DEFAULT_STATUS_TEXT = '얼굴을 화면에 맞춰주세요.';
 
@@ -36,6 +33,7 @@ type FaceGuideState = {
 };
 
 export function FaceRecognitionScreen() {
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
   const [cameraStatusText, setCameraStatusText] = useState(DEFAULT_STATUS_TEXT);
   const [isEnteringMainPage, setIsEnteringMainPage] = useState(false);
   const [previewRotationDegrees, setPreviewRotationDegrees] =
@@ -48,9 +46,11 @@ export function FaceRecognitionScreen() {
     remainingSeconds: DEFAULT_REMAINING_SECONDS,
     size: 370,
   });
-  const { recognizeFace, status } = useFaceRecognitionGate({
+  const { completeFaceRecognition, recognizeFace, status } = useFaceRecognitionGate({
     onCompleted: () => undefined,
   });
+  const nextRoute = useMemo(() => toFaceCheckReturnRoute(returnTo), [returnTo]);
+  const isRecognized = status === 'recognized';
   useEffect(() => {
     void preloadMainPageAssets();
   }, []);
@@ -61,9 +61,17 @@ export function FaceRecognitionScreen() {
     }
 
     setIsEnteringMainPage(true);
-    await preloadMainPageAssets();
-    router.replace(NEXT_ROUTE);
-  }, [isEnteringMainPage]);
+    if (!isRecognized) {
+      completeFaceRecognition();
+    }
+
+    if (nextRoute === NEXT_ROUTE) {
+      await preloadMainPageAssets();
+    } else {
+      await preloadTrainingGameRouteAssets(String(nextRoute));
+    }
+    router.replace(nextRoute);
+  }, [completeFaceRecognition, isEnteringMainPage, isRecognized, nextRoute]);
   const handleRotatePreview = useCallback(() => {
     setPreviewRotationDegrees((currentDegrees) => {
       switch (currentDegrees) {
@@ -79,7 +87,6 @@ export function FaceRecognitionScreen() {
     });
   }, []);
 
-  const isRecognized = status === 'recognized';
   const displayRotationDegrees = previewRotationDegrees === 0 ? 0 : 360 - previewRotationDegrees;
   const guideLayout = useMemo(() => {
     const size = faceGuide.size;
@@ -133,11 +140,7 @@ export function FaceRecognitionScreen() {
 
   return (
     <View style={styles.screen}>
-      <ResponsiveStage
-        height={ONBOARDING_STAGE_HEIGHT}
-        stageStyle={styles.stage}
-        width={ONBOARDING_STAGE_WIDTH}
-      >
+      <View style={styles.stage}>
         <View style={styles.cameraPreview}>
           <MediaPipeCameraPreview
             isRecognized={isRecognized}
@@ -161,6 +164,19 @@ export function FaceRecognitionScreen() {
           >
             <Feather color="#ffffff" name="rotate-ccw" size={25} />
             <Text style={styles.rotateButtonText}>회전 {displayRotationDegrees}°</Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityLabel="Skip face check"
+            accessibilityRole="button"
+            disabled={isEnteringMainPage}
+            onPress={handleConfirm}
+            style={({ pressed }) => [
+              styles.skipButton,
+              pressed && !isEnteringMainPage && styles.skipButtonPressed,
+            ]}
+          >
+            <Text style={styles.skipButtonText}>Skip</Text>
           </Pressable>
 
           <View style={styles.starLeft}>
@@ -243,7 +259,15 @@ export function FaceRecognitionScreen() {
             </View>
           </View>
         </Modal>
-      </ResponsiveStage>
+      </View>
     </View>
   );
+}
+
+function toFaceCheckReturnRoute(returnTo: string | undefined): Href {
+  if (returnTo?.startsWith(GAME_ROUTE_PREFIX)) {
+    return returnTo as Href;
+  }
+
+  return NEXT_ROUTE;
 }

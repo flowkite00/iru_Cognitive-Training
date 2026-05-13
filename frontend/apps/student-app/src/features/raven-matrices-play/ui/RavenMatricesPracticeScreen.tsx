@@ -5,7 +5,7 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -18,6 +18,7 @@ import ravenOption4Image from '@/assets/images/raven/raven_lv3_q20_option_4.png'
 import ravenCorrectAudio from '@/assets/sounds/practice/raven-matrices/correct.mp3';
 import ravenGuideAudio from '@/assets/sounds/practice/raven-matrices/guide.mp3';
 import ravenWrongAudio from '@/assets/sounds/practice/raven-matrices/wrong.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { RavenMatricesPlay } from './RavenMatricesPlay';
@@ -77,6 +78,17 @@ export function RavenMatricesPracticeScreen() {
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
 
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+        instructionAudioPlayerRef.current = null;
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+        feedbackAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
+
   const correctOption = useMemo(
     () => PRACTICE_PROBLEM.options.find((option) => option.choiceId === CORRECT_CHOICE_ID),
     [],
@@ -84,6 +96,10 @@ export function RavenMatricesPracticeScreen() {
   const isInteractionLocked = phase !== 'question' || !isInstructionComplete;
 
   const returnToGame = useCallback(() => {
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+    instructionAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     router.replace(RAVEN_MATRICES_GAME_ROUTE);
   }, []);
 
@@ -140,7 +156,7 @@ export function RavenMatricesPracticeScreen() {
   );
 
   useEffect(() => {
-    instructionAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
     if (phase !== 'question' || isInstructionComplete) {
@@ -185,12 +201,12 @@ export function RavenMatricesPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [isInstructionComplete, phase]);
 
   useEffect(() => {
-    feedbackAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
     feedbackAudioPlayerRef.current = null;
 
     if (phase !== 'feedback' || !feedback) {
@@ -235,7 +251,7 @@ export function RavenMatricesPracticeScreen() {
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [feedback, phase]);
 
@@ -250,6 +266,7 @@ export function RavenMatricesPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
@@ -259,15 +276,18 @@ export function RavenMatricesPracticeScreen() {
           handleOptionSelect={handleOptionSelect}
           introOptionImages={PRACTICE_PROBLEM.options.slice(0, 2).map((option) => option.image)}
           isInteractionLocked={isInteractionLocked}
+          isPaused={false}
           isPreparingAssets={false}
           isSessionComplete={false}
           layoutTimer={{
             question: { durationMs: null, isRunning: false, resetKey: 'practice-raven-question' },
             total: { durationMs: null, isRunning: false, resetKey: 'practice-raven-total' },
           }}
+          pauseGame={() => undefined}
           phase="play"
           placedChoiceId={placedChoiceId}
           remainingQuestionCount={1}
+          resumeGame={() => undefined}
           showInstruction={false}
           startGame={restartPractice}
         />

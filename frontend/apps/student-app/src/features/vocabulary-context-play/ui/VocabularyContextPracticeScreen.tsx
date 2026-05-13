@@ -5,7 +5,7 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ImageBackground, Pressable, Text, View } from 'react-native';
@@ -14,6 +14,7 @@ import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context
 import vocabularyCorrectAudio from '@/assets/sounds/practice/vocabulary-context/correct.mp3';
 import vocabularyGuideAudio from '@/assets/sounds/practice/vocabulary-context/guide.mp3';
 import vocabularyWrongAudio from '@/assets/sounds/practice/vocabulary-context/wrong.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -91,6 +92,19 @@ export function VocabularyContextPracticeScreen() {
   );
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
 
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        instructionAudioSubscriptionRef.current?.remove();
+        instructionAudioSubscriptionRef.current = null;
+        stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+        instructionAudioPlayerRef.current = null;
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+        feedbackAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
+
   const currentQuestion = PRACTICE_QUESTIONS[questionIndex] ?? null;
   const isInstructionComplete =
     currentQuestion?.instructionAudio == null ||
@@ -100,6 +114,12 @@ export function VocabularyContextPracticeScreen() {
   const isLastQuestion = questionIndex + 1 >= PRACTICE_QUESTIONS.length;
 
   const returnToGame = useCallback(() => {
+    instructionAudioSubscriptionRef.current?.remove();
+    instructionAudioSubscriptionRef.current = null;
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+    instructionAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     router.replace(VOCABULARY_CONTEXT_GAME_ROUTE);
   }, []);
 
@@ -160,7 +180,7 @@ export function VocabularyContextPracticeScreen() {
   useEffect(() => {
     instructionAudioSubscriptionRef.current?.remove();
     instructionAudioSubscriptionRef.current = null;
-    instructionAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
     if (phase !== 'question' || !currentQuestion || !currentQuestion.instructionAudio) {
@@ -208,12 +228,12 @@ export function VocabularyContextPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [currentQuestion, phase, questionIndex]);
 
   useEffect(() => {
-    feedbackAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
     feedbackAudioPlayerRef.current = null;
 
     if (phase !== 'feedback' || !feedback?.audio) {
@@ -257,7 +277,7 @@ export function VocabularyContextPracticeScreen() {
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [feedback?.audio, phase]);
 
@@ -271,6 +291,7 @@ export function VocabularyContextPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       <ImageBackground

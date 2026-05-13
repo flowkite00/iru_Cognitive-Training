@@ -55,7 +55,7 @@ export function TeacherHomeRoute() {
 
   return (
     <RouteSuspense>
-      <OverallStatisticsPage onBackToLogin={logout} />
+      <OverallStatisticsPage onBackToLogin={logout} profileName={session.user.loginId} />
     </RouteSuspense>
   );
 }

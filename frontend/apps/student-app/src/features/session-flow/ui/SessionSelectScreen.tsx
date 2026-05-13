@@ -12,6 +12,7 @@ import {
 
 import { styles } from './SessionSelectScreen.styles';
 import { isChildNotFoundError, startTrainingSession } from '../api';
+import { preloadAssignedTrainingGameAssets } from '../model/preloadTrainingGameAssets';
 import {
   clearSessionFlow,
   getAgeSession,
@@ -107,7 +108,7 @@ const SESSION_OPTIONS: SessionOption[] = [
   },
 ];
 
-const NEXT_ROUTE = '/face-check' as Href;
+const NEXT_ROUTE = '/reward' as Href;
 const SCREEN_TEXT = {
   errorMissingChild: '아동 정보가 없어요.',
   errorStartSession: '세션을 시작하지 못했어요.',
@@ -146,6 +147,7 @@ export function SessionSelectScreen() {
         ageSession.childId,
       );
       saveLearningSessionSelection(selectedSession.id, backendSession);
+      void preloadAssignedTrainingGameAssets(backendSession.games);
       router.replace(NEXT_ROUTE);
     } catch (error) {
       if (isChildNotFoundError(error)) {

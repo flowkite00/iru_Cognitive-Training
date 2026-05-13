@@ -3,7 +3,6 @@ import type { ImageSourcePropType } from 'react-native';
 
 import puzzleIntroBoardImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 문제.png';
 import puzzleIntroOptionAnswerImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 선택지1(정답).png';
-import puzzleIntroOptionImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 선택지2.png';
 import { readBackendImageChoiceProblems } from '@/src/features/session-flow/model/imageChoicePayload';
 import { getBackendTrainingGameLevels } from '@/src/features/session-flow/model/store';
 import { useBackendImageChoiceGame } from '@/src/features/session-flow/model/useBackendImageChoiceGame';
@@ -19,7 +18,6 @@ const OPTION_SCALE = 1;
 const INTRO_BOARD_IMAGE = puzzleIntroBoardImage as ImageSourcePropType;
 const INTRO_OPTION_IMAGES = [
   puzzleIntroOptionAnswerImage,
-  puzzleIntroOptionImage,
 ] as readonly ImageSourcePropType[];
 
 export type UsePuzzleMatchPlayResult = {
@@ -28,11 +26,14 @@ export type UsePuzzleMatchPlayResult = {
   handleOptionSelect: (option: PuzzleMatchOption) => void;
   introOptionImages: readonly ImageSourcePropType[];
   isInteractionLocked: boolean;
+  isPaused: boolean;
   isPreparingAssets: boolean;
   isSessionComplete: boolean;
   layoutTimer: GameLayoutTimerStatePair;
+  pauseGame: () => void;
   phase: PuzzleMatchPhase;
   remainingQuestionCount: number;
+  resumeGame: () => void;
   selectedChoiceId: number | null;
   startGame: () => void;
 };

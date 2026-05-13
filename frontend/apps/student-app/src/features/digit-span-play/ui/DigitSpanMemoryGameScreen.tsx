@@ -2,7 +2,9 @@ import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
+import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { DigitSpanMemoryPlay } from './DigitSpanMemoryPlay';
@@ -24,16 +26,38 @@ function DigitSpanMemoryGameContent() {
     router.push(DIGIT_SPAN_PRACTICE_ROUTE);
   }, []);
 
+  if (digitSpanState.stage === 'intro') {
+    return (
+      <GameIntroLayout
+        activeGameId="digit-span"
+        areaId="memory"
+        backgroundImage={backgroundImage}
+        frameless
+      >
+        <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />
+      </GameIntroLayout>
+    );
+  }
+
   return (
     <GameLayout
       activeGameId="digit-span"
       areaId="memory"
-      isAttentionMonitoringActive={
-        digitSpanState.stage !== 'intro' && digitSpanState.stage !== 'finished'
-      }
+      isAttentionMonitoringActive={!digitSpanState.isPaused && digitSpanState.stage !== 'finished'}
       isAreaComplete={digitSpanState.stage === 'finished'}
+      isPauseBackdropActive={digitSpanState.isPaused}
+      onPausePress={digitSpanState.pauseGame}
+      onResumePress={digitSpanState.resumeGame}
       questionTimer={digitSpanState.layoutTimer.question}
       remainingQuestionCount={digitSpanState.remainingCount}
+      showPauseButton={
+        !digitSpanState.isPaused &&
+        digitSpanState.stage === 'playing' &&
+        digitSpanState.isInputReady &&
+        digitSpanState.outcome === null
+      }
+      showTimer={false}
+      softenChrome
       totalTimer={digitSpanState.layoutTimer.total}
     >
       <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />

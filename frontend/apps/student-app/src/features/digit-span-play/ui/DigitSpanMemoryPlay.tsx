@@ -1,7 +1,12 @@
+import { Image } from 'expo-image';
 import { useCallback, useMemo, useState } from 'react';
 import { ImageBackground, LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 
 import digitSpanBackgroundImage from '@/assets/images/digit-span/digit-span-background.png';
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './DigitSpanMemoryShared.styles';
 import type { GameMode } from '../model/types';
@@ -30,9 +35,9 @@ const MIN_UI_SCALE = 0.72;
 const MAX_UI_SCALE = 1.22;
 
 const INTRO_TEXT = {
-  area: '기억력',
-  title: '순서 거꾸로 말하기',
-  description: '들려주는 숫자를 순서대로 기억해서 누르고, 다음에는 거꾸로 눌러요.',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
+  title: '숫자 순서 기억하기',
+  description: '처음에는 순서대로, 다음에는 거꾸로 눌러요.',
   start: '시작하기',
 } as const;
 
@@ -95,19 +100,28 @@ export function DigitSpanMemoryPlay({
         onLayout={handleGameLayout}
         style={[styles.gameShell, responsiveStyles.gameShell]}
       >
+        <HiddenMountedImages sources={[digitSpanBackgroundImage]} />
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>{INTRO_TEXT.title}</Text>
           <Text style={styles.description}>{INTRO_TEXT.description}</Text>
+
+          <DigitIntroDemo />
 
           <View style={styles.introButtonRow}>
             {startPractice ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={startPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
               >
-                <Text style={styles.secondaryButtonText}>연습문제</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>연습문제</Text>
               </Pressable>
             ) : null}
             <Pressable
@@ -115,17 +129,68 @@ export function DigitSpanMemoryPlay({
               accessibilityRole="button"
               onPress={startGame}
               style={({ pressed }) => [
-                styles.startButton,
+                styles.arrowButton,
                 pressed && styles.buttonPressed,
               ]}
             >
-              <Text style={styles.startButtonText}>{INTRO_TEXT.start}</Text>
+              <Image
+                contentFit="contain"
+                pointerEvents="none"
+                source={rightArrowImage}
+                style={styles.arrowButtonImage}
+              />
+              <Text style={styles.arrowButtonLabel}>{INTRO_TEXT.start}</Text>
             </Pressable>
           </View>
         </View>
       </View>
-    );
-  }
+  );
+}
+
+function DigitIntroDemo() {
+  return (
+    <View style={styles.demoStack}>
+      <DigitDemoCard digits={[2, 5, 8]} step="1" title="순서대로" />
+      <DigitDemoCard digits={[8, 5, 2]} step="2" title="거꾸로" />
+    </View>
+  );
+}
+
+function DigitDemoCard({
+  digits,
+  step,
+  title,
+}: {
+  digits: readonly number[];
+  step: string;
+  title: string;
+}) {
+  return (
+    <View style={styles.demoCard}>
+      <Image
+        contentFit="cover"
+        pointerEvents="none"
+        source={introIvoryPaperTextureImage}
+        style={styles.demoCardBackground}
+      />
+      <View style={styles.demoCardHeader}>
+        <View style={styles.demoStepBadge}>
+          <Text style={styles.demoStepBadgeText}>{step}</Text>
+        </View>
+        <View>
+          <Text style={styles.demoStepTitle}>{title}</Text>
+        </View>
+      </View>
+      <View style={styles.demoNumberRow}>
+        {digits.map((digit) => (
+          <View key={`${title}-${digit}`} style={styles.demoCircle}>
+            <Text style={styles.demoCircleText}>{digit}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
   return (
     <View

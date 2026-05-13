@@ -6,7 +6,7 @@ import {
   type AudioStatus,
 } from 'expo-audio';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
@@ -19,6 +19,7 @@ import skyImage from '@/assets/images/go-nogo/sky.png';
 import wolfImage from '@/assets/images/go-nogo/wolf_idle.png';
 import rabbitGuideAudio from '@/assets/sounds/practice/go-no-go/rabbit-guide.mp3';
 import wolfGuideAudio from '@/assets/sounds/practice/go-no-go/wolf-guide.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -83,6 +84,17 @@ export function GoNoGoPracticeScreen() {
   const guideAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const guideAudioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
   const animalProgress = useMemo(() => new Animated.Value(0), []);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        guideAudioSubscriptionRef.current?.remove();
+        guideAudioSubscriptionRef.current = null;
+        stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
+        guideAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
 
   const currentTrial = PRACTICE_TRIALS[trialIndex] ?? null;
   const currentGuideAudioSource =
@@ -149,6 +161,10 @@ export function GoNoGoPracticeScreen() {
   }, [trialIndex]);
 
   const returnToGame = useCallback(() => {
+    guideAudioSubscriptionRef.current?.remove();
+    guideAudioSubscriptionRef.current = null;
+    stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
+    guideAudioPlayerRef.current = null;
     router.replace(GO_NO_GO_GAME_ROUTE);
   }, []);
 
@@ -205,7 +221,7 @@ export function GoNoGoPracticeScreen() {
   useEffect(() => {
     guideAudioSubscriptionRef.current?.remove();
     guideAudioSubscriptionRef.current = null;
-    guideAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
     guideAudioPlayerRef.current = null;
 
     if (!currentTrial || phase !== 'stimulus') {
@@ -257,7 +273,7 @@ export function GoNoGoPracticeScreen() {
       if (guideAudioPlayerRef.current === player) {
         guideAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [currentGuideAudioSource, currentTrial, phase, trialIndex]);
 
@@ -271,6 +287,7 @@ export function GoNoGoPracticeScreen() {
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={undefined}
     >
       <View style={styles.container}>

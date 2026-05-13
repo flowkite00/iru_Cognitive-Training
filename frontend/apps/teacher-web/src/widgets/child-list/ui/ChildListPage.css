@@ -1,5 +1,9 @@
 .child-management-page {
-  padding-top: clamp(3.5rem, 6vw, 5.5rem);
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  justify-items: center;
+  padding-top: clamp(0.5rem, 1.5vw, 1rem);
 }
 
 .child-management-shell {
@@ -422,7 +426,7 @@
 
 @media (max-width: 480px) {
   .child-management-page {
-    padding-top: 1.25rem;
+    padding-top: 0.5rem;
   }
 
   .child-management-card {

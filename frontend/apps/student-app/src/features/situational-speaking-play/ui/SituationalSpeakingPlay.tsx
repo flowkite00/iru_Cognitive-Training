@@ -5,12 +5,17 @@ import {
   ImageBackground,
   LayoutChangeEvent,
   PanResponder,
-  Pressable,  Text,
+  Pressable,
+  Text,
   View,
   type PanResponderGestureState,
 } from 'react-native';
 
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
+import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 
 import { styles } from './SituationalSpeakingShared.styles';
@@ -53,10 +58,15 @@ const MIN_UI_SCALE = 0.68;
 const MAX_UI_SCALE = 1.16;
 
 const INTRO_TEXT = {
-  area: '언어',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
   title: '상황에 맞는 말하기',
-  description: '대화를 보고 알맞은 말을 골라 말풍선으로 옮겨보아요.',
+  description: '상황을 보고 어울리는 대답을 골라요.',
   start: '시작하기',
+} as const;
+
+const INTRO_DEMO = {
+  answer: '고마워.',
+  situation: '친구가 장난감을 빌려줬어요.',
 } as const;
 
 export function SituationalSpeakingPlay({
@@ -170,19 +180,28 @@ export function SituationalSpeakingPlay({
         ref={gameShellRef}
         style={[styles.gameShell, responsiveStyles.gameShell]}
       >
+        <HiddenMountedImages sources={[situationalSpeakingBackgroundImage]} />
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>{INTRO_TEXT.title}</Text>
           <Text style={styles.description}>{keepKoreanWordsTogether(INTRO_TEXT.description)}</Text>
+
+          <SituationalIntroDemo />
 
           <View style={styles.actionRow}>
             {startPractice ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={startPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
               >
-                <Text style={styles.secondaryButtonText}>연습문제</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>연습문제</Text>
               </Pressable>
             ) : null}
           <Pressable
@@ -192,12 +211,18 @@ export function SituationalSpeakingPlay({
             disabled={isPreparingAssets}
             onPress={startGame}
             style={({ pressed }) => [
-              styles.startButton,
+              styles.arrowButton,
               isPreparingAssets && styles.startButtonDisabled,
               pressed && !isPreparingAssets && styles.buttonPressed,
             ]}
           >
-            <Text style={styles.startButtonText}>
+            <Image
+              contentFit="contain"
+              pointerEvents="none"
+              source={rightArrowImage}
+              style={styles.arrowButtonImage}
+            />
+            <Text style={styles.arrowButtonLabel}>
               {isPreparingAssets ? '준비 중...' : INTRO_TEXT.start}
             </Text>
           </Pressable>
@@ -287,6 +312,33 @@ export function SituationalSpeakingPlay({
           </View>
         </View>
 
+      </View>
+    </View>
+  );
+}
+
+function SituationalIntroDemo() {
+  return (
+    <View style={styles.demoConversation}>
+      <View style={styles.demoSpeechBubble}>
+        <Image
+          contentFit="cover"
+          pointerEvents="none"
+          source={introIvoryPaperTextureImage}
+          style={styles.demoSpeechBubbleBackground}
+        />
+        <Text style={styles.demoSpeakerText}>A</Text>
+        <Text style={styles.demoSpeechText}>{keepKoreanWordsTogether(INTRO_DEMO.situation)}</Text>
+      </View>
+      <View style={[styles.demoSpeechBubble, styles.demoAnswerBubble]}>
+        <Image
+          contentFit="cover"
+          pointerEvents="none"
+          source={introIvoryPaperTextureImage}
+          style={styles.demoSpeechBubbleBackground}
+        />
+        <Text style={styles.demoSpeakerText}>B</Text>
+        <Text style={styles.demoSpeechText}>{INTRO_DEMO.answer}</Text>
       </View>
     </View>
   );

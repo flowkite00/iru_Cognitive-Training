@@ -5,7 +5,7 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -13,6 +13,7 @@ import hanoiBigToTargetAudio from '@/assets/sounds/practice/tower-of-hanoi/big-t
 import hanoiRuleGuideAudio from '@/assets/sounds/practice/tower-of-hanoi/rule-guide.mp3';
 import hanoiSmallToMiddleAudio from '@/assets/sounds/practice/tower-of-hanoi/small-to-middle.mp3';
 import hanoiSmallToTargetAudio from '@/assets/sounds/practice/tower-of-hanoi/small-to-target.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { TowerOfHanoiPlay } from './TowerOfHanoiPlay';
@@ -84,6 +85,17 @@ export function TowerOfHanoiPracticeScreen() {
   const guideAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const guideAudioSubscriptionRef = useRef<{ remove: () => void } | null>(null);
   const didAutoStartRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        guideAudioSubscriptionRef.current?.remove();
+        guideAudioSubscriptionRef.current = null;
+        stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
+        guideAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
   const hanoiState = useTowerOfHanoiPlay({
     config: PRACTICE_CONFIG,
     disableTimeLimit: true,
@@ -108,6 +120,10 @@ export function TowerOfHanoiPracticeScreen() {
     startGame();
   }, [startGame]);
   const returnToGame = useCallback(() => {
+    guideAudioSubscriptionRef.current?.remove();
+    guideAudioSubscriptionRef.current = null;
+    stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
+    guideAudioPlayerRef.current = null;
     router.replace(TOWER_OF_HANOI_GAME_ROUTE);
   }, []);
 
@@ -123,7 +139,7 @@ export function TowerOfHanoiPracticeScreen() {
   useEffect(() => {
     guideAudioSubscriptionRef.current?.remove();
     guideAudioSubscriptionRef.current = null;
-    guideAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
     guideAudioPlayerRef.current = null;
 
     if (hanoiState.phase !== 'playing' || !currentInstruction.audio) {
@@ -174,7 +190,7 @@ export function TowerOfHanoiPracticeScreen() {
       if (guideAudioPlayerRef.current === player) {
         guideAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [currentInstruction.audio, hanoiState.phase, instructionKey]);
 
@@ -189,6 +205,7 @@ export function TowerOfHanoiPracticeScreen() {
       questionTimer={hanoiState.layoutTimer.question}
       remainingQuestionCount={hanoiState.phase === 'timed-out' ? 1 : hanoiState.remainingCount}
       showTimer={false}
+      softenChrome
       totalTimer={hanoiState.layoutTimer.total}
     >
       <TowerOfHanoiPlay

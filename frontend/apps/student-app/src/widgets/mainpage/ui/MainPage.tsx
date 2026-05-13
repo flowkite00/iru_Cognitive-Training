@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
   ImageBackground,
+  ImageStyle,
   ImageSourcePropType,
   LayoutChangeEvent,
   Pressable,
@@ -22,16 +23,21 @@ import languageSignImage from '@/assets/images/mainpage/language.png';
 import memorySectionImage from '@/assets/images/mainpage/memory-section.png';
 import memorySignImage from '@/assets/images/mainpage/memory.png';
 import noBadgeImage from '@/assets/images/mainpage/no.png';
+import okBadgeImage from '@/assets/images/mainpage/ok.png';
 import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving-section.png';
 import problemSignImage from '@/assets/images/mainpage/problem.png';
 import sunImage from '@/assets/images/mainpage/sun.png';
 import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-game';
+import { resetCompletedRewardProgress } from '@/src/features/reward/model/rewardProgress';
+import { preloadTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
 import {
   getActiveTrainingAreaId,
   getAssignedTrainingGame,
+  getFaceRecognitionResult,
   getTrainingFlowState,
 } from '@/src/features/session-flow/model/store';
 import {
+  AssetLoadingOverlay,
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,
   ResponsiveStage,
@@ -47,7 +53,7 @@ type MainArea = {
   label: string;
   route: TrainingAreaRoute;
   signImage: ImageSourcePropType;
-  signStyle: StyleProp<ViewStyle>;
+  signStyle: StyleProp<ImageStyle>;
   style: StyleProp<ViewStyle>;
   buildingStyle: StyleProp<ViewStyle>;
 };
@@ -74,6 +80,13 @@ const LOCKED_AREA_MESSAGES: Record<TrainingAreaId, string> = {
   'problem-solving': '문제해결 놀이는 조금만 더 놀면 열릴 거예요.',
 };
 
+const COMPLETED_AREA_MESSAGES: Record<TrainingAreaId, string> = {
+  attention: '주의력 놀이는 이미 해결했어요~',
+  language: '언어 놀이는 이미 해결했어요~',
+  memory: '기억력 놀이는 이미 해결했어요~',
+  'problem-solving': '문제해결 놀이는 이미 해결했어요~',
+};
+
 const MAIN_PAGE_VISIBLE_IMAGE_IDS = [
   'background',
   'sun',
@@ -90,13 +103,24 @@ const MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_LOCKED_BADGE = [
   ...MAIN_PAGE_VISIBLE_IMAGE_IDS,
   'locked-badge',
 ] as const;
+const MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_COMPLETED_BADGE = [
+  ...MAIN_PAGE_VISIBLE_IMAGE_IDS,
+  'completed-badge',
+] as const;
+const MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_STATUS_BADGES = [
+  ...MAIN_PAGE_VISIBLE_IMAGE_IDS,
+  'locked-badge',
+  'completed-badge',
+] as const;
 
 export function MainPage() {
   const [areMainPageAssetsReady, setAreMainPageAssetsReady] = useState(false);
   const [loadedImageIds, setLoadedImageIds] = useState<Set<string>>(() => new Set());
   const [stageWidth, setStageWidth] = useState(0);
   const [, setFocusRevision] = useState(0);
+  const [isStartingGame, setIsStartingGame] = useState(false);
   const [lockedAreaMessage, setLockedAreaMessage] = useState<string | null>(null);
+  const isStartingGameRef = useRef(false);
   const sunFloat = useMemo(() => new Animated.Value(0), []);
   const activeAreaFloat = useMemo(() => new Animated.Value(0), []);
   const guideEntrance = useMemo(() => new Animated.Value(0), []);
@@ -104,6 +128,8 @@ export function MainPage() {
 
   useFocusEffect(
     useCallback(() => {
+      isStartingGameRef.current = false;
+      setIsStartingGame(false);
       setFocusRevision((revision) => revision + 1);
     }, []),
   );
@@ -115,11 +141,20 @@ export function MainPage() {
 
     return Boolean(flowState && activeAreaId !== area.id && !isCompleted);
   });
-  const requiredImageIds = hasLockedArea
-    ? MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_LOCKED_BADGE
-    : MAIN_PAGE_VISIBLE_IMAGE_IDS;
+  const hasCompletedArea = Boolean(flowState?.completedAreaIds.length);
+  const requiredImageIds =
+    hasLockedArea && hasCompletedArea
+      ? MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_STATUS_BADGES
+      : hasLockedArea
+        ? MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_LOCKED_BADGE
+        : hasCompletedArea
+          ? MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_COMPLETED_BADGE
+          : MAIN_PAGE_VISIBLE_IMAGE_IDS;
   const areVisibleImagesReady =
     areMainPageAssetsReady && requiredImageIds.every((imageId) => loadedImageIds.has(imageId));
+  const loadingMessage = isStartingGame
+    ? '게임을 준비하고 있어요. 잠시만 기다려주세요'
+    : '잠시만 기다려주세요';
   const encouragementMessage =
     SUN_ENCOURAGEMENT_MESSAGES[
       Math.min(flowState?.completedAreaIds.length ?? 0, SUN_ENCOURAGEMENT_MESSAGES.length - 1)
@@ -236,8 +271,18 @@ export function MainPage() {
   }, [flowState?.completedAt]);
 
   const handleAreaPress = (area: MainArea) => {
+    if (isStartingGameRef.current || isStartingGame) {
+      return;
+    }
+
     if (!flowState) {
+      resetCompletedRewardProgress();
       router.push({ pathname: area.route });
+      return;
+    }
+
+    if (flowState.completedAreaIds.includes(area.id)) {
+      setLockedAreaMessage(COMPLETED_AREA_MESSAGES[area.id]);
       return;
     }
 
@@ -253,6 +298,20 @@ export function MainPage() {
       return;
     }
 
+    if (!getFaceRecognitionResult()) {
+      isStartingGameRef.current = true;
+      setIsStartingGame(true);
+      void preloadTrainingGameAssets(area.id, assignedGame.id);
+      router.push({
+        pathname: '/face-check',
+        params: { returnTo: assignedGame.route },
+      });
+      return;
+    }
+
+    isStartingGameRef.current = true;
+    setIsStartingGame(true);
+    void preloadTrainingGameAssets(area.id, assignedGame.id);
     router.push({ pathname: assignedGame.route });
   };
 
@@ -277,7 +336,11 @@ export function MainPage() {
   }, []);
 
   if (!areMainPageAssetsReady) {
-    return <View style={styles.screen} />;
+    return (
+      <View style={styles.screen}>
+        <AssetLoadingOverlay />
+      </View>
+    );
   }
 
   return (
@@ -291,7 +354,6 @@ export function MainPage() {
         <ImageBackground
           onError={() => handleImageLoaded('background')}
           onLoad={() => handleImageLoaded('background')}
-          pointerEvents={areVisibleImagesReady ? 'auto' : 'none'}
           resizeMode="stretch"
           source={backgroundImage}
           style={[styles.map, !areVisibleImagesReady && styles.mapHidden]}
@@ -340,8 +402,8 @@ export function MainPage() {
               <Pressable
                 accessibilityLabel={area.accessibilityLabel}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: Boolean(flowState && isCompleted) }}
-                disabled={Boolean(flowState && isCompleted)}
+                accessibilityState={{ disabled: !areVisibleImagesReady || isStartingGame }}
+                disabled={!areVisibleImagesReady || isStartingGame}
                 key={area.id}
                 onPress={() => handleAreaPress(area)}
                 style={({ pressed }) => [
@@ -370,7 +432,11 @@ export function MainPage() {
                       onLoad={() => handleImageLoaded(`${area.id}-building`)}
                       priority="high"
                       source={area.image}
-                      style={[styles.buildingImage, isLocked && styles.buildingImageLocked]}
+                      style={[
+                        styles.buildingImage,
+                        isLocked && styles.buildingImageLocked,
+                        isCompleted && styles.buildingImageCompleted,
+                      ]}
                       transition={0}
                     />
                     {isLocked && (
@@ -394,9 +460,27 @@ export function MainPage() {
                     pointerEvents="none"
                     priority="high"
                     source={area.signImage}
-                    style={[styles.areaSign, area.signStyle, isLocked && styles.areaSignLocked]}
+                    style={[
+                      styles.areaSign,
+                      area.signStyle,
+                      isLocked && styles.areaSignLocked,
+                      isCompleted && styles.areaSignCompleted,
+                    ]}
                     transition={0}
                   />
+                  {isCompleted && (
+                    <Image
+                      cachePolicy="memory-disk"
+                      contentFit="contain"
+                      onError={() => handleImageLoaded('completed-badge')}
+                      onLoad={() => handleImageLoaded('completed-badge')}
+                      pointerEvents="none"
+                      priority="high"
+                      source={okBadgeImage}
+                      style={styles.areaCompletedBadge}
+                      transition={0}
+                    />
+                  )}
                   {isLocked && (
                     <Image
                       cachePolicy="memory-disk"
@@ -415,6 +499,9 @@ export function MainPage() {
           })}
         </ImageBackground>
       </ResponsiveStage>
+      {!areVisibleImagesReady || isStartingGame ? (
+        <AssetLoadingOverlay message={loadingMessage} />
+      ) : null}
     </View>
   );
 }

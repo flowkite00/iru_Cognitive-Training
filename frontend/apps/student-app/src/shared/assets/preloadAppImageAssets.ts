@@ -1,36 +1,21 @@
 import { Asset } from 'expo-asset';
-import { Image } from 'expo-image';
+import { Image as ExpoImage } from 'expo-image';
+import { Image as ReactNativeImage, type ImageSourcePropType } from 'react-native';
 
-export type StaticImageAsset = number | string;
+import leftEarImage from '@/assets/images/ear_l.png';
+import rightEarImage from '@/assets/images/ear_r.png';
+import noseImage from '@/assets/images/nose.png';
 
-type RequireContext = {
-  (id: string): { default?: unknown } | unknown;
-  keys: () => string[];
-};
+export type StaticImageAsset = ImageSourcePropType;
 
-declare const require: {
-  context: (directory: string, useSubdirectories: boolean, regExp: RegExp) => RequireContext;
-};
-
-const appImageContext = require.context('../../../assets/images', true, /\.(png|jpe?g|webp)$/);
-
-const APP_IMAGE_ASSETS = appImageContext
-  .keys()
-  .map((key) => normalizeImageModule(appImageContext(key)))
-  .filter((asset): asset is StaticImageAsset => asset != null);
-
-let preloadPromise: Promise<boolean> | null = null;
+const COMMON_APP_IMAGE_ASSETS: readonly StaticImageAsset[] = [
+  leftEarImage,
+  noseImage,
+  rightEarImage,
+];
 
 export function preloadAppImageAssets() {
-  if (!preloadPromise) {
-    preloadPromise = preloadImageAssets(APP_IMAGE_ASSETS).catch(() => {
-      preloadPromise = null;
-
-      return false;
-    });
-  }
-
-  return preloadPromise;
+  return preloadImageAssets(COMMON_APP_IMAGE_ASSETS);
 }
 
 export async function preloadImageAssets(assets: readonly StaticImageAsset[]) {
@@ -48,7 +33,12 @@ export async function preloadImageAssets(assets: readonly StaticImageAsset[]) {
     return true;
   }
 
-  await Promise.all(prefetchUris.map((uri) => Image.prefetch(uri, 'memory-disk').catch(() => false)));
+  await Promise.all(
+    prefetchUris.flatMap((uri) => [
+      ExpoImage.prefetch(uri, 'memory-disk').catch(() => false),
+      ReactNativeImage.prefetch(uri).catch(() => false),
+    ]),
+  );
 
   return true;
 }
@@ -58,20 +48,17 @@ async function resolveImageUri(asset: StaticImageAsset) {
     return asset;
   }
 
+  if (typeof asset === 'object' && asset != null && 'uri' in asset) {
+    return typeof asset.uri === 'string' ? asset.uri : null;
+  }
+
+  if (typeof asset !== 'number') {
+    return null;
+  }
+
   const imageAsset = Asset.fromModule(asset);
   await imageAsset.downloadAsync();
 
   return imageAsset.localUri ?? imageAsset.uri ?? null;
 }
 
-function normalizeImageModule(moduleValue: { default?: unknown } | unknown) {
-  const value =
-    moduleValue &&
-    typeof moduleValue === 'object' &&
-    'default' in moduleValue &&
-    moduleValue.default != null
-      ? moduleValue.default
-      : moduleValue;
-
-  return typeof value === 'number' || typeof value === 'string' ? value : null;
-}

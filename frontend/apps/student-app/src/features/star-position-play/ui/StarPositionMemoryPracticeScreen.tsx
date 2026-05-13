@@ -6,7 +6,7 @@ import {
   type AudioStatus,
 } from 'expo-audio';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -17,6 +17,7 @@ import starPositionCorrectAudio from '@/assets/sounds/practice/star-position/cor
 import starPositionMemorizeGuideAudio from '@/assets/sounds/practice/star-position/memorize-guide.mp3';
 import starPositionRecallGuideAudio from '@/assets/sounds/practice/star-position/recall-guide.mp3';
 import starPositionWrongAudio from '@/assets/sounds/practice/star-position/wrong.mp3';
+import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './StarPositionMemoryShared.styles';
@@ -69,6 +70,17 @@ export function StarPositionMemoryPracticeScreen() {
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
 
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+        instructionAudioPlayerRef.current = null;
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+        feedbackAudioPlayerRef.current = null;
+      };
+    }, []),
+  );
+
   const currentInstructionKey = useMemo<PracticeInstructionKey | null>(() => {
     if (phase === 'memorize' && !completedInstructionKeys.memorize) {
       return 'memorize';
@@ -107,6 +119,10 @@ export function StarPositionMemoryPracticeScreen() {
     phase === 'memorize' || phase === 'recall' || phase === 'feedback';
 
   const returnToGame = useCallback(() => {
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
+    instructionAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     router.replace(STAR_POSITION_GAME_ROUTE);
   }, []);
 
@@ -181,7 +197,7 @@ export function StarPositionMemoryPracticeScreen() {
   }, []);
 
   useEffect(() => {
-    instructionAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
     if (currentInstructionKey == null) {
@@ -230,7 +246,7 @@ export function StarPositionMemoryPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [completeInstruction, currentInstructionAudio, currentInstructionKey]);
 
@@ -256,7 +272,7 @@ export function StarPositionMemoryPracticeScreen() {
   }, [cueStep, isInstructionComplete, phase]);
 
   useEffect(() => {
-    feedbackAudioPlayerRef.current?.remove();
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
     feedbackAudioPlayerRef.current = null;
 
     if (phase !== 'feedback' || feedback?.audio == null) {
@@ -301,7 +317,7 @@ export function StarPositionMemoryPracticeScreen() {
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      player.remove();
+      stopAndRemoveAudioPlayer(player);
     };
   }, [feedback?.audio, phase]);
 
@@ -317,6 +333,7 @@ export function StarPositionMemoryPracticeScreen() {
       remainingQuestionCount={remainingCount}
       showTimer={false}
       skin="attention"
+      softenChrome
       totalTimer={undefined}
     >
       <View style={styles.gameShell}>

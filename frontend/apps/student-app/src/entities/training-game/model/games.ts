@@ -49,7 +49,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
         route: '/games/memory/star-position',
       },
       {
-        guideText: '들려준 숫자를 잘 기억해서 순서에 맞게 눌러요.',
+        guideText: '숫자를 잘 기억해서 순서에 맞게 눌러요.',
         id: 'digit-span',
         order: 3,
         title: '숫자 기억 순방향/역방향',
@@ -91,7 +91,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
     skin: 'problem-solving',
     games: [
       {
-        guideText: '작은 원반 위에 큰 원반을 올리지 않고 모두 옮겨요.',
+        guideText: '작은 원반 위에 큰 원반을 올리지 않고 옮겨요.',
         id: 'tower-of-hanoi',
         order: 1,
         title: '하노이탑',

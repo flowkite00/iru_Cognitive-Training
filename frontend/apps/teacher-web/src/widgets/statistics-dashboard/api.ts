@@ -37,7 +37,14 @@ export type TrainingSessionCalendarResponse = {
 
 export type TrainingSessionCalendarItem = {
   assignmentStatus: string | null;
-  calendarStatus: 'ASSIGNED' | 'COMPLETED_CENTER' | 'COMPLETED_HOME' | 'PROGRESSING' | string;
+  calendarStatus:
+    | 'CENTER_ASSIGNED'
+    | 'CENTER_COMPLETED'
+    | 'CENTER_PROGRESSING'
+    | 'HOME_ASSIGNED'
+    | 'HOME_COMPLETED'
+    | 'HOME_PROGRESSING'
+    | string;
   createdAt: string | null;
   dueAt: string | null;
   endedAt: string | null;
