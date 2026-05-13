@@ -8,14 +8,11 @@ import {
   Search,
   ShieldCheck,
   Trash2,
-  X,
 } from 'lucide-react';
-import type { FormEvent } from 'react';
 
 import type {
   ChildFormValues,
   ChildProfile,
-  ChildTemporarySerialValues,
 } from '@/entities/student';
 import { formatProfileDate } from '@/entities/student';
 import {
@@ -35,11 +32,8 @@ type ChildListPageProps = {
   formValues: ChildFormValues;
   isLoading: boolean;
   isModalOpen: boolean;
-  isSerialModalOpen: boolean;
   onChangeForm: (field: keyof ChildFormValues, value: string) => void;
-  onChangeSerialForm: (field: keyof ChildTemporarySerialValues, value: string) => void;
   onCloseModal: () => void;
-  onCloseSerialModal: () => void;
   onCreateChild: () => void;
   onDeleteSerial: (childId: string) => void;
   onEditChild: (child: ChildProfile) => void;
@@ -47,113 +41,10 @@ type ChildListPageProps = {
   onOpenSerialModal: (child: ChildProfile) => void;
   onSearchChange: (value: string) => void;
   onSelectChild: (childId: string) => void;
-  onSubmitSerial: () => void;
   onSubmitChild: () => void;
   profiles: ChildProfile[];
   searchTerm: string;
-  serialFormChildName: string;
-  serialFormValues: ChildTemporarySerialValues;
 };
-
-type TemporarySerialModalProps = {
-  childName: string;
-  onChange: (field: keyof ChildTemporarySerialValues, value: string) => void;
-  onClose: () => void;
-  onSubmit: () => void;
-  values: ChildTemporarySerialValues;
-};
-
-function TemporarySerialModal({
-  childName,
-  onChange,
-  onClose,
-  onSubmit,
-  values,
-}: TemporarySerialModalProps) {
-  const dateRange = getTemporarySerialDateRange();
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    onSubmit();
-  };
-
-  return (
-    <div className="child-modal-backdrop" role="presentation">
-      <section
-        aria-labelledby="temporary-serial-modal-title"
-        aria-modal="true"
-        className="temporary-serial-modal"
-        role="dialog"
-      >
-        <header className="temporary-serial-modal__header">
-          <div>
-            <p className="temporary-serial-modal__eyebrow">임시 시리얼 발급</p>
-            <h2 id="temporary-serial-modal-title">
-              {childName ? `${childName} 임시 시리얼 설정` : '임시 시리얼 설정'}
-            </h2>
-          </div>
-          <ShadButton
-            aria-label="모달 닫기"
-            className="temporary-serial-modal__close"
-            onClick={onClose}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <X aria-hidden="true" />
-          </ShadButton>
-        </header>
-
-        <form className="temporary-serial-modal__body" onSubmit={handleSubmit}>
-          <div className="temporary-serial-settings-box">
-            <label className="temporary-serial-field">
-              <span>유효기간</span>
-              <input
-                autoFocus
-                max={dateRange.max}
-                min={dateRange.min}
-                onChange={(event) => onChange('serialValidUntil', event.target.value)}
-                required
-                type="date"
-                value={values.serialValidUntil}
-              />
-            </label>
-          </div>
-
-          <footer className="temporary-serial-modal__actions">
-            <ShadButton onClick={onClose} type="button" variant="outline">
-              취소
-            </ShadButton>
-            <ShadButton type="submit">저장</ShadButton>
-          </footer>
-        </form>
-      </section>
-    </div>
-  );
-}
-
-function getTemporarySerialDateRange() {
-  const today = new Date();
-
-  return {
-    max: formatDateInput(addDays(today, 3)),
-    min: formatDateInput(addDays(today, 1)),
-  };
-}
-
-function addDays(value: Date, days: number) {
-  const nextDate = new Date(value.getFullYear(), value.getMonth(), value.getDate());
-  nextDate.setDate(nextDate.getDate() + days);
-  return nextDate;
-}
-
-function formatDateInput(value: Date) {
-  const year = value.getFullYear();
-  const month = String(value.getMonth() + 1).padStart(2, '0');
-  const date = String(value.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${date}`;
-}
 
 export function ChildListPage({
   errorMessage,
@@ -162,11 +53,8 @@ export function ChildListPage({
   formValues,
   isLoading,
   isModalOpen,
-  isSerialModalOpen,
   onChangeForm,
-  onChangeSerialForm,
   onCloseModal,
-  onCloseSerialModal,
   onCreateChild,
   onDeleteSerial,
   onEditChild,
@@ -174,12 +62,9 @@ export function ChildListPage({
   onOpenSerialModal,
   onSearchChange,
   onSelectChild,
-  onSubmitSerial,
   onSubmitChild,
   profiles,
   searchTerm,
-  serialFormChildName,
-  serialFormValues,
 }: ChildListPageProps) {
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const filteredProfiles = profiles.filter((profile) => {
@@ -369,15 +254,6 @@ export function ChildListPage({
         />
       ) : null}
 
-      {isSerialModalOpen ? (
-        <TemporarySerialModal
-          childName={serialFormChildName}
-          onChange={onChangeSerialForm}
-          onClose={onCloseSerialModal}
-          onSubmit={onSubmitSerial}
-          values={serialFormValues}
-        />
-      ) : null}
     </section>
   );
 }

@@ -301,103 +301,6 @@
   color: #8f1d14;
 }
 
-.temporary-serial-modal {
-  display: grid;
-  width: min(36rem, 100%);
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: 0 28px 72px rgb(25 25 25 / 0.18);
-}
-
-.temporary-serial-modal__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.temporary-serial-modal__eyebrow {
-  margin: 0 0 0.25rem;
-  color: var(--accent);
-  font-size: 0.78rem;
-  font-weight: 800;
-}
-
-.temporary-serial-modal h2 {
-  margin: 0;
-  color: var(--text-h);
-  font-size: 1.25rem;
-  font-weight: 800;
-}
-
-.temporary-serial-modal__close {
-  flex: 0 0 auto;
-}
-
-.temporary-serial-modal__body {
-  display: grid;
-  min-width: 0;
-  gap: 1rem;
-  padding: 1.5rem;
-}
-
-.temporary-serial-settings-box {
-  display: grid;
-  min-width: 0;
-  justify-items: center;
-  gap: 1rem;
-  padding: clamp(1.25rem, 4vw, 2rem);
-  border: 1.5px solid var(--border-strong);
-  border-radius: 14px;
-  background: var(--bg);
-}
-
-.temporary-serial-field {
-  display: grid;
-  width: min(22rem, 100%);
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 0.8fr);
-  align-items: center;
-  gap: 0.75rem;
-  color: var(--text-h);
-  font-size: 0.95rem;
-  font-weight: 800;
-}
-
-.temporary-serial-field span {
-  text-align: right;
-}
-
-.temporary-serial-field input {
-  width: 100%;
-  min-width: 0;
-  height: 2.35rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text-h);
-  font: inherit;
-  font-weight: 700;
-  outline: 0;
-  padding: 0 0.65rem;
-}
-
-.temporary-serial-field input:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgb(216 170 54 / 0.24);
-}
-
-.temporary-serial-modal__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
 .child-empty-state {
   padding: 2rem;
   border: 1px dashed var(--border-strong);
@@ -457,28 +360,8 @@
     grid-template-columns: 1fr;
   }
 
-  .temporary-serial-modal__header,
-  .temporary-serial-modal__body {
-    padding: 1rem;
-  }
-
-  .temporary-serial-field {
-    grid-template-columns: 1fr;
-    gap: 0.45rem;
-  }
-
-  .temporary-serial-field span {
-    text-align: left;
-  }
-
-  .temporary-serial-modal__actions {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-
   .child-detail-actions button,
-  .child-create-button,
-  .temporary-serial-modal__actions button {
+  .child-create-button {
     width: 100%;
   }
 }

@@ -300,6 +300,7 @@ export function useChildManagement() {
     openChildList: () => setIsChildListOpen(true),
     selectedChildApiId,
     selectedChildName,
+    selectedChildProfile: selectedChild ?? null,
   };
 }
 
