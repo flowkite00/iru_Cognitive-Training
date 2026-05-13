@@ -35,13 +35,40 @@ public final class CounselorAiAnalysisDtos {
             List<AiReportItemResponse> repeatedMistakes,
             List<AiReportItemResponse> nextSessionSuggestion,
             List<AiReportItemResponse> cautions,
-            List<String> facts
+            List<String> facts,
+            String source,
+            List<GameAnalysisResponse> gameAnalyses
     ) {
     }
 
     public record AiReportItemResponse(
             String title,
             String detail,
+            String evidence
+    ) {
+    }
+
+    public record GameAnalysisResponse(
+            Long sessionGameId,
+            Long domainId,
+            String domainName,
+            Long gameId,
+            String gameName,
+            Integer difficultyLevel,
+            Integer problemCount,
+            Integer correctCount,
+            Integer wrongCount,
+            Double accuracyPercent,
+            Double avgDurationMs,
+            Integer answerChangeCount,
+            Integer tooFastWrongCount,
+            Double avgFocusScore,
+            Double focusedRatio,
+            Double awayRatio,
+            Double drowsyRatio,
+            String observation,
+            String concern,
+            String recommendation,
             String evidence
     ) {
     }
