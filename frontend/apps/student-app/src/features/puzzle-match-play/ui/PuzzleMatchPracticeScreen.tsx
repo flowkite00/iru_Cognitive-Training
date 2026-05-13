@@ -7,7 +7,7 @@ import {
 } from 'expo-audio';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import puzzleBoardImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 문제.png';
@@ -40,7 +40,6 @@ type PracticeFeedback = {
 };
 
 const PUZZLE_MATCH_GAME_ROUTE = '/games/problem-solving/puzzle-match' as Href;
-const CORRECT_CHOICE_ID = 1;
 const INSTRUCTION_AUDIO_FALLBACK_MS = 6000;
 const PRACTICE_PROBLEM: PuzzleMatchProblem = {
   answerTimeMs: 0,
@@ -89,10 +88,6 @@ export function PuzzleMatchPracticeScreen() {
     }, []),
   );
 
-  const correctOption = useMemo(
-    () => PRACTICE_PROBLEM.options.find((option) => option.choiceId === CORRECT_CHOICE_ID),
-    [],
-  );
   const isInteractionLocked = phase !== 'question' || !isInstructionComplete;
 
   const returnToGame = useCallback(() => {
@@ -143,7 +138,7 @@ export function PuzzleMatchPracticeScreen() {
         return;
       }
 
-      setSelectedChoiceId(correctOption?.choiceId ?? null);
+      setSelectedChoiceId(option.choiceId);
       setFeedback({
         audio: PRACTICE_WRONG_FEEDBACK_AUDIO,
         isCorrect: false,
@@ -153,7 +148,7 @@ export function PuzzleMatchPracticeScreen() {
       setIsFeedbackAudioComplete(false);
       setPhase('feedback');
     },
-    [correctOption?.choiceId, isInteractionLocked],
+    [isInteractionLocked],
   );
 
   useEffect(() => {

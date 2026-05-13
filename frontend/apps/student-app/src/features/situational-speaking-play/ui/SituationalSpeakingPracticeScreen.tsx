@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   ImageBackground,
+  LayoutChangeEvent,
   PanResponder,
   Pressable,
   Text,
@@ -36,6 +37,7 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
+import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './SituationalSpeakingShared.styles';
@@ -75,6 +77,7 @@ type DropTargetRect = {
 type PracticeDraggableChoiceProps = {
   choice: PracticeChoice;
   disabled: boolean;
+  dragScale: number;
   index: number;
   isSelected: boolean;
   onDrop: (choice: PracticeChoice, gestureState: PanResponderGestureState) => void;
@@ -205,11 +208,13 @@ export function SituationalSpeakingPracticeScreen() {
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
   const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
   const [isDropTargetActive, setIsDropTargetActive] = useState(false);
+  const [dragScale, setDragScale] = useState(1);
   const audioPlayerRef = useRef<AudioPlayer | null>(null);
   const audioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const dropTargetRectRef = useRef<DropTargetRect | null>(null);
   const dropTargetRef = useRef<View>(null);
+  const gameShellRef = useRef<View>(null);
   const isDropTargetActiveRef = useRef(false);
 
   useFocusEffect(
@@ -269,6 +274,19 @@ export function SituationalSpeakingPracticeScreen() {
   const measureDropTarget = useCallback(() => {
     dropTargetRef.current?.measureInWindow((x, y, width, height) => {
       dropTargetRectRef.current = { height, width, x, y };
+    });
+  }, []);
+
+  const handleGameLayout = useCallback((event: LayoutChangeEvent) => {
+    const { width } = event.nativeEvent.layout;
+
+    requestAnimationFrame(() => {
+      gameShellRef.current?.measureInWindow((_x, _y, measuredWidth) => {
+        const nextDragScale = width > 0 ? measuredWidth / width : 1;
+        setDragScale((currentScale) =>
+          Math.abs(currentScale - nextDragScale) > 0.001 ? nextDragScale : currentScale,
+        );
+      });
     });
   }, []);
 
@@ -475,7 +493,12 @@ export function SituationalSpeakingPracticeScreen() {
           </View>
         </View>
       ) : (
-        <View style={styles.gameShell}>
+        <View
+          collapsable={false}
+          onLayout={handleGameLayout}
+          ref={gameShellRef}
+          style={styles.gameShell}
+        >
           <ImageBackground
             imageStyle={styles.backgroundImage}
             resizeMode="cover"
@@ -490,7 +513,9 @@ export function SituationalSpeakingPracticeScreen() {
                   <View style={styles.speechBadge}>
                     <Text style={styles.speechBadgeText}>A</Text>
                   </View>
-                  <Text style={styles.speechText}>{practiceProblem.speakerLine}</Text>
+                  <Text style={styles.speechText}>
+                    {keepKoreanWordsTogether(practiceProblem.speakerLine)}
+                  </Text>
                 </View>
 
                 <View style={styles.scenePanel}>
@@ -519,7 +544,7 @@ export function SituationalSpeakingPracticeScreen() {
                     <Text style={styles.speechBadgeText}>B</Text>
                   </View>
                   <Text style={selectedChoice ? styles.speechText : styles.dropPlaceholder}>
-                    {selectedChoice?.text ?? '?'}
+                    {selectedChoice ? keepKoreanWordsTogether(selectedChoice.text) : '?'}
                   </Text>
                 </View>
 
@@ -528,6 +553,7 @@ export function SituationalSpeakingPracticeScreen() {
                     <PracticeDraggableChoice
                       choice={choice}
                       disabled={isInputLocked}
+                      dragScale={dragScale}
                       index={index}
                       isSelected={selectedChoice?.id === choice.id}
                       key={choice.id}
@@ -584,6 +610,7 @@ export function SituationalSpeakingPracticeScreen() {
 function PracticeDraggableChoice({
   choice,
   disabled,
+  dragScale,
   index,
   isSelected,
   onDragStateChange,
@@ -613,9 +640,10 @@ function PracticeDraggableChoice({
           onDragStateChange(true);
         },
         onPanResponderMove: (_, gestureState) => {
+          const coordinateScale = dragScale > 0 ? dragScale : 1;
           pan.setValue({
-            x: gestureState.dx,
-            y: gestureState.dy,
+            x: gestureState.dx / coordinateScale,
+            y: gestureState.dy / coordinateScale,
           });
           onDragStateChange(true, gestureState);
         },
@@ -632,7 +660,7 @@ function PracticeDraggableChoice({
         },
         onStartShouldSetPanResponder: () => !disabled,
       }),
-    [choice, disabled, onDragStateChange, onDrop, pan, resetPosition],
+    [choice, disabled, dragScale, onDragStateChange, onDrop, pan, resetPosition],
   );
 
   return (
@@ -647,7 +675,7 @@ function PracticeDraggableChoice({
       ]}
     >
       <Text style={styles.choiceText}>
-        {index + 1}. {choice.text}
+        {index + 1}. {keepKoreanWordsTogether(choice.text)}
       </Text>
     </Animated.View>
   );

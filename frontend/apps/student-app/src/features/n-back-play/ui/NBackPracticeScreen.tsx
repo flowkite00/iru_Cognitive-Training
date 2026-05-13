@@ -1,10 +1,4 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -381,40 +375,13 @@ export function NBackPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(currentTrial.instructionAudio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedInstruction = false;
-    const completeInstruction = () => {
-      if (hasCompletedInstruction) {
-        return;
-      }
-
-      hasCompletedInstruction = true;
-      instructionAudioSubscriptionRef.current?.remove();
-      instructionAudioSubscriptionRef.current = null;
-      setCompletedInstructionTrialIndex(trialIndex);
-    };
-
-    instructionAudioSubscriptionRef.current = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
+    const { cleanup, player } = playAudioSourceWithCompletion(currentTrial.instructionAudio, {
+      onComplete: () => {
+        setCompletedInstructionTrialIndex(trialIndex);
       },
-    );
+      warnLabel: 'n-back practice instruction audio',
+    });
     instructionAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
       instructionAudioSubscriptionRef.current?.remove();
@@ -422,7 +389,7 @@ export function NBackPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [currentTrial, phase, trialIndex]);
 

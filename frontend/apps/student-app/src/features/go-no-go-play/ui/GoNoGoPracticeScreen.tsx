@@ -1,10 +1,4 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
@@ -274,40 +268,13 @@ export function GoNoGoPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(currentGuideAudioSource, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedInstruction = false;
-    const completeInstruction = () => {
-      if (hasCompletedInstruction) {
-        return;
-      }
-
-      hasCompletedInstruction = true;
-      guideAudioSubscriptionRef.current?.remove();
-      guideAudioSubscriptionRef.current = null;
-      setCompletedInstructionTrialIndex(trialIndex);
-    };
-
-    guideAudioSubscriptionRef.current = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
+    const { cleanup, player } = playAudioSourceWithCompletion(currentGuideAudioSource, {
+      onComplete: () => {
+        setCompletedInstructionTrialIndex(trialIndex);
       },
-    );
+      warnLabel: 'go/no-go practice guide audio',
+    });
     guideAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
       guideAudioSubscriptionRef.current?.remove();
@@ -315,7 +282,7 @@ export function GoNoGoPracticeScreen() {
       if (guideAudioPlayerRef.current === player) {
         guideAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [currentGuideAudioSource, currentTrial, phase, trialIndex]);
 

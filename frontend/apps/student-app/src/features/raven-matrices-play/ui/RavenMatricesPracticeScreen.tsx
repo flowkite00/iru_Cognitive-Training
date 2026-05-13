@@ -1,13 +1,7 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import ravenBoardImage from '@/assets/images/raven/raven_lv3_q20_board.png';
@@ -40,7 +34,6 @@ type PracticeFeedback = {
 };
 
 const RAVEN_MATRICES_GAME_ROUTE = '/games/problem-solving/raven-matrices' as Href;
-const CORRECT_CHOICE_ID = 1;
 const OPTION_DISPLAY = {
   optionScale: 1,
   placedOffsetX: 0,
@@ -94,10 +87,6 @@ export function RavenMatricesPracticeScreen() {
     }, []),
   );
 
-  const correctOption = useMemo(
-    () => PRACTICE_PROBLEM.options.find((option) => option.choiceId === CORRECT_CHOICE_ID),
-    [],
-  );
   const isInteractionLocked = phase !== 'question' || !isInstructionComplete;
 
   const returnToGame = useCallback(() => {
@@ -148,7 +137,7 @@ export function RavenMatricesPracticeScreen() {
         return;
       }
 
-      setPlacedChoiceId(correctOption?.choiceId ?? null);
+      setPlacedChoiceId(option.choiceId);
       setFeedback({
         audio: PRACTICE_WRONG_FEEDBACK_AUDIO,
         isCorrect: false,
@@ -158,7 +147,7 @@ export function RavenMatricesPracticeScreen() {
       setIsFeedbackAudioComplete(false);
       setPhase('feedback');
     },
-    [correctOption?.choiceId, isInteractionLocked],
+    [isInteractionLocked],
   );
 
   useEffect(() => {
@@ -169,45 +158,20 @@ export function RavenMatricesPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(ravenGuideAudio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedInstruction = false;
-    const completeInstruction = () => {
-      if (hasCompletedInstruction) {
-        return;
-      }
-
-      hasCompletedInstruction = true;
-      setIsInstructionComplete(true);
-    };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
+    const { cleanup, player } = playAudioSourceWithCompletion(ravenGuideAudio, {
+      onComplete: () => {
+        setIsInstructionComplete(true);
       },
-    );
+      warnLabel: 'raven matrices practice guide audio',
+    });
 
     instructionAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
-      subscription.remove();
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [isInstructionComplete, phase]);
 
