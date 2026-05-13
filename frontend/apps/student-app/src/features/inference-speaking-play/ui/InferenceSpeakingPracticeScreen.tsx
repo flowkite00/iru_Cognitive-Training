@@ -5,16 +5,33 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ImageBackground, Pressable, Text, View } from 'react-native';
+import {
+  ImageBackground,
+  Pressable,
+  Text,
+  View,
+  type ImageSourcePropType,
+} from 'react-native';
 
 import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
-import inferenceSpeakingCorrectAudio from '@/assets/sounds/practice/inference-speaking/correct.mp3';
-import inferenceSpeakingGuideAudio from '@/assets/sounds/practice/inference-speaking/guide.mp3';
-import inferenceSpeakingWrongAudio from '@/assets/sounds/practice/inference-speaking/wrong.mp3';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import practiceP01Image from '@/assets/images/inference-speaking/practice-p-01-greeting.png';
+import practiceP02Image from '@/assets/images/inference-speaking/practice-p-02-thanks.png';
+import practiceP03Image from '@/assets/images/inference-speaking/practice-p-03-sorry.png';
+import p01FaceQuestionAudio from '@/assets/sounds/practice/inference-speaking/p-01-face-question.mp3';
+import p02FeelingQuestionAudio from '@/assets/sounds/practice/inference-speaking/p-02-feeling-question.mp3';
+import p03EventQuestionAudio from '@/assets/sounds/practice/inference-speaking/p-03-event-question.mp3';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -29,13 +46,12 @@ type PracticeOption = {
 
 type PracticeQuestion = {
   answerId: string;
-  clue: string;
   correctAudio: AudioSource | null;
   explanation: string;
   id: string;
+  image: ImageSourcePropType;
   instructionAudio: AudioSource | null;
   options: PracticeOption[];
-  passage: string;
   question: string;
   wrongAudio: AudioSource | null;
 };
@@ -48,52 +64,84 @@ type PracticeFeedback = {
 
 const INFERENCE_SPEAKING_GAME_ROUTE = '/games/language/inference-speaking' as Href;
 
-const INFERENCE_SPEAKING_GUIDE_AUDIO: AudioSource = inferenceSpeakingGuideAudio;
-const INFERENCE_SPEAKING_CORRECT_AUDIO: AudioSource = inferenceSpeakingCorrectAudio;
-const INFERENCE_SPEAKING_WRONG_AUDIO: AudioSource = inferenceSpeakingWrongAudio;
+const P01_FACE_QUESTION_AUDIO: AudioSource = p01FaceQuestionAudio;
+const P02_FEELING_QUESTION_AUDIO: AudioSource = p02FeelingQuestionAudio;
+const P03_EVENT_QUESTION_AUDIO: AudioSource = p03EventQuestionAudio;
 
 const PRACTICE_QUESTIONS: PracticeQuestion[] = [
   {
-    answerId: 'rain',
-    clue: '하늘이 어두워요. 빗방울이 떨어져요. 우산이 없어요.',
-    correctAudio: INFERENCE_SPEAKING_CORRECT_AUDIO,
-    explanation:
-      '맞았어요. 하늘이 어둡고 빗방울이 떨어지는데 우산이 없어서 비를 맞을 것 같아요.',
-    id: 'practice-inference-speaking-1',
-    instructionAudio: INFERENCE_SPEAKING_GUIDE_AUDIO,
+    answerId: 'happy',
+    correctAudio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
+    explanation: '활짝 웃는 얼굴을 보면 기뻐 보인다고 생각할 수 있어요.',
+    id: 'practice-inference-speaking-p-01',
+    image: practiceP01Image,
+    instructionAudio: P01_FACE_QUESTION_AUDIO,
     options: [
-      { id: 'rain', text: '비를 맞을 것 같아요.' },
-      { id: 'party', text: '파티에 갈 것 같아요.' },
-      { id: 'sleep', text: '잠을 잘 것 같아요.' },
-      { id: 'lost', text: '길을 잃을 것 같아요.' },
+      { id: 'happy', text: '기뻐 보여요' },
+      { id: 'angry', text: '화나 보여요' },
+      { id: 'sleepy', text: '졸려 보여요' },
     ],
-    passage:
-      '지우는 우산을 가져오지 않았어요. 하늘은 어두워지고, 창문에는 빗방울이 톡톡 떨어졌어요.',
-    question: '지우에게 무슨 일이 생길 것 같나요?',
-    wrongAudio: INFERENCE_SPEAKING_WRONG_AUDIO,
+    question: '아이 얼굴은 어떻게 보여?',
+    wrongAudio: PRACTICE_WRONG_FEEDBACK_AUDIO,
+  },
+  {
+    answerId: 'sad',
+    correctAudio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
+    explanation: '눈물이 나는 모습을 보면 슬퍼 보인다고 생각할 수 있어요.',
+    id: 'practice-inference-speaking-p-02',
+    image: practiceP02Image,
+    instructionAudio: P02_FEELING_QUESTION_AUDIO,
+    options: [
+      { id: 'excited', text: '신나요' },
+      { id: 'sad', text: '슬퍼요' },
+      { id: 'hungry', text: '배고파요' },
+    ],
+    question: '아이 마음은 어떨까?',
+    wrongAudio: PRACTICE_WRONG_FEEDBACK_AUDIO,
+  },
+  {
+    answerId: 'fell',
+    correctAudio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
+    explanation: '친구가 바닥에 앉아 아파 보이면 넘어진 상황이라고 생각할 수 있어요.',
+    id: 'practice-inference-speaking-p-03',
+    image: practiceP03Image,
+    instructionAudio: P03_EVENT_QUESTION_AUDIO,
+    options: [
+      { id: 'singing', text: '노래해요' },
+      { id: 'sleeping', text: '자고 있어요' },
+      { id: 'fell', text: '넘어졌어요' },
+    ],
+    question: '친구에게 무슨 일이 생겼을까?',
+    wrongAudio: PRACTICE_WRONG_FEEDBACK_AUDIO,
   },
 ];
 
 const KOREAN_TEXT = {
   area: '언어',
   completeBody:
-    '이야기에서 힌트를 찾아보고 무슨 일이 생길지 잘 생각했어요. 이제 게임으로 돌아가서 시작해볼게요.',
+    '그림을 보고 무슨 일이 일어났는지 잘 생각했어요. 이제 실제 게임에서도 단서를 보고 알맞은 답을 골라봐요.',
   completeTitle: '연습 완료',
-  goToGame: '게임으로 돌아가기',
-  next: '연습 완료',
-  retry: '다시 해보기',
-  tryAgain: '다시 골라보기',
-  wrongMessagePrefix: '이야기에서 힌트를 다시 찾아보고 알맞은 답을 골라보세요.',
-  wrongTitle: '다시 생각해볼게요',
+  correctTitle: PRACTICE_CORRECT_FEEDBACK_TEXT,
+  goToGame: '실제 게임으로 갈까요?',
+  retry: '다시 해볼게요',
+  tryAgain: '다시 해볼게요',
+  wrongMessage: PRACTICE_WRONG_FEEDBACK_TEXT,
+  wrongTitle: PRACTICE_WRONG_FEEDBACK_TEXT,
 } as const;
+
+function selectRandomPracticeQuestion() {
+  const index = Math.floor(Math.random() * PRACTICE_QUESTIONS.length);
+
+  return PRACTICE_QUESTIONS[index];
+}
 
 export function InferenceSpeakingPracticeScreen() {
   const [phase, setPhase] = useState<PracticePhase>('question');
-  const [questionIndex, setQuestionIndex] = useState(0);
+  const [currentQuestion, setCurrentQuestion] = useState(selectRandomPracticeQuestion);
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
-  const [completedInstructionQuestionIndex, setCompletedInstructionQuestionIndex] = useState<
-    number | null
+  const [completedInstructionQuestionId, setCompletedInstructionQuestionId] = useState<
+    string | null
   >(null);
   const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
@@ -110,13 +158,10 @@ export function InferenceSpeakingPracticeScreen() {
     }, []),
   );
 
-  const currentQuestion = PRACTICE_QUESTIONS[questionIndex] ?? null;
   const isInstructionComplete =
-    currentQuestion?.instructionAudio == null ||
-    completedInstructionQuestionIndex === questionIndex;
-  const remainingCount =
-    phase === 'complete' ? 0 : Math.max(PRACTICE_QUESTIONS.length - questionIndex, 0);
-  const isLastQuestion = questionIndex + 1 >= PRACTICE_QUESTIONS.length;
+    currentQuestion.instructionAudio == null ||
+    completedInstructionQuestionId === currentQuestion.id;
+  const remainingCount = phase === 'complete' ? 0 : 1;
   const shouldShowPlayBackground = phase === 'question' || phase === 'feedback';
 
   const returnToGame = useCallback(() => {
@@ -128,41 +173,31 @@ export function InferenceSpeakingPracticeScreen() {
   }, []);
 
   const restartPractice = useCallback(() => {
+    setCurrentQuestion(selectRandomPracticeQuestion());
     setPhase('question');
-    setQuestionIndex(0);
     setFeedback(null);
     setSelectedOptionId(null);
-    setCompletedInstructionQuestionIndex(null);
+    setCompletedInstructionQuestionId(null);
     setIsFeedbackAudioComplete(true);
   }, []);
 
   const retryQuestion = useCallback(() => {
     setFeedback(null);
     setSelectedOptionId(null);
-    setCompletedInstructionQuestionIndex(null);
+    setCompletedInstructionQuestionId(null);
     setIsFeedbackAudioComplete(true);
     setPhase('question');
   }, []);
 
-  const moveToNextQuestion = useCallback(() => {
-    if (isLastQuestion) {
-      setFeedback(null);
-      setSelectedOptionId(null);
-      setPhase('complete');
-      return;
-    }
-
+  const completePractice = useCallback(() => {
     setFeedback(null);
     setSelectedOptionId(null);
-    setCompletedInstructionQuestionIndex(null);
-    setIsFeedbackAudioComplete(true);
-    setQuestionIndex((prevIndex) => prevIndex + 1);
-    setPhase('question');
-  }, [isLastQuestion]);
+    setPhase('complete');
+  }, []);
 
   const selectOption = useCallback(
     (optionId: string) => {
-      if (!currentQuestion || phase !== 'question' || !isInstructionComplete) {
+      if (phase !== 'question' || !isInstructionComplete) {
         return;
       }
 
@@ -171,9 +206,7 @@ export function InferenceSpeakingPracticeScreen() {
       setFeedback({
         audio: isCorrect ? currentQuestion.correctAudio : currentQuestion.wrongAudio,
         isCorrect,
-        message: isCorrect
-          ? currentQuestion.explanation
-          : `${KOREAN_TEXT.wrongMessagePrefix}\n\n힌트: ${currentQuestion.clue}`,
+        message: isCorrect ? PRACTICE_CORRECT_FEEDBACK_TEXT : PRACTICE_WRONG_FEEDBACK_TEXT,
       });
       setIsFeedbackAudioComplete(
         isCorrect ? currentQuestion.correctAudio == null : currentQuestion.wrongAudio == null,
@@ -187,7 +220,7 @@ export function InferenceSpeakingPracticeScreen() {
     stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
-    if (phase !== 'question' || !currentQuestion?.instructionAudio) {
+    if (phase !== 'question' || !currentQuestion.instructionAudio) {
       return undefined;
     }
 
@@ -207,7 +240,7 @@ export function InferenceSpeakingPracticeScreen() {
       }
 
       hasCompletedInstruction = true;
-      setCompletedInstructionQuestionIndex(questionIndex);
+      setCompletedInstructionQuestionId(currentQuestion.id);
     };
     const subscription = player.addListener(
       'playbackStatusUpdate',
@@ -231,7 +264,7 @@ export function InferenceSpeakingPracticeScreen() {
       }
       stopAndRemoveAudioPlayer(player);
     };
-  }, [currentQuestion, phase, questionIndex]);
+  }, [currentQuestion, phase]);
 
   useEffect(() => {
     stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
@@ -241,45 +274,17 @@ export function InferenceSpeakingPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
+    const { cleanup, player } = playAudioSourceWithCompletion(feedback.audio, {
+      onComplete: () => setIsFeedbackAudioComplete(true),
+      warnLabel: 'inference speaking practice feedback audio',
     });
-
-    const player = createAudioPlayer(feedback.audio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedFeedbackAudio = false;
-    const completeFeedbackAudio = () => {
-      if (hasCompletedFeedbackAudio) {
-        return;
-      }
-
-      hasCompletedFeedbackAudio = true;
-      setIsFeedbackAudioComplete(true);
-    };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeFeedbackAudio();
-        }
-      },
-    );
-
     feedbackAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
-      subscription.remove();
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [feedback?.audio, phase]);
 
@@ -306,55 +311,60 @@ export function InferenceSpeakingPracticeScreen() {
           />
         ) : null}
 
-        {(phase === 'question' || phase === 'feedback') && currentQuestion ? (
+        {(phase === 'question' || phase === 'feedback') ? (
           <View style={styles.questionContent}>
             <View style={styles.contentColumn}>
               <View style={styles.promptCard}>
-                <Text style={styles.passage}>
-                  {keepKoreanWordsTogether(currentQuestion.passage)}
-                </Text>
                 <Text style={styles.question}>
                   {keepKoreanWordsTogether(currentQuestion.question)}
                 </Text>
-                <Text style={styles.clueText}>
-                  {keepKoreanWordsTogether(`힌트: ${currentQuestion.clue}`)}
-                </Text>
               </View>
 
-              <View style={styles.optionGrid}>
-                {currentQuestion.options.map((option) => {
-                  const isAnswer = option.id === currentQuestion.answerId;
-                  const isSelected = option.id === selectedOptionId;
-                  const shouldRevealAnswer = phase === 'feedback' && isAnswer;
-                  const shouldMarkWrong = phase === 'feedback' && isSelected && !isAnswer;
+              <View style={styles.practiceBoard}>
+                <View style={styles.practiceScenePanel}>
+                  <Image
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
+                    source={currentQuestion.image}
+                    style={styles.practiceImage}
+                  />
+                </View>
 
-                  return (
-                    <Pressable
-                      disabled={phase === 'feedback' || !isInstructionComplete}
-                      key={option.id}
-                      onPress={() => selectOption(option.id)}
-                      style={({ pressed }) => [
-                        styles.optionButton,
-                        !isInstructionComplete && styles.optionButtonDisabled,
-                        shouldRevealAnswer && styles.correctOptionButton,
-                        shouldMarkWrong && styles.wrongOptionButton,
-                        pressed && isInstructionComplete && styles.pressed,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.optionText,
-                          shouldRevealAnswer && styles.correctOptionText,
-                          shouldMarkWrong && styles.wrongOptionText,
+                <View style={styles.practiceOptionColumn}>
+                  {currentQuestion.options.map((option, index) => {
+                    const isAnswer = option.id === currentQuestion.answerId;
+                    const isSelected = option.id === selectedOptionId;
+                    const shouldRevealAnswer = phase === 'feedback' && isAnswer;
+                    const shouldMarkWrong = phase === 'feedback' && isSelected && !isAnswer;
+
+                    return (
+                      <Pressable
+                        disabled={phase === 'feedback' || !isInstructionComplete}
+                        key={option.id}
+                        onPress={() => selectOption(option.id)}
+                        style={({ pressed }) => [
+                          styles.optionButton,
+                          styles.practiceOptionButton,
+                          !isInstructionComplete && styles.optionButtonDisabled,
+                          shouldRevealAnswer && styles.correctOptionButton,
+                          shouldMarkWrong && styles.wrongOptionButton,
+                          pressed && isInstructionComplete && styles.pressed,
                         ]}
                       >
-                        {keepKoreanWordsTogether(option.text)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                        <Text
+                          style={[
+                            styles.optionText,
+                            shouldRevealAnswer && styles.correctOptionText,
+                            shouldMarkWrong && styles.wrongOptionText,
+                          ]}
+                        >
+                          {index + 1}. {keepKoreanWordsTogether(option.text)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
-
             </View>
           </View>
         ) : null}
@@ -373,12 +383,14 @@ export function InferenceSpeakingPracticeScreen() {
                   feedback.isCorrect ? styles.correctText : styles.wrongText,
                 ]}
               >
-                {feedback.isCorrect ? '맞았어요!' : KOREAN_TEXT.wrongTitle}
+                {feedback.isCorrect ? KOREAN_TEXT.correctTitle : KOREAN_TEXT.wrongTitle}
               </Text>
-              <Text style={styles.feedbackMessage}>{feedback.message}</Text>
+              <Text style={styles.feedbackMessage}>
+                {keepKoreanWordsTogether(feedback.message)}
+              </Text>
               <Pressable
                 disabled={!isFeedbackAudioComplete}
-                onPress={feedback.isCorrect ? moveToNextQuestion : retryQuestion}
+                onPress={feedback.isCorrect ? completePractice : retryQuestion}
                 style={({ pressed }) => [
                   styles.primaryButton,
                   !isFeedbackAudioComplete && styles.primaryButtonDisabled,
@@ -386,7 +398,7 @@ export function InferenceSpeakingPracticeScreen() {
                 ]}
               >
                 <Text style={styles.primaryButtonText}>
-                  {feedback.isCorrect ? KOREAN_TEXT.next : KOREAN_TEXT.tryAgain}
+                  {feedback.isCorrect ? KOREAN_TEXT.completeTitle : KOREAN_TEXT.tryAgain}
                 </Text>
               </Pressable>
             </View>
@@ -397,7 +409,9 @@ export function InferenceSpeakingPracticeScreen() {
           <View style={styles.centerContent}>
             <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
             <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>
-            <Text style={styles.description}>{KOREAN_TEXT.completeBody}</Text>
+            <Text style={styles.description}>
+              {keepKoreanWordsTogether(KOREAN_TEXT.completeBody)}
+            </Text>
             <View style={styles.actionRow}>
               <Pressable
                 onPress={restartPractice}

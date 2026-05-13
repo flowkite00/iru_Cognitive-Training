@@ -15,10 +15,15 @@ import ravenOption1Image from '@/assets/images/raven/raven_lv3_q20_option_1.png'
 import ravenOption2Image from '@/assets/images/raven/raven_lv3_q20_option_2.png';
 import ravenOption3Image from '@/assets/images/raven/raven_lv3_q20_option_3.png';
 import ravenOption4Image from '@/assets/images/raven/raven_lv3_q20_option_4.png';
-import ravenCorrectAudio from '@/assets/sounds/practice/raven-matrices/correct.mp3';
 import ravenGuideAudio from '@/assets/sounds/practice/raven-matrices/guide.mp3';
-import ravenWrongAudio from '@/assets/sounds/practice/raven-matrices/wrong.mp3';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { RavenMatricesPlay } from './RavenMatricesPlay';
@@ -115,6 +120,7 @@ export function RavenMatricesPracticeScreen() {
     setPhase('question');
     setFeedback(null);
     setPlacedChoiceId(null);
+    setIsInstructionComplete(false);
     setIsFeedbackAudioComplete(true);
   }, []);
 
@@ -132,10 +138,10 @@ export function RavenMatricesPracticeScreen() {
       if (option.isAnswer) {
         setPlacedChoiceId(option.choiceId);
         setFeedback({
-          audio: ravenCorrectAudio,
+          audio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
           isCorrect: true,
-          message: KOREAN_TEXT.correctMessage,
-          title: KOREAN_TEXT.correctTitle,
+          message: PRACTICE_CORRECT_FEEDBACK_TEXT,
+          title: PRACTICE_CORRECT_FEEDBACK_TEXT,
         });
         setIsFeedbackAudioComplete(false);
         setPhase('feedback');
@@ -144,10 +150,10 @@ export function RavenMatricesPracticeScreen() {
 
       setPlacedChoiceId(correctOption?.choiceId ?? null);
       setFeedback({
-        audio: ravenWrongAudio,
+        audio: PRACTICE_WRONG_FEEDBACK_AUDIO,
         isCorrect: false,
-        message: KOREAN_TEXT.wrongMessage,
-        title: KOREAN_TEXT.wrongTitle,
+        message: PRACTICE_WRONG_FEEDBACK_TEXT,
+        title: PRACTICE_WRONG_FEEDBACK_TEXT,
       });
       setIsFeedbackAudioComplete(false);
       setPhase('feedback');
@@ -213,45 +219,17 @@ export function RavenMatricesPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
+    const { cleanup, player } = playAudioSourceWithCompletion(feedback.audio, {
+      onComplete: () => setIsFeedbackAudioComplete(true),
+      warnLabel: 'raven matrices practice feedback audio',
     });
-
-    const player = createAudioPlayer(feedback.audio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedFeedback = false;
-    const completeFeedbackAudio = () => {
-      if (hasCompletedFeedback) {
-        return;
-      }
-
-      hasCompletedFeedback = true;
-      setIsFeedbackAudioComplete(true);
-    };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeFeedbackAudio();
-        }
-      },
-    );
-
     feedbackAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
-      subscription.remove();
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [feedback, phase]);
 

@@ -170,9 +170,9 @@ export const sharedVocabularyContextStyles = {
     textAlign: 'center',
   },
   targetWord: {
+    backgroundColor: '#fff1a8',
     color: '#242424',
     fontWeight: '900',
-    textDecorationLine: 'underline',
   },
   title: {
     color: '#242424',
