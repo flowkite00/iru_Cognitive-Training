@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 import {
   Animated,
   PanResponder,
@@ -13,6 +13,7 @@ import hanoiPoleBlueImage from '@/assets/images/hanoi/hanoi-pole-blue.png';
 import hanoiPoleLavenderImage from '@/assets/images/hanoi/hanoi-pole-lavender.png';
 import hanoiPolePeachImage from '@/assets/images/hanoi/hanoi-pole-peach.png';
 import hanoiRibbonLabelImage from '@/assets/images/hanoi/hanoi-ribbon-label.png';
+import hanoiIntroImage from '@/assets/images/hanoi/hanoi.png';
 import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
 import leftArrowImage from '@/assets/images/left_arrow.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
@@ -409,18 +410,18 @@ function MiniHanoiGuide() {
           source={introIvoryPaperTextureImage}
           style={styles.miniBoardBackground}
         />
-        <View style={styles.simpleHanoiScene}>
-          <MiniPole label="시작">
-            <MiniDisk color={SOFT_DISK_COLORS[2]} width={190} />
-            <MiniDisk color={SOFT_DISK_COLORS[1]} width={146} />
-            <MiniDisk color={SOFT_DISK_COLORS[0]} width={102} />
-          </MiniPole>
-          <MiniPole label="중간" />
-          <MiniPole label="도착" variant="target">
-            <MiniDisk color={SOFT_DISK_COLORS[2]} width={190} />
-            <MiniDisk color={SOFT_DISK_COLORS[1]} width={146} />
-            <MiniDisk color={SOFT_DISK_COLORS[0]} width={102} />
-          </MiniPole>
+        <View pointerEvents="none" style={styles.hanoiIntroContent}>
+          <Image
+            contentFit="contain"
+            pointerEvents="none"
+            source={hanoiIntroImage}
+            style={styles.hanoiIntroImage}
+          />
+          <View style={styles.hanoiIntroLabelRow}>
+            <Text style={[styles.hanoiIntroLabel, { marginLeft: -10 }]}>시작</Text>
+            <Text style={styles.hanoiIntroLabel}>중간</Text>
+            <Text style={styles.hanoiIntroLabel}>도착</Text>
+          </View>
         </View>
       </View>
 
@@ -568,48 +569,6 @@ function findDiskBySize(puzzle: PuzzleState, size: number) {
 
 function getSparePole(firstPole: PoleId, secondPole: PoleId) {
   return POLE_IDS.find((poleId) => poleId !== firstPole && poleId !== secondPole) ?? 'b';
-}
-
-type MiniPoleProps = {
-  children?: ReactNode;
-  label?: string;
-  variant?: 'source' | 'target';
-};
-
-function MiniPole({ children, label, variant }: MiniPoleProps) {
-  return (
-    <View style={[styles.miniPole, variant === 'target' && styles.targetPole]}>
-      <View style={styles.miniRod} />
-      <View style={styles.miniDiskStack}>{children}</View>
-      <View style={styles.miniBase} />
-      {label ? (
-        <Text style={[styles.miniPoleLabel, variant === 'target' && styles.targetPoleLabel]}>
-          {label}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-type MiniDiskProps = {
-  color: string;
-  width: number;
-};
-
-function MiniDisk({ color, width }: MiniDiskProps) {
-  return (
-    <View
-      style={[
-        styles.miniDisk,
-        {
-          backgroundColor: color,
-          width,
-        },
-      ]}
-    >
-      <View style={styles.miniDiskGloss} />
-    </View>
-  );
 }
 
 function DraggableDisk({

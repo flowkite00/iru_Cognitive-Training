@@ -4,12 +4,18 @@ import { Image as ReactNativeImage, type ImageSourcePropType } from 'react-nativ
 
 import leftEarImage from '@/assets/images/ear_l.png';
 import rightEarImage from '@/assets/images/ear_r.png';
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import loadActiveImage from '@/assets/images/loading/load_1.png';
+import loadInactiveImage from '@/assets/images/loading/load_2.png';
 import noseImage from '@/assets/images/nose.png';
 
 export type StaticImageAsset = ImageSourcePropType;
 
 const COMMON_APP_IMAGE_ASSETS: readonly StaticImageAsset[] = [
+  introIvoryPaperTextureImage,
   leftEarImage,
+  loadActiveImage,
+  loadInactiveImage,
   noseImage,
   rightEarImage,
 ];

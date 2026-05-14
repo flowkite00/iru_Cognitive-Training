@@ -301,18 +301,22 @@ export function MainPage() {
     if (!getFaceRecognitionResult()) {
       isStartingGameRef.current = true;
       setIsStartingGame(true);
-      void preloadTrainingGameAssets(area.id, assignedGame.id);
-      router.push({
-        pathname: '/face-check',
-        params: { returnTo: assignedGame.route },
-      });
+      setTimeout(() => {
+        void preloadTrainingGameAssets(area.id, assignedGame.id);
+        router.push({
+          pathname: '/face-check',
+          params: { returnTo: assignedGame.route },
+        });
+      }, 50);
       return;
     }
 
     isStartingGameRef.current = true;
     setIsStartingGame(true);
-    void preloadTrainingGameAssets(area.id, assignedGame.id);
-    router.push({ pathname: assignedGame.route });
+    setTimeout(() => {
+      void preloadTrainingGameAssets(area.id, assignedGame.id);
+      router.push({ pathname: assignedGame.route });
+    }, 50);
   };
 
   const handleStageLayout = useCallback((event: LayoutChangeEvent) => {

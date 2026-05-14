@@ -136,6 +136,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const pauseStartedAtRef = useRef<number | null>(null);
   const roundSettledRef = useRef(false);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
+  const preloadPromiseRef = useRef<Promise<void> | null>(null);
 
   const currentLevel = sequence[currentIndex];
   const remainingCount = phase === 'done' ? 0 : totalProblemCount - currentIndex;
@@ -149,13 +150,22 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     return () => setActiveAttentionResultOrderNo('attention', null);
   }, [currentIndex, isPaused, phase]);
 
+  // 인트로 화면 진입과 동시에 백그라운드 preload 시작
+  useEffect(() => {
+    if (preloadPromiseRef.current) return;
+    preloadPromiseRef.current = preloadShadowImages(sequence);
+  }, [sequence]);
+
   const startGame = async () => {
     if (isPreparingAssets) {
       return;
     }
 
     setIsPreparingAssets(true);
-    await preloadShadowImages(sequence);
+    if (!preloadPromiseRef.current) {
+      preloadPromiseRef.current = preloadShadowImages(sequence);
+    }
+    await preloadPromiseRef.current;
     setCurrentIndex(0);
     setSelectedOptionId(null);
     setIsPaused(false);

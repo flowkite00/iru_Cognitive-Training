@@ -54,7 +54,7 @@ export const styles = StyleSheet.create({
     fontSize: 25,
     fontWeight: '900',
     lineHeight: 32,
-    marginBottom: 6,
+    marginBottom: 8,
     textAlign: 'center',
   },
   introContainer: {
@@ -64,6 +64,7 @@ export const styles = StyleSheet.create({
     maxWidth: 920,
     paddingHorizontal: 18,
     paddingVertical: 10,
+    transform: [{ translateY: 12 }],
     width: '100%',
   },
   introDescription: {
@@ -231,11 +232,11 @@ export const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   introTitle: {
-    color: '#1d1d1b',
-    fontSize: 42,
+    color: '#242424',
+    fontSize: 55,
     fontWeight: '900',
     lineHeight: 52,
-    marginBottom: 18,
+    marginBottom: 64,
     textAlign: 'center',
   },
   debugDifficultyButton: {

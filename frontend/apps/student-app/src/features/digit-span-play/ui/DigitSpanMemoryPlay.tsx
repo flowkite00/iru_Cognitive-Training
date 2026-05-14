@@ -104,7 +104,6 @@ export function DigitSpanMemoryPlay({
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>{INTRO_TEXT.title}</Text>
-          <Text style={styles.description}>{INTRO_TEXT.description}</Text>
 
           <DigitIntroDemo />
 

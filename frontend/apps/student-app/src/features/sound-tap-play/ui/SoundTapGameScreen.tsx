@@ -3,13 +3,14 @@ import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
+import backgroundImage from '@/assets/images/background2.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
-import { soundTapSharedStyles as styles } from './SoundTapShared.styles';
 import { SoundTapPlay } from './SoundTapPlay';
+import { soundTapSharedStyles as styles } from './SoundTapShared.styles';
 import { useSoundTapPlay } from '../model/useSoundTapPlay';
 
 const SOUND_TAP_PRACTICE_ROUTE = '/games/attention/sound-tap-practice' as Href;
@@ -30,7 +31,12 @@ function SoundTapGameContent() {
 
   if (soundTapState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="sound-tap" areaId="attention">
+      <GameIntroLayout
+        activeGameId="sound-tap"
+        areaId="attention"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <SoundTapPlay {...soundTapState} startPractice={startPractice} />
       </GameIntroLayout>
     );

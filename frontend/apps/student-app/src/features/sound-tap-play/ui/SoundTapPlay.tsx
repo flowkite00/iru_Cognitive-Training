@@ -1,7 +1,11 @@
+import { Image as ExpoImage } from 'expo-image';
 import { Image, Pressable, Text, View } from 'react-native';
 
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
 import greenBalloonImage from '@/assets/images/n-back/green_ballroon.png';
 import redBalloonImage from '@/assets/images/n-back/red_balloon.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
@@ -15,8 +19,8 @@ type SoundTapPlayProps = UseSoundTapPlayResult & {
 };
 
 const KOREAN_TEXT = {
-  area: '주의력',
-  description: '빨간 풍선이 보이면 누르고, 초록 풍선이 보이면 기다려요.',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
+  description: '', // 규칙 설명은 카드 안에서 보여주기 때문에 상단 설명은 비워둡니다.
   start: '시작하기',
   title: '소리가 나면 탭하기',
 } as const;
@@ -68,28 +72,46 @@ export function SoundTapPlay({
 
           {introMode === 'practice' ? <PracticeGuide /> : <DemoImages />}
 
-          <View style={styles.actionRow}>
+          <View style={styles.introButtonRow}>
             {introMode === 'practice' && returnToGame ? (
               <Pressable
                 onPress={returnToGame}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
               >
-                <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.goToGame}</Text>
+                <ExpoImage
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>{PRACTICE_TEXT.goToGame}</Text>
               </Pressable>
             ) : null}
             {introMode === 'game' && startPractice ? (
               <Pressable
                 onPress={startPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
               >
-                <Text style={styles.secondaryButtonText}>연습문제</Text>
+                <ExpoImage
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>연습문제</Text>
               </Pressable>
             ) : null}
             <Pressable
               onPress={startGame}
-              style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+              style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
             >
-              <Text style={styles.startButtonText}>
+              <ExpoImage
+                contentFit="contain"
+                pointerEvents="none"
+                source={rightArrowImage}
+                style={styles.arrowButtonImage}
+              />
+              <Text style={styles.arrowButtonLabel}>
                 {introMode === 'practice' ? PRACTICE_TEXT.start : KOREAN_TEXT.start}
               </Text>
             </Pressable>
@@ -163,6 +185,12 @@ function DemoImages() {
   return (
     <View style={styles.demoRow}>
       <View style={styles.demoGuideCard}>
+        <ExpoImage
+          contentFit="cover"
+          pointerEvents="none"
+          source={introIvoryPaperTextureImage}
+          style={styles.demoGuideBackground}
+        />
         <View style={[styles.ruleBadge, styles.goBadge]}>
           <Text style={styles.goBadgeText}>O</Text>
         </View>
@@ -171,6 +199,12 @@ function DemoImages() {
         <Text style={styles.demoDescription}>보이면 바로 눌러요.</Text>
       </View>
       <View style={styles.demoGuideCard}>
+        <ExpoImage
+          contentFit="cover"
+          pointerEvents="none"
+          source={introIvoryPaperTextureImage}
+          style={styles.demoGuideBackground}
+        />
         <View style={[styles.ruleBadge, styles.noGoBadge]}>
           <Text style={styles.noGoBadgeText}>X</Text>
         </View>

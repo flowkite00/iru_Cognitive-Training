@@ -176,7 +176,7 @@ export const styles = StyleSheet.create({
   sunSpeechBubble: {
     alignItems: 'center',
     backgroundColor: '#fff8e7',
-    borderColor: '#3a342c',
+    borderColor: '#d9c27a',
     borderRadius: 24,
     borderWidth: 2.5,
     flex: 1,

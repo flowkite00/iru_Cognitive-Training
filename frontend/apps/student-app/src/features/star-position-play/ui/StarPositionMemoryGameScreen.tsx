@@ -1,15 +1,16 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { Image } from 'expo-image';
 import { useCallback } from 'react';
 
+import backgroundImage from '@/assets/images/background2.png';
 import nightImage from '@/assets/images/star-position/night.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
-import { styles } from './StarPositionMemoryShared.styles';
 import { StarPositionMemoryPlay } from './StarPositionMemoryPlay';
+import { styles } from './StarPositionMemoryShared.styles';
 import { useStarPositionMemoryPlay } from '../model/useStarPositionMemoryPlay';
 
 const STAR_POSITION_PRACTICE_ROUTE = '/games/memory/star-position-practice' as Href;
@@ -30,7 +31,12 @@ function StarPositionMemoryGameContent() {
 
   if (starPositionState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="star-position" areaId="memory">
+      <GameIntroLayout
+        activeGameId="star-position"
+        areaId="memory"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <StarPositionMemoryPlay {...starPositionState} startPractice={startPractice} />
       </GameIntroLayout>
     );
