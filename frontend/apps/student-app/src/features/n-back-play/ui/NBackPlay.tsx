@@ -31,28 +31,14 @@ const KOREAN_TEXT = {
   twoStepsBackLabel: '2칸 전',
   oneStepBackLabel: '1칸 전',
   oneBackDescription: '1칸 전 간식과 같으면 눌러요',
-  instructionFallback: '번 전 간식과 같으면 클릭!',
   start: '시작하기',
   tapHint: '같으면 탭하기',
   title: '간식 맞추기',
 } as const;
 
-function getBackLevelInstruction(backLevel: number) {
-  if (backLevel === 1) {
-    return null;
-  }
-
-  if (backLevel === 2) {
-    return '두번 전 간식과 같으면 클릭!';
-  }
-
-  return `${backLevel}${KOREAN_TEXT.instructionFallback}`;
-}
-
 export function NBackPlay({
   backgroundImage,
   canRecordResponse,
-  currentBackLevel,
   currentSnack,
   hasSubmittedResponse,
   introBackLevel,
@@ -63,9 +49,6 @@ export function NBackPlay({
   startGame,
   startPractice,
 }: NBackPlayProps) {
-  const instructionText = getBackLevelInstruction(currentBackLevel);
-  const shouldShowBackLevelGuide = currentBackLevel !== 1;
-
   if (phase === 'finished') {
     return <View style={styles.playAreaContent} />;
   }
@@ -87,17 +70,6 @@ export function NBackPlay({
   return (
     <View style={styles.playAreaContent}>
       <View style={styles.overlay}>
-        {shouldShowBackLevelGuide ? (
-          <View style={styles.instructionWrap}>
-            <Text style={styles.backLevelText}>{currentBackLevel}-BACK</Text>
-            {instructionText ? (
-              <Animated.Text style={styles.instructionText}>
-                {instructionText}
-              </Animated.Text>
-            ) : null}
-          </View>
-        ) : null}
-
         <View style={styles.snackStage}>
           {phase === 'show' && currentSnack ? (
             <Pressable

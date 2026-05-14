@@ -1197,6 +1197,14 @@ export function completeTrainingArea(areaId: TrainingAreaId): TrainingFlowComple
   }
 
   const nextCompletedAreaIds = [...trainingFlow.completedAreaIds, areaId];
+  const completedBackendGame = getAssignedBackendTrainingGame(areaId);
+  const nextSessionGameResultSubmittedIds =
+    completedBackendGame == null
+      ? trainingFlow.sessionGameResultSubmittedIds
+      : Array.from(new Set([
+          ...trainingFlow.sessionGameResultSubmittedIds,
+          completedBackendGame.sessionGameId,
+        ]));
 
   if (nextCompletedAreaIds.length >= trainingFlow.areaOrder.length) {
     updateSessionFlowStore(() => ({
@@ -1204,6 +1212,7 @@ export function completeTrainingArea(areaId: TrainingAreaId): TrainingFlowComple
         ...trainingFlow,
         completedAreaIds: nextCompletedAreaIds,
         completedAt: Date.now(),
+        sessionGameResultSubmittedIds: nextSessionGameResultSubmittedIds,
       },
     }));
     persistSessionFlowState();
@@ -1215,6 +1224,7 @@ export function completeTrainingArea(areaId: TrainingAreaId): TrainingFlowComple
   const nextTrainingFlow = {
     ...trainingFlow,
     completedAreaIds: nextCompletedAreaIds,
+    sessionGameResultSubmittedIds: nextSessionGameResultSubmittedIds,
   };
   updateSessionFlowStore(() => ({ trainingFlow: nextTrainingFlow }));
   persistSessionFlowState();

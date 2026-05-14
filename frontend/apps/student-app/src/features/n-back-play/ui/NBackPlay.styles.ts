@@ -59,12 +59,12 @@ export const styles = StyleSheet.create({
   },
   introContainer: {
     alignItems: 'center',
+    alignSelf: 'center',
     flex: 1,
     justifyContent: 'center',
     maxWidth: 920,
     paddingHorizontal: 18,
     paddingVertical: 10,
-    transform: [{ translateY: 12 }],
     width: '100%',
   },
   introMountGate: {

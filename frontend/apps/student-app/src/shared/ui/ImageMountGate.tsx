@@ -45,7 +45,7 @@ export function ImageMountGate({
           <Image
             cachePolicy="memory-disk"
             contentFit="cover"
-            key={imageKey}
+            key={`${imageKey}-${index}`}
             onError={() => handleImageReady(imageKey)}
             onLoad={() => handleImageReady(imageKey)}
             priority="high"

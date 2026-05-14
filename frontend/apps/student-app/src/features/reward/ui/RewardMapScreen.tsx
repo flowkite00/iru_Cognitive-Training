@@ -14,6 +14,7 @@ import {
 } from '@/src/features/session-flow/api';
 import { preloadAssignedTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
 import {
+  clearSessionFlow,
   saveLearningSessionSelection,
   useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
@@ -36,6 +37,7 @@ import {
 
 const NEXT_ROUTE = '/face-check' as Href;
 const COMPLETE_ROUTE = '/complete' as Href;
+const HOME_BUTTON_TEXT = '처음으로';
 const SCREEN_TEXT = {
   completeButton: '오늘의 수업 끝!',
   completeTitle: '15개를 다 모았어요!',
@@ -252,6 +254,11 @@ export function RewardMapScreen() {
     }
   };
 
+  const handleHomePress = () => {
+    clearSessionFlow();
+    router.replace('/');
+  };
+
   const isStartButtonDisabled = isStartingTraining || (isStampMode && isGrantingRewardStamp);
 
   return (
@@ -316,6 +323,19 @@ export function RewardMapScreen() {
         <Text style={[styles.feedbackText, !errorMessage && styles.feedbackTextHidden]}>
           {errorMessage ?? ' '}
         </Text>
+        {errorMessage ? (
+          <Pressable
+            accessibilityLabel={HOME_BUTTON_TEXT}
+            accessibilityRole="button"
+            onPress={handleHomePress}
+            style={({ pressed }) => [
+              styles.homeButton,
+              pressed && styles.homeButtonPressed,
+            ]}
+          >
+            <Text style={styles.homeButtonText}>{HOME_BUTTON_TEXT}</Text>
+          </Pressable>
+        ) : null}
       </ResponsiveStage>
       {!areImagesReady ? <AssetLoadingOverlay /> : null}
     </View>
