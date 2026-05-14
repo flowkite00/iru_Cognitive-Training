@@ -212,6 +212,7 @@ export function getTrainingSessionNo(sessionId: LearningSessionId) {
 export function saveLearningSessionSelection(
   sessionId: LearningSessionId,
   backendSession: TrainingSessionStartResponse,
+  options: { startedAt?: number | null } = {},
 ) {
   resetCompletedRewardProgress();
   const completedSessionGameIds = backendSession.completedSessionGameIds ?? [];
@@ -219,6 +220,9 @@ export function saveLearningSessionSelection(
     backendSession.games,
     completedSessionGameIds,
   );
+  const startedAt = Number.isFinite(options.startedAt)
+    ? Number(options.startedAt)
+    : Date.now();
 
   currentLearningSessionSelection = {
     backendSession,
@@ -237,10 +241,53 @@ export function saveLearningSessionSelection(
     sessionGameResultSubmittedIds: completedSessionGameIds,
     sessionId,
     sessionNo: backendSession.sessionNo,
-    startedAt: Date.now(),
+    startedAt,
     trainingSessionId: backendSession.trainingSessionId,
   };
   clearAttentionMonitoring();
+  persistSessionFlowState();
+}
+
+export function hasCompletedAllBackendSessionGames(
+  backendSession: TrainingSessionStartResponse,
+) {
+  const sessionGameIds = backendSession.games
+    .map((game) => game.sessionGameId)
+    .filter((sessionGameId) => Number.isFinite(sessionGameId));
+
+  if (sessionGameIds.length === 0) {
+    return false;
+  }
+
+  const completedSessionGameIds = new Set(backendSession.completedSessionGameIds ?? []);
+
+  return sessionGameIds.every((sessionGameId) =>
+    completedSessionGameIds.has(sessionGameId),
+  );
+}
+
+export function hasCompletedAllTrainingFlowGames(trainingFlow: TrainingFlowState | null) {
+  if (!trainingFlow || trainingFlow.games.length === 0) {
+    return false;
+  }
+
+  const submittedSessionGameIds = new Set(trainingFlow.sessionGameResultSubmittedIds);
+
+  return trainingFlow.games.every((game) =>
+    submittedSessionGameIds.has(game.sessionGameId),
+  );
+}
+
+export function completeRecoveredTrainingFlow() {
+  if (!currentTrainingFlow) {
+    return;
+  }
+
+  currentTrainingFlow = {
+    ...currentTrainingFlow,
+    completedAreaIds: [...currentTrainingFlow.areaOrder],
+    completedAt: currentTrainingFlow.completedAt ?? Date.now(),
+  };
   persistSessionFlowState();
 }
 
@@ -787,14 +834,18 @@ export async function submitAssignedTrainingGameResults(
   return response;
 }
 
-export async function completeBackendTrainingSession() {
+export async function completeBackendTrainingSession({
+  totalDurationSeconds: requestedTotalDurationSeconds,
+}: { totalDurationSeconds?: number | null } = {}) {
   if (!currentTrainingFlow || currentTrainingFlow.backendCompletedAt) {
     return null;
   }
 
   const elapsedMs =
     (currentTrainingFlow.completedAt ?? Date.now()) - currentTrainingFlow.startedAt;
-  const totalDurationSeconds = Math.max(0, Math.round(elapsedMs / 1000));
+  const totalDurationSeconds = requestedTotalDurationSeconds === undefined
+    ? Math.max(0, Math.round(elapsedMs / 1000))
+    : requestedTotalDurationSeconds;
   const response = await completeTrainingSession(
     currentTrainingFlow.trainingSessionId,
     totalDurationSeconds,

@@ -20,7 +20,7 @@ import squirrelImage from '@/assets/images/start/squirrel.png';
 import { ONBOARDING_STAGE_HEIGHT, ONBOARDING_STAGE_WIDTH, ResponsiveStage } from '@/src/shared/ui';
 
 import { styles } from './AgeEntryScreen.styles';
-import { sanitizeSerialInput, validateSerialCode } from '../api';
+import { ApiRequestError, sanitizeSerialInput, validateSerialCode } from '../api';
 import { saveAgeSession } from '../model/store';
 
 const POST_LOGIN_ROUTE = '/session' as Href;
@@ -29,12 +29,45 @@ const SCREEN_TEXT = {
   accessibilityStart: '시작하기',
   errorInvalidSerial: '올바른 시리얼번호를 입력해주세요.',
   errorMissingSerial: '시리얼번호를 입력해주세요.',
+  errorNetwork: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+  errorServer: '잠시 문제가 생겼어요. 조금 뒤에 다시 시도해 주세요.',
   errorSaveChild: '아동 정보를 저장하지 못했어요.',
   serialPlaceholder: '시리얼번호를 입력해주세요',
   startButton: '시작하기',
   subtitle: '학습을 시작할 시리얼번호를 입력해주세요',
   title: '시리얼번호 입력',
 } as const;
+
+const SERIAL_ERROR_MESSAGES: Record<string, string> = {
+  EXPIRED_TEMP_SERIAL: '시리얼번호의 사용 시간이 지났어요. 새 번호를 받아 주세요.',
+  INVALID_SERIAL_CODE: '시리얼번호를 다시 확인해 주세요.',
+  NO_ACTIVE_TRAINING_ASSIGNMENT:
+    '아직 배정된 훈련이 없어요. 선생님이나 보호자에게 확인해 주세요.',
+  TRAINING_ASSIGNMENT_EXPIRED:
+    '훈련 기간이 지났어요. 선생님이나 보호자에게 새 훈련을 요청해 주세요.',
+};
+
+function getSerialEntryErrorMessage(error: unknown) {
+  if (error instanceof ApiRequestError) {
+    if (error.code && SERIAL_ERROR_MESSAGES[error.code]) {
+      return SERIAL_ERROR_MESSAGES[error.code];
+    }
+
+    if (error.status >= 500) {
+      return SCREEN_TEXT.errorServer;
+    }
+
+    if (error.status === 404) {
+      return SERIAL_ERROR_MESSAGES.NO_ACTIVE_TRAINING_ASSIGNMENT;
+    }
+
+    if (error.status >= 400) {
+      return SCREEN_TEXT.errorInvalidSerial;
+    }
+  }
+
+  return SCREEN_TEXT.errorNetwork;
+}
 
 export function AgeEntryScreen() {
   const [serialInput, setSerialInput] = useState('');
@@ -79,8 +112,9 @@ export function AgeEntryScreen() {
         verifiedAt: Date.now(),
       });
       router.replace(POST_LOGIN_ROUTE);
-    } catch {
-      setErrorMessage(SCREEN_TEXT.errorSaveChild);
+    } catch (error) {
+      console.error('[student-app] serial entry failed', error);
+      setErrorMessage(getSerialEntryErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
