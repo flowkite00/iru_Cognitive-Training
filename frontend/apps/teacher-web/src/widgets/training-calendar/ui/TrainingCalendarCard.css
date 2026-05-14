@@ -37,7 +37,7 @@
 .calendar-legend {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(3, max-content);
+  grid-template-columns: repeat(4, max-content);
   justify-content: center;
   gap: 0.5rem 1rem;
   padding-top: 0.125rem;
@@ -104,6 +104,10 @@
   background: var(--surface);
 }
 
+.calendar-legend__badge--center-incomplete {
+  --calendar-legend-color: var(--destructive);
+}
+
 .calendar-legend__badge--homework-completed {
   --calendar-legend-color: var(--chart-5);
 }
@@ -118,13 +122,20 @@
   background: var(--surface);
 }
 
+.calendar-legend__badge--homework-incomplete {
+  border: 1px solid var(--destructive);
+  background: var(--surface);
+}
+
+@media (max-width: 700px) {
+  .calendar-legend {
+    grid-template-columns: repeat(2, max-content);
+  }
+}
+
 @media (max-width: 480px) {
   .calendar-card {
     padding: 1rem;
-  }
-
-  .calendar-legend {
-    grid-template-columns: repeat(2, max-content);
   }
 }
 

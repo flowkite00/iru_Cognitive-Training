@@ -1,14 +1,15 @@
 import { faUserGroup } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { ChevronDown, LogOut } from 'lucide-react';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import { ChevronDown, LogOut, Search, X } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 
 import './OverallStatisticsPage.css';
 import './ui/StatisticsDashboard.css';
 import { StatisticsSidebar } from './ui/StatisticsSidebar';
 
 import type { AreaId } from '@/entities/statistics';
+import type { ChildProfile } from '@/entities/student';
 import { NextDifficultyPlanner } from '@/features/difficulty-planner';
 import { TemporarySerialModal, useChildManagement } from '@/features/student-mgmt';
 import { Typography } from '@/shared/ui';
@@ -77,6 +78,24 @@ function getProfileInitial(profileName: string) {
   return profileName.trim().charAt(0).toUpperCase() || 'U';
 }
 
+function normalizeChildSearchText(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function matchesChildSearch(profile: ChildProfile, searchTerm: string) {
+  if (!searchTerm) {
+    return true;
+  }
+
+  return [
+    profile.name,
+    profile.guardianName,
+    profile.guardianPhone,
+    profile.serialNumber,
+    profile.externalSerialNumber,
+  ].some((value) => normalizeChildSearchText(value).includes(searchTerm));
+}
+
 export function OverallStatisticsPage({
   initialAreaId = null,
   initialChildId = null,
@@ -97,9 +116,22 @@ export function OverallStatisticsPage({
   });
   const statisticsDashboard = useStatisticsDashboard(childManagement.selectedChildApiId);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [childDashboardSearch, setChildDashboardSearch] = useState('');
+  const [isChildDashboardSearchOpen, setIsChildDashboardSearchOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const childDashboardSearchRef = useRef<HTMLDivElement>(null);
   const isDashboardNavigationDisabled =
     childManagement.isChildListOpen || childManagement.selectedChildProfile === null;
+  const normalizedChildDashboardSearch = normalizeChildSearchText(childDashboardSearch);
+  const shouldShowChildDashboardSearchResults =
+    isChildDashboardSearchOpen && normalizedChildDashboardSearch.length > 0;
+  const childDashboardSearchResults = useMemo(
+    () =>
+      childManagement.childListProps.profiles
+        .filter((profile) => matchesChildSearch(profile, normalizedChildDashboardSearch))
+        .slice(0, 6),
+    [childManagement.childListProps.profiles, normalizedChildDashboardSearch],
+  );
   const openChildDashboard = (childId: string) => {
     childManagement.childListProps.onOpenDashboard(childId);
     statisticsDashboard.onStatisticsTabChange('overall');
@@ -145,6 +177,36 @@ export function OverallStatisticsPage({
     };
   }, [isProfileMenuOpen]);
 
+  useEffect(() => {
+    if (!isChildDashboardSearchOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        childDashboardSearchRef.current &&
+        event.target instanceof Node &&
+        !childDashboardSearchRef.current.contains(event.target)
+      ) {
+        setIsChildDashboardSearchOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsChildDashboardSearchOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isChildDashboardSearchOpen]);
+
   const handlePanelClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target;
 
@@ -165,6 +227,29 @@ export function OverallStatisticsPage({
   const handleLogout = () => {
     setIsProfileMenuOpen(false);
     onBackToLogin();
+  };
+
+  const handleChildDashboardSearchSelect = (profile: ChildProfile) => {
+    setChildDashboardSearch('');
+    setIsChildDashboardSearchOpen(false);
+    openChildDashboard(profile.id);
+  };
+
+  const handleChildDashboardSearchKeyDown = (
+    event: ReactKeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (event.key !== 'Enter') {
+      return;
+    }
+
+    const firstResult = childDashboardSearchResults[0];
+
+    if (!firstResult) {
+      return;
+    }
+
+    event.preventDefault();
+    handleChildDashboardSearchSelect(firstResult);
   };
 
   const handleStatisticsTabChange = (value: string) => {
@@ -243,6 +328,90 @@ export function OverallStatisticsPage({
               </TabsTrigger>
             ))}
           </TabsList>
+
+          <div className="statistics-child-dashboard-search" ref={childDashboardSearchRef}>
+            <label
+              className={`statistics-child-dashboard-search__field${
+                isChildDashboardSearchOpen ? ' is-open' : ''
+              }`}
+            >
+              <Search aria-hidden="true" />
+              <input
+                aria-autocomplete="list"
+                aria-controls="statistics-child-dashboard-search-results"
+                aria-expanded={isChildDashboardSearchOpen}
+                aria-label="아이 대시보드 바로 검색"
+                onChange={(event) => {
+                  setChildDashboardSearch(event.target.value);
+                  setIsChildDashboardSearchOpen(true);
+                }}
+                onKeyDown={handleChildDashboardSearchKeyDown}
+                placeholder="다른 아동으로"
+                role="combobox"
+                type="search"
+                value={childDashboardSearch}
+              />
+              {childDashboardSearch ? (
+                <button
+                  aria-label="검색어 지우기"
+                  className="statistics-child-dashboard-search__clear"
+                  onClick={() => {
+                    setChildDashboardSearch('');
+                    setIsChildDashboardSearchOpen(false);
+                  }}
+                  type="button"
+                >
+                  <X aria-hidden="true" />
+                </button>
+              ) : null}
+            </label>
+
+            {shouldShowChildDashboardSearchResults ? (
+              <div
+                className="statistics-child-dashboard-search__menu"
+                id="statistics-child-dashboard-search-results"
+                role="listbox"
+              >
+                {childManagement.childListProps.isLoading ? (
+                  <div className="statistics-child-dashboard-search__empty" role="status">
+                    아이 목록을 불러오는 중입니다.
+                  </div>
+                ) : childDashboardSearchResults.length > 0 ? (
+                  childDashboardSearchResults.map((profile) => {
+                    const isSelectedChild =
+                      profile.id === childManagement.selectedChildProfile?.id;
+                    const serialLabel =
+                      profile.serialNumber || profile.externalSerialNumber || '시리얼 없음';
+
+                    return (
+                      <button
+                        aria-selected={isSelectedChild}
+                        className="statistics-child-dashboard-search__result"
+                        key={profile.id}
+                        onClick={() => handleChildDashboardSearchSelect(profile)}
+                        role="option"
+                        type="button"
+                      >
+                        <span className="statistics-child-dashboard-search__result-main">
+                          <strong>{profile.name}</strong>
+                          {isSelectedChild ? <em>현재</em> : null}
+                        </span>
+                        <span className="statistics-child-dashboard-search__result-meta">
+                          {profile.guardianName || '보호자 없음'}
+                          <span aria-hidden="true" />
+                          {serialLabel}
+                        </span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="statistics-child-dashboard-search__empty" role="status">
+                    검색 결과가 없습니다.
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
 
           <div className="statistics-app-profile-menu" ref={profileMenuRef}>
             <button
