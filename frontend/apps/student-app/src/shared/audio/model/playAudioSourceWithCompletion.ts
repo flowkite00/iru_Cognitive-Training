@@ -45,17 +45,6 @@ export function playAudioSourceWithCompletion(
     }
   };
 
-  const complete = () => {
-    if (hasCompleted || isCancelled) {
-      return;
-    }
-
-    hasCompleted = true;
-    clearFallbackTimeout();
-    onComplete();
-    cleanupResources();
-  };
-
   let player: AudioPlayer;
   try {
     player = createAudioPlayer(audioSource, {
@@ -75,12 +64,6 @@ export function playAudioSourceWithCompletion(
     };
   }
 
-  const subscription = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
-    if (status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration)) {
-      complete();
-    }
-  });
-
   const cleanupResources = () => {
     if (isCleanedUp) {
       return;
@@ -95,6 +78,23 @@ export function playAudioSourceWithCompletion(
     }
     stopAndRemoveAudioPlayer(player);
   };
+
+  const complete = () => {
+    if (hasCompleted || isCancelled) {
+      return;
+    }
+
+    hasCompleted = true;
+    clearFallbackTimeout();
+    onComplete();
+    cleanupResources();
+  };
+
+  const subscription = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
+    if (status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration)) {
+      complete();
+    }
+  });
 
   void setAudioModeAsync({
     playsInSilentMode: true,

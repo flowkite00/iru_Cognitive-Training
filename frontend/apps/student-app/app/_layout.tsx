@@ -24,6 +24,7 @@ const ROOT_STACK_SCREEN_OPTIONS = {
 
 export default function RootLayout() {
   const [areAssetsReady, setAreAssetsReady] = useState(false);
+  const [isBackgroundReady, setIsBackgroundReady] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -52,13 +53,21 @@ export default function RootLayout() {
           <Image
             cachePolicy="memory-disk"
             contentFit="cover"
+            onError={() => setIsBackgroundReady(true)}
+            onLoad={() => setIsBackgroundReady(true)}
             pointerEvents="none"
             source={introIvoryPaperTextureImage}
             style={styles.background}
             transition={0}
           />
-          <MainBgmController />
-          <Stack screenOptions={ROOT_STACK_SCREEN_OPTIONS} />
+          {isBackgroundReady ? (
+            <>
+              <MainBgmController />
+              <Stack screenOptions={ROOT_STACK_SCREEN_OPTIONS} />
+            </>
+          ) : (
+            <AssetLoadingOverlay />
+          )}
         </>
       ) : (
         <AssetLoadingOverlay />

@@ -21,6 +21,7 @@ import {
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './GoNoGoPracticeScreen.styles';
@@ -298,7 +299,7 @@ export function GoNoGoPracticeScreen() {
       softenChrome
       totalTimer={undefined}
     >
-      <View style={styles.container}>
+      <ImageMountGate source={skyImage} style={styles.container}>
         {showPracticeStage ? (
           <Image contentFit="cover" source={skyImage} style={styles.skyBackground} />
         ) : null}
@@ -411,7 +412,7 @@ export function GoNoGoPracticeScreen() {
             </View>
           </View>
         ) : null}
-      </View>
+      </ImageMountGate>
     </GameLayout>
   );
 }

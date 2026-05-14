@@ -3,6 +3,7 @@ import { ImageBackground, Pressable, Text, View } from 'react-native';
 
 import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './ShadowMatchShared.styles';
 import type {
@@ -93,7 +94,7 @@ export function ShadowMatchPlay({
       ) : null}
 
       {phase === 'playing' ? (
-        <View style={styles.playContainer}>
+        <ImageMountGate source={shadowMatchBackgroundImage} style={styles.playContainer}>
           <ImageBackground
             imageStyle={styles.backgroundImage}
             resizeMode="cover"
@@ -185,7 +186,7 @@ export function ShadowMatchPlay({
               </View>
             </View>
           </View>
-        </View>
+        </ImageMountGate>
       ) : null}
     </View>
   );

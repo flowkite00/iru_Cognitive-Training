@@ -30,6 +30,9 @@ export const styles = StyleSheet.create({
     position: 'relative',
     width: '100%',
   },
+  stageHidden: {
+    opacity: 0,
+  },
   copyGroup: {
     alignItems: 'center',
     justifyContent: 'center',

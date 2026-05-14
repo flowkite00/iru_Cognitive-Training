@@ -18,6 +18,9 @@ export const styles = StyleSheet.create({
     position: 'relative',
     width: '100%',
   },
+  stageHidden: {
+    opacity: 0,
+  },
   backgroundImage: {
     bottom: 0,
     left: 0,

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   Pressable,
@@ -94,6 +94,7 @@ type MediaPipeCameraPreviewProps = {
     remainingSeconds: number;
     size: number;
   }) => void;
+  onPreviewReady?: () => void;
   onRecognized: (result: { confidence: number; source: 'mediapipe' }) => void;
   onStatusTextChange?: (statusText: string) => void;
   previewRotationDegrees?: CameraPreviewRotationDegrees;
@@ -530,6 +531,7 @@ const toMediaPipeFaceResult = (
 export function MediaPipeCameraPreview({
   isRecognized,
   onFaceGuideChange,
+  onPreviewReady,
   onRecognized,
   onStatusTextChange,
   previewRotationDegrees = 0,
@@ -573,6 +575,12 @@ export function MediaPipeCameraPreview({
     },
     [onStatusTextChange],
   );
+
+  useEffect(() => {
+    if (!hasPermission || device == null) {
+      onPreviewReady?.();
+    }
+  }, [device, hasPermission, onPreviewReady]);
 
   const updateFaceGuide = useCallback(
     ({
@@ -927,6 +935,8 @@ export function MediaPipeCameraPreview({
         device={device}
         frameProcessor={frameProcessor}
         isActive={!isRecognized}
+        onPreviewStarted={onPreviewReady}
+        onStarted={onPreviewReady}
         outputOrientation="preview"
         pixelFormat="yuv"
         resizeMode="cover"

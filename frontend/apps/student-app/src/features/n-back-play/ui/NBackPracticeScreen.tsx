@@ -1,5 +1,5 @@
 import type { AudioPlayer, AudioSource } from 'expo-audio';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -28,10 +28,15 @@ import {
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './NBackPracticeScreen.styles';
-import { getNBackGuideBackLevel, toNBackDifficultyLevel } from '../model/difficulty';
+import {
+  getNBackGuideBackLevel,
+  getNBackGuideBackLevelFromBackLevel,
+  toNBackDifficultyLevel,
+} from '../model/difficulty';
 import type { NBackDifficultyLevel } from '../model/types';
 
 type PracticePhase = 'show' | 'feedback' | 'complete';
@@ -136,14 +141,7 @@ const KOREAN_TEXT = {
   retry: '\uB2E4\uC2DC \uD574\uBCFC\uAC8C\uC694',
 } as const;
 
-function parseDebugDifficultyLevel(value: unknown): NBackDifficultyLevel | null {
-  const candidate = Array.isArray(value) ? value[0] : value;
-  const numericValue =
-    typeof candidate === 'string' && candidate.length > 0 ? Number(candidate) : candidate;
-
-  return toNBackDifficultyLevel(numericValue);
-}
-function readAssignedNBackDifficultyLevel(): NBackDifficultyLevel {
+function readAssignedNBackBackLevel(): 1 | 2 {
   const firstLevel = getBackendTrainingGameLevels('memory')[0];
 
   if (!firstLevel) {
@@ -151,25 +149,31 @@ function readAssignedNBackDifficultyLevel(): NBackDifficultyLevel {
   }
 
   const payload = isRecord(firstLevel.payload) ? firstLevel.payload : null;
+  const questions = Array.isArray(payload?.questions) ? payload.questions : [];
+  for (const question of questions) {
+    if (!isRecord(question)) {
+      continue;
+    }
 
-  return (
+    const guideBackLevel = getNBackGuideBackLevelFromBackLevel(question.backLevel);
+    if (guideBackLevel != null) {
+      return guideBackLevel;
+    }
+  }
+
+  const difficultyLevel: NBackDifficultyLevel =
     toNBackDifficultyLevel(payload?.difficultyLevel) ??
     toNBackDifficultyLevel(firstLevel.difficultyLevel) ??
-    1
-  );
+    1;
+
+  return getNBackGuideBackLevel(difficultyLevel);
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export function NBackPracticeScreen() {
-  const searchParams = useLocalSearchParams();
-  const backendDifficultyLevel = useMemo(() => readAssignedNBackDifficultyLevel(), []);
-  const [debugDifficultyLevel, setDebugDifficultyLevel] = useState<NBackDifficultyLevel | null>(
-    () => parseDebugDifficultyLevel(
-      searchParams.difficultyLevel ?? searchParams.debugDifficultyLevel,
-    ),
-  );
+  const practiceBackLevel = useMemo(() => readAssignedNBackBackLevel(), []);
   const [phase, setPhase] = useState<PracticePhase>('show');
   const [trialIndex, setTrialIndex] = useState(0);
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
@@ -183,8 +187,6 @@ export function NBackPracticeScreen() {
   );
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const [snackProgress] = useState(() => new Animated.Value(0));
-  const selectedDifficultyLevel = debugDifficultyLevel ?? backendDifficultyLevel;
-  const practiceBackLevel = getNBackGuideBackLevel(selectedDifficultyLevel);
   const practiceTrials = useMemo(
     () => PRACTICE_TRIALS.filter((trial) => trial.backLevel === practiceBackLevel),
     [practiceBackLevel],
@@ -272,15 +274,6 @@ export function NBackPracticeScreen() {
     setPhase('show');
   }, []);
 
-  const selectDebugDifficultyLevel = useCallback((difficultyLevel: NBackDifficultyLevel) => {
-    setDebugDifficultyLevel(difficultyLevel);
-    setTrialIndex(0);
-    setFeedback(null);
-    setIsFeedbackAudioComplete(true);
-    setCompletedInstructionTrialIndex(null);
-    setPhase('show');
-  }, []);
-
   const handleSnackPress = useCallback(() => {
     if (phase !== 'show' || !currentTrial || !isInstructionComplete) {
       return;
@@ -315,13 +308,7 @@ export function NBackPracticeScreen() {
       return undefined;
     }
 
-    const timeout = setTimeout(() => {
-      setIsFeedbackAudioComplete(false);
-      setFeedback({ isCorrect: false, message: PRACTICE_WRONG_FEEDBACK_TEXT });
-      setPhase('feedback');
-    }, AUTO_ADVANCE_MS);
-
-    return () => clearTimeout(timeout);
+    return undefined;
   }, [currentTrial, isInstructionComplete, phase]);
 
   useEffect(() => {
@@ -407,20 +394,13 @@ export function NBackPracticeScreen() {
       softenChrome
       totalTimer={undefined}
     >
-      <ImageBackground
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover"
-        source={snackBoothBackgroundImage}
-        style={styles.container}
-      >
-        {__DEV__ ? (
-          <DebugDifficultySelector
-            selectedDifficultyLevel={selectedDifficultyLevel}
-            sourceDifficultyLevel={debugDifficultyLevel}
-            onSelect={selectDebugDifficultyLevel}
-          />
-        ) : null}
-
+      <ImageMountGate source={snackBoothBackgroundImage} style={styles.container}>
+        <ImageBackground
+          imageStyle={styles.backgroundImage}
+          resizeMode="cover"
+          source={snackBoothBackgroundImage}
+          style={styles.container}
+        >
         {phase === 'show' && currentTrial ? (
           <View style={styles.playContainer}>
             <View style={styles.practiceInstructionBlock}>
@@ -444,7 +424,7 @@ export function NBackPracticeScreen() {
                   styles.snackImage,
                   !isInstructionComplete && styles.snackButtonDisabled,
                   {
-                    opacity: snackAnimatedOpacity,
+                    opacity: isInstructionComplete ? snackAnimatedOpacity : 1,
                     transform: [{ scale: snackAnimatedScale }],
                   },
                 ]}
@@ -520,57 +500,8 @@ export function NBackPracticeScreen() {
             </View>
           </View>
         ) : null}
-      </ImageBackground>
+        </ImageBackground>
+      </ImageMountGate>
     </GameLayout>
-  );
-}
-
-function DebugDifficultySelector({
-  selectedDifficultyLevel,
-  sourceDifficultyLevel,
-  onSelect,
-}: {
-  selectedDifficultyLevel: NBackDifficultyLevel;
-  sourceDifficultyLevel: NBackDifficultyLevel | null;
-  onSelect: (difficultyLevel: NBackDifficultyLevel) => void;
-}) {
-  return (
-    <View style={styles.debugDifficultyRow}>
-      {[
-        { label: 'Lv 1-2: 1BACK', value: 1 },
-        { label: 'Lv 3: 2BACK', value: 3 },
-      ].map((option) => {
-        const isSelected =
-          option.value === 3
-            ? selectedDifficultyLevel === 3
-            : selectedDifficultyLevel === 1 || selectedDifficultyLevel === 2;
-
-        return (
-          <Pressable
-            accessibilityLabel={`debug n-back practice difficulty ${option.value}`}
-            accessibilityRole="button"
-            key={option.value}
-            onPress={() => onSelect(option.value as NBackDifficultyLevel)}
-            style={({ pressed }) => [
-              styles.debugDifficultyButton,
-              isSelected && styles.debugDifficultyButtonSelected,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <Text
-              style={[
-                styles.debugDifficultyButtonText,
-                isSelected && styles.debugDifficultyButtonTextSelected,
-              ]}
-            >
-              {option.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-      <Text style={styles.debugDifficultyHint}>
-        {sourceDifficultyLevel == null ? 'backend' : 'debug'} difficulty {selectedDifficultyLevel}
-      </Text>
-    </View>
   );
 }

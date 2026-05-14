@@ -2,16 +2,50 @@ import { Asset } from 'expo-asset';
 import { Image as ExpoImage } from 'expo-image';
 import { Image as ReactNativeImage, type ImageSourcePropType } from 'react-native';
 
+import backgroundImage from '@/assets/images/background2.png';
 import leftEarImage from '@/assets/images/ear_l.png';
 import rightEarImage from '@/assets/images/ear_r.png';
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import nightImage from '@/assets/images/night.png';
 import noseImage from '@/assets/images/nose.png';
+import rewardMainMapImage from '@/assets/images/reward/main_map.png';
+import rewardMapBaseImage from '@/assets/images/reward/map1.png';
+import rewardMapLeftImage from '@/assets/images/reward/map_left.png';
+import rewardMapRightImage from '@/assets/images/reward/map_right.png';
+import rewardStampImage from '@/assets/images/reward/stamp.png';
+import rewardStampCompleteImage from '@/assets/images/reward/stamp_15.png';
+import rewardStandImage from '@/assets/images/reward/stand.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
+import starElephantImage from '@/assets/images/star-elephant.png';
+import picnicImage from '@/assets/images/start/picnic.png';
+import startRabbitImage from '@/assets/images/start/rabbit.png';
+import soccerBallImage from '@/assets/images/start/soccer-ball.png';
+import squirrelImage from '@/assets/images/start/squirrel.png';
 
 export type StaticImageAsset = ImageSourcePropType;
 
 const COMMON_APP_IMAGE_ASSETS: readonly StaticImageAsset[] = [
+  backgroundImage,
+  introIvoryPaperTextureImage,
   leftEarImage,
+  leftArrowImage,
+  nightImage,
   noseImage,
+  picnicImage,
+  rewardMainMapImage,
+  rewardMapBaseImage,
+  rewardMapLeftImage,
+  rewardMapRightImage,
+  rewardStampImage,
+  rewardStampCompleteImage,
+  rewardStandImage,
   rightEarImage,
+  rightArrowImage,
+  soccerBallImage,
+  squirrelImage,
+  starElephantImage,
+  startRabbitImage,
 ];
 
 export function preloadAppImageAssets() {
