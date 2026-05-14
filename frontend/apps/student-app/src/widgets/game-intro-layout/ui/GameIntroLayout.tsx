@@ -48,8 +48,7 @@ export function GameIntroLayout({
   children,
   frameless = false,
 }: GameIntroLayoutProps) {
-  // background2.png 로딩 완료 여부
-  const [bgLoaded, setBgLoaded] = useState(!backgroundImage);
+
   // 최소 로딩 표시 시간 (캐시 히트 시에도 코끼리가 짧게라도 보임)
   const [minTimePassed, setMinTimePassed] = useState(false);
 
@@ -76,7 +75,7 @@ export function GameIntroLayout({
     loadedImages.key === imageLoadKey &&
     requiredImageIds.every((imageId) => loadedImages.imageIds.has(imageId));
 
-  const isLoading = !bgLoaded || !minTimePassed;
+  const isLoading = !areImagesReady || !minTimePassed;
 
   useFocusEffect(
     useCallback(() => {
