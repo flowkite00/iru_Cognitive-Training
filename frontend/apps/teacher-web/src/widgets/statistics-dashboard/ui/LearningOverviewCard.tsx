@@ -13,8 +13,6 @@ import { areaMetaById } from '../model/navigation';
 
 import {
   clampRadarScore,
-  type AreaId,
-  type LearningRecordDatum,
   radarMaxScore,
   type LearningRadarDatum,
 } from '@/entities/statistics';
@@ -46,74 +44,12 @@ const learningChartConfig = {
 
 type LearningOverviewCardProps = {
   data: LearningRadarDatum[];
-  records: LearningRecordDatum[];
   settings: DifficultySettingState;
 };
 
-function formatRecentGameDate(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  return `${year}.${month}.${day}`;
-}
-
-function normalizeGameName(value: string) {
-  return value
-    .replace(/게임|하기|의|점진적|순방향|역방향/g, '')
-    .replace(/[&/\s]/g, '')
-    .toLowerCase();
-}
-
-function isSameGameName(left: string, right: string) {
-  const normalizedLeft = normalizeGameName(left);
-  const normalizedRight = normalizeGameName(right);
-
-  return (
-    normalizedLeft === normalizedRight ||
-    normalizedLeft.includes(normalizedRight) ||
-    normalizedRight.includes(normalizedLeft)
-  );
-}
-
-function getEndOfToday(date = new Date()) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
-}
-
-function findLatestCompletedGame(records: LearningRecordDatum[], areaId: AreaId) {
-  const endOfToday = getEndOfToday();
-
-  return records.reduce<{ date: Date; gameName: string; stage: number } | null>(
-    (latestGame, record) => {
-      if (record.type === 'inProgress' || record.date > endOfToday) {
-        return latestGame;
-      }
-
-      const [completedGame] = record.games[areaId];
-
-      if (!completedGame) {
-        return latestGame;
-      }
-
-      if (!latestGame || record.date > latestGame.date) {
-        return {
-          date: record.date,
-          gameName: completedGame.gameName,
-          stage: completedGame.stage,
-        };
-      }
-
-      return latestGame;
-    },
-    null,
-  );
-}
-
 function LearningDifficultySummary({
-  records,
   settings,
 }: {
-  records: LearningRecordDatum[];
   settings: DifficultySettingState;
 }) {
   return (
@@ -126,39 +62,6 @@ function LearningDifficultySummary({
       <div className="learning-difficulty-grid">
         {difficultyGameOptions.map((item) => {
           const areaMeta = areaMetaById[item.id];
-          const latestCompletedGame = findLatestCompletedGame(records, item.id);
-          const latestCompletedOptionIndex = latestCompletedGame
-            ? item.games.findIndex((game) => isSameGameName(game, latestCompletedGame.gameName))
-            : -1;
-          const latestCompletedOptionGame =
-            latestCompletedOptionIndex >= 0
-              ? item.games[latestCompletedOptionIndex]
-              : latestCompletedGame?.gameName;
-          const orderedGames = [
-            ...(latestCompletedGame && latestCompletedOptionGame
-              ? [
-                  {
-                    date: latestCompletedGame.date,
-                    game: latestCompletedGame.gameName,
-                    optionGame: latestCompletedOptionGame,
-                    optionIndex: latestCompletedOptionIndex >= 0 ? latestCompletedOptionIndex : 0,
-                    stage: `${latestCompletedGame.stage}단계`,
-                    type: 'latest' as const,
-                  },
-                ]
-              : []),
-            ...item.games
-              .map((game, gameIndex) => ({
-                game,
-                optionGame: game,
-                optionIndex: gameIndex,
-                type: 'option' as const,
-              }))
-              .filter(
-                ({ game }) =>
-                  !latestCompletedGame || !isSameGameName(game, latestCompletedGame.gameName),
-              ),
-          ];
 
           return (
             <section className="learning-difficulty-area" key={item.id}>
@@ -170,31 +73,19 @@ function LearningDifficultySummary({
               </div>
 
               <div className="learning-difficulty-games">
-                {orderedGames.map((gameItem) => {
-                  const difficulty =
-                    gameItem.type === 'latest'
-                      ? gameItem.stage
-                      : getGameDifficulty(
-                          item.id,
-                          gameItem.optionGame,
-                          gameItem.optionIndex,
-                          settings,
-                        );
-                  const isLatest = gameItem.type === 'latest';
+                {item.games.map((game, gameIndex) => {
+                  const difficulty = getGameDifficulty(item.id, game, gameIndex, settings);
 
                   return (
                     <div
-                      className={`learning-difficulty-game${isLatest ? ' is-latest' : ''}`}
-                      key={`${item.id}-${gameItem.game}`}
+                      className="learning-difficulty-game"
+                      key={`${item.id}-${game}`}
                     >
                       <div className="learning-difficulty-game__label">
-                        <span>{gameItem.game}</span>
-                        {isLatest ? (
-                          <em>{formatRecentGameDate(gameItem.date)}</em>
-                        ) : null}
+                        <span>{game}</span>
                       </div>
                       <div
-                        aria-label={`${gameItem.game} ${difficulty}`}
+                        aria-label={`${game} ${difficulty}`}
                         className="learning-difficulty-meter"
                       >
                         <span style={{ width: getDifficultyMeterWidth(difficulty) }} />
@@ -212,7 +103,7 @@ function LearningDifficultySummary({
   );
 }
 
-export function LearningOverviewCard({ data, records, settings }: LearningOverviewCardProps) {
+export function LearningOverviewCard({ data, settings }: LearningOverviewCardProps) {
   const [activeView, setActiveView] = useState<'radar' | 'difficulty'>('radar');
   const chartData = useMemo(
     () => data.map((item) => ({ ...item, score: clampRadarScore(item.score) })),
@@ -283,7 +174,7 @@ export function LearningOverviewCard({ data, records, settings }: LearningOvervi
               aria-hidden={!isShowingDifficulty}
               className="learning-overview-panel learning-overview-panel--difficulty"
             >
-              <LearningDifficultySummary records={records} settings={settings} />
+              <LearningDifficultySummary settings={settings} />
             </section>
           </div>
         </div>

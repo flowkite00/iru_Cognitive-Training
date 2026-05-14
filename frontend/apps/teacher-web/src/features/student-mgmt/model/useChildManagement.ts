@@ -22,6 +22,13 @@ import type {
 
 type ChildFormMode = 'create' | 'edit';
 
+type UseChildManagementOptions = {
+  initialChildId?: string | null;
+  initialIsChildListOpen?: boolean;
+  onOpenChildList?: () => void;
+  onOpenDashboard?: (childId: string) => void;
+};
+
 const emptySerialFormValues: ChildTemporarySerialValues = {
   serialNumber: '',
   serialValidUntil: '',
@@ -30,10 +37,12 @@ const emptySerialFormValues: ChildTemporarySerialValues = {
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const MAX_TEMP_SERIAL_VALID_DAYS = 3;
 
-export function useChildManagement() {
-  const [isChildListOpen, setIsChildListOpen] = useState(true);
+export function useChildManagement(options: UseChildManagementOptions = {}) {
+  const [isChildListOpen, setIsChildListOpen] = useState(
+    options.initialIsChildListOpen ?? true,
+  );
   const [childProfiles, setChildProfiles] = useState<ChildProfile[]>([]);
-  const [selectedChildId, setSelectedChildId] = useState('');
+  const [selectedChildId, setSelectedChildId] = useState(options.initialChildId ?? '');
   const [expandedChildId, setExpandedChildId] = useState<string | null>(null);
   const [childSearchTerm, setChildSearchTerm] = useState('');
   const [isChildListLoading, setIsChildListLoading] = useState(false);
@@ -114,6 +123,16 @@ export function useChildManagement() {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (options.initialChildId !== undefined) {
+      setSelectedChildId(options.initialChildId ?? '');
+    }
+
+    if (options.initialIsChildListOpen !== undefined) {
+      setIsChildListOpen(options.initialIsChildListOpen);
+    }
+  }, [options.initialChildId, options.initialIsChildListOpen]);
 
   const openChildCreateModal = () => {
     setChildFormMode('create');
@@ -263,6 +282,12 @@ export function useChildManagement() {
   const openChildDashboard = (childId: string) => {
     setSelectedChildId(childId);
     setIsChildListOpen(false);
+    options.onOpenDashboard?.(childId);
+  };
+
+  const openChildList = () => {
+    setIsChildListOpen(true);
+    options.onOpenChildList?.();
   };
 
   const toggleChildDetail = (childId: string) => {
@@ -297,7 +322,7 @@ export function useChildManagement() {
       isLoading: isChildListLoading,
     },
     isChildListOpen,
-    openChildList: () => setIsChildListOpen(true),
+    openChildList,
     selectedChildApiId,
     selectedChildName,
     selectedChildProfile: selectedChild ?? null,
@@ -306,7 +331,7 @@ export function useChildManagement() {
 
 type ChildSummary = Awaited<ReturnType<typeof getChildren>>['content'][number];
 type ChildDetail = Awaited<ReturnType<typeof getChild>>;
-type TemporarySerial = Awaited<ReturnType<typeof getTemporarySerial>>;
+type TemporarySerial = NonNullable<Awaited<ReturnType<typeof getTemporarySerial>>>;
 
 async function loadChildProfile(child: ChildSummary) {
   let profile: ChildProfile;
@@ -318,7 +343,9 @@ async function loadChildProfile(child: ChildSummary) {
   }
 
   try {
-    return withTemporarySerial(profile, await getTemporarySerial(child.childId));
+    const temporarySerial = await getTemporarySerial(child.childId);
+
+    return temporarySerial ? withTemporarySerial(profile, temporarySerial) : profile;
   } catch {
     return profile;
   }

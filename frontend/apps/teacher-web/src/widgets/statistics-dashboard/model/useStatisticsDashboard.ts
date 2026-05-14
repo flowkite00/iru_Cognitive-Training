@@ -3,15 +3,19 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   createTrainingAssignment,
   getChildDashboard,
+  getTrainingAssignment,
+  getTrainingAssignments,
   getTrainingSessionCalendar,
+  getTrainingSessionHistory,
   type CreateTrainingAssignmentItem,
   type DashboardResponse,
+  type TrainingAssignmentItemResponse,
   type TrainingSessionCalendarItem,
+  type TrainingSessionHistoryItem,
 } from '../api';
 import type { StatisticsTabId } from './navigation';
 
 import {
-  buildLearningRecordData,
   createPendingTrainingCalendarMark,
   createTrainingCalendarMark,
   findCalendarMark,
@@ -20,6 +24,11 @@ import {
   mergeTrainingCalendarMarks,
 } from '@/entities/statistics';
 import type { AreaId, PlannedTrainingStatus, TrainingCalendarMark } from '@/entities/statistics';
+import type {
+  LearningRecordDatum,
+  LearningRecordGame,
+  LearningRecordType,
+} from '@/entities/statistics';
 import {
   getLatestAiAnalysis,
   type AiAnalysisDashboard,
@@ -39,6 +48,20 @@ const difficultyLockedMessage =
 const plannedTrainingStatusLabel: Record<PlannedTrainingStatus, string> = {
   center: '상담센터',
   homework: '숙제',
+};
+
+const areaIdByDomainId: Record<number, AreaId> = {
+  1: 'attention',
+  2: 'memory',
+  3: 'language',
+  4: 'problem-solving',
+};
+
+const difficultySettingIdByDomainId: Record<number, DifficultySettingId> = {
+  1: 'attention',
+  2: 'memory',
+  3: 'language',
+  4: 'problem-solving',
 };
 
 const trainingAssignmentMeta: Record<
@@ -103,6 +126,7 @@ export function useStatisticsDashboard(childId: number | null) {
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [dashboardData, setDashboardData] = useState(learningRadarData);
   const [calendarApiMarks, setCalendarApiMarks] = useState<TrainingCalendarMark[]>([]);
+  const [learningRecords, setLearningRecords] = useState<LearningRecordDatum[]>([]);
 
   const loadAiAnalysis = () => {
     if (childId === null) {
@@ -134,7 +158,6 @@ export function useStatisticsDashboard(childId: number | null) {
     () => mergeTrainingCalendarMarks(calendarApiMarks, savedTrainingMarks),
     [calendarApiMarks, savedTrainingMarks],
   );
-  const learningRecords = useMemo(() => buildLearningRecordData(calendarMonth), [calendarMonth]);
   const selectedCalendarMark = findCalendarMark(selectedDate, calendarMarks);
   const isDifficultyLocked = selectedCalendarMark?.status === 'inProgress';
 
@@ -160,6 +183,31 @@ export function useStatisticsDashboard(childId: number | null) {
       .finally(() => {
         if (isMounted) {
           setIsAiLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [childId]);
+
+  useEffect(() => {
+    if (childId === null) {
+      setLearningRecords([]);
+      return;
+    }
+
+    let isMounted = true;
+
+    getTrainingSessionHistory(childId)
+      .then((history) => {
+        if (isMounted) {
+          setLearningRecords(history.content.map(toLearningRecordDatum));
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setLearningRecords([]);
         }
       });
 
@@ -219,6 +267,56 @@ export function useStatisticsDashboard(childId: number | null) {
       isMounted = false;
     };
   }, [calendarMonth, childId]);
+
+  useEffect(() => {
+    if (childId === null) {
+      setDifficultySettings(createDifficultySettings());
+      return;
+    }
+
+    let isMounted = true;
+    const executionMode = toTrainingAssignmentExecutionMode(plannedTrainingStatus);
+    const date = formatLocalDate(selectedDate);
+
+    getTrainingAssignments(childId, {
+      date,
+      executionMode,
+      size: 1,
+    })
+      .then(async (assignments) => {
+        const assignmentId = assignments.content[0]?.trainingAssignmentId;
+
+        if (!assignmentId) {
+          if (isMounted) {
+            setDifficultySettings(createDifficultySettings());
+            setDifficultySaveMessage('');
+          }
+          return;
+        }
+
+        const assignment = await getTrainingAssignment(assignmentId);
+
+        if (isMounted) {
+          setDifficultySettings(toDifficultySettings(assignment.items));
+          setDifficultySaveMessage(
+            `${plannedTrainingStatusLabel[plannedTrainingStatus]} 기존 훈련 배정을 불러왔습니다.`,
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        if (isMounted) {
+          setDifficultySaveMessage(
+            error instanceof Error
+              ? error.message
+              : '기존 훈련 배정을 불러오지 못했습니다.',
+          );
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [childId, plannedTrainingStatus, selectedDate]);
 
   const moveToOverall = () => {
     setActiveStatisticsTab('overall');
@@ -287,11 +385,12 @@ export function useStatisticsDashboard(childId: number | null) {
 
     try {
       setDifficultySaveMessage('훈련 과제를 저장하는 중입니다...');
-      await createTrainingAssignment(childId, {
+      const assignment = await createTrainingAssignment(childId, {
         dueAt: formatLocalDateTime(selectedDate),
-        executionMode: plannedTrainingStatus === 'homework' ? 'HOME' : 'CENTER',
+        executionMode: toTrainingAssignmentExecutionMode(plannedTrainingStatus),
         items: toTrainingAssignmentItems(difficultySettings),
       });
+      setDifficultySettings(toDifficultySettings(assignment.items));
     } catch (error) {
       setDifficultySaveMessage(
         error instanceof Error ? error.message : '훈련 과제를 저장하지 못했습니다.',
@@ -304,7 +403,7 @@ export function useStatisticsDashboard(childId: number | null) {
       savedMark,
     ]);
     setDifficultySaveMessage(
-      `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련으로 저장했습니다. 완료 전까지 캘린더에는 ${visibleStatusLabel}으로 표시됩니다.`,
+      `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련 배정을 저장했습니다. 같은 날짜 배정이 있으면 수정으로 반영됩니다. 완료 전까지 캘린더에는 ${visibleStatusLabel}으로 표시됩니다.`,
     );
   };
 
@@ -390,7 +489,6 @@ export function useStatisticsDashboard(childId: number | null) {
     },
     learningOverviewProps: {
       data: dashboardData,
-      records: learningRecords,
       settings: difficultySettings,
     },
     learningRecordProps: {
@@ -414,6 +512,76 @@ function toLearningRadarData(dashboard: DashboardResponse) {
     { area: '문제해결', score: pentagon.problemSolvingScore ?? 0 },
     { area: '집중도', score: pentagon.focusScore ?? 0 },
   ];
+}
+
+function createEmptyLearningRecordGames(): Record<AreaId, LearningRecordGame[]> {
+  return {
+    attention: [],
+    language: [],
+    memory: [],
+    'problem-solving': [],
+  };
+}
+
+function toLearningRecordDatum(item: TrainingSessionHistoryItem): LearningRecordDatum {
+  const date = getTrainingHistoryItemDate(item) ?? new Date();
+  const games = createEmptyLearningRecordGames();
+
+  getLearningRecordAssignmentItems(item).forEach((assignmentItem) => {
+    const areaId = areaIdByDomainId[Number(assignmentItem.domainId)];
+
+    if (!areaId) {
+      return;
+    }
+
+    games[areaId].push({
+      gameName: assignmentItem.gameName,
+      stage: assignmentItem.difficultyLevelSnapshot ?? 0,
+    });
+  });
+
+  return {
+    date,
+    games,
+    id: [
+      item.trainingSessionId ?? 'assignment',
+      item.trainingAssignmentId ?? 'session',
+      date.toISOString(),
+    ].join('-'),
+    type: toLearningRecordType(item),
+  };
+}
+
+function getLearningRecordAssignmentItems(item: TrainingSessionHistoryItem) {
+  return Array.isArray(item.assignmentItems) ? item.assignmentItems : [];
+}
+
+function toLearningRecordType(item: TrainingSessionHistoryItem): LearningRecordType {
+  const normalizedStatus = item.calendarStatus.toUpperCase();
+
+  if (normalizedStatus.includes('PROGRESSING')) {
+    return 'inProgress';
+  }
+
+  if (isHomeTraining(item.executionMode) || normalizedStatus.includes('HOME')) {
+    return 'homework';
+  }
+
+  return 'center';
+}
+
+function getTrainingHistoryItemDate(item: TrainingSessionHistoryItem) {
+  const normalizedStatus = item.calendarStatus.toUpperCase();
+  const dateText =
+    normalizedStatus === 'ASSIGNED' ||
+    normalizedStatus === 'HOME_ASSIGNED' ||
+    normalizedStatus === 'CENTER_ASSIGNED'
+      ? item.dueAt || item.createdAt
+      : normalizedStatus.startsWith('COMPLETED') || normalizedStatus.endsWith('_COMPLETED')
+        ? item.endedAt || item.startedAt || item.createdAt || item.dueAt
+        : item.startedAt || item.createdAt || item.dueAt;
+
+  return dateText ? new Date(dateText) : null;
 }
 
 function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCalendarMark | null {
@@ -508,16 +676,46 @@ function toTrainingAssignmentItems(
   });
 }
 
+function toDifficultySettings(items: TrainingAssignmentItemResponse[]) {
+  const next = createDifficultySettings();
+
+  items.forEach((item) => {
+    const settingId = difficultySettingIdByDomainId[item.domainId];
+
+    if (!settingId) {
+      return;
+    }
+
+    const meta = trainingAssignmentMeta[settingId];
+    const gameName = Object.entries(meta.games).find(([, gameId]) => gameId === item.gameId)?.[0];
+
+    next[settingId] = {
+      difficulty: toDifficultyOption(item.difficultyLevelSnapshot ?? 1),
+      game: gameName ?? next[settingId].game,
+    };
+  });
+
+  return next;
+}
+
+function toTrainingAssignmentExecutionMode(status: PlannedTrainingStatus) {
+  return status === 'homework' ? 'HOME' : 'CENTER';
+}
+
 function parseDifficultyLevel(difficulty: string) {
   const level = Number.parseInt(difficulty, 10);
 
   return Number.isFinite(level) && level > 0 ? level : 1;
 }
 
-function formatLocalDateTime(date: Date) {
+function formatLocalDate(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
 
-  return `${year}-${month}-${day}T00:00:00`;
+  return `${year}-${month}-${day}`;
+}
+
+function formatLocalDateTime(date: Date) {
+  return `${formatLocalDate(date)}T00:00:00`;
 }

@@ -15,21 +15,18 @@ public class ChildGameProfileRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public Optional<ChildGameProfileRow> findByChildIdAndDomainIdAndGameId(
+    public Optional<ChildGameProfileRow> findByChildIdAndGameId(
             long childId,
-            long domainId,
             long gameId
     ) {
         String sql = """
                 SELECT
                     child_game_profile_id,
                     child_id,
-                    domain_id,
                     game_id,
                     difficulty_level
                 FROM public.child_game_profiles
                 WHERE child_id = :childId
-                  AND domain_id = :domainId
                   AND game_id = :gameId
                 """;
 
@@ -37,12 +34,10 @@ public class ChildGameProfileRepository {
                 sql,
                 new MapSqlParameterSource()
                         .addValue("childId", childId)
-                        .addValue("domainId", domainId)
                         .addValue("gameId", gameId),
                 (rs, rowNum) -> new ChildGameProfileRow(
                         rs.getLong("child_game_profile_id"),
                         rs.getLong("child_id"),
-                        rs.getLong("domain_id"),
                         rs.getLong("game_id"),
                         nullableInteger(rs, "difficulty_level")
                 )
@@ -76,40 +71,35 @@ public class ChildGameProfileRepository {
 
     public Optional<ChildGameProfileRow> insert(
             long childId,
-            long domainId,
             long gameId,
-            int difficultyLevel
+            int difficultyLevel,
+            long updatedByCounselorId
     ) {
         String sql = """
                 INSERT INTO public.child_game_profiles (
                     child_id,
-                    domain_id,
                     game_id,
                     difficulty_level,
-                    created_at,
-                    updated_at
+                    updated_by_counselor_id
                 )
                 VALUES (
                     :childId,
-                    :domainId,
                     :gameId,
                     :difficultyLevel,
-                    now(),
-                    now()
+                    :updatedByCounselorId
                 )
                 RETURNING
                     child_game_profile_id,
                     child_id,
-                    domain_id,
                     game_id,
                     difficulty_level
                 """;
 
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("childId", childId)
-                .addValue("domainId", domainId)
                 .addValue("gameId", gameId)
-                .addValue("difficultyLevel", difficultyLevel);
+                .addValue("difficultyLevel", difficultyLevel)
+                .addValue("updatedByCounselorId", updatedByCounselorId);
 
         return jdbcTemplate.query(
                 sql,
@@ -117,7 +107,6 @@ public class ChildGameProfileRepository {
                 (rs, rowNum) -> new ChildGameProfileRow(
                         rs.getLong("child_game_profile_id"),
                         rs.getLong("child_id"),
-                        rs.getLong("domain_id"),
                         rs.getLong("game_id"),
                         nullableInteger(rs, "difficulty_level")
                 )
@@ -126,17 +115,17 @@ public class ChildGameProfileRepository {
 
     public Optional<ChildGameProfileRow> updateDifficultyLevel(
             long childGameProfileId,
-            int difficultyLevel
+            int difficultyLevel,
+            long updatedByCounselorId
     ) {
         String sql = """
                 UPDATE public.child_game_profiles
                 SET difficulty_level = :difficultyLevel,
-                    updated_at = now()
+                    updated_by_counselor_id = :updatedByCounselorId
                 WHERE child_game_profile_id = :childGameProfileId
                 RETURNING
                     child_game_profile_id,
                     child_id,
-                    domain_id,
                     game_id,
                     difficulty_level
                 """;
@@ -145,11 +134,11 @@ public class ChildGameProfileRepository {
                 sql,
                 new MapSqlParameterSource()
                         .addValue("childGameProfileId", childGameProfileId)
-                        .addValue("difficultyLevel", difficultyLevel),
+                        .addValue("difficultyLevel", difficultyLevel)
+                        .addValue("updatedByCounselorId", updatedByCounselorId),
                 (rs, rowNum) -> new ChildGameProfileRow(
                         rs.getLong("child_game_profile_id"),
                         rs.getLong("child_id"),
-                        rs.getLong("domain_id"),
                         rs.getLong("game_id"),
                         nullableInteger(rs, "difficulty_level")
                 )
@@ -164,7 +153,6 @@ public class ChildGameProfileRepository {
     public record ChildGameProfileRow(
             Long childGameProfileId,
             Long childId,
-            Long domainId,
             Long gameId,
             Integer difficultyLevel
     ) {
