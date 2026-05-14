@@ -35,6 +35,7 @@ import {
   type TrainingRecommendationItem,
 } from '@/features/ai-analysis';
 import {
+  clampDifficultyForGame,
   createDifficultySettings,
   findPlannerGame,
   toDifficultyOption,
@@ -359,13 +360,21 @@ export function useStatisticsDashboard(childId: number | null) {
     field: DifficultySettingField,
     value: string,
   ) => {
-    setDifficultySettings((current) => ({
-      ...current,
-      [id]: {
-        ...current[id],
-        [field]: value,
-      },
-    }));
+    setDifficultySettings((current) => {
+      const currentSetting = current[id];
+
+      return {
+        ...current,
+        [id]: {
+          ...currentSetting,
+          [field]: value,
+          difficulty:
+            field === 'game'
+              ? clampDifficultyForGame(currentSetting.difficulty, value)
+              : clampDifficultyForGame(value, currentSetting.game),
+        },
+      };
+    });
     setDifficultySaveMessage('');
   };
 
@@ -420,9 +429,14 @@ export function useStatisticsDashboard(childId: number | null) {
 
       recommendations.slice(0, settingIds.length).forEach((recommendation, index) => {
         const settingId = settingIds[index];
+        const game = findPlannerGame(settingId, recommendation.gameName);
+
         next[settingId] = {
-          difficulty: toDifficultyOption(recommendation.recommendedDifficulty),
-          game: findPlannerGame(settingId, recommendation.gameName),
+          difficulty: clampDifficultyForGame(
+            toDifficultyOption(recommendation.recommendedDifficulty),
+            game,
+          ),
+          game,
         };
       });
 
@@ -438,16 +452,22 @@ export function useStatisticsDashboard(childId: number | null) {
         const loadedRecommendations = analysis?.trainingRecommendation.recommendations ?? [];
         if (loadedRecommendations.length) {
           applyRecommendationsToSettings(loadedRecommendations);
-          setDifficultySaveMessage('AI 추천 난이도를 적용했습니다. 저장 전 상담사가 한 번 더 확인해 주세요.');
+          setDifficultySaveMessage(
+            'AI 추천 난이도를 적용했습니다. 저장 전 상담사가 한 번 더 확인해 주세요.',
+          );
         } else {
-          setDifficultySaveMessage('AI 추천 데이터가 아직 없습니다. 백엔드와 완료 회차 데이터를 확인해 주세요.');
+          setDifficultySaveMessage(
+            'AI 추천 데이터가 아직 없습니다. 백엔드와 완료 회차 데이터를 확인해 주세요.',
+          );
         }
       });
       return;
     }
 
     applyRecommendationsToSettings(recommendations);
-    setDifficultySaveMessage('AI 추천 난이도를 적용했습니다. 저장 전 상담사가 한 번 더 확인해 주세요.');
+    setDifficultySaveMessage(
+      'AI 추천 난이도를 적용했습니다. 저장 전 상담사가 한 번 더 확인해 주세요.',
+    );
   };
 
   const openAreaDetail = (areaId: AreaId) => {
@@ -715,11 +735,15 @@ function toTrainingAssignmentItems(
   return (Object.keys(trainingAssignmentMeta) as DifficultySettingId[]).map((settingId) => {
     const meta = trainingAssignmentMeta[settingId];
     const setting = settings[settingId];
+    const fallbackGame = Object.keys(meta.games)[0];
+    const game = meta.games[setting.game] === undefined ? fallbackGame : setting.game;
 
     return {
-      difficultyLevelSnapshot: parseDifficultyLevel(setting.difficulty),
+      difficultyLevelSnapshot: parseDifficultyLevel(
+        clampDifficultyForGame(setting.difficulty, game),
+      ),
       domainId: meta.domainId,
-      gameId: meta.games[setting.game] ?? Object.values(meta.games)[0],
+      gameId: meta.games[game] ?? Object.values(meta.games)[0],
     };
   });
 }
@@ -736,10 +760,14 @@ function toDifficultySettings(items: TrainingAssignmentItemResponse[]) {
 
     const meta = trainingAssignmentMeta[settingId];
     const gameName = Object.entries(meta.games).find(([, gameId]) => gameId === item.gameId)?.[0];
+    const game = gameName ?? next[settingId].game;
 
     next[settingId] = {
-      difficulty: toDifficultyOption(item.difficultyLevelSnapshot ?? 1),
-      game: gameName ?? next[settingId].game,
+      difficulty: clampDifficultyForGame(
+        toDifficultyOption(item.difficultyLevelSnapshot ?? 1),
+        game,
+      ),
+      game,
     };
   });
 
