@@ -82,6 +82,42 @@
   background: var(--surface);
 }
 
+.calendar-legend__badge {
+  width: 1.4rem;
+  height: 0.52rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--calendar-legend-color, var(--accent));
+}
+
+.calendar-legend__badge--center-completed {
+  --calendar-legend-color: var(--accent);
+}
+
+.calendar-legend__badge--center-progress {
+  --calendar-legend-color: var(--accent);
+  opacity: 0.58;
+}
+
+.calendar-legend__badge--center-untrained {
+  border: 1px solid var(--accent);
+  background: var(--surface);
+}
+
+.calendar-legend__badge--homework-completed {
+  --calendar-legend-color: var(--chart-5);
+}
+
+.calendar-legend__badge--homework-progress {
+  --calendar-legend-color: var(--chart-5);
+  opacity: 0.58;
+}
+
+.calendar-legend__badge--homework-untrained {
+  border: 1px solid var(--chart-5);
+  background: var(--surface);
+}
+
 @media (max-width: 480px) {
   .calendar-card {
     padding: 1rem;

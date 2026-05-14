@@ -386,7 +386,7 @@ export function useStatisticsDashboard(childId: number | null) {
     try {
       setDifficultySaveMessage('훈련 과제를 저장하는 중입니다...');
       const assignment = await createTrainingAssignment(childId, {
-        dueAt: formatLocalDateTime(selectedDate),
+        dueDate: formatLocalDate(selectedDate),
         executionMode: toTrainingAssignmentExecutionMode(plannedTrainingStatus),
         items: toTrainingAssignmentItems(difficultySettings),
       });
@@ -716,6 +716,3 @@ function formatLocalDate(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function formatLocalDateTime(date: Date) {
-  return `${formatLocalDate(date)}T00:00:00`;
-}

@@ -4,6 +4,7 @@ import com.ssafy.s201.lru.counselor.application.CounselorTrainingAssignmentServi
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.CreateTrainingAssignmentRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentDetailResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentListResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,9 +27,10 @@ public class CounselorTrainingAssignmentController {
     @PostMapping("/children/{childId}/training-assignments")
     public TrainingAssignmentDetailResponse createTrainingAssignment(
             @PathVariable Long childId,
-            @RequestBody CreateTrainingAssignmentRequest request
+            @RequestBody CreateTrainingAssignmentRequest request,
+            HttpServletRequest httpServletRequest
     ) {
-        return service.createTrainingAssignment(childId, request);
+        return service.createTrainingAssignment(childId, request, httpServletRequest);
     }
 
     @GetMapping("/children/{childId}/training-assignments")
