@@ -101,7 +101,15 @@ export function GoNoGoPlay({
     <View style={styles.container}>
       {phase === 'intro' ? (
         <View style={styles.centerContent}>
-          <HiddenMountedImages sources={[skyImage]} />
+          <HiddenMountedImages
+            sources={[
+              skyImage,
+              magicHatBackImage,
+              magicHatFrontImage,
+              rabbitImage,
+              wolfImage,
+            ]}
+          />
           <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
           <Text style={styles.description}>{KOREAN_TEXT.description}</Text>

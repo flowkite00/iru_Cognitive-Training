@@ -17,9 +17,17 @@ export const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: '#000000',
   },
+  loadingBlocker: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#000000',
+    zIndex: 99,
+  },
   overlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
+  },
+  overlayHidden: {
+    opacity: 0,
   },
   headerPanel: {
     alignItems: 'center',
@@ -189,6 +197,9 @@ export const styles = StyleSheet.create({
   },
   faceGuide: {
     position: 'absolute',
+  },
+  faceGuideHidden: {
+    opacity: 0,
   },
   faceCircle: {
     borderColor: 'rgba(255, 250, 236, 0.82)',

@@ -21,6 +21,15 @@ export const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 0,
   },
+  playBackgroundLoadingScreen: {
+    backgroundColor: '#fff6e6',
+    flex: 1,
+    position: 'relative',
+  },
+  preloadBackgroundImage: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0,
+  },
   buttonPressed: {
     opacity: 0.82,
     transform: [{ scale: 0.98 }],

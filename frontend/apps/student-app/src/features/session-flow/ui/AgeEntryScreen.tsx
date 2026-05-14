@@ -17,13 +17,21 @@ import picnicImage from '@/assets/images/start/picnic.png';
 import rabbitImage from '@/assets/images/start/rabbit.png';
 import soccerBallImage from '@/assets/images/start/soccer-ball.png';
 import squirrelImage from '@/assets/images/start/squirrel.png';
-import { ONBOARDING_STAGE_HEIGHT, ONBOARDING_STAGE_WIDTH, ResponsiveStage } from '@/src/shared/ui';
+import { useImageLoadGate } from '@/src/shared/assets';
+import {
+  AssetLoadingOverlay,
+  ONBOARDING_STAGE_HEIGHT,
+  ONBOARDING_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 import { styles } from './AgeEntryScreen.styles';
 import { ApiRequestError, sanitizeSerialInput, validateSerialCode } from '../api';
+import { isSerialCodeExecutionModeMatched } from '../model/serialCode';
 import { saveAgeSession } from '../model/store';
 
 const POST_LOGIN_ROUTE = '/reward' as Href;
+const AGE_ENTRY_IMAGE_IDS = ['background', 'picnic', 'rabbit', 'soccer-ball', 'squirrel'] as const;
 
 const SCREEN_TEXT = {
   accessibilitySerial: '입장 코드',
@@ -75,6 +83,7 @@ export function AgeEntryScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSerialInputFocused, setIsSerialInputFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { areImagesReady, markImageLoaded } = useImageLoadGate(AGE_ENTRY_IMAGE_IDS);
 
   const canSubmit = useMemo(
     () => serialInput.trim().length > 0 && !isSubmitting,
@@ -92,7 +101,7 @@ export function AgeEntryScreen() {
       return;
     }
 
-    const serialCode = serialInput.trim();
+    const serialCode = sanitizeSerialInput(serialInput);
     if (!serialCode) {
       setErrorMessage(SCREEN_TEXT.errorMissingSerial);
       return;
@@ -101,6 +110,15 @@ export function AgeEntryScreen() {
     setIsSubmitting(true);
     try {
       const validatedSerial = await validateSerialCode(serialCode);
+      if (
+        !isSerialCodeExecutionModeMatched({
+          executionMode: validatedSerial.executionMode,
+          serialCode,
+        })
+      ) {
+        throw new Error('serial code prefix does not match execution mode');
+      }
+
       saveAgeSession({
         affiliation: null,
         age: 0,
@@ -123,25 +141,37 @@ export function AgeEntryScreen() {
 
   return (
     <TouchableWithoutFeedback accessible={false} onPress={Keyboard.dismiss}>
-      <ImageBackground resizeMode="cover" source={backgroundImage} style={styles.screen}>
+      <ImageBackground
+        onError={() => markImageLoaded('background')}
+        onLoad={() => markImageLoaded('background')}
+        resizeMode="cover"
+        source={backgroundImage}
+        style={styles.screen}
+      >
         <ResponsiveStage
           height={ONBOARDING_STAGE_HEIGHT}
-          stageStyle={styles.stage}
+          stageStyle={[styles.stage, !areImagesReady && styles.stageHidden]}
           width={ONBOARDING_STAGE_WIDTH}
         >
           <View pointerEvents="none" style={styles.startAnimals}>
             <Image
               accessibilityIgnoresInvertColors
+              onError={() => markImageLoaded('rabbit')}
+              onLoad={() => markImageLoaded('rabbit')}
               source={rabbitImage}
               style={[styles.startAnimalImage, styles.rabbitImage]}
             />
             <Image
               accessibilityIgnoresInvertColors
+              onError={() => markImageLoaded('soccer-ball')}
+              onLoad={() => markImageLoaded('soccer-ball')}
               source={soccerBallImage}
               style={[styles.startAnimalImage, styles.soccerBallImage]}
             />
             <Image
               accessibilityIgnoresInvertColors
+              onError={() => markImageLoaded('squirrel')}
+              onLoad={() => markImageLoaded('squirrel')}
               source={squirrelImage}
               style={[styles.startAnimalImage, styles.squirrelImage]}
             />
@@ -149,6 +179,8 @@ export function AgeEntryScreen() {
 
           <Image
             accessibilityIgnoresInvertColors
+            onError={() => markImageLoaded('picnic')}
+            onLoad={() => markImageLoaded('picnic')}
             source={picnicImage}
             style={styles.picnicImage}
           />
@@ -207,6 +239,7 @@ export function AgeEntryScreen() {
             </Pressable>
           </View>
         </ResponsiveStage>
+        {!areImagesReady ? <AssetLoadingOverlay /> : null}
       </ImageBackground>
     </TouchableWithoutFeedback>
   );

@@ -1,15 +1,17 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { Image } from 'expo-image';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { View } from 'react-native';
 
 import nightImage from '@/assets/images/star-position/night.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
-import { styles } from './StarPositionMemoryShared.styles';
 import { StarPositionMemoryPlay } from './StarPositionMemoryPlay';
+import { styles } from './StarPositionMemoryShared.styles';
 import { useStarPositionMemoryPlay } from '../model/useStarPositionMemoryPlay';
 
 const STAR_POSITION_PRACTICE_ROUTE = '/games/memory/star-position-practice' as Href;
@@ -24,8 +26,12 @@ export function StarPositionMemoryGameScreen() {
 
 function StarPositionMemoryGameContent() {
   const starPositionState = useStarPositionMemoryPlay();
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const startPractice = useCallback(() => {
     router.push(STAR_POSITION_PRACTICE_ROUTE);
+  }, []);
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
   }, []);
 
   if (starPositionState.phase === 'intro') {
@@ -33,6 +39,24 @@ function StarPositionMemoryGameContent() {
       <GameIntroLayout activeGameId="star-position" areaId="memory">
         <StarPositionMemoryPlay {...starPositionState} startPractice={startPractice} />
       </GameIntroLayout>
+    );
+  }
+
+  if (!isPlayBackgroundReady) {
+    return (
+      <View style={styles.playBackgroundLoadingScreen}>
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
+          priority="high"
+          source={nightImage}
+          style={styles.preloadBackgroundImage}
+          transition={0}
+        />
+        <AssetLoadingOverlay />
+      </View>
     );
   }
 
@@ -61,6 +85,8 @@ function StarPositionMemoryGameContent() {
         <Image
           cachePolicy="memory-disk"
           contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
           priority="high"
           source={nightImage}
           style={styles.nightBackground}

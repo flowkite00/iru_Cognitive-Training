@@ -16,21 +16,27 @@ import {
   TrainingLayoutSkin,
 } from '@/src/entities/training-game';
 import { AttentionCameraLayer } from '@/src/features/attention-monitoring';
-import { uploadAttentionSession } from '@/src/features/session-flow/model/attentionUploadClient';
+import { flushPendingAttentionUploads } from '@/src/features/session-flow/model/attentionUploadQueue';
 import {
   buildAttentionAreaUploadPayload,
   completeBackendTrainingSession,
   completeTrainingArea,
+  enqueuePendingAttentionUpload,
   getAssignedTrainingGame,
   getTrainingFlowState,
   isAttentionAreaSubmitted,
-  isTrainingAreaPlayable,
   markAttentionAreaSubmitted,
   submitAssignedTrainingGameResults,
+  useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
 import type { GameLayoutTimerState } from '@/src/features/session-flow/types';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
-import { GAME_STAGE_HEIGHT, GAME_STAGE_WIDTH, ResponsiveStage } from '@/src/shared/ui';
+import {
+  AssetLoadingOverlay,
+  GAME_STAGE_HEIGHT,
+  GAME_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
@@ -52,6 +58,7 @@ type GameLayoutProps = PropsWithChildren<{
   totalTimer?: GameLayoutTimerConfig;
   remainingQuestionCount?: number;
   stageBackground?: ReactNode;
+  isStageBackgroundReady?: boolean;
   immersivePlayArea?: boolean;
   isPauseBackdropActive?: boolean;
 }>;
@@ -65,6 +72,7 @@ const REWARD_STAMP_ROUTE = {
   pathname: '/reward',
 } as const;
 const SHOW_DEBUG_SKIP_BUTTON = true;
+let isRewardNavigationAfterCompletionPending = false;
 const KOREAN_TEXT = {
   completeBody: '이 영역의 게임을 마쳤어요.',
   completeButton: '다음으로',
@@ -99,16 +107,21 @@ export function GameLayout({
   totalTimer,
   remainingQuestionCount = 0,
   stageBackground,
+  isStageBackgroundReady = true,
   immersivePlayArea = false,
   isPauseBackdropActive = false,
 }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
   const assignedGame = getAssignedTrainingGame(areaId);
-  const flowState = getTrainingFlowState();
-  const isPlayableArea = isTrainingAreaPlayable(areaId);
+  const flowState = useSessionFlowStore(state => state.trainingFlow);
+  const activeAreaId = flowState?.completedAt
+    ? null
+    : flowState?.areaOrder[flowState.completedAreaIds.length] ?? null;
+  const isPlayableArea = flowState == null || activeAreaId === areaId;
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
+  const isCompletingRef = useRef(false);
   const hasNavigatedAfterCompletionRef = useRef(false);
   const layoutSkin = skin ?? area.skin;
   const totalDurationMs = normalizeTimerDuration(totalTimer?.durationMs);
@@ -125,10 +138,12 @@ export function GameLayout({
     monitorGameId != null &&
     activeGame != null &&
     isGamePlayActive &&
+    isStageBackgroundReady &&
     isPlayableArea &&
     !shouldShowCompletionOverlay;
   const shouldShowDebugSkip =
     SHOW_DEBUG_SKIP_BUTTON && flowState != null && activeGame != null && isPlayableArea;
+  const displayedRemainingQuestionCount = Math.max(remainingQuestionCount - 1, 0);
 
   useFocusEffect(
     useCallback(() => {
@@ -140,6 +155,13 @@ export function GameLayout({
 
   useEffect(() => {
     if (flowState?.completedAt) {
+      if (
+        hasNavigatedAfterCompletionRef.current ||
+        isRewardNavigationAfterCompletionPending
+      ) {
+        return;
+      }
+
       router.replace(COMPLETE_ROUTE);
       return;
     }
@@ -160,10 +182,11 @@ export function GameLayout({
   }, [activeGame, activeGameId, assignedGame, flowState?.completedAt, isPlayableArea]);
 
   const handleCompletionPress = async () => {
-    if (isCompleting) {
+    if (isCompletingRef.current) {
       return;
     }
 
+    isCompletingRef.current = true;
     setCompletionError(null);
     setIsCompleting(true);
     try {
@@ -171,6 +194,11 @@ export function GameLayout({
       const willCompleteAll =
         latestFlowState?.areaOrder[latestFlowState.completedAreaIds.length] === areaId &&
         latestFlowState.completedAreaIds.length + 1 >= latestFlowState.areaOrder.length;
+
+      if (willCompleteAll) {
+        hasNavigatedAfterCompletionRef.current = true;
+        isRewardNavigationAfterCompletionPending = true;
+      }
 
       await submitAssignedTrainingGameResults(areaId);
       await submitAttentionForArea(areaId);
@@ -181,8 +209,12 @@ export function GameLayout({
       const target = completeTrainingArea(areaId);
 
       hasNavigatedAfterCompletionRef.current = true;
+      if (target.status === 'all-complete') {
+        isRewardNavigationAfterCompletionPending = true;
+      }
       router.replace(target.status === 'all-complete' ? REWARD_STAMP_ROUTE : MAIN_ROUTE);
     } catch (error) {
+      isRewardNavigationAfterCompletionPending = false;
       console.error('[student-app] failed to submit game results', {
         areaId,
         error,
@@ -190,14 +222,19 @@ export function GameLayout({
       setCompletionError(KOREAN_TEXT.resultSaveError);
     } finally {
       if (!hasNavigatedAfterCompletionRef.current) {
+        isCompletingRef.current = false;
         setIsCompleting(false);
       }
     }
   };
 
   const handleDebugSkipPress = () => {
+    hasNavigatedAfterCompletionRef.current = true;
     const target = completeTrainingArea(areaId);
 
+    if (target.status === 'all-complete') {
+      isRewardNavigationAfterCompletionPending = true;
+    }
     router.replace(target.status === 'all-complete' ? REWARD_STAMP_ROUTE : MAIN_ROUTE);
   };
 
@@ -241,7 +278,13 @@ export function GameLayout({
           </View>
         ) : null}
 
-        <View style={[styles.header, softenChrome && styles.softHeader]}>
+        <View
+          style={[
+            styles.header,
+            softenChrome && styles.softHeader,
+            !isStageBackgroundReady && styles.hiddenUntilReady,
+          ]}
+        >
           <View style={[styles.guideBar, softenChrome && styles.softGuideBar]}>
             {softenChrome ? (
               <View style={styles.guideBanner}>
@@ -308,7 +351,7 @@ export function GameLayout({
                 {KOREAN_TEXT.remainingLabel}
               </Text>
               <Text style={[styles.remainingCount, softenChrome && styles.softRemainingCount]}>
-                {remainingQuestionCount}
+                {displayedRemainingQuestionCount}
               </Text>
             </View>
           </View>
@@ -319,6 +362,7 @@ export function GameLayout({
             styles.playArea,
             softenChrome && styles.softPlayArea,
             immersivePlayArea && styles.immersivePlayArea,
+            !isStageBackgroundReady && styles.hiddenUntilReady,
           ]}
         >
           {onPracticeExit ? (
@@ -387,7 +431,11 @@ export function GameLayout({
             accessibilityLabel={pauseAccessibilityLabel}
             accessibilityRole="button"
             onPress={onPausePress}
-            style={({ pressed }) => [styles.pauseButton, pressed && styles.buttonPressed]}
+            style={({ pressed }) => [
+              styles.pauseButton,
+              !isStageBackgroundReady && styles.hiddenUntilReady,
+              pressed && styles.buttonPressed,
+            ]}
           >
             <Feather color="#242424" name="pause" size={30} />
           </Pressable>
@@ -401,6 +449,8 @@ export function GameLayout({
             sessionId={flowState.sessionId}
           />
         ) : null}
+
+        {!isStageBackgroundReady ? <AssetLoadingOverlay /> : null}
       </ResponsiveStage>
     </View>
   );
@@ -418,13 +468,9 @@ async function submitAttentionForArea(areaId: TrainingAreaId) {
     return;
   }
 
-  const result = await uploadAttentionSession(payload);
-
-  if (!result.ok) {
-    throw new Error(result.message);
-  }
-
+  enqueuePendingAttentionUpload(areaId, payload);
   markAttentionAreaSubmitted(areaId);
+  void flushPendingAttentionUploads();
 }
 
 const styles = StyleSheet.create({
@@ -625,6 +671,9 @@ const styles = StyleSheet.create({
     borderWidth: 0,
     marginTop: 0,
     overflow: 'visible',
+  },
+  hiddenUntilReady: {
+    opacity: 0,
   },
   practiceExitButton: {
     alignItems: 'center',

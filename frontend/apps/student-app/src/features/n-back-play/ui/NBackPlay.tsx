@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useMemo } from 'react';
 import {
   Animated,
   Pressable,
@@ -11,6 +12,7 @@ import leftArrowImage from '@/assets/images/left_arrow.png';
 import okImage from '@/assets/images/mainpage/ok.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './NBackPlay.styles';
 import type { UseNBackPlayResult } from '../model/useNBackPlay';
@@ -20,6 +22,7 @@ type NBackPlayProps = UseNBackPlayResult & {
 };
 
 const KOREAN_TEXT = {
+  description: '바로 전 간식과 같으면 눌러요. 다르면 기다려요.',
   currentSnackLabel: '지금',
   previousSnackLabel: '1칸 전',
   oneBackTitle: '1-BACK',
@@ -70,7 +73,7 @@ export function NBackPlay({
   if (phase === 'intro') {
     return (
       <View style={styles.simpleIntroScreen}>
-        <HiddenMountedImages sources={[backgroundImage]} />
+        <HiddenMountedImages sources={[backgroundImage, ...introSnackImages]} />
         <NBackIntroSection
           introBackLevel={introBackLevel}
           introSnackImages={introSnackImages}
@@ -139,53 +142,76 @@ function NBackIntroSection({
   onPractice,
   onStart,
 }: NBackIntroSectionProps) {
-  const ruleCard = getIntroRuleCard(introBackLevel, introSnackImages);
+  const hasPractice = Boolean(onPractice);
+  const ruleCard = useMemo(
+    () => getIntroRuleCard(introBackLevel, introSnackImages),
+    [introBackLevel, introSnackImages],
+  );
+  const introImageSources = useMemo(
+    () => [
+      introIvoryPaperTextureImage,
+      rightArrowImage,
+      ...(hasPractice ? [leftArrowImage] : []),
+      ...(ruleCard.items.some((item) => item.isCurrent) ? [okImage] : []),
+      ...ruleCard.items.map((item) => item.image),
+    ],
+    [hasPractice, ruleCard.items],
+  );
 
   return (
-    <View style={styles.introContainer}>
-      <Text style={styles.introTitle}>{KOREAN_TEXT.title}</Text>
+    <ImageMountGate sources={introImageSources} style={styles.introMountGate}>
+      <View style={styles.introContainer}>
+        <Text style={styles.introTitle}>{KOREAN_TEXT.title}</Text>
+        <Text style={styles.introDescription}>{KOREAN_TEXT.description}</Text>
 
-      <View style={styles.ruleCardRow}>
-        <NBackRuleCard
-          description={ruleCard.description}
-          items={ruleCard.items}
-          title={ruleCard.title}
-        />
-      </View>
+        <View style={styles.ruleCardRow}>
+          <NBackRuleCard
+            description={ruleCard.description}
+            items={ruleCard.items}
+            title={ruleCard.title}
+          />
+        </View>
 
-      <View style={styles.introButtonRow}>
-        {onPractice ? (
+        <View style={styles.introButtonRow}>
+          {onPractice ? (
+            <Pressable
+              accessibilityLabel="practice n-back game"
+              accessibilityRole="button"
+              onPress={onPractice}
+              style={({ pressed }) => [styles.arrowButton, pressed && styles.startButtonPressed]}
+            >
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                pointerEvents="none"
+                priority="high"
+                source={leftArrowImage}
+                style={styles.arrowButtonImage}
+                transition={0}
+              />
+              <Text style={styles.arrowButtonLabel}>연습문제</Text>
+            </Pressable>
+          ) : null}
           <Pressable
-            accessibilityLabel="practice n-back game"
+            accessibilityLabel="start n-back game"
             accessibilityRole="button"
-            onPress={onPractice}
+            onPress={onStart}
             style={({ pressed }) => [styles.arrowButton, pressed && styles.startButtonPressed]}
           >
             <Image
+              cachePolicy="memory-disk"
               contentFit="contain"
               pointerEvents="none"
-              source={leftArrowImage}
+              priority="high"
+              source={rightArrowImage}
               style={styles.arrowButtonImage}
+              transition={0}
             />
-            <Text style={styles.arrowButtonLabel}>연습문제</Text>
+            <Text style={styles.arrowButtonLabel}>{KOREAN_TEXT.start}</Text>
           </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityLabel="start n-back game"
-          accessibilityRole="button"
-          onPress={onStart}
-          style={({ pressed }) => [styles.arrowButton, pressed && styles.startButtonPressed]}
-        >
-          <Image
-            contentFit="contain"
-            pointerEvents="none"
-            source={rightArrowImage}
-            style={styles.arrowButtonImage}
-          />
-          <Text style={styles.arrowButtonLabel}>{KOREAN_TEXT.start}</Text>
-        </Pressable>
+        </View>
       </View>
-    </View>
+    </ImageMountGate>
   );
 }
 
@@ -232,10 +258,13 @@ function NBackRuleCard({ description, items, title }: NBackRuleCardProps) {
   return (
     <View style={styles.ruleCard}>
       <Image
+        cachePolicy="memory-disk"
         contentFit="cover"
         pointerEvents="none"
+        priority="high"
         source={introIvoryPaperTextureImage}
         style={styles.ruleCardBackground}
+        transition={0}
       />
       <Text style={styles.ruleCardDescription}>{description}</Text>
       <View style={[styles.ruleSnackRow, isCompact && styles.ruleSnackRowCompact]}>
@@ -255,16 +284,24 @@ function NBackRuleCard({ description, items, title }: NBackRuleCardProps) {
                 isCompact && styles.ruleSnackImageWrapCompact,
               ]}
             >
-              <Animated.Image
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                pointerEvents="none"
+                priority="high"
                 source={item.image}
                 style={[styles.ruleSnackImage, isCompact && styles.ruleSnackImageCompact]}
+                transition={0}
               />
               {item.isCurrent ? (
                 <Image
+                  cachePolicy="memory-disk"
                   contentFit="contain"
                   pointerEvents="none"
+                  priority="high"
                   source={okImage}
                   style={[styles.ruleSnackOkMark, isCompact && styles.ruleSnackOkMarkCompact]}
+                  transition={0}
                 />
               ) : null}
             </View>

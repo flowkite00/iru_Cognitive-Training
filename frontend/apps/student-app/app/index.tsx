@@ -4,16 +4,21 @@ import { useEffect, useState } from 'react';
 
 import { PrivacyConsentScreen } from '@/src/features/session-flow';
 import { getActiveTrainingSession } from '@/src/features/session-flow/api';
+import { flushPendingAttentionUploads } from '@/src/features/session-flow/model/attentionUploadQueue';
+import { preloadAssignedTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
+import { isSerialCodeExecutionModeMatched } from '@/src/features/session-flow/model/serialCode';
 import {
   clearLearningSessionSelection,
+  clearSessionFlow,
   completeBackendTrainingSession,
   completeRecoveredTrainingFlow,
-  getAgeSession,
-  getTrainingFlowState,
+  enqueueStoredAttentionUploadPayload,
   hasCompletedAllBackendSessionGames,
   hasCompletedAllTrainingFlowGames,
-  hasActivePrivacyConsent,
+  PRIVACY_CONSENT_VERSION,
   saveLearningSessionSelection,
+  type TrainingFlowState,
+  useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
 
 const REWARD_STAMP_ROUTE = {
@@ -23,7 +28,11 @@ const REWARD_STAMP_ROUTE = {
 const TRAINING_ENTRY_ROUTE = '/reward' as Href;
 
 export default function HomeScreen() {
-  if (hasActivePrivacyConsent()) {
+  const hasActiveConsent = useSessionFlowStore(
+    state => state.privacyConsent?.version === PRIVACY_CONSENT_VERSION,
+  );
+
+  if (hasActiveConsent) {
     return <StartupRecoveryScreen />;
   }
 
@@ -32,33 +41,65 @@ export default function HomeScreen() {
 
 function StartupRecoveryScreen() {
   const [nextRoute, setNextRoute] = useState<Href | null>(null);
+  const ageSession = useSessionFlowStore(state => state.ageSession);
+  const localTrainingFlow = useSessionFlowStore(state => state.trainingFlow);
+  const childId = ageSession?.childId ?? null;
+  const executionMode = ageSession?.executionMode ?? null;
+  const serialCode = ageSession?.serialCode ?? null;
+  const trainingAssignmentId = ageSession?.trainingAssignmentId ?? null;
 
   useEffect(() => {
+    if (nextRoute != null) {
+      return undefined;
+    }
+
     let isCancelled = false;
 
     const recoverSession = async () => {
-      const ageSession = getAgeSession();
-      const localTrainingFlow = getTrainingFlowState();
+      enqueueStoredAttentionUploadPayload(null);
+      void flushPendingAttentionUploads();
 
-      if (!ageSession?.childId) {
+      if (
+        ageSession &&
+        !isSerialCodeExecutionModeMatched({
+          executionMode,
+          serialCode,
+        })
+      ) {
+        clearSessionFlow();
+        setNextRoute('/age');
+        return;
+      }
+
+      if (!childId) {
         setNextRoute(resolveLocalRoute(localTrainingFlow));
         return;
       }
 
       try {
-        const activeSession = await getActiveTrainingSession(ageSession.childId);
+        const activeSession = await getActiveTrainingSession(childId);
 
         if (isCancelled) {
           return;
         }
 
-        if (activeSession) {
-          const startedAt = localTrainingFlow?.trainingSessionId === activeSession.trainingSessionId
+        const matchingActiveSession =
+          activeSession &&
+          (
+            trainingAssignmentId == null ||
+            activeSession.trainingAssignmentId === trainingAssignmentId
+          )
+            ? activeSession
+            : null;
+
+        if (matchingActiveSession) {
+          const startedAt = localTrainingFlow?.trainingSessionId === matchingActiveSession.trainingSessionId
             ? localTrainingFlow.startedAt
             : null;
-          saveLearningSessionSelection('A', activeSession, { startedAt });
+          saveLearningSessionSelection('A', matchingActiveSession, { startedAt });
+          void preloadAssignedTrainingGameAssets(matchingActiveSession.games);
 
-          if (hasCompletedAllBackendSessionGames(activeSession)) {
+          if (hasCompletedAllBackendSessionGames(matchingActiveSession)) {
             try {
               await completeBackendTrainingSession({ totalDurationSeconds: null });
               completeRecoveredTrainingFlow();
@@ -110,7 +151,15 @@ function StartupRecoveryScreen() {
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [
+    ageSession,
+    childId,
+    executionMode,
+    localTrainingFlow,
+    nextRoute,
+    serialCode,
+    trainingAssignmentId,
+  ]);
 
   if (nextRoute == null) {
     return null;
@@ -120,7 +169,7 @@ function StartupRecoveryScreen() {
 }
 
 function resolveLocalRoute(
-  trainingFlow: ReturnType<typeof getTrainingFlowState>,
+  trainingFlow: TrainingFlowState | null,
   fallbackRoute: Href = '/age',
 ): Href {
   if (trainingFlow?.completedAt) {
