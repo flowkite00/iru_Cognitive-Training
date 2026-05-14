@@ -497,6 +497,7 @@ public class AiAnalysisRepository {
                     ON g.game_id = pr.game_id
                 LEFT JOIN public.game_domains gd
                     ON gd.domain_id = tsg.domain_id
+                WHERE COALESCE(pr.result_type, '') <> 'SPLIT_SOURCE'
                 GROUP BY
                     tsg.domain_id,
                     gd.domain_code,

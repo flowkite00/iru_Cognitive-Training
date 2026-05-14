@@ -163,10 +163,16 @@ export function useStatisticsDashboard(childId: number | null) {
 
   useEffect(() => {
     if (childId === null) {
+      setAiAnalysis(null);
+      setAiError('');
+      setIsAiLoading(false);
       return;
     }
 
     let isMounted = true;
+
+    setIsAiLoading(true);
+    setAiError('');
 
     getLatestAiAnalysis(childId)
       .then((analysis) => {
@@ -757,4 +763,3 @@ function formatLocalDate(date: Date) {
 
   return `${year}-${month}-${day}`;
 }
-
