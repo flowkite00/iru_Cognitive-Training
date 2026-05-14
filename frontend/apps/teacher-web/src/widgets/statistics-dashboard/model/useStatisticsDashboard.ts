@@ -50,6 +50,8 @@ const plannedTrainingStatusLabel: Record<PlannedTrainingStatus, string> = {
   homework: '숙제',
 };
 
+const navbarCollapsedStorageKey = 'teacher-web.statistics-navbar-collapsed';
+
 const areaIdByDomainId: Record<number, AreaId> = {
   1: 'attention',
   2: 'memory',
@@ -106,16 +108,14 @@ const trainingAssignmentMeta: Record<
 };
 
 export function useStatisticsDashboard(childId: number | null) {
-  const [isNavbarCollapsed, setIsNavbarCollapsed] = useState(false);
+  const [isNavbarCollapsed, setIsNavbarCollapsed] = useState(
+    readNavbarCollapsedPreference,
+  );
   const [activeStatisticsTab, setActiveStatisticsTab] =
     useState<StatisticsTabId>('overall');
   const [activeArea, setActiveArea] = useState<AreaId>('problem-solving');
-  const [calendarMonth, setCalendarMonth] = useState(() => new Date());
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const today = new Date();
-
-    return new Date(today.getFullYear(), today.getMonth(), 6);
-  });
+  const [calendarMonth, setCalendarMonth] = useState(getTodayCalendarDate);
+  const [selectedDate, setSelectedDate] = useState(getTodayCalendarDate);
   const [difficultySettings, setDifficultySettings] = useState(createDifficultySettings);
   const [difficultySaveMessage, setDifficultySaveMessage] = useState('');
   const [plannedTrainingStatus, setPlannedTrainingStatus] =
@@ -163,10 +163,16 @@ export function useStatisticsDashboard(childId: number | null) {
 
   useEffect(() => {
     if (childId === null) {
+      setAiAnalysis(null);
+      setAiError('');
+      setIsAiLoading(false);
       return;
     }
 
     let isMounted = true;
+
+    setIsAiLoading(true);
+    setAiError('');
 
     getLatestAiAnalysis(childId)
       .then((analysis) => {
@@ -449,6 +455,17 @@ export function useStatisticsDashboard(childId: number | null) {
     setActiveStatisticsTab('cumulative');
   };
 
+  const updateNavbarCollapsed = (
+    value: boolean | ((current: boolean) => boolean),
+  ) => {
+    setIsNavbarCollapsed((current) => {
+      const next = typeof value === 'function' ? value(current) : value;
+      writeNavbarCollapsedPreference(next);
+
+      return next;
+    });
+  };
+
   return {
     activeArea,
     activeStatisticsTab,
@@ -496,10 +513,35 @@ export function useStatisticsDashboard(childId: number | null) {
     },
     onAreaChange: openAreaDetail,
     onCloseAreaDetail: moveToOverall,
+    onNavbarCollapsedChange: updateNavbarCollapsed,
     onStatisticsTabChange: (value: string) =>
       setActiveStatisticsTab(value as StatisticsTabId),
-    onToggleNavbar: () => setIsNavbarCollapsed((current) => !current),
+    onToggleNavbar: () => updateNavbarCollapsed((current) => !current),
   };
+}
+
+function readNavbarCollapsedPreference() {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+
+  try {
+    return window.localStorage.getItem(navbarCollapsedStorageKey) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeNavbarCollapsedPreference(isCollapsed: boolean) {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(navbarCollapsedStorageKey, String(isCollapsed));
+  } catch {
+    // Navigation remains usable even if storage is unavailable.
+  }
 }
 
 function toLearningRadarData(dashboard: DashboardResponse) {
@@ -646,6 +688,12 @@ function isTrainingCalendarMark(
   return mark !== null;
 }
 
+function getTodayCalendarDate() {
+  const today = new Date();
+
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate());
+}
+
 function getTrainingCalendarItemDate(item: TrainingSessionCalendarItem) {
   const dateText =
     item.calendarStatus === 'HOME_ASSIGNED' || item.calendarStatus === 'CENTER_ASSIGNED'
@@ -715,4 +763,3 @@ function formatLocalDate(date: Date) {
 
   return `${year}-${month}-${day}`;
 }
-

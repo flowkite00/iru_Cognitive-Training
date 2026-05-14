@@ -3,11 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getPayloadLevels,
   optionalNumber,
+  optionalString,
   requireArray,
   requireDifficultyLevel,
   requirePositiveNumber,
   requireRecord,
   requireString,
+  toImageSource,
   toNullableProblemId,
   toPositiveSeconds,
 } from '@/src/features/session-flow/model/backendPayload';
@@ -712,6 +714,7 @@ function toVocabularyQuestion(
   context: string,
 ): VocabularyQuestion {
   const backendQuestion = requireRecord(question, context);
+  const contextImageUrl = optionalString(backendQuestion, 'contextImageUrl') ?? '';
   const options = readBackendTextChoiceOptions(
     backendQuestion.options,
     `${context}.options`,
@@ -721,6 +724,10 @@ function toVocabularyQuestion(
 
   return {
     answerId: answerOption.id,
+    contextImage: contextImageUrl
+      ? toImageSource(contextImageUrl, `${context}.contextImageUrl`)
+      : undefined,
+    contextImageUrl,
     id: requireString(backendQuestion, 'questionId', context),
     level: readDifficultyLevel(difficultyLevel),
     options: options.map((option) => ({

@@ -103,7 +103,10 @@ function LearningDifficultySummary({
   );
 }
 
-export function LearningOverviewCard({ data, settings }: LearningOverviewCardProps) {
+export function LearningOverviewCard({
+  data,
+  settings,
+}: LearningOverviewCardProps) {
   const [activeView, setActiveView] = useState<'radar' | 'difficulty'>('radar');
   const chartData = useMemo(
     () => data.map((item) => ({ ...item, score: clampRadarScore(item.score) })),

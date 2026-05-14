@@ -59,7 +59,7 @@ export const sharedVocabularyContextStyles = {
     borderWidth: 3,
     elevation: 3,
     justifyContent: 'center',
-    minHeight: 78,
+    minHeight: 86,
     paddingHorizontal: 18,
     paddingVertical: 14,
     shadowColor: '#9b7b45',
@@ -74,10 +74,10 @@ export const sharedVocabularyContextStyles = {
   optionGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 18,
+    gap: 20,
     justifyContent: 'space-between',
-    maxWidth: 860,
-    width: '92%',
+    maxWidth: 1040,
+    width: '88%',
   },
   optionText: {
     color: '#242424',
@@ -144,7 +144,7 @@ export const sharedVocabularyContextStyles = {
     alignItems: 'center',
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: 48,
+    paddingHorizontal: 40,
   },
   secondaryButton: {
     alignItems: 'center',
