@@ -78,7 +78,7 @@ export type AssignedTrainingGame = {
   assignmentItemId?: number | null;
   difficultyLevel: number;
   gameId: number;
-  gameOrder: number;
+  gameOrder?: number | null;
   gameType: BackendGameType;
 };
 

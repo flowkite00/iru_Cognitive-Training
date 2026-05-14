@@ -489,13 +489,43 @@ function readBackendHanoiConfig(): HanoiPuzzleConfig {
   return {
     difficultyLevel,
     diskCount,
-    disks: disks.slice(0, diskCount),
+    disks: normalizeHanoiDisks(disks, diskCount),
     minMoves: requirePositiveNumber(data, 'minMoves', context),
     mode: requireBoolean(data, 'reverseMode', context) ? 'reverse' : 'forward',
     startPeg: readPeg(requireNumber(data, 'startPeg', context), `${context}.startPeg`),
     targetPeg: readPeg(requireNumber(data, 'targetPeg', context), `${context}.targetPeg`),
     timeLimitMs: requirePositiveNumber(data, 'timeLimitMs', context),
   };
+}
+
+function normalizeHanoiDisks(disks: Disk[], diskCount: number): Disk[] {
+  const selectedDisks = disks.slice(0, diskCount);
+  const seenSizes = new Set<number>();
+  const hasDistinctSizes = selectedDisks.every((disk) => {
+    const isValidSize =
+      Number.isInteger(disk.size) &&
+      disk.size >= 1 &&
+      disk.size <= diskCount &&
+      !seenSizes.has(disk.size);
+
+    seenSizes.add(disk.size);
+    return isValidSize;
+  });
+
+  if (hasDistinctSizes) {
+    return selectedDisks;
+  }
+
+  return selectedDisks
+    .map((disk, index) => ({ disk, index }))
+    .sort((first, second) => {
+      const sizeDelta = first.disk.size - second.disk.size;
+      return sizeDelta === 0 ? first.index - second.index : sizeDelta;
+    })
+    .map(({ disk }, index) => ({
+      ...disk,
+      size: index + 1,
+    }));
 }
 
 function toHanoiDisk(disk: unknown, context: string): Disk {
