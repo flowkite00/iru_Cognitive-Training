@@ -1,6 +1,5 @@
 package com.ssafy.s201.lru.counselor.application;
 
-import com.ssafy.s201.lru.aireport.application.AiReportService;
 import com.ssafy.s201.lru.aireport.presentation.dto.AiReportDtos.AiDomainReportResponse;
 import com.ssafy.s201.lru.aireport.presentation.dto.AiReportDtos.AiReportResponse;
 import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository;
@@ -34,22 +33,19 @@ public class SessionAnalysisSnapshotService {
 
     private final AiAnalysisRepository repository;
     private final AttentionQualityService attentionQualityService;
-    private final AiSessionReportService reportService;
+    private final StoredAiSessionReportService storedReportService;
     private final TrainingRecommendationService recommendationService;
-    private final AiReportService persistedReportService;
 
     public SessionAnalysisSnapshotService(
             AiAnalysisRepository repository,
             AttentionQualityService attentionQualityService,
-            AiSessionReportService reportService,
-            TrainingRecommendationService recommendationService,
-            AiReportService persistedReportService
+            StoredAiSessionReportService storedReportService,
+            TrainingRecommendationService recommendationService
     ) {
         this.repository = repository;
         this.attentionQualityService = attentionQualityService;
-        this.reportService = reportService;
+        this.storedReportService = storedReportService;
         this.recommendationService = recommendationService;
-        this.persistedReportService = persistedReportService;
     }
 
     public AiAnalysisDashboardResponse getLatestAnalysis(Long childId) {
@@ -125,7 +121,7 @@ public class SessionAnalysisSnapshotService {
         return new AiAnalysisDashboardResponse(
                 session.childId(),
                 session.trainingSessionId(),
-                "ready",
+                "analysis_pending".equals(report.source()) ? "analysis_pending" : "ready",
                 new SessionSummaryResponse(
                         session.trainingSessionId(),
                         session.childId(),
@@ -146,43 +142,31 @@ public class SessionAnalysisSnapshotService {
             Optional<AttentionSummaryRecord> attentionSummary,
             AttentionQualityResponse attentionQuality
     ) {
-        try {
-            return toDashboardReport(
-                    persistedReportService.getOrCreateReport(session.trainingSessionId()),
-                    gameMetrics,
-                    attentionSummary,
-                    attentionQuality
-            );
-        } catch (RuntimeException exception) {
-            log.warn(
-                    "Falling back to metric-based AI analysis report. trainingSessionId={}, reason={}",
-                    session.trainingSessionId(),
-                    exception.getMessage(),
-                    exception
-            );
-            return reportService.createReport(session, gameMetrics, attentionSummary, attentionQuality);
-        }
+        return storedReportService.findCompletedReport(session.trainingSessionId())
+                .orElseGet(() -> pendingReport(gameMetrics, attentionSummary, attentionQuality));
     }
 
-    private AiSessionReportResponse toDashboardReport(
-            AiReportResponse report,
+    private AiSessionReportResponse pendingReport(
             List<GameMetricRecord> gameMetrics,
             Optional<AttentionSummaryRecord> attentionSummary,
             AttentionQualityResponse attentionQuality
     ) {
-        List<String> facts = buildFacts(gameMetrics, attentionSummary, attentionQuality);
-        Map<String, String> evidenceByDomainCode = evidenceByDomainCode(gameMetrics);
-        List<AiReportItemResponse> gameSummaryItems = gameSummaryItems(gameMetrics);
         return new AiSessionReportResponse(
-                report.report().overallSummary(),
-                gameSummaryItems.isEmpty()
-                        ? reportItems(report.domainReports(), "strength", evidenceByDomainCode)
-                        : gameSummaryItems,
-                weaknessItems(report, evidenceByDomainCode),
-                recommendationItems(report, evidenceByDomainCode),
-                cautionItems(report, attentionQuality, evidenceByDomainCode),
-                facts,
-                "persisted_llm",
+                "AI 분석 리포트가 아직 생성되지 않았습니다. 세션 완료 후 리포트 생성이 끝나면 결과가 표시됩니다.",
+                List.of(new AiReportItemResponse(
+                        "분석 대기",
+                        "저장된 v2 AI 분석 결과가 아직 없습니다.",
+                        "training_session_ai_reports v2 report not found"
+                )),
+                List.of(),
+                List.of(),
+                List.of(new AiReportItemResponse(
+                        "측정 신뢰도",
+                        attentionQuality.interpretation(),
+                        "quality score " + attentionQuality.qualityScore()
+                )),
+                buildFacts(gameMetrics, attentionSummary, attentionQuality),
+                "analysis_pending",
                 gameAnalyses(gameMetrics)
         );
     }

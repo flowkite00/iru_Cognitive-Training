@@ -120,6 +120,14 @@ public class AiLlmReportClient {
         }
     }
 
+    public String modelProvider() {
+        return "gpu-llm";
+    }
+
+    public String modelName() {
+        return model;
+    }
+
     private String buildRequestBody(
             SessionRecord session,
             List<GameMetricRecord> gameMetrics,

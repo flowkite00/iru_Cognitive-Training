@@ -76,7 +76,12 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
                                         .toList()
                         ).stream()
                         .collect(Collectors.groupingBy(VocabularyProblemRepository.VocabularyChoiceRecord::problemId));
-        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId = findProblemAssets(selectedProblems);
+        Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> problemAssetsByRole =
+                findProblemAssetsByRole(selectedProblems, List.of("source", "audio"));
+        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("source", Map.of());
+        Map<Long, GameAssetRepository.ProblemAssetRecord> audioAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("audio", Map.of());
         int choiceCount = readDatabaseChoiceCount(selectedProblems, choicesByProblemId);
 
         List<VocabularyProblem> questions = new ArrayList<>(config.problemCount());
@@ -85,7 +90,8 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
             questions.add(toProblem(
                     problem,
                     choicesByProblemId.get(problem.problemId()),
-                    sourceAssetsByProblemId.get(problem.problemId())
+                    sourceAssetsByProblemId.get(problem.problemId()),
+                    audioAssetsByProblemId.get(problem.problemId())
             ));
         }
 
@@ -112,6 +118,7 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
 
             questions.add(new VocabularyProblem(
                     String.valueOf(source.wordId()),
+                    "",
                     "",
                     DEFAULT_QUESTION,
                     source.contextSentence(),
@@ -201,7 +208,8 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
     private VocabularyProblem toProblem(
             VocabularyProblemRepository.VocabularyProblemRecord problem,
             List<VocabularyProblemRepository.VocabularyChoiceRecord> choiceRecords,
-            GameAssetRepository.ProblemAssetRecord sourceAsset
+            GameAssetRepository.ProblemAssetRecord sourceAsset,
+            GameAssetRepository.ProblemAssetRecord audioAsset
     ) {
         if (choiceRecords == null || choiceRecords.size() < 2) {
             throw new IllegalArgumentException("Vocabulary problem choices do not match the expected choice count");
@@ -232,7 +240,8 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
 
         return new VocabularyProblem(
                 String.valueOf(problem.problemId()),
-                contextImageUrl(sourceAsset).orElse(""),
+                assetUrl(sourceAsset).orElse(""),
+                assetUrl(audioAsset).orElse(""),
                 readQuestion(problem),
                 problem.stemText(),
                 readTargetWord(problem),
@@ -269,8 +278,9 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
         return choiceCount == null ? CHOICE_COUNT : choiceCount;
     }
 
-    private Map<Long, GameAssetRepository.ProblemAssetRecord> findProblemAssets(
-            List<VocabularyProblemRepository.VocabularyProblemRecord> problems
+    private Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> findProblemAssetsByRole(
+            List<VocabularyProblemRepository.VocabularyProblemRecord> problems,
+            List<String> roles
     ) {
         if (gameAssetRepository == null) {
             return Map.of();
@@ -279,16 +289,19 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
                         problems.stream()
                                 .map(VocabularyProblemRepository.VocabularyProblemRecord::problemId)
                                 .toList(),
-                        List.of("source")
+                        roles
                 ).stream()
-                .collect(Collectors.toMap(
-                        GameAssetRepository.ProblemAssetRecord::problemId,
-                        asset -> asset,
-                        (left, right) -> left
+                .collect(Collectors.groupingBy(
+                        GameAssetRepository.ProblemAssetRecord::assetRole,
+                        Collectors.toMap(
+                                GameAssetRepository.ProblemAssetRecord::problemId,
+                                asset -> asset,
+                                (left, right) -> left
+                        )
                 ));
     }
 
-    private Optional<String> contextImageUrl(GameAssetRepository.ProblemAssetRecord asset) {
+    private Optional<String> assetUrl(GameAssetRepository.ProblemAssetRecord asset) {
         if (asset == null || gameAssetUrlService == null) {
             return Optional.empty();
         }

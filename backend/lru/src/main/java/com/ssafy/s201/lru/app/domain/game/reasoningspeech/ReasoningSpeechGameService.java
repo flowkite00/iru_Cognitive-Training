@@ -74,13 +74,19 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
                                         .toList()
                         ).stream()
                         .collect(Collectors.groupingBy(ReasoningSpeechProblemRepository.ReasoningSpeechChoiceRecord::problemId));
-        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId = findProblemAssets(problems);
+        Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> problemAssetsByRole =
+                findProblemAssetsByRole(problems, List.of("source", "audio"));
+        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("source", Map.of());
+        Map<Long, GameAssetRepository.ProblemAssetRecord> audioAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("audio", Map.of());
 
         List<ReasoningSpeechQuestion> questions = problems.stream()
                 .map(problem -> toQuestion(
                         problem,
                         choicesByProblemId.get(problem.problemId()),
-                        sourceAssetsByProblemId.get(problem.problemId())
+                        sourceAssetsByProblemId.get(problem.problemId()),
+                        audioAssetsByProblemId.get(problem.problemId())
                 ))
                 .toList();
 
@@ -104,6 +110,7 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
 
             questions.add(new ReasoningSpeechQuestion(
                     String.valueOf(order),
+                    "",
                     "",
                     "",
                     source.questionSentence(),
@@ -193,7 +200,8 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
     private ReasoningSpeechQuestion toQuestion(
             ReasoningSpeechProblemRepository.ReasoningSpeechProblemRecord problem,
             List<ReasoningSpeechProblemRepository.ReasoningSpeechChoiceRecord> choiceRecords,
-            GameAssetRepository.ProblemAssetRecord sourceAsset
+            GameAssetRepository.ProblemAssetRecord sourceAsset,
+            GameAssetRepository.ProblemAssetRecord audioAsset
     ) {
         if (choiceRecords == null || choiceRecords.size() < 2) {
             throw new IllegalArgumentException("Reasoning speech problem choices do not match the expected choice count");
@@ -220,15 +228,17 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
 
         return new ReasoningSpeechQuestion(
                 String.valueOf(problem.problemId()),
-                contextImageUrl(sourceAsset).orElse(""),
+                assetUrl(sourceAsset).orElse(""),
+                assetUrl(audioAsset).orElse(""),
                 readStoryText(problem.contentConfig()),
                 problem.questionText(),
                 options
         );
     }
 
-    private Map<Long, GameAssetRepository.ProblemAssetRecord> findProblemAssets(
-            List<ReasoningSpeechProblemRepository.ReasoningSpeechProblemRecord> problems
+    private Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> findProblemAssetsByRole(
+            List<ReasoningSpeechProblemRepository.ReasoningSpeechProblemRecord> problems,
+            List<String> roles
     ) {
         if (gameAssetRepository == null) {
             return Map.of();
@@ -237,16 +247,19 @@ public class ReasoningSpeechGameService implements GamePayloadGenerator<Reasonin
                         problems.stream()
                                 .map(ReasoningSpeechProblemRepository.ReasoningSpeechProblemRecord::problemId)
                                 .toList(),
-                        List.of("source")
+                        roles
                 ).stream()
-                .collect(Collectors.toMap(
-                        GameAssetRepository.ProblemAssetRecord::problemId,
-                        asset -> asset,
-                        (left, right) -> left
+                .collect(Collectors.groupingBy(
+                        GameAssetRepository.ProblemAssetRecord::assetRole,
+                        Collectors.toMap(
+                                GameAssetRepository.ProblemAssetRecord::problemId,
+                                asset -> asset,
+                                (left, right) -> left
+                        )
                 ));
     }
 
-    private Optional<String> contextImageUrl(GameAssetRepository.ProblemAssetRecord asset) {
+    private Optional<String> assetUrl(GameAssetRepository.ProblemAssetRecord asset) {
         if (asset == null || gameAssetUrlService == null) {
             return Optional.empty();
         }
