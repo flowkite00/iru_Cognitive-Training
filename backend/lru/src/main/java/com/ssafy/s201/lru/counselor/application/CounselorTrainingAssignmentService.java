@@ -7,8 +7,12 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignment
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentDetailResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentListResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentSummaryResponse;
+import com.ssafy.s201.lru.global.auth.AuthContext;
+import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
 import com.ssafy.s201.lru.global.exception.BusinessException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -18,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CounselorTrainingAssignmentService {
 
-    private static final long TEMP_COUNSELOR_ID = 1L;
     private static final String IN_PROGRESS_STATUS = "progressing";
     private static final int REQUIRED_ITEM_COUNT = 4;
     private static final int MAX_PAGE_SIZE = 100;
@@ -37,16 +40,19 @@ public class CounselorTrainingAssignmentService {
     @Transactional
     public TrainingAssignmentDetailResponse createTrainingAssignment(
             Long childId,
-            CreateTrainingAssignmentRequest request
+            CreateTrainingAssignmentRequest request,
+            HttpServletRequest httpServletRequest
     ) {
         validateCreateRequest(childId, request);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
         if (!repository.existsChild(childId)) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
 
         String normalizedExecutionMode = request.executionMode().trim();
-        long assignmentId = upsertTrainingAssignment(childId, normalizedExecutionMode, request);
-        upsertChildGameProfiles(childId, request.items());
+        long counselorId = authenticatedCounselor.counselorId();
+        long assignmentId = upsertTrainingAssignment(childId, counselorId, normalizedExecutionMode, request);
+        upsertChildGameProfiles(childId, counselorId, request.items());
 
         return repository.findDetailById(assignmentId)
                 .orElseThrow(() -> notFound(
@@ -109,25 +115,27 @@ public class CounselorTrainingAssignmentService {
 
     private long upsertTrainingAssignment(
             Long childId,
+            long counselorId,
             String executionMode,
             CreateTrainingAssignmentRequest request
     ) {
-        return repository.findLatestAssignmentIdForDate(childId, executionMode, request.dueAt().toLocalDate())
-                .map(existingAssignmentId -> updateExistingAssignment(existingAssignmentId, executionMode, request))
-                .orElseGet(() -> createNewAssignment(childId, executionMode, request));
+        return repository.findLatestAssignmentIdForDate(childId, executionMode, request.dueDate())
+                .map(existingAssignmentId -> updateExistingAssignment(existingAssignmentId, counselorId, executionMode, request))
+                .orElseGet(() -> createNewAssignment(childId, counselorId, executionMode, request));
     }
 
     private long createNewAssignment(
             Long childId,
+            long counselorId,
             String executionMode,
             CreateTrainingAssignmentRequest request
     ) {
         long assignmentId = repository.insertTrainingAssignment(
                 childId,
-                TEMP_COUNSELOR_ID,
+                counselorId,
                 executionMode,
                 IN_PROGRESS_STATUS,
-                request.dueAt()
+                toDueAt(request.dueDate())
         );
         replaceAssignmentItems(assignmentId, request.items());
         return assignmentId;
@@ -135,6 +143,7 @@ public class CounselorTrainingAssignmentService {
 
     private long updateExistingAssignment(
             long assignmentId,
+            long counselorId,
             String executionMode,
             CreateTrainingAssignmentRequest request
     ) {
@@ -149,13 +158,17 @@ public class CounselorTrainingAssignmentService {
 
         repository.updateTrainingAssignment(
                 assignmentId,
-                TEMP_COUNSELOR_ID,
+                counselorId,
                 executionMode,
                 IN_PROGRESS_STATUS,
-                request.dueAt()
+                toDueAt(request.dueDate())
         );
         replaceAssignmentItems(assignmentId, request.items());
         return assignmentId;
+    }
+
+    private LocalDateTime toDueAt(LocalDate dueDate) {
+        return dueDate.atTime(23, 59, 59);
     }
 
     private void replaceAssignmentItems(long assignmentId, List<CreateTrainingAssignmentItemRequest> items) {
@@ -165,14 +178,14 @@ public class CounselorTrainingAssignmentService {
         }
     }
 
-    private void upsertChildGameProfiles(Long childId, List<CreateTrainingAssignmentItemRequest> items) {
+    private void upsertChildGameProfiles(Long childId, long counselorId, List<CreateTrainingAssignmentItemRequest> items) {
         for (CreateTrainingAssignmentItemRequest item : items) {
             childGameProfileService.upsertDifficultyProfile(
                     childId,
                     item.domainId(),
                     item.gameId(),
                     item.difficultyLevelSnapshot(),
-                    TEMP_COUNSELOR_ID
+                    counselorId
             );
         }
     }
@@ -187,8 +200,8 @@ public class CounselorTrainingAssignmentService {
         if (isBlank(request.executionMode())) {
             throw validationError("executionMode", "required");
         }
-        if (request.dueAt() == null) {
-            throw validationError("dueAt", "required");
+        if (request.dueDate() == null) {
+            throw validationError("dueDate", "required");
         }
         if (request.items() == null || request.items().size() != REQUIRED_ITEM_COUNT) {
             throw validationError("items", "size_must_be_4");
@@ -231,12 +244,29 @@ public class CounselorTrainingAssignmentService {
         return value == null || value.isBlank();
     }
 
+    private AuthenticatedCounselor currentCounselor(HttpServletRequest request) {
+        Object authenticatedCounselor = request.getAttribute(AuthContext.AUTHENTICATED_COUNSELOR_ATTRIBUTE);
+        if (authenticatedCounselor instanceof AuthenticatedCounselor value) {
+            return value;
+        }
+        throw unauthorized();
+    }
+
     private BusinessException validationError(String field, String reason) {
         return new BusinessException(
                 HttpStatus.BAD_REQUEST,
                 "VALIDATION_ERROR",
                 "요청값 검증에 실패했습니다.",
                 List.of(Map.of("field", field, "reason", reason))
+        );
+    }
+
+    private BusinessException unauthorized() {
+        return new BusinessException(
+                HttpStatus.UNAUTHORIZED,
+                "AUTH_UNAUTHORIZED",
+                "Authentication is required.",
+                List.of()
         );
     }
 

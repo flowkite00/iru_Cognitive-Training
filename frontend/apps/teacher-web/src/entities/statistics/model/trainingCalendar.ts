@@ -2,11 +2,12 @@ const flexProgress = 'var(--calendar-in-progress)';
 const flexAccent = 'var(--accent)';
 const flexComplete = 'var(--calendar-completed)';
 const flexUntrained = 'var(--calendar-untrained)';
+const homeworkAccent = 'var(--chart-5)';
 
 export type TrainingDateStatus = 'center' | 'homework' | 'inProgress' | 'untrained';
 export type PlannedTrainingStatus = Extract<TrainingDateStatus, 'center' | 'homework'>;
 export type PendingTrainingStatus = Extract<TrainingDateStatus, 'inProgress' | 'untrained'>;
-export type CalendarMarkVariant = 'solid' | 'ring';
+export type CalendarMarkVariant = 'solid' | 'ring' | 'soft';
 export type CalendarMarker = {
   color: string;
   label: string;
@@ -28,7 +29,7 @@ const plannedTrainingMarkMeta = {
     label: '상담센터 훈련',
   },
   homework: {
-    color: flexAccent,
+    color: homeworkAccent,
     label: '숙제 훈련',
     variant: 'ring' as const,
   },
@@ -63,12 +64,12 @@ export function createTrainingCalendarMark(
   date: Date,
   status: PlannedTrainingStatus,
 ): TrainingCalendarMark {
-  const plannedMeta = plannedTrainingMarkMeta[status];
+  const statusMarker = createStatusMarker(status, completedTrainingMarkerMeta);
 
   return {
     date: normalizeCalendarDate(date),
-    label: `${plannedMeta.label}, ${completedTrainingMarkerMeta.label}`,
-    markers: [plannedMeta, completedTrainingMarkerMeta],
+    label: statusMarker.label,
+    markers: [statusMarker],
     plannedStatus: status,
     status,
   };
@@ -80,15 +81,35 @@ export function createPendingTrainingCalendarMark(
   isTrainingInProgress: boolean,
 ): TrainingCalendarMark {
   const status: PendingTrainingStatus = isTrainingInProgress ? 'inProgress' : 'untrained';
-  const plannedMeta = plannedTrainingMarkMeta[plannedStatus];
   const pendingMeta = pendingTrainingMarkMeta[status];
+  const statusMarker = createStatusMarker(plannedStatus, pendingMeta);
 
   return {
     date: normalizeCalendarDate(date),
-    label: `${plannedMeta.label}, ${pendingMeta.label}`,
-    markers: [plannedMeta, pendingMeta],
+    label: statusMarker.label,
+    markers: [statusMarker],
     plannedStatus,
     status,
+  };
+}
+
+function createStatusMarker(
+  plannedStatus: PlannedTrainingStatus,
+  statusMeta: CalendarMarker,
+): CalendarMarker {
+  const modeLabel = plannedStatus === 'center' ? '센터' : '숙제';
+  const statusLabel =
+    statusMeta === completedTrainingMarkerMeta
+      ? '완료'
+      : statusMeta === pendingTrainingMarkMeta.inProgress
+        ? '진행'
+        : '미진행';
+
+  return {
+    color: plannedTrainingMarkMeta[plannedStatus].color,
+    label: `${modeLabel} ${statusLabel}`,
+    variant:
+      statusMeta === pendingTrainingMarkMeta.inProgress ? 'soft' : statusMeta.variant,
   };
 }
 

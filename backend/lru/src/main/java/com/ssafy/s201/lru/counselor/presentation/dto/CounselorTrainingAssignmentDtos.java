@@ -1,5 +1,6 @@
 package com.ssafy.s201.lru.counselor.presentation.dto;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -10,7 +11,7 @@ public final class CounselorTrainingAssignmentDtos {
 
     public record CreateTrainingAssignmentRequest(
             String executionMode,
-            LocalDateTime dueAt,
+            LocalDate dueDate,
             List<CreateTrainingAssignmentItemRequest> items
     ) {
     }

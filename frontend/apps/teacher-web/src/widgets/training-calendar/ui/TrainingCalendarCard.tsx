@@ -11,6 +11,15 @@ type TrainingCalendarCardProps = {
   selectedDate: Date;
 };
 
+const legendItems = [
+  ['center-completed', '센터 완료'],
+  ['center-progress', '센터 진행'],
+  ['center-untrained', '센터 미진행'],
+  ['homework-completed', '숙제 완료'],
+  ['homework-progress', '숙제 진행'],
+  ['homework-untrained', '숙제 미진행'],
+] as const;
+
 export function TrainingCalendarCard({
   calendarMarks,
   month,
@@ -28,26 +37,12 @@ export function TrainingCalendarCard({
         selected={selectedDate}
       />
       <div className="calendar-legend" aria-label="캘린더 표시 설명">
-        <span className="calendar-legend__item">
-          <span className="calendar-legend__dot calendar-legend__dot--center" />
-          상담센터
-        </span>
-        <span className="calendar-legend__item">
-          <span className="calendar-legend__dot calendar-legend__dot--homework" />
-          숙제
-        </span>
-        <span className="calendar-legend__item">
-          <span className="calendar-legend__dot calendar-legend__dot--completed" />
-          완료
-        </span>
-        <span className="calendar-legend__item">
-          <span className="calendar-legend__dot calendar-legend__dot--in-progress" />
-          진행중
-        </span>
-        <span className="calendar-legend__item">
-          <span className="calendar-legend__dot calendar-legend__dot--untrained" />
-          미진행
-        </span>
+        {legendItems.map(([variant, label]) => (
+          <span className="calendar-legend__item" key={variant}>
+            <span className={`calendar-legend__badge calendar-legend__badge--${variant}`} />
+            {label}
+          </span>
+        ))}
       </div>
     </AppCard>
   );

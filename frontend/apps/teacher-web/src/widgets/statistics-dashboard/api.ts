@@ -170,7 +170,7 @@ export type TrainingSessionProblemGraphPoint = {
 };
 
 export type CreateTrainingAssignmentRequest = {
-  dueAt: string;
+  dueDate: string;
   executionMode: 'CENTER' | 'HOME';
   items: CreateTrainingAssignmentItem[];
 };
