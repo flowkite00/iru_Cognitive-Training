@@ -66,6 +66,10 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
     width: '100%',
   },
+  introMountGate: {
+    flex: 1,
+    width: '100%',
+  },
   introContainerHidden: {
     opacity: 0,
   },

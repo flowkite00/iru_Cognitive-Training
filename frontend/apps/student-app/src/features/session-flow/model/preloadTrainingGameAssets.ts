@@ -89,6 +89,7 @@ const GAME_LAYOUT_ASSETS: readonly StaticImageAsset[] = [
   guideSunImage,
   guideBannerImage,
 ];
+const GAME_ASSET_PRELOAD_TIMEOUT_MS = 10000;
 
 const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset[]> = {
   'digit-span': [
@@ -287,7 +288,25 @@ async function preloadTrainingGameAssetsOnce(
     ...backendImageUrls.map((uri) => ({ uri }) satisfies ImageSourcePropType),
   ];
 
-  return preloadImageAssets(assets);
+  return preloadImageAssetsWithTimeout(assets);
+}
+
+function preloadImageAssetsWithTimeout(assets: readonly StaticImageAsset[]) {
+  let timeout: ReturnType<typeof setTimeout> | null = null;
+
+  return Promise.race([
+    preloadImageAssets(assets),
+    new Promise<boolean>((resolve) => {
+      timeout = setTimeout(() => {
+        console.warn('[student-app] training game asset preload timed out');
+        resolve(false);
+      }, GAME_ASSET_PRELOAD_TIMEOUT_MS);
+    }),
+  ]).finally(() => {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+  });
 }
 
 function getBackendImageUrls(backendGame: BackendTrainingGame | null | undefined) {

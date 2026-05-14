@@ -1,8 +1,7 @@
 import { Image } from 'expo-image';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   Animated,
-  type ImageSourcePropType,
   Pressable,
   Text,
   View,
@@ -13,7 +12,7 @@ import leftArrowImage from '@/assets/images/left_arrow.png';
 import okImage from '@/assets/images/mainpage/ok.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
-import { AssetLoadingOverlay } from '@/src/shared/ui';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './NBackPlay.styles';
 import type { UseNBackPlayResult } from '../model/useNBackPlay';
@@ -37,23 +36,6 @@ const KOREAN_TEXT = {
   tapHint: '같으면 탭하기',
   title: '간식 맞추기',
 } as const;
-
-type LoadedIntroImagesState = {
-  imageIds: Set<string>;
-  loadKey: string;
-};
-
-function getImageSourceKey(source: ImageSourcePropType): string {
-  if (typeof source === 'number') {
-    return String(source);
-  }
-
-  if (Array.isArray(source)) {
-    return source.map(getImageSourceKey).join('|');
-  }
-
-  return source.uri ?? JSON.stringify(source);
-}
 
 function getBackLevelInstruction(backLevel: number) {
   if (backLevel === 1) {
@@ -165,63 +147,20 @@ function NBackIntroSection({
     () => getIntroRuleCard(introBackLevel, introSnackImages),
     [introBackLevel, introSnackImages],
   );
-  const introImageLoadKey = useMemo(
-    () =>
-      [
-        introBackLevel,
-        hasPractice ? 'practice' : 'start',
-        ...introSnackImages.map(getImageSourceKey),
-      ].join('|'),
-    [hasPractice, introBackLevel, introSnackImages],
+  const introImageSources = useMemo(
+    () => [
+      introIvoryPaperTextureImage,
+      rightArrowImage,
+      ...(hasPractice ? [leftArrowImage] : []),
+      ...(ruleCard.items.some((item) => item.isCurrent) ? [okImage] : []),
+      ...ruleCard.items.map((item) => item.image),
+    ],
+    [hasPractice, ruleCard.items],
   );
-  const requiredIntroImageIds = useMemo(() => {
-    const imageIds = new Set(['rule-card-bg', 'right-arrow']);
-
-    if (hasPractice) {
-      imageIds.add('left-arrow');
-    }
-
-    if (ruleCard.items.some((item) => item.isCurrent)) {
-      imageIds.add('ok');
-    }
-
-    ruleCard.items.forEach((item) => {
-      imageIds.add(`snack-${getImageSourceKey(item.image)}`);
-    });
-
-    return Array.from(imageIds);
-  }, [hasPractice, ruleCard.items]);
-  const [loadedIntroImages, setLoadedIntroImages] = useState<LoadedIntroImagesState>(() => ({
-    imageIds: new Set(),
-    loadKey: introImageLoadKey,
-  }));
-  const areIntroImagesReady =
-    loadedIntroImages.loadKey === introImageLoadKey &&
-    requiredIntroImageIds.every((imageId) => loadedIntroImages.imageIds.has(imageId));
-  const handleIntroImageLoaded = useCallback((imageId: string) => {
-    setLoadedIntroImages((currentState) => {
-      const currentImageIds =
-        currentState.loadKey === introImageLoadKey
-          ? currentState.imageIds
-          : new Set<string>();
-
-      if (currentState.loadKey === introImageLoadKey && currentImageIds.has(imageId)) {
-        return currentState;
-      }
-
-      const nextImageIds = new Set(currentImageIds);
-      nextImageIds.add(imageId);
-
-      return {
-        imageIds: nextImageIds,
-        loadKey: introImageLoadKey,
-      };
-    });
-  }, [introImageLoadKey]);
 
   return (
-    <>
-      <View style={[styles.introContainer, !areIntroImagesReady && styles.introContainerHidden]}>
+    <ImageMountGate sources={introImageSources} style={styles.introMountGate}>
+      <View style={styles.introContainer}>
         <Text style={styles.introTitle}>{KOREAN_TEXT.title}</Text>
         <Text style={styles.introDescription}>{KOREAN_TEXT.description}</Text>
 
@@ -229,7 +168,6 @@ function NBackIntroSection({
           <NBackRuleCard
             description={ruleCard.description}
             items={ruleCard.items}
-            onImageLoaded={handleIntroImageLoaded}
             title={ruleCard.title}
           />
         </View>
@@ -245,8 +183,6 @@ function NBackIntroSection({
               <Image
                 cachePolicy="memory-disk"
                 contentFit="contain"
-                onError={() => handleIntroImageLoaded('left-arrow')}
-                onLoad={() => handleIntroImageLoaded('left-arrow')}
                 pointerEvents="none"
                 priority="high"
                 source={leftArrowImage}
@@ -265,8 +201,6 @@ function NBackIntroSection({
             <Image
               cachePolicy="memory-disk"
               contentFit="contain"
-              onError={() => handleIntroImageLoaded('right-arrow')}
-              onLoad={() => handleIntroImageLoaded('right-arrow')}
               pointerEvents="none"
               priority="high"
               source={rightArrowImage}
@@ -277,8 +211,7 @@ function NBackIntroSection({
           </Pressable>
         </View>
       </View>
-      {!areIntroImagesReady ? <AssetLoadingOverlay /> : null}
-    </>
+    </ImageMountGate>
   );
 }
 
@@ -316,11 +249,10 @@ type NBackRuleCardProps = {
     isTarget?: boolean;
     label: string;
   }[];
-  onImageLoaded: (imageId: string) => void;
   title: string;
 };
 
-function NBackRuleCard({ description, items, onImageLoaded, title }: NBackRuleCardProps) {
+function NBackRuleCard({ description, items, title }: NBackRuleCardProps) {
   const isCompact = items.length > 2;
 
   return (
@@ -328,8 +260,6 @@ function NBackRuleCard({ description, items, onImageLoaded, title }: NBackRuleCa
       <Image
         cachePolicy="memory-disk"
         contentFit="cover"
-        onError={() => onImageLoaded('rule-card-bg')}
-        onLoad={() => onImageLoaded('rule-card-bg')}
         pointerEvents="none"
         priority="high"
         source={introIvoryPaperTextureImage}
@@ -357,8 +287,6 @@ function NBackRuleCard({ description, items, onImageLoaded, title }: NBackRuleCa
               <Image
                 cachePolicy="memory-disk"
                 contentFit="contain"
-                onError={() => onImageLoaded(`snack-${getImageSourceKey(item.image)}`)}
-                onLoad={() => onImageLoaded(`snack-${getImageSourceKey(item.image)}`)}
                 pointerEvents="none"
                 priority="high"
                 source={item.image}
@@ -369,8 +297,6 @@ function NBackRuleCard({ description, items, onImageLoaded, title }: NBackRuleCa
                 <Image
                   cachePolicy="memory-disk"
                   contentFit="contain"
-                  onError={() => onImageLoaded('ok')}
-                  onLoad={() => onImageLoaded('ok')}
                   pointerEvents="none"
                   priority="high"
                   source={okImage}

@@ -8,7 +8,7 @@ import 'react-native-reanimated';
 import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
 import { preloadAppImageAssets } from '@/src/shared/assets';
 import { MainBgmController } from '@/src/shared/audio';
-import { AssetLoadingOverlay } from '@/src/shared/ui';
+import { AssetLoadingOverlay, ImageMountGate } from '@/src/shared/ui';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage';
 
 const ROOT_STACK_SCREEN_OPTIONS = {
@@ -24,7 +24,6 @@ const ROOT_STACK_SCREEN_OPTIONS = {
 
 export default function RootLayout() {
   const [areAssetsReady, setAreAssetsReady] = useState(false);
-  const [isBackgroundReady, setIsBackgroundReady] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -49,26 +48,18 @@ export default function RootLayout() {
   return (
     <View style={styles.root}>
       {areAssetsReady ? (
-        <>
+        <ImageMountGate source={introIvoryPaperTextureImage} style={styles.content}>
           <Image
             cachePolicy="memory-disk"
             contentFit="cover"
-            onError={() => setIsBackgroundReady(true)}
-            onLoad={() => setIsBackgroundReady(true)}
             pointerEvents="none"
             source={introIvoryPaperTextureImage}
             style={styles.background}
             transition={0}
           />
-          {isBackgroundReady ? (
-            <>
-              <MainBgmController />
-              <Stack screenOptions={ROOT_STACK_SCREEN_OPTIONS} />
-            </>
-          ) : (
-            <AssetLoadingOverlay />
-          )}
-        </>
+          <MainBgmController />
+          <Stack screenOptions={ROOT_STACK_SCREEN_OPTIONS} />
+        </ImageMountGate>
       ) : (
         <AssetLoadingOverlay />
       )}
@@ -80,6 +71,9 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   background: {
     ...StyleSheet.absoluteFillObject,
+  },
+  content: {
+    flex: 1,
   },
   root: {
     backgroundColor: '#fff6e6',
