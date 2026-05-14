@@ -24,6 +24,7 @@ import './ChildListPage.css';
 type ChildListPageProps = {
   errorMessage: string;
   expandedChildId: string | null;
+  formErrors?: Partial<Record<keyof ChildFormValues, string>>;
   formMode: ChildProfileModalMode;
   formValues: ChildFormValues;
   isLoading: boolean;
@@ -45,6 +46,7 @@ type ChildListPageProps = {
 export function ChildListPage({
   errorMessage,
   expandedChildId,
+  formErrors,
   formMode,
   formValues,
   isLoading,
@@ -109,7 +111,7 @@ export function ChildListPage({
 
           <div className="child-result-strip" aria-live="polite">
             <span>{filteredProfiles.length}명 표시 중</span>
-            <span>최근 등록일 기준</span>
+            <span>이름 가나다순</span>
           </div>
 
           {errorMessage ? (
@@ -259,6 +261,7 @@ export function ChildListPage({
 
       {isModalOpen ? (
         <ChildProfileModal
+          errors={formErrors}
           mode={formMode}
           onChange={onChangeForm}
           onClose={onCloseModal}
