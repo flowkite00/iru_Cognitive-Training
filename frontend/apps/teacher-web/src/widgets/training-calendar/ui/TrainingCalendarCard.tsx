@@ -13,11 +13,11 @@ type TrainingCalendarCardProps = {
 
 const legendItems = [
   ['center-completed', '센터 완료'],
-  ['center-progress', '센터 진행'],
-  ['center-untrained', '센터 미진행'],
+  ['center-progress', '센터 훈련중'],
+  ['center-untrained', '센터 훈련예정'],
   ['homework-completed', '숙제 완료'],
-  ['homework-progress', '숙제 진행'],
-  ['homework-untrained', '숙제 미진행'],
+  ['homework-progress', '숙제 훈련중'],
+  ['homework-untrained', '숙제 훈련예정'],
 ] as const;
 
 export function TrainingCalendarCard({

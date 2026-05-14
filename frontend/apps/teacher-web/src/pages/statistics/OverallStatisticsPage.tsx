@@ -1,4 +1,6 @@
-import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { faUserGroup } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { ChevronDown, LogOut } from 'lucide-react';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 
@@ -6,6 +8,7 @@ import './OverallStatisticsPage.css';
 import './ui/StatisticsDashboard.css';
 import { StatisticsSidebar } from './ui/StatisticsSidebar';
 
+import type { AreaId } from '@/entities/statistics';
 import { NextDifficultyPlanner } from '@/features/difficulty-planner';
 import { TemporarySerialModal, useChildManagement } from '@/features/student-mgmt';
 import { Typography } from '@/shared/ui';
@@ -17,7 +20,6 @@ import {
   TabsTrigger,
 } from '@/shared/ui/primitives/tabs';
 import { AiAssistantChat } from '@/widgets/ai-assistant-chat';
-import type { AreaId } from '@/entities/statistics';
 import {
   AreaNavigation,
   statisticsTabs,
@@ -201,22 +203,21 @@ export function OverallStatisticsPage({
               <span className="statistics-app-brand__name">E-roun</span>
             </div>
             <Button
-              aria-expanded={!statisticsDashboard.isNavbarCollapsed}
-              aria-label={
-                statisticsDashboard.isNavbarCollapsed ? '사이드바 펼치기' : '사이드바 접기'
-              }
-              className="statistics-header-sidebar-toggle"
-              onClick={statisticsDashboard.onToggleNavbar}
-              size="icon"
-              title={statisticsDashboard.isNavbarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
+              aria-label="아이 목록으로"
+              className={`statistics-header-child-list-button${
+                childManagement.isChildListOpen ? ' is-active' : ''
+              }`}
+              onClick={childManagement.openChildList}
+              title="아이 목록으로"
               type="button"
               variant="outline"
             >
-              {statisticsDashboard.isNavbarCollapsed ? (
-                <PanelLeftOpen aria-hidden="true" />
-              ) : (
-                <PanelLeftClose aria-hidden="true" />
-              )}
+              <FontAwesomeIcon
+                aria-hidden="true"
+                className="statistics-header-child-list-button__icon"
+                icon={faUserGroup}
+              />
+              <span>아이 목록으로</span>
             </Button>
           </div>
 
@@ -294,8 +295,11 @@ export function OverallStatisticsPage({
             isChildListOpen={childManagement.isChildListOpen}
             isNavbarCollapsed={statisticsDashboard.isNavbarCollapsed}
             onDeleteSerial={childManagement.childListProps.onDeleteSerial}
-            onOpenChildList={childManagement.openChildList}
+            onNavbarCollapsedChange={statisticsDashboard.onNavbarCollapsedChange}
+            onLogout={handleLogout}
             onOpenSerialModal={childManagement.childListProps.onOpenSerialModal}
+            onToggleNavbar={statisticsDashboard.onToggleNavbar}
+            profileName={profileName}
           />
 
           <div className="statistics-panels" onClickCapture={handlePanelClick}>
@@ -367,10 +371,6 @@ export function OverallStatisticsPage({
                       />
                     ) : null}
 
-                    <AreaNavigation
-                      activeArea={statisticsDashboard.activeArea}
-                      onAreaChange={handleAreaChange}
-                    />
                   </section>
                 </TabsContent>
 
@@ -407,13 +407,22 @@ export function OverallStatisticsPage({
                 </TabsContent>
 
                 <TabsContent className="statistics-panel" value="cumulative">
-                  <Suspense fallback={<StatisticsPanelFallback />}>
-                    <AreaDetailCharts
-                      areaId={statisticsDashboard.activeArea}
-                      childId={childManagement.selectedChildApiId}
-                      onBack={handleCloseAreaDetail}
-                    />
-                  </Suspense>
+                  <div className="cumulative-area-layout">
+                    <div className="cumulative-area-selector">
+                      <AreaNavigation
+                        activeArea={statisticsDashboard.activeArea}
+                        onAreaChange={handleAreaChange}
+                      />
+                    </div>
+
+                    <Suspense fallback={<StatisticsPanelFallback />}>
+                      <AreaDetailCharts
+                        areaId={statisticsDashboard.activeArea}
+                        childId={childManagement.selectedChildApiId}
+                        onBack={handleCloseAreaDetail}
+                      />
+                    </Suspense>
+                  </div>
                 </TabsContent>
               </>
             )}
