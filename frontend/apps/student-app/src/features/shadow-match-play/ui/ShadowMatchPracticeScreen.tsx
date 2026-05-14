@@ -6,7 +6,7 @@ import {
   type AudioStatus,
 } from 'expo-audio';
 import { Image } from 'expo-image';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImageBackground, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
@@ -134,14 +134,6 @@ const KOREAN_TEXT = {
   wrongTitle: '다시 생각해볼게요',
 } as const;
 
-function parseDifficultyLevel(value: unknown): ShadowMatchDifficultyLevel | null {
-  const candidate = Array.isArray(value) ? value[0] : value;
-  const numericValue =
-    typeof candidate === 'string' && candidate.length > 0 ? Number(candidate) : candidate;
-
-  return toShadowMatchDifficultyLevel(numericValue);
-}
-
 function readAssignedShadowDifficultyLevel(): ShadowMatchDifficultyLevel {
   const firstLevel = getBackendTrainingGameLevels('attention')[0];
 
@@ -163,12 +155,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function ShadowMatchPracticeScreen() {
-  const searchParams = useLocalSearchParams();
   const backendDifficultyLevel = useMemo(() => readAssignedShadowDifficultyLevel(), []);
-  const [debugDifficultyLevel, setDebugDifficultyLevel] =
-    useState<ShadowMatchDifficultyLevel | null>(
-      () => parseDifficultyLevel(searchParams.difficultyLevel),
-    );
   const [phase, setPhase] = useState<PracticePhase>('question');
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
   const [isInstructionComplete, setIsInstructionComplete] = useState(false);
@@ -187,8 +174,7 @@ export function ShadowMatchPracticeScreen() {
     }, []),
   );
 
-  const selectedDifficultyLevel = debugDifficultyLevel ?? backendDifficultyLevel;
-  const practiceLevel = PRACTICE_LEVELS[selectedDifficultyLevel];
+  const practiceLevel = PRACTICE_LEVELS[backendDifficultyLevel];
   const answerOption = useMemo(
     () => practiceLevel.options.find((option) => option.isAnswer) ?? practiceLevel.options[0],
     [practiceLevel],
@@ -215,14 +201,6 @@ export function ShadowMatchPracticeScreen() {
   }, []);
 
   const retryQuestion = useCallback(() => {
-    setFeedback(null);
-    setIsInstructionComplete(false);
-    setIsFeedbackAudioComplete(true);
-    setPhase('question');
-  }, []);
-
-  const selectDebugDifficultyLevel = useCallback((difficultyLevel: ShadowMatchDifficultyLevel) => {
-    setDebugDifficultyLevel(difficultyLevel);
     setFeedback(null);
     setIsInstructionComplete(false);
     setIsFeedbackAudioComplete(true);
@@ -359,14 +337,6 @@ export function ShadowMatchPracticeScreen() {
             source={shadowMatchBackgroundImage}
             style={styles.backgroundLayer}
           />
-
-          {__DEV__ ? (
-            <DebugDifficultySelector
-              selectedDifficultyLevel={selectedDifficultyLevel}
-              sourceDifficultyLevel={debugDifficultyLevel}
-              onSelect={selectDebugDifficultyLevel}
-            />
-          ) : null}
 
           <View style={styles.content}>
             <View style={styles.leftPanel}>
@@ -514,53 +484,5 @@ export function ShadowMatchPracticeScreen() {
         </View>
       ) : null}
     </GameLayout>
-  );
-}
-
-function DebugDifficultySelector({
-  selectedDifficultyLevel,
-  sourceDifficultyLevel,
-  onSelect,
-}: {
-  selectedDifficultyLevel: ShadowMatchDifficultyLevel;
-  sourceDifficultyLevel: ShadowMatchDifficultyLevel | null;
-  onSelect: (difficultyLevel: ShadowMatchDifficultyLevel) => void;
-}) {
-  return (
-    <View style={styles.debugDifficultyOverlayRow}>
-      {[
-        { label: 'Lv 1', value: 1 },
-        { label: 'Lv 2', value: 2 },
-        { label: 'Lv 3', value: 3 },
-      ].map((option) => {
-        const isSelected = selectedDifficultyLevel === option.value;
-
-        return (
-          <Pressable
-            accessibilityLabel={`debug shadow practice difficulty ${option.value}`}
-            accessibilityRole="button"
-            key={option.value}
-            onPress={() => onSelect(option.value as ShadowMatchDifficultyLevel)}
-            style={({ pressed }) => [
-              styles.debugDifficultyButton,
-              isSelected && styles.debugDifficultyButtonSelected,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <Text
-              style={[
-                styles.debugDifficultyButtonText,
-                isSelected && styles.debugDifficultyButtonTextSelected,
-              ]}
-            >
-              {option.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-      <Text style={styles.debugDifficultyHint}>
-        {sourceDifficultyLevel == null ? 'backend' : 'debug'} difficulty {selectedDifficultyLevel}
-      </Text>
-    </View>
   );
 }

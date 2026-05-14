@@ -107,6 +107,24 @@
   box-shadow: 0 0 0 3px rgb(25 25 25 / 0.06);
 }
 
+.child-form-field input[aria-invalid='true'] {
+  border-color: var(--destructive);
+  background: rgb(180 35 24 / 0.04);
+}
+
+.child-form-field input[aria-invalid='true']:focus {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 3px rgb(180 35 24 / 0.08);
+}
+
+.child-form-field__error {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
 .child-gender-toggle {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

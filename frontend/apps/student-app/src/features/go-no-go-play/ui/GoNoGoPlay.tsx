@@ -2,7 +2,6 @@ import { Image } from 'expo-image';
 import { useEffect, useMemo } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
 
-import grassStageImage from '@/assets/images/go-nogo/grass_stage.png';
 import magicHatBackImage from '@/assets/images/go-nogo/magic_hat_back.png';
 import magicHatFrontImage from '@/assets/images/go-nogo/magic_hat_front.png';
 import rabbitImage from '@/assets/images/go-nogo/rabbit_idle.png';
@@ -179,7 +178,6 @@ export function GoNoGoPlay({
             ]}
           >
             <View pointerEvents="none" style={styles.scene}>
-              <Image contentFit="contain" source={grassStageImage} style={styles.grassStage} />
               <Image contentFit="contain" source={magicHatBackImage} style={styles.hatBack} />
 
               <View style={styles.animalWindow}>

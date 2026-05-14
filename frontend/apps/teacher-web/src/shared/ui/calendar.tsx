@@ -75,20 +75,6 @@ function getDisplayMarkers(mark?: CalendarMark) {
   return [{ color: mark.color, label: mark.label, variant: mark.variant }];
 }
 
-function getLabeledMarkers(markers: ReturnType<typeof getDisplayMarkers>) {
-  const markerMap = new Map<string, (typeof markers)[number]>();
-
-  markers.forEach((marker) => {
-    const label = marker.label?.trim();
-
-    if (label && !markerMap.has(label)) {
-      markerMap.set(label, { ...marker, label });
-    }
-  });
-
-  return Array.from(markerMap.values());
-}
-
 export function Calendar({
   className,
   markedDates = [],
@@ -154,7 +140,6 @@ export function Calendar({
           const isToday = isSameDay(day, today);
           const markedDate = getMarkedDate(day, markedDates);
           const displayMarkers = !isOutside ? getDisplayMarkers(markedDate) : [];
-          const labeledMarkers = getLabeledMarkers(displayMarkers);
           const markLabel = markedDate && !isOutside ? `, ${markedDate.label ?? '표시됨'}` : '';
 
           return (
@@ -179,29 +164,14 @@ export function Calendar({
               type="button"
             >
               <span className="ui-calendar__day-number">{day.getDate()}</span>
-              {labeledMarkers.length > 0 ? (
-                <span aria-hidden="true" className="ui-calendar__marker-lines">
-                  {labeledMarkers.map((marker, index) => (
-                    <span
-                      className={cn(
-                        'ui-calendar__marker-line',
-                        marker.variant === 'ring' && 'ui-calendar__marker-line--ring',
-                        marker.variant === 'soft' && 'ui-calendar__marker-line--soft',
-                      )}
-                      key={`${day.toISOString()}-${marker.label}-${index}`}
-                      style={{ '--calendar-mark-color': marker.color } as CSSProperties}
-                    >
-                      {marker.label}
-                    </span>
-                  ))}
-                </span>
-              ) : displayMarkers.length > 0 ? (
+              {displayMarkers.length > 0 ? (
                 <span aria-hidden="true" className="ui-calendar__markers">
                   {displayMarkers.map((marker, index) => (
                     <span
                       className={cn(
                         'ui-calendar__marker',
                         marker.variant === 'ring' && 'ui-calendar__marker--ring',
+                        marker.variant === 'soft' && 'ui-calendar__marker--soft',
                       )}
                       key={`${day.toISOString()}-${marker.color}-${marker.variant ?? 'solid'}-${index}`}
                       style={{ '--calendar-mark-color': marker.color } as CSSProperties}

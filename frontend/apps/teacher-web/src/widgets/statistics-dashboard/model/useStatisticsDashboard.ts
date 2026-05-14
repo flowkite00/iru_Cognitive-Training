@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   createTrainingAssignment,
@@ -35,6 +35,7 @@ import {
   type TrainingRecommendationItem,
 } from '@/features/ai-analysis';
 import {
+  clampDifficultyForGame,
   createDifficultySettings,
   findPlannerGame,
   toDifficultyOption,
@@ -49,6 +50,39 @@ const plannedTrainingStatusLabel: Record<PlannedTrainingStatus, string> = {
   center: '상담센터',
   homework: '숙제',
 };
+
+const navbarCollapsedStorageKey = 'teacher-web.statistics-navbar-collapsed';
+
+type DashboardToast = {
+  description: string;
+  id: number;
+  tone: 'error' | 'info' | 'success';
+  title: string;
+};
+
+function getReadableRequestError(error: unknown, fallbackMessage: string) {
+  const message = error instanceof Error ? error.message.trim() : '';
+  const statusMatch = message.match(/(?:API request failed|request failed):\s*(\d{3})/i);
+
+  if (!statusMatch) {
+    return message || fallbackMessage;
+  }
+
+  const statusCode = statusMatch[1];
+
+  switch (statusCode) {
+    case '401':
+      return '로그인 정보가 만료되었습니다. 다시 로그인한 뒤 시도해 주세요. (오류 코드: 401)';
+    case '403':
+      return '이 작업을 진행할 권한이 없습니다. 계정 권한을 확인해 주세요. (오류 코드: 403)';
+    case '404':
+      return '요청한 정보를 찾을 수 없습니다. 아동 또는 훈련 정보를 다시 확인해 주세요. (오류 코드: 404)';
+    case '500':
+      return '서버에서 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요. (오류 코드: 500)';
+    default:
+      return `요청 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요. (오류 코드: ${statusCode})`;
+  }
+}
 
 const areaIdByDomainId: Record<number, AreaId> = {
   1: 'attention',
@@ -106,18 +140,21 @@ const trainingAssignmentMeta: Record<
 };
 
 export function useStatisticsDashboard(childId: number | null) {
-  const [isNavbarCollapsed, setIsNavbarCollapsed] = useState(false);
+  const previousAssignmentQueryRef = useRef<{
+    childId: number;
+    date: string;
+    status: PlannedTrainingStatus;
+  } | null>(null);
+  const [isNavbarCollapsed, setIsNavbarCollapsed] = useState(
+    readNavbarCollapsedPreference,
+  );
   const [activeStatisticsTab, setActiveStatisticsTab] =
     useState<StatisticsTabId>('overall');
   const [activeArea, setActiveArea] = useState<AreaId>('problem-solving');
-  const [calendarMonth, setCalendarMonth] = useState(() => new Date());
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const today = new Date();
-
-    return new Date(today.getFullYear(), today.getMonth(), 6);
-  });
+  const [calendarMonth, setCalendarMonth] = useState(getTodayCalendarDate);
+  const [selectedDate, setSelectedDate] = useState(getTodayCalendarDate);
   const [difficultySettings, setDifficultySettings] = useState(createDifficultySettings);
-  const [difficultySaveMessage, setDifficultySaveMessage] = useState('');
+  const [, setDifficultySaveMessage] = useState('');
   const [plannedTrainingStatus, setPlannedTrainingStatus] =
     useState<PlannedTrainingStatus>('center');
   const [savedTrainingMarks, setSavedTrainingMarks] = useState<TrainingCalendarMark[]>([]);
@@ -127,6 +164,32 @@ export function useStatisticsDashboard(childId: number | null) {
   const [dashboardData, setDashboardData] = useState(learningRadarData);
   const [calendarApiMarks, setCalendarApiMarks] = useState<TrainingCalendarMark[]>([]);
   const [learningRecords, setLearningRecords] = useState<LearningRecordDatum[]>([]);
+  const [toast, setToast] = useState<DashboardToast | null>(null);
+
+  const showToast = (nextToast: Omit<DashboardToast, 'id'>) => {
+    setToast({
+      ...nextToast,
+      id: Date.now(),
+    });
+  };
+
+  const dismissToast = () => {
+    setToast(null);
+  };
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setToast(null);
+    }, 4200);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [toast]);
 
   const loadAiAnalysis = () => {
     if (childId === null) {
@@ -276,6 +339,7 @@ export function useStatisticsDashboard(childId: number | null) {
 
   useEffect(() => {
     if (childId === null) {
+      previousAssignmentQueryRef.current = null;
       setDifficultySettings(createDifficultySettings());
       return;
     }
@@ -283,6 +347,17 @@ export function useStatisticsDashboard(childId: number | null) {
     let isMounted = true;
     const executionMode = toTrainingAssignmentExecutionMode(plannedTrainingStatus);
     const date = formatLocalDate(selectedDate);
+    const previousAssignmentQuery = previousAssignmentQueryRef.current;
+    const isTrainingStatusOnlyChange =
+      previousAssignmentQuery?.childId === childId &&
+      previousAssignmentQuery.date === date &&
+      previousAssignmentQuery.status !== plannedTrainingStatus;
+
+    previousAssignmentQueryRef.current = {
+      childId,
+      date,
+      status: plannedTrainingStatus,
+    };
 
     getTrainingAssignments(childId, {
       date,
@@ -294,7 +369,9 @@ export function useStatisticsDashboard(childId: number | null) {
 
         if (!assignmentId) {
           if (isMounted) {
-            setDifficultySettings(createDifficultySettings());
+            if (!isTrainingStatusOnlyChange) {
+              setDifficultySettings(createDifficultySettings());
+            }
             setDifficultySaveMessage('');
           }
           return;
@@ -313,7 +390,10 @@ export function useStatisticsDashboard(childId: number | null) {
         if (isMounted) {
           setDifficultySaveMessage(
             error instanceof Error
-              ? error.message
+              ? getReadableRequestError(
+                  error,
+                  '기존 훈련 배정을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+                )
               : '기존 훈련 배정을 불러오지 못했습니다.',
           );
         }
@@ -359,13 +439,21 @@ export function useStatisticsDashboard(childId: number | null) {
     field: DifficultySettingField,
     value: string,
   ) => {
-    setDifficultySettings((current) => ({
-      ...current,
-      [id]: {
-        ...current[id],
-        [field]: value,
-      },
-    }));
+    setDifficultySettings((current) => {
+      const currentSetting = current[id];
+
+      return {
+        ...current,
+        [id]: {
+          ...currentSetting,
+          [field]: value,
+          difficulty:
+            field === 'game'
+              ? clampDifficultyForGame(currentSetting.difficulty, value)
+              : clampDifficultyForGame(value, currentSetting.game),
+        },
+      };
+    });
     setDifficultySaveMessage('');
   };
 
@@ -387,7 +475,7 @@ export function useStatisticsDashboard(childId: number | null) {
       plannedTrainingStatus,
       isTrainingInProgress,
     );
-    const visibleStatusLabel = isTrainingInProgress ? '진행중' : '미진행';
+    const visibleStatusLabel = isTrainingInProgress ? '훈련중' : '훈련예정';
 
     try {
       setDifficultySaveMessage('훈련 과제를 저장하는 중입니다...');
@@ -398,9 +486,17 @@ export function useStatisticsDashboard(childId: number | null) {
       });
       setDifficultySettings(toDifficultySettings(assignment.items));
     } catch (error) {
-      setDifficultySaveMessage(
-        error instanceof Error ? error.message : '훈련 과제를 저장하지 못했습니다.',
+      const errorToastDescription = getReadableRequestError(
+        error,
+        '훈련 과제를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.',
       );
+
+      setDifficultySaveMessage(errorToastDescription);
+      showToast({
+        description: errorToastDescription,
+        title: '훈련 배정 저장 실패',
+        tone: 'error',
+      });
       return;
     }
 
@@ -411,6 +507,11 @@ export function useStatisticsDashboard(childId: number | null) {
     setDifficultySaveMessage(
       `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련 배정을 저장했습니다. 같은 날짜 배정이 있으면 수정으로 반영됩니다. 완료 전까지 캘린더에는 ${visibleStatusLabel}으로 표시됩니다.`,
     );
+    showToast({
+      description: `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련 배정을 저장했습니다. 같은 날짜 배정이 있으면 수정으로 반영됩니다. 완료 전까지 캘린더에는 ${visibleStatusLabel}으로 표시됩니다.`,
+      title: '훈련 배정 저장 완료',
+      tone: 'success',
+    });
   };
 
   const applyRecommendationsToSettings = (recommendations: TrainingRecommendationItem[]) => {
@@ -420,9 +521,14 @@ export function useStatisticsDashboard(childId: number | null) {
 
       recommendations.slice(0, settingIds.length).forEach((recommendation, index) => {
         const settingId = settingIds[index];
+        const game = findPlannerGame(settingId, recommendation.gameName);
+
         next[settingId] = {
-          difficulty: toDifficultyOption(recommendation.recommendedDifficulty),
-          game: findPlannerGame(settingId, recommendation.gameName),
+          difficulty: clampDifficultyForGame(
+            toDifficultyOption(recommendation.recommendedDifficulty),
+            game,
+          ),
+          game,
         };
       });
 
@@ -432,27 +538,57 @@ export function useStatisticsDashboard(childId: number | null) {
 
   const applyAiRecommendation = () => {
     const recommendations = aiAnalysis?.trainingRecommendation.recommendations ?? [];
+    const appliedMessage =
+      'AI 추천 난이도를 적용했습니다. 저장 전 한 번 더 확인해 주세요.';
+    const emptyMessage =
+      '아직 적용할 AI 추천 데이터가 없습니다. 훈련 완료 후 다시 확인해 주세요.';
 
     if (recommendations.length === 0) {
       void loadAiAnalysis().then((analysis) => {
         const loadedRecommendations = analysis?.trainingRecommendation.recommendations ?? [];
         if (loadedRecommendations.length) {
           applyRecommendationsToSettings(loadedRecommendations);
-          setDifficultySaveMessage('AI 추천 난이도를 적용했습니다. 저장 전 상담사가 한 번 더 확인해 주세요.');
+          setDifficultySaveMessage(appliedMessage);
+          showToast({
+            description: appliedMessage,
+            title: 'AI 추천 적용 완료',
+            tone: 'success',
+          });
         } else {
-          setDifficultySaveMessage('AI 추천 데이터가 아직 없습니다. 백엔드와 완료 회차 데이터를 확인해 주세요.');
+          setDifficultySaveMessage(emptyMessage);
+          showToast({
+            description: emptyMessage,
+            title: 'AI 추천 데이터 없음',
+            tone: 'info',
+          });
         }
       });
       return;
     }
 
     applyRecommendationsToSettings(recommendations);
-    setDifficultySaveMessage('AI 추천 난이도를 적용했습니다. 저장 전 상담사가 한 번 더 확인해 주세요.');
+    setDifficultySaveMessage(appliedMessage);
+    showToast({
+      description: appliedMessage,
+      title: 'AI 추천 적용 완료',
+      tone: 'success',
+    });
   };
 
   const openAreaDetail = (areaId: AreaId) => {
     setActiveArea(areaId);
     setActiveStatisticsTab('cumulative');
+  };
+
+  const updateNavbarCollapsed = (
+    value: boolean | ((current: boolean) => boolean),
+  ) => {
+    setIsNavbarCollapsed((current) => {
+      const next = typeof value === 'function' ? value(current) : value;
+      writeNavbarCollapsedPreference(next);
+
+      return next;
+    });
   };
 
   return {
@@ -471,7 +607,6 @@ export function useStatisticsDashboard(childId: number | null) {
       isAiLoading,
       isLocked: isDifficultyLocked,
       lockReason: difficultyLockedMessage,
-      message: difficultySaveMessage,
       onApplyRecommendation: applyAiRecommendation,
       onBack: moveToOverall,
       onChange: updateDifficultySetting,
@@ -482,6 +617,7 @@ export function useStatisticsDashboard(childId: number | null) {
       settings: difficultySettings,
       trainingStatus: plannedTrainingStatus,
     },
+    dismissToast,
     isNavbarCollapsed,
     latestRoundProps: {
       aiAnalysis,
@@ -502,10 +638,36 @@ export function useStatisticsDashboard(childId: number | null) {
     },
     onAreaChange: openAreaDetail,
     onCloseAreaDetail: moveToOverall,
+    onNavbarCollapsedChange: updateNavbarCollapsed,
     onStatisticsTabChange: (value: string) =>
       setActiveStatisticsTab(value as StatisticsTabId),
-    onToggleNavbar: () => setIsNavbarCollapsed((current) => !current),
+    onToggleNavbar: () => updateNavbarCollapsed((current) => !current),
+    toast,
   };
+}
+
+function readNavbarCollapsedPreference() {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+
+  try {
+    return window.localStorage.getItem(navbarCollapsedStorageKey) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeNavbarCollapsedPreference(isCollapsed: boolean) {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(navbarCollapsedStorageKey, String(isCollapsed));
+  } catch {
+    // Navigation remains usable even if storage is unavailable.
+  }
 }
 
 function toLearningRadarData(dashboard: DashboardResponse) {
@@ -652,6 +814,12 @@ function isTrainingCalendarMark(
   return mark !== null;
 }
 
+function getTodayCalendarDate() {
+  const today = new Date();
+
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate());
+}
+
 function getTrainingCalendarItemDate(item: TrainingSessionCalendarItem) {
   const dateText =
     item.calendarStatus === 'HOME_ASSIGNED' || item.calendarStatus === 'CENTER_ASSIGNED'
@@ -673,11 +841,15 @@ function toTrainingAssignmentItems(
   return (Object.keys(trainingAssignmentMeta) as DifficultySettingId[]).map((settingId) => {
     const meta = trainingAssignmentMeta[settingId];
     const setting = settings[settingId];
+    const fallbackGame = Object.keys(meta.games)[0];
+    const game = meta.games[setting.game] === undefined ? fallbackGame : setting.game;
 
     return {
-      difficultyLevelSnapshot: parseDifficultyLevel(setting.difficulty),
+      difficultyLevelSnapshot: parseDifficultyLevel(
+        clampDifficultyForGame(setting.difficulty, game),
+      ),
       domainId: meta.domainId,
-      gameId: meta.games[setting.game] ?? Object.values(meta.games)[0],
+      gameId: meta.games[game] ?? Object.values(meta.games)[0],
     };
   });
 }
@@ -694,10 +866,14 @@ function toDifficultySettings(items: TrainingAssignmentItemResponse[]) {
 
     const meta = trainingAssignmentMeta[settingId];
     const gameName = Object.entries(meta.games).find(([, gameId]) => gameId === item.gameId)?.[0];
+    const game = gameName ?? next[settingId].game;
 
     next[settingId] = {
-      difficulty: toDifficultyOption(item.difficultyLevelSnapshot ?? 1),
-      game: gameName ?? next[settingId].game,
+      difficulty: clampDifficultyForGame(
+        toDifficultyOption(item.difficultyLevelSnapshot ?? 1),
+        game,
+      ),
+      game,
     };
   });
 

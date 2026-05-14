@@ -103,7 +103,10 @@ function LearningDifficultySummary({
   );
 }
 
-export function LearningOverviewCard({ data, settings }: LearningOverviewCardProps) {
+export function LearningOverviewCard({
+  data,
+  settings,
+}: LearningOverviewCardProps) {
   const [activeView, setActiveView] = useState<'radar' | 'difficulty'>('radar');
   const chartData = useMemo(
     () => data.map((item) => ({ ...item, score: clampRadarScore(item.score) })),
@@ -149,7 +152,11 @@ export function LearningOverviewCard({ data, settings }: LearningOverviewCardPro
                 </Typography>
               ) : (
                 <ChartContainer config={learningChartConfig} className="radar-chart-shell mx-auto">
-                  <RadarChart data={chartData} margin={{ bottom: 26, left: 42, right: 42, top: 26 }}>
+                  <RadarChart
+                    data={chartData}
+                    margin={{ bottom: 10, left: 16, right: 16, top: 10 }}
+                    outerRadius="88%"
+                  >
                     <ChartTooltip content={<ChartTooltipContent />} cursor={false} />
                     <PolarAngleAxis
                       dataKey="area"

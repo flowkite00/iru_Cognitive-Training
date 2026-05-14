@@ -1,11 +1,15 @@
-import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import { faUserGroup } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { ChevronDown, LogOut, Search, X } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 
 import './OverallStatisticsPage.css';
 import './ui/StatisticsDashboard.css';
 import { StatisticsSidebar } from './ui/StatisticsSidebar';
 
+import type { AreaId } from '@/entities/statistics';
+import type { ChildProfile } from '@/entities/student';
 import { NextDifficultyPlanner } from '@/features/difficulty-planner';
 import { TemporarySerialModal, useChildManagement } from '@/features/student-mgmt';
 import { Typography } from '@/shared/ui';
@@ -17,7 +21,6 @@ import {
   TabsTrigger,
 } from '@/shared/ui/primitives/tabs';
 import { AiAssistantChat } from '@/widgets/ai-assistant-chat';
-import type { AreaId } from '@/entities/statistics';
 import {
   AreaNavigation,
   statisticsTabs,
@@ -75,6 +78,24 @@ function getProfileInitial(profileName: string) {
   return profileName.trim().charAt(0).toUpperCase() || 'U';
 }
 
+function normalizeChildSearchText(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function matchesChildSearch(profile: ChildProfile, searchTerm: string) {
+  if (!searchTerm) {
+    return true;
+  }
+
+  return [
+    profile.name,
+    profile.guardianName,
+    profile.guardianPhone,
+    profile.serialNumber,
+    profile.externalSerialNumber,
+  ].some((value) => normalizeChildSearchText(value).includes(searchTerm));
+}
+
 export function OverallStatisticsPage({
   initialAreaId = null,
   initialChildId = null,
@@ -95,9 +116,22 @@ export function OverallStatisticsPage({
   });
   const statisticsDashboard = useStatisticsDashboard(childManagement.selectedChildApiId);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [childDashboardSearch, setChildDashboardSearch] = useState('');
+  const [isChildDashboardSearchOpen, setIsChildDashboardSearchOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const childDashboardSearchRef = useRef<HTMLDivElement>(null);
   const isDashboardNavigationDisabled =
     childManagement.isChildListOpen || childManagement.selectedChildProfile === null;
+  const normalizedChildDashboardSearch = normalizeChildSearchText(childDashboardSearch);
+  const shouldShowChildDashboardSearchResults =
+    isChildDashboardSearchOpen && normalizedChildDashboardSearch.length > 0;
+  const childDashboardSearchResults = useMemo(
+    () =>
+      childManagement.childListProps.profiles
+        .filter((profile) => matchesChildSearch(profile, normalizedChildDashboardSearch))
+        .slice(0, 6),
+    [childManagement.childListProps.profiles, normalizedChildDashboardSearch],
+  );
   const openChildDashboard = (childId: string) => {
     childManagement.childListProps.onOpenDashboard(childId);
     statisticsDashboard.onStatisticsTabChange('overall');
@@ -143,6 +177,36 @@ export function OverallStatisticsPage({
     };
   }, [isProfileMenuOpen]);
 
+  useEffect(() => {
+    if (!isChildDashboardSearchOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        childDashboardSearchRef.current &&
+        event.target instanceof Node &&
+        !childDashboardSearchRef.current.contains(event.target)
+      ) {
+        setIsChildDashboardSearchOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsChildDashboardSearchOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isChildDashboardSearchOpen]);
+
   const handlePanelClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target;
 
@@ -163,6 +227,29 @@ export function OverallStatisticsPage({
   const handleLogout = () => {
     setIsProfileMenuOpen(false);
     onBackToLogin();
+  };
+
+  const handleChildDashboardSearchSelect = (profile: ChildProfile) => {
+    setChildDashboardSearch('');
+    setIsChildDashboardSearchOpen(false);
+    openChildDashboard(profile.id);
+  };
+
+  const handleChildDashboardSearchKeyDown = (
+    event: ReactKeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (event.key !== 'Enter') {
+      return;
+    }
+
+    const firstResult = childDashboardSearchResults[0];
+
+    if (!firstResult) {
+      return;
+    }
+
+    event.preventDefault();
+    handleChildDashboardSearchSelect(firstResult);
   };
 
   const handleStatisticsTabChange = (value: string) => {
@@ -201,22 +288,21 @@ export function OverallStatisticsPage({
               <span className="statistics-app-brand__name">E-roun</span>
             </div>
             <Button
-              aria-expanded={!statisticsDashboard.isNavbarCollapsed}
-              aria-label={
-                statisticsDashboard.isNavbarCollapsed ? '사이드바 펼치기' : '사이드바 접기'
-              }
-              className="statistics-header-sidebar-toggle"
-              onClick={statisticsDashboard.onToggleNavbar}
-              size="icon"
-              title={statisticsDashboard.isNavbarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
+              aria-label="아이 목록으로"
+              className={`statistics-header-child-list-button${
+                childManagement.isChildListOpen ? ' is-active' : ''
+              }`}
+              onClick={childManagement.openChildList}
+              title="아이 목록으로"
               type="button"
               variant="outline"
             >
-              {statisticsDashboard.isNavbarCollapsed ? (
-                <PanelLeftOpen aria-hidden="true" />
-              ) : (
-                <PanelLeftClose aria-hidden="true" />
-              )}
+              <FontAwesomeIcon
+                aria-hidden="true"
+                className="statistics-header-child-list-button__icon"
+                icon={faUserGroup}
+              />
+              <span>아이 목록으로</span>
             </Button>
           </div>
 
@@ -242,6 +328,90 @@ export function OverallStatisticsPage({
               </TabsTrigger>
             ))}
           </TabsList>
+
+          <div className="statistics-child-dashboard-search" ref={childDashboardSearchRef}>
+            <label
+              className={`statistics-child-dashboard-search__field${
+                isChildDashboardSearchOpen ? ' is-open' : ''
+              }`}
+            >
+              <Search aria-hidden="true" />
+              <input
+                aria-autocomplete="list"
+                aria-controls="statistics-child-dashboard-search-results"
+                aria-expanded={isChildDashboardSearchOpen}
+                aria-label="아이 대시보드 바로 검색"
+                onChange={(event) => {
+                  setChildDashboardSearch(event.target.value);
+                  setIsChildDashboardSearchOpen(true);
+                }}
+                onKeyDown={handleChildDashboardSearchKeyDown}
+                placeholder="다른 아동으로"
+                role="combobox"
+                type="search"
+                value={childDashboardSearch}
+              />
+              {childDashboardSearch ? (
+                <button
+                  aria-label="검색어 지우기"
+                  className="statistics-child-dashboard-search__clear"
+                  onClick={() => {
+                    setChildDashboardSearch('');
+                    setIsChildDashboardSearchOpen(false);
+                  }}
+                  type="button"
+                >
+                  <X aria-hidden="true" />
+                </button>
+              ) : null}
+            </label>
+
+            {shouldShowChildDashboardSearchResults ? (
+              <div
+                className="statistics-child-dashboard-search__menu"
+                id="statistics-child-dashboard-search-results"
+                role="listbox"
+              >
+                {childManagement.childListProps.isLoading ? (
+                  <div className="statistics-child-dashboard-search__empty" role="status">
+                    아이 목록을 불러오는 중입니다.
+                  </div>
+                ) : childDashboardSearchResults.length > 0 ? (
+                  childDashboardSearchResults.map((profile) => {
+                    const isSelectedChild =
+                      profile.id === childManagement.selectedChildProfile?.id;
+                    const serialLabel =
+                      profile.serialNumber || profile.externalSerialNumber || '시리얼 없음';
+
+                    return (
+                      <button
+                        aria-selected={isSelectedChild}
+                        className="statistics-child-dashboard-search__result"
+                        key={profile.id}
+                        onClick={() => handleChildDashboardSearchSelect(profile)}
+                        role="option"
+                        type="button"
+                      >
+                        <span className="statistics-child-dashboard-search__result-main">
+                          <strong>{profile.name}</strong>
+                          {isSelectedChild ? <em>현재</em> : null}
+                        </span>
+                        <span className="statistics-child-dashboard-search__result-meta">
+                          {profile.guardianName || '보호자 없음'}
+                          <span aria-hidden="true" />
+                          {serialLabel}
+                        </span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="statistics-child-dashboard-search__empty" role="status">
+                    검색 결과가 없습니다.
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
 
           <div className="statistics-app-profile-menu" ref={profileMenuRef}>
             <button
@@ -292,9 +462,13 @@ export function OverallStatisticsPage({
               childManagement.isChildListOpen ? null : childManagement.selectedChildProfile
             }
             isChildListOpen={childManagement.isChildListOpen}
+            isNavbarCollapsed={statisticsDashboard.isNavbarCollapsed}
             onDeleteSerial={childManagement.childListProps.onDeleteSerial}
-            onOpenChildList={childManagement.openChildList}
+            onNavbarCollapsedChange={statisticsDashboard.onNavbarCollapsedChange}
+            onLogout={handleLogout}
             onOpenSerialModal={childManagement.childListProps.onOpenSerialModal}
+            onToggleNavbar={statisticsDashboard.onToggleNavbar}
+            profileName={profileName}
           />
 
           <div className="statistics-panels" onClickCapture={handlePanelClick}>
@@ -307,8 +481,14 @@ export function OverallStatisticsPage({
               </Suspense>
             ) : (
               <>
-                <TabsContent className="statistics-panel" value="next-difficulty">
-                  <section className="overall-dashboard" aria-labelledby="next-difficulty-title">
+                <TabsContent
+                  className="statistics-panel statistics-panel--schedule"
+                  value="next-difficulty"
+                >
+                  <section
+                    className="overall-dashboard overall-dashboard--schedule"
+                    aria-labelledby="next-difficulty-title"
+                  >
                     <header className="dashboard-header">
                       <div className="dashboard-title-group">
                         <Typography
@@ -322,15 +502,10 @@ export function OverallStatisticsPage({
                       </div>
                     </header>
 
-                    <div className="dashboard-content">
+                    <div className="dashboard-content dashboard-content--schedule">
                       <NextDifficultyPlanner {...statisticsDashboard.difficultyPlannerProps} />
                       <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
                     </div>
-
-                    <AreaNavigation
-                      activeArea={statisticsDashboard.activeArea}
-                      onAreaChange={handleAreaChange}
-                    />
                   </section>
                 </TabsContent>
 
@@ -366,10 +541,6 @@ export function OverallStatisticsPage({
                       />
                     ) : null}
 
-                    <AreaNavigation
-                      activeArea={statisticsDashboard.activeArea}
-                      onAreaChange={handleAreaChange}
-                    />
                   </section>
                 </TabsContent>
 
@@ -406,13 +577,22 @@ export function OverallStatisticsPage({
                 </TabsContent>
 
                 <TabsContent className="statistics-panel" value="cumulative">
-                  <Suspense fallback={<StatisticsPanelFallback />}>
-                    <AreaDetailCharts
-                      areaId={statisticsDashboard.activeArea}
-                      childId={childManagement.selectedChildApiId}
-                      onBack={handleCloseAreaDetail}
-                    />
-                  </Suspense>
+                  <div className="cumulative-area-layout">
+                    <div className="cumulative-area-selector">
+                      <AreaNavigation
+                        activeArea={statisticsDashboard.activeArea}
+                        onAreaChange={handleAreaChange}
+                      />
+                    </div>
+
+                    <Suspense fallback={<StatisticsPanelFallback />}>
+                      <AreaDetailCharts
+                        areaId={statisticsDashboard.activeArea}
+                        childId={childManagement.selectedChildApiId}
+                        onBack={handleCloseAreaDetail}
+                      />
+                    </Suspense>
+                  </div>
                 </TabsContent>
               </>
             )}
@@ -427,6 +607,28 @@ export function OverallStatisticsPage({
             onSubmit={childManagement.childListProps.onSubmitSerial}
             values={childManagement.childListProps.serialFormValues}
           />
+        ) : null}
+
+        {statisticsDashboard.toast ? (
+          <div
+            className="statistics-toast"
+            data-tone={statisticsDashboard.toast.tone}
+            key={statisticsDashboard.toast.id}
+            role={statisticsDashboard.toast.tone === 'error' ? 'alert' : 'status'}
+          >
+            <div className="statistics-toast__body">
+              <strong>{statisticsDashboard.toast.title}</strong>
+              <span>{statisticsDashboard.toast.description}</span>
+            </div>
+            <button
+              aria-label="알림 닫기"
+              className="statistics-toast__close"
+              onClick={statisticsDashboard.dismissToast}
+              type="button"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>
         ) : null}
       </Tabs>
     </main>
