@@ -1,6 +1,8 @@
 import { Image } from 'expo-image';
 import { ImageBackground, Pressable, Text, View } from 'react-native';
 
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { ImageMountGate } from '@/src/shared/ui';
@@ -16,9 +18,9 @@ type ShadowMatchPlayProps = UseShadowMatchPlayResult & {
 };
 
 const KOREAN_TEXT = {
-  area: '주의력',
+  area: '', // 고노고 스타일 - 영역 라벨 숨김
   title: '패턴 찾기',
-  introDescription: '보기에서 알맞은 그림을 골라요.',
+  introDescription: '', // 가이드 카드가 설명 역할을 하므로 상단 설명 제거
   start: '시작하기',
 } as const;
 
@@ -65,12 +67,18 @@ export function ShadowMatchPlay({
                   disabled={isPreparingAssets}
                   onPress={startPractice}
                   style={({ pressed }) => [
-                    styles.secondaryButton,
+                    styles.arrowButton,
                     isPreparingAssets && styles.startButtonDisabled,
                     pressed && !isPreparingAssets && styles.buttonPressed,
                   ]}
                 >
-                  <Text style={styles.secondaryButtonText}>연습문제</Text>
+                  <Image
+                    contentFit="contain"
+                    pointerEvents="none"
+                    source={leftArrowImage}
+                    style={styles.arrowButtonImage}
+                  />
+                  <Text style={styles.arrowButtonLabel}>연습문제</Text>
                 </Pressable>
               ) : null}
               <Pressable
@@ -79,12 +87,18 @@ export function ShadowMatchPlay({
                 disabled={isPreparingAssets}
                 onPress={startGame}
                 style={({ pressed }) => [
-                  styles.startButton,
+                  styles.arrowButton,
                   isPreparingAssets && styles.startButtonDisabled,
                   pressed && !isPreparingAssets && styles.buttonPressed,
                 ]}
               >
-                <Text style={styles.startButtonText}>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={rightArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>
                   {isPreparingAssets ? '준비 중...' : KOREAN_TEXT.start}
                 </Text>
               </Pressable>
@@ -201,29 +215,33 @@ function ShadowIntroGuideCard({ item }: ShadowIntroGuideCardProps) {
 
   return (
     <View style={styles.introGuideCard}>
-      <Text style={styles.introGuideTitle}>{item.title}</Text>
-      <View style={styles.introGuideImageStage}>
-        <Image
-          cachePolicy="memory-disk"
-          contentFit="contain"
-          source={item.level.problemImage}
-          style={styles.introGuideProblemImage}
-        />
-      </View>
-      <View style={styles.introGuideAnswerRow}>
-        <View style={styles.introGuideAnswerChip}>
-          {answerOption ? (
-            <Image
-              cachePolicy="memory-disk"
-              contentFit="contain"
-              source={answerOption.image}
-              style={styles.introGuideAnswerImage}
-            />
-          ) : null}
+      <View style={styles.introGuideCardLeft}>
+        <Text style={styles.introGuideTitle}>{item.title}</Text>
+        <View style={styles.introGuideImageStage}>
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="contain"
+            source={item.level.problemImage}
+            style={styles.introGuideProblemImage}
+          />
         </View>
-        <Text style={styles.introGuidePickText}>보기에서 골라요</Text>
       </View>
-      <Text style={styles.introGuideDescription}>{item.description}</Text>
+      <View style={styles.introGuideCardRight}>
+        <View style={styles.introGuideAnswerRow}>
+          <View style={styles.introGuideAnswerChip}>
+            {answerOption ? (
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                source={answerOption.image}
+                style={styles.introGuideAnswerImage}
+              />
+            ) : null}
+          </View>
+          <Text style={styles.introGuidePickText}>보기에서 골라요</Text>
+        </View>
+        <Text style={styles.introGuideDescription}>{item.description}</Text>
+      </View>
     </View>
   );
 }

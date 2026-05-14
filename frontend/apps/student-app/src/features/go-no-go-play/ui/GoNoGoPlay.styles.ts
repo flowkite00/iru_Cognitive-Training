@@ -57,9 +57,9 @@ export const styles = StyleSheet.create({
   },
   balloonGuide: {
     alignItems: 'center',
-    borderColor: '#242424',
+    borderColor: '#d9c27a',
     borderRadius: 24,
-    borderWidth: 3,
+    borderWidth: 2,
     height: 310,
     justifyContent: 'center',
     overflow: 'hidden',

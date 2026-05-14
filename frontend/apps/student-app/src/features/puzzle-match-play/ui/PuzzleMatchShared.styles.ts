@@ -93,11 +93,12 @@ export const styles = StyleSheet.create({
   },
   introTitle: {
     color: '#1d1d1b',
-    fontSize: 42,
+    fontSize: 55,
     fontWeight: '900',
     lineHeight: 52,
     marginBottom: 10,
     textAlign: 'center',
+    transform: [{ translateY: 20 }],
   },
   introButtonRow: {
     alignItems: 'center',

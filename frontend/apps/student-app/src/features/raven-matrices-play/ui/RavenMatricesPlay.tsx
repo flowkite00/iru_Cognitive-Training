@@ -10,7 +10,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import leftArrowImage from '@/assets/images/left_arrow.png';
 import ravenMatricesBackgroundImage from '@/assets/images/raven/raven-matrices-background.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { ImageMountGate } from '@/src/shared/ui';
 
@@ -25,11 +27,11 @@ type RavenMatricesPlayProps = UseRavenMatricesPlayResult & {
 };
 
 const KOREAN_TEXT = {
-  area: '문제 해결',
-  description: '빈칸에 어울리는 그림을 골라요.',
+  area: '', // 고노고 스타일로 영역 라벨 숨김
+  description: '', // 프리뷰가 설명 역할을 하이로 상단 설명 제거
   instruction: '빈 칸에 어울리는 그림을 끌어다 놓아요.',
   start: '시작하기',
-  title: '레이븐 매트릭스 - 빈칸에 맞는 그림 찾기',
+  title: '빈칸에 맞는 그림 찾기',
 } as const;
 
 export function RavenMatricesPlay({
@@ -159,30 +161,42 @@ function RavenMatricesIntroSection({
             disabled={isPreparingAssets}
             onPress={onStartPractice}
             style={({ pressed }) => [
-              styles.secondaryButton,
+              styles.arrowButton,
               isPreparingAssets && styles.startButtonDisabled,
               pressed && !isPreparingAssets && styles.buttonPressed,
             ]}
           >
-            <Text style={styles.secondaryButtonText}>연습문제</Text>
+            <Image
+              contentFit="contain"
+              pointerEvents="none"
+              source={leftArrowImage}
+              style={styles.arrowButtonImage}
+            />
+            <Text style={styles.arrowButtonLabel}>연습문제</Text>
           </Pressable>
         ) : null}
-      <Pressable
-        accessibilityLabel="start raven matrices game"
-        accessibilityRole="button"
-        accessibilityState={{ disabled: isPreparingAssets }}
-        disabled={isPreparingAssets}
-        onPress={onStart}
-        style={({ pressed }) => [
-          styles.startButton,
-          isPreparingAssets && styles.startButtonDisabled,
-          pressed && !isPreparingAssets && styles.buttonPressed,
-        ]}
-      >
-        <Text style={styles.startButtonText}>
-          {isPreparingAssets ? '준비 중...' : KOREAN_TEXT.start}
-        </Text>
-      </Pressable>
+        <Pressable
+          accessibilityLabel="start raven matrices game"
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isPreparingAssets }}
+          disabled={isPreparingAssets}
+          onPress={onStart}
+          style={({ pressed }) => [
+            styles.arrowButton,
+            isPreparingAssets && styles.startButtonDisabled,
+            pressed && !isPreparingAssets && styles.buttonPressed,
+          ]}
+        >
+          <Image
+            contentFit="contain"
+            pointerEvents="none"
+            source={rightArrowImage}
+            style={styles.arrowButtonImage}
+          />
+          <Text style={styles.arrowButtonLabel}>
+            {isPreparingAssets ? '준비 중...' : KOREAN_TEXT.start}
+          </Text>
+        </Pressable>
       </View>
     </View>
   );

@@ -7,6 +7,8 @@ import leftEarImage from '@/assets/images/ear_l.png';
 import rightEarImage from '@/assets/images/ear_r.png';
 import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
 import leftArrowImage from '@/assets/images/left_arrow.png';
+import loadActiveImage from '@/assets/images/loading/load_1.png';
+import loadInactiveImage from '@/assets/images/loading/load_2.png';
 import nightImage from '@/assets/images/night.png';
 import noseImage from '@/assets/images/nose.png';
 import rewardMainMapImage from '@/assets/images/reward/main_map.png';
@@ -28,8 +30,10 @@ export type StaticImageAsset = ImageSourcePropType;
 const COMMON_APP_IMAGE_ASSETS: readonly StaticImageAsset[] = [
   backgroundImage,
   introIvoryPaperTextureImage,
-  leftEarImage,
   leftArrowImage,
+  leftEarImage,
+  loadActiveImage,
+  loadInactiveImage,
   nightImage,
   noseImage,
   picnicImage,

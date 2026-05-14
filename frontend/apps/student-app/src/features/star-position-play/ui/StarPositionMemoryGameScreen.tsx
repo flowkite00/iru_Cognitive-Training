@@ -4,6 +4,7 @@ import type { Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
+import backgroundImage from '@/assets/images/background2.png';
 import nightImage from '@/assets/images/star-position/night.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { AssetLoadingOverlay } from '@/src/shared/ui';
@@ -36,7 +37,12 @@ function StarPositionMemoryGameContent() {
 
   if (starPositionState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="star-position" areaId="memory">
+      <GameIntroLayout
+        activeGameId="star-position"
+        areaId="memory"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <StarPositionMemoryPlay {...starPositionState} startPractice={startPractice} />
       </GameIntroLayout>
     );

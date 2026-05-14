@@ -4,6 +4,7 @@ import type { Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
+import backgroundImage from '@/assets/images/background2.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { AssetLoadingOverlay } from '@/src/shared/ui';
@@ -36,7 +37,12 @@ function SoundTapGameContent() {
 
   if (soundTapState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="sound-tap" areaId="attention">
+      <GameIntroLayout
+        activeGameId="sound-tap"
+        areaId="attention"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <SoundTapPlay {...soundTapState} startPractice={startPractice} />
       </GameIntroLayout>
     );

@@ -4,9 +4,11 @@ import type { Href } from 'expo-router';
 import { PropsWithChildren, useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
 import introShrubLeftImage from '@/assets/images/intro/intro-shrub-left.png';
 import introShrubRightImage from '@/assets/images/intro/intro-shrub-right.png';
-import introSkyPaperTextureImage from '@/assets/images/intro/intro-sky-paper-texture.png';
+import loadActiveImage from '@/assets/images/loading/load_1.png';
+import loadInactiveImage from '@/assets/images/loading/load_2.png';
 import {
   getTrainingGame,
   type TrainingAreaId,
@@ -46,11 +48,21 @@ export function GameIntroLayout({
   children,
   frameless = false,
 }: GameIntroLayoutProps) {
+  // background2.png 로딩 완료 여부
+  const [bgLoaded, setBgLoaded] = useState(!backgroundImage);
+  // 최소 로딩 표시 시간 (캐시 히트 시에도 코끼리가 짧게라도 보임)
+  const [minTimePassed, setMinTimePassed] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setMinTimePassed(true), 2500);
+    return () => clearTimeout(timer);
+  }, []);
+
   const activeGame = getTrainingGame(areaId, activeGameId);
   const assignedGame = getAssignedTrainingGame(areaId);
   const flowState = getTrainingFlowState();
   const isPlayableArea = isTrainingAreaPlayable(areaId);
-  const panelBackgroundImage = backgroundImage ?? introSkyPaperTextureImage;
+  const panelBackgroundImage = backgroundImage ?? introIvoryPaperTextureImage;
   const imageLoadKey = `${frameless}:${getImageSourceKey(panelBackgroundImage)}`;
   const [loadedImages, setLoadedImages] = useState<LoadedIntroImagesState>(() => ({
     imageIds: new Set(),
@@ -63,6 +75,8 @@ export function GameIntroLayout({
   const areImagesReady =
     loadedImages.key === imageLoadKey &&
     requiredImageIds.every((imageId) => loadedImages.imageIds.has(imageId));
+
+  const isLoading = !bgLoaded || !minTimePassed;
 
   useFocusEffect(
     useCallback(() => {
@@ -123,7 +137,7 @@ export function GameIntroLayout({
         stageStyle={[styles.stage, frameless && styles.framelessStage]}
         width={GAME_STAGE_WIDTH}
       >
-        <View style={[styles.panel, frameless && styles.framelessPanel]}>
+        <View style={[styles.panel, (frameless || isLoading) && styles.framelessPanel]}>
           <Image
             cachePolicy="memory-disk"
             contentFit="cover"
@@ -135,11 +149,11 @@ export function GameIntroLayout({
             style={[
               styles.panelBackground,
               frameless && styles.framelessBackground,
-              !areImagesReady && styles.hiddenElement,
+              isLoading && styles.hiddenElement,
             ]}
             transition={0}
           />
-          {frameless && areImagesReady ? (
+          {frameless && !isLoading ? (
             <View pointerEvents="none" style={styles.framelessOverlay} />
           ) : null}
           {frameless ? null : (
@@ -168,10 +182,10 @@ export function GameIntroLayout({
               />
             </>
           )}
-          <View style={[styles.content, !areImagesReady && styles.hiddenElement]}>
+          <View style={[styles.content, isLoading && styles.hiddenElement]}>
             {children}
           </View>
-          {!areImagesReady ? <AssetLoadingOverlay /> : null}
+          {isLoading ? <AssetLoadingOverlay /> : null}
         </View>
       </ResponsiveStage>
     </View>
@@ -219,7 +233,7 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   panel: {
-    borderColor: '#242424',
+    borderColor: '#d9c27a',
     borderRadius: 18,
     borderWidth: 2,
     flex: 1,
@@ -259,5 +273,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: '5.5%',
     paddingVertical: '4.3%',
     width: '100%',
+  },
+});
+
+const loadingStyles = StyleSheet.create({
+  container: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    gap: 32,
+    justifyContent: 'center',
+  },
+  elephant: {
+    height: 160,
+    opacity: 0.4,
+    width: 160,
+  },
+  elephantActive: {
+    height: 200,
+    opacity: 1,
+    width: 200,
   },
 });

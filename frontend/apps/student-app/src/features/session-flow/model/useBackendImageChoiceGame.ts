@@ -75,7 +75,7 @@ export function useBackendImageChoiceGame<
   const totalTimerStartedAtRef = useRef<number | null>(null);
   const pauseStartedAtRef = useRef<number | null>(null);
   const backendResultsRef = useRef<GameProblemResult[]>([]);
-  const preloadedRef = useRef(false);
+  const preloadPromiseRef = useRef<Promise<void> | null>(null);
 
   const currentProblem = problems[currentProblemIndex] ?? null;
   const isSessionComplete = completedCount >= problems.length;
@@ -113,19 +113,19 @@ export function useBackendImageChoiceGame<
     };
   }, []);
 
-  const preloadProblemImages = useCallback(async () => {
-    if (preloadedRef.current) {
-      return;
+  const preloadProblemImages = useCallback(() => {
+    if (preloadPromiseRef.current) {
+      return preloadPromiseRef.current;
     }
 
     const imageUrls = getPreloadImageUrls(problems);
 
     if (imageUrls.length === 0) {
-      preloadedRef.current = true;
-      return;
+      preloadPromiseRef.current = Promise.resolve();
+      return preloadPromiseRef.current;
     }
 
-    await Promise.race([
+    preloadPromiseRef.current = Promise.race([
       Image.prefetch(imageUrls, 'memory-disk')
         .then(() => undefined)
         .catch((error: unknown) => {
@@ -136,8 +136,14 @@ export function useBackendImageChoiceGame<
       }),
     ]);
 
-    preloadedRef.current = true;
+    return preloadPromiseRef.current;
   }, [problems]);
+
+  // 인트로 화면 진입과 동시에 백그라운드 preload 시작
+  // → 시작하기 클릭 시 이미 완료되어 있어 즉시 게임 시작
+  useEffect(() => {
+    void preloadProblemImages();
+  }, [preloadProblemImages]);
 
   const clearQuestionTimeout = useCallback(() => {
     if (questionTimeoutRef.current) {
