@@ -198,7 +198,6 @@ export const styles = {
   centerContent: gameIntroStyles.centerContent,
   container: gameIntroStyles.container,
   description: gameIntroStyles.description,
-  grassStage: gameIntroStyles.grassStage,
   hatBack: gameIntroStyles.hatBack,
   hatFrontClip: gameIntroStyles.hatFrontClip,
   hatFrontImage: gameIntroStyles.hatFrontImage,
