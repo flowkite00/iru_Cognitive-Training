@@ -322,36 +322,55 @@ export function StarPositionMemoryPracticeScreen() {
   }
 
   return (
-    <GameLayout
-      activeGameId="star-position"
-      areaId="memory"
-      immersivePlayArea={shouldShowPlayBackground}
-      isAttentionMonitoringActive={false}
-      isAreaComplete={false}
-      onPracticeExit={phase === 'complete' ? undefined : returnToGame}
-      practiceExitLabel={KOREAN_TEXT.goToGame}
-      questionTimer={undefined}
-      remainingQuestionCount={remainingCount}
-      showTimer={false}
-      skin="attention"
-      softenChrome
-      stageBackground={
-        shouldShowPlayBackground ? (
-          <Image
-            cachePolicy="memory-disk"
-            contentFit="cover"
-            onError={handlePlayBackgroundReady}
-            onLoad={handlePlayBackgroundReady}
-            priority="high"
-            source={nightImage}
-            style={styles.nightBackground}
-            transition={0}
-          />
-        ) : undefined
-      }
-      totalTimer={undefined}
+    <View
+      style={[
+        styles.screenBackground,
+        !shouldShowPlayBackground && styles.screenBackgroundPlain,
+      ]}
     >
-      <View style={styles.gameShell}>
+      {shouldShowPlayBackground ? (
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
+          pointerEvents="none"
+          priority="high"
+          source={nightImage}
+          style={styles.screenBackgroundImage}
+          transition={0}
+        />
+      ) : null}
+      <GameLayout
+        activeGameId="star-position"
+        areaId="memory"
+        immersivePlayArea={shouldShowPlayBackground}
+        isAttentionMonitoringActive={false}
+        isAreaComplete={false}
+        onPracticeExit={phase === 'complete' ? undefined : returnToGame}
+        practiceExitLabel={KOREAN_TEXT.goToGame}
+        questionTimer={undefined}
+        remainingQuestionCount={remainingCount}
+        showTimer={false}
+        skin="attention"
+        softenChrome
+        stageBackground={
+          shouldShowPlayBackground ? (
+            <Image
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              onError={handlePlayBackgroundReady}
+              onLoad={handlePlayBackgroundReady}
+              priority="high"
+              source={nightImage}
+              style={styles.nightBackground}
+              transition={0}
+            />
+          ) : undefined
+        }
+        totalTimer={undefined}
+      >
+        <View style={styles.gameShell}>
         <View style={styles.boardFrame}>
           {shouldShowPlayBackground ? (
             <>
@@ -475,7 +494,8 @@ export function StarPositionMemoryPracticeScreen() {
             </View>
           ) : null}
         </View>
-      </View>
-    </GameLayout>
+        </View>
+      </GameLayout>
+    </View>
   );
 }

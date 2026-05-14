@@ -67,44 +67,57 @@ function StarPositionMemoryGameContent() {
   }
 
   return (
-    <GameLayout
-      activeGameId="star-position"
-      areaId="memory"
-      immersivePlayArea
-      isAttentionMonitoringActive={!starPositionState.isPaused && !starPositionState.sessionEnded}
-      isAreaComplete={starPositionState.sessionEnded}
-      isPauseBackdropActive={starPositionState.isPaused}
-      onPausePress={starPositionState.pauseGame}
-      onResumePress={starPositionState.resumeGame}
-      questionTimer={starPositionState.layoutTimer.question}
-      remainingQuestionCount={starPositionState.remainingCount}
-      skin="attention"
-      showPauseButton={
-        !starPositionState.isPaused &&
-        !starPositionState.sessionEnded &&
-        starPositionState.roundOutcome === null &&
-        starPositionState.phase === 'recall'
-      }
-      showTimer={false}
-      softenChrome
-      stageBackground={
-        <Image
-          cachePolicy="memory-disk"
-          contentFit="cover"
-          onError={handlePlayBackgroundReady}
-          onLoad={handlePlayBackgroundReady}
-          priority="high"
-          source={nightImage}
-          style={styles.nightBackground}
-          transition={0}
-        />
-      }
-      totalTimer={starPositionState.layoutTimer.total}
-    >
-      <StarPositionMemoryPlay
-        {...starPositionState}
-        startPractice={startPractice}
+    <View style={styles.screenBackground}>
+      <Image
+        cachePolicy="memory-disk"
+        contentFit="cover"
+        onError={handlePlayBackgroundReady}
+        onLoad={handlePlayBackgroundReady}
+        pointerEvents="none"
+        priority="high"
+        source={nightImage}
+        style={styles.screenBackgroundImage}
+        transition={0}
       />
-    </GameLayout>
+      <GameLayout
+        activeGameId="star-position"
+        areaId="memory"
+        immersivePlayArea
+        isAttentionMonitoringActive={!starPositionState.isPaused && !starPositionState.sessionEnded}
+        isAreaComplete={starPositionState.sessionEnded}
+        isPauseBackdropActive={starPositionState.isPaused}
+        onPausePress={starPositionState.pauseGame}
+        onResumePress={starPositionState.resumeGame}
+        questionTimer={starPositionState.layoutTimer.question}
+        remainingQuestionCount={starPositionState.remainingCount}
+        skin="attention"
+        showPauseButton={
+          !starPositionState.isPaused &&
+          !starPositionState.sessionEnded &&
+          starPositionState.roundOutcome === null &&
+          starPositionState.phase === 'recall'
+        }
+        showTimer={false}
+        softenChrome
+        stageBackground={
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            onError={handlePlayBackgroundReady}
+            onLoad={handlePlayBackgroundReady}
+            priority="high"
+            source={nightImage}
+            style={styles.nightBackground}
+            transition={0}
+          />
+        }
+        totalTimer={starPositionState.layoutTimer.total}
+      >
+        <StarPositionMemoryPlay
+          {...starPositionState}
+          startPractice={startPractice}
+        />
+      </GameLayout>
+    </View>
   );
 }

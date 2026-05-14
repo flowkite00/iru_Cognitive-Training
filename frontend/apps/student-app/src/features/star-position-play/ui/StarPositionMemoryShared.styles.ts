@@ -48,7 +48,8 @@ export const styles = StyleSheet.create({
     position: 'relative',
   },
   nightBackground: {
-    ...StyleSheet.absoluteFillObject,
+    height: '108%',
+    width: '108%',
     zIndex: 0,
   },
   playBackgroundLoadingScreen: {
@@ -77,6 +78,17 @@ export const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 24,
+  },
+  screenBackground: {
+    backgroundColor: '#071946',
+    flex: 1,
+    position: 'relative',
+  },
+  screenBackgroundPlain: {
+    backgroundColor: 'transparent',
+  },
+  screenBackgroundImage: {
+    ...StyleSheet.absoluteFillObject,
   },
   demoRow: {
     alignItems: 'center',
