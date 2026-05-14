@@ -150,7 +150,8 @@ export const styles = StyleSheet.create({
   demoConversation: {
     alignItems: 'center',
     gap: 14,
-    marginBottom: 34,
+    marginBottom: 40,
+    marginTop: 20,
   },
   demoSpeakerText: {
     color: '#8f6b9a',
@@ -454,10 +455,11 @@ export const styles = StyleSheet.create({
   },
   title: {
     color: '#242424',
-    fontSize: 42,
+    fontSize: 55,
     fontWeight: '900',
     lineHeight: 52,
-    marginBottom: 10,
+    marginBottom: 40,
     textAlign: 'center',
+    transform: [{ translateY: -20 }],
   },
 });

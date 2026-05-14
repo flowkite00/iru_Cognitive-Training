@@ -90,6 +90,7 @@ export function SoundTapPracticeScreen() {
   >(null);
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
   const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const instructionAudioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(
     null,
@@ -119,6 +120,7 @@ export function SoundTapPracticeScreen() {
   const remainingCount =
     phase === 'complete' ? 0 : Math.max(PRACTICE_TRIALS.length - trialIndex, 0);
   const isLastTrial = trialIndex + 1 >= PRACTICE_TRIALS.length;
+  const shouldShowPlayBackground = phase === 'question' || phase === 'feedback';
 
   const stopPracticeAudio = useCallback(() => {
     instructionAudioSubscriptionRef.current?.remove();
@@ -135,6 +137,9 @@ export function SoundTapPracticeScreen() {
     stopPracticeAudio();
     router.replace(SOUND_TAP_GAME_ROUTE);
   }, [stopPracticeAudio]);
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
+  }, []);
 
   const showFeedback = useCallback((nextFeedback: PracticeFeedback) => {
     setIsFeedbackAudioComplete(false);
@@ -299,7 +304,8 @@ export function SoundTapPracticeScreen() {
       areaId="attention"
       isAttentionMonitoringActive={false}
       isAreaComplete={false}
-      immersivePlayArea={phase === 'question' || phase === 'feedback'}
+      immersivePlayArea={shouldShowPlayBackground}
+      isStageBackgroundReady={!shouldShowPlayBackground || isPlayBackgroundReady}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
       practiceExitLabel="게임으로 돌아가기"
       questionTimer={undefined}
@@ -307,10 +313,12 @@ export function SoundTapPracticeScreen() {
       showTimer={false}
       softenChrome
       stageBackground={
-        phase === 'question' || phase === 'feedback' ? (
+        shouldShowPlayBackground ? (
           <ExpoImage
             cachePolicy="memory-disk"
             contentFit="cover"
+            onError={handlePlayBackgroundReady}
+            onLoad={handlePlayBackgroundReady}
             priority="high"
             source={soundTapBackgroundImage}
             style={styles.backgroundImage}

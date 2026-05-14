@@ -30,6 +30,7 @@ import type {
 
 import {
   getNBackGuideBackLevel,
+  getNBackGuideBackLevelFromBackLevel,
   toNBackDifficultyLevel,
   type NBackGuideBackLevel,
 } from './difficulty';
@@ -47,7 +48,6 @@ export type UseNBackPlayResult = {
   canRecordResponse: boolean;
   currentBackLevel: number;
   currentSnack: ImageSourcePropType | null;
-  debugDifficultyLevel: NBackDifficultyLevel | null;
   hasSubmittedResponse: boolean;
   introBackLevel: NBackGuideBackLevel;
   introDifficultyLevel: NBackDifficultyLevel;
@@ -60,7 +60,6 @@ export type UseNBackPlayResult = {
   recordResponse: () => void;
   remainingQuestionCount: number;
   resumeGame: () => void;
-  selectDebugDifficultyLevel: (difficultyLevel: NBackDifficultyLevel) => void;
   snackScale: Animated.Value;
   startGame: () => void;
   backgroundImage: ImageSourcePropType;
@@ -68,9 +67,6 @@ export type UseNBackPlayResult = {
 
 export function useNBackPlay(): UseNBackPlayResult {
   const session = useMemo(() => readBackendNBackSession(), []);
-  const [debugDifficultyLevel, setDebugDifficultyLevel] = useState<NBackDifficultyLevel | null>(
-    null,
-  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [phase, setPhase] = useState<NBackPhase>('intro');
   const [isPaused, setIsPaused] = useState(false);
@@ -94,8 +90,10 @@ export function useNBackPlay(): UseNBackPlayResult {
 
   const currentTrial = session.problems[currentIndex] ?? null;
   const currentBackLevel = currentTrial?.backLevel ?? session.problems[0]?.backLevel ?? 1;
-  const introDifficultyLevel = debugDifficultyLevel ?? session.difficultyLevel;
-  const introBackLevel = getNBackGuideBackLevel(introDifficultyLevel);
+  const introDifficultyLevel = session.difficultyLevel;
+  const introBackLevel =
+    getNBackGuideBackLevelFromBackLevel(session.problems.find((problem) => problem.scored)?.backLevel) ??
+    getNBackGuideBackLevel(introDifficultyLevel);
   const currentSnack = currentTrial ? getSnackSource(session, currentTrial) : null;
   const introSnackImages = useMemo(
     () => LOCAL_SNACK_IMAGES,
@@ -104,7 +102,12 @@ export function useNBackPlay(): UseNBackPlayResult {
   const hasSubmittedResponse = currentResult !== null;
   const canRecordResponse = phase === 'show' && !isPaused && currentTrial?.scored === true && !hasSubmittedResponse;
   const isSessionComplete = phase === 'finished';
-  const remainingQuestionCount = countScoredTrialsFrom(session.problems, currentIndex, isSessionComplete);
+  const remainingQuestionCount = countUnsubmittedScoredTrialsFrom({
+    currentIndex,
+    currentResult,
+    isSessionComplete,
+    problems: session.problems,
+  });
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -454,7 +457,6 @@ export function useNBackPlay(): UseNBackPlayResult {
     canRecordResponse,
     currentBackLevel,
     currentSnack,
-    debugDifficultyLevel,
     hasSubmittedResponse,
     introBackLevel,
     introDifficultyLevel,
@@ -478,7 +480,6 @@ export function useNBackPlay(): UseNBackPlayResult {
     recordResponse,
     remainingQuestionCount,
     resumeGame,
-    selectDebugDifficultyLevel: setDebugDifficultyLevel,
     snackScale,
     startGame,
     backgroundImage: snackBoothBackgroundImage,
@@ -664,16 +665,27 @@ function countScoredTrials(problems: readonly NBackTrial[]) {
   return problems.filter((problem) => problem.scored).length;
 }
 
-function countScoredTrialsFrom(
-  problems: readonly NBackTrial[],
-  currentIndex: number,
-  isSessionComplete: boolean,
-) {
+function countUnsubmittedScoredTrialsFrom({
+  currentIndex,
+  currentResult,
+  isSessionComplete,
+  problems,
+}: {
+  currentIndex: number;
+  currentResult: NBackTrialResult | null;
+  isSessionComplete: boolean;
+  problems: readonly NBackTrial[];
+}) {
   if (isSessionComplete) {
     return 0;
   }
 
-  return problems.slice(currentIndex).filter((problem) => problem.scored).length;
+  const currentProblem = problems[currentIndex];
+  const submittedCurrentProblem =
+    currentProblem?.scored === true && currentResult !== null;
+  const remainingCount = problems.slice(currentIndex).filter((problem) => problem.scored).length;
+
+  return submittedCurrentProblem ? Math.max(remainingCount - 1, 0) : remainingCount;
 }
 
 function getScoredTrialOrder(problems: readonly NBackTrial[], trialIndex: number) {

@@ -39,10 +39,12 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
+import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './ShadowMatchShared.styles';
 import {
+  toShadowMatchIntroPracticeDifficultyLevel,
   toShadowMatchDifficultyLevel,
   type ShadowMatchDifficultyLevel,
 } from '../model/difficulty';
@@ -155,7 +157,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function ShadowMatchPracticeScreen() {
-  const backendDifficultyLevel = useMemo(() => readAssignedShadowDifficultyLevel(), []);
+  const practiceDifficultyLevel = useMemo(
+    () => toShadowMatchIntroPracticeDifficultyLevel(readAssignedShadowDifficultyLevel()),
+    [],
+  );
   const [phase, setPhase] = useState<PracticePhase>('question');
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
   const [isInstructionComplete, setIsInstructionComplete] = useState(false);
@@ -174,7 +179,7 @@ export function ShadowMatchPracticeScreen() {
     }, []),
   );
 
-  const practiceLevel = PRACTICE_LEVELS[backendDifficultyLevel];
+  const practiceLevel = PRACTICE_LEVELS[practiceDifficultyLevel];
   const answerOption = useMemo(
     () => practiceLevel.options.find((option) => option.isAnswer) ?? practiceLevel.options[0],
     [practiceLevel],
@@ -330,7 +335,7 @@ export function ShadowMatchPracticeScreen() {
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
-        <View style={styles.container}>
+        <ImageMountGate source={shadowMatchBackgroundImage} style={styles.container}>
           <ImageBackground
             imageStyle={styles.backgroundImage}
             resizeMode="cover"
@@ -426,7 +431,7 @@ export function ShadowMatchPracticeScreen() {
               </View>
             </View>
           </View>
-        </View>
+        </ImageMountGate>
       ) : null}
 
       {phase === 'feedback' && feedback ? (

@@ -13,6 +13,7 @@ import { styles } from './TreasureMap.styles';
 
 type TreasureMapProps = {
   highlightedStampId?: number | null;
+  onImageLoaded?: (imageId: string) => void;
   stampCount: number;
 };
 
@@ -58,6 +59,7 @@ const RIGHT_ROLL_MAP_OVERLAP_RATIO = 0.48;
 
 export function TreasureMap({
   highlightedStampId = null,
+  onImageLoaded,
   stampCount,
 }: TreasureMapProps) {
   const unfoldAnimation = useMemo(() => new Animated.Value(0), []);
@@ -135,8 +137,20 @@ export function TreasureMap({
           },
         ]}
       >
-        <Image contentFit="fill" source={mapBaseImage} style={StyleSheet.absoluteFill} />
-        <Image contentFit="fill" source={mainMapImage} style={StyleSheet.absoluteFill} />
+        <Image
+          contentFit="fill"
+          onError={() => onImageLoaded?.('map-base')}
+          onLoad={() => onImageLoaded?.('map-base')}
+          source={mapBaseImage}
+          style={StyleSheet.absoluteFill}
+        />
+        <Image
+          contentFit="fill"
+          onError={() => onImageLoaded?.('main-map')}
+          onLoad={() => onImageLoaded?.('main-map')}
+          source={mainMapImage}
+          style={StyleSheet.absoluteFill}
+        />
         {visibleStamps.map((stamp) => {
           const isFinalStamp = stamp.id === 15;
           const isHighlighted = stamp.id === highlightedStampId;
@@ -158,6 +172,8 @@ export function TreasureMap({
             >
               <Image
                 contentFit="contain"
+                onError={() => onImageLoaded?.(isFinalStamp ? 'stamp-complete' : 'stamp')}
+                onLoad={() => onImageLoaded?.(isFinalStamp ? 'stamp-complete' : 'stamp')}
                 source={isFinalStamp ? stampCompleteImage : stampImage}
                 style={StyleSheet.absoluteFill}
               />
@@ -178,7 +194,13 @@ export function TreasureMap({
           },
         ]}
       >
-        <Image contentFit="contain" source={mapLeftImage} style={StyleSheet.absoluteFill} />
+        <Image
+          contentFit="contain"
+          onError={() => onImageLoaded?.('map-left')}
+          onLoad={() => onImageLoaded?.('map-left')}
+          source={mapLeftImage}
+          style={StyleSheet.absoluteFill}
+        />
       </Animated.View>
 
       <Animated.View
@@ -193,7 +215,13 @@ export function TreasureMap({
           },
         ]}
       >
-        <Image contentFit="contain" source={mapRightImage} style={StyleSheet.absoluteFill} />
+        <Image
+          contentFit="contain"
+          onError={() => onImageLoaded?.('map-right')}
+          onLoad={() => onImageLoaded?.('map-right')}
+          source={mapRightImage}
+          style={StyleSheet.absoluteFill}
+        />
       </Animated.View>
     </View>
   );

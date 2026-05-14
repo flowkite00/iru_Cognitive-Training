@@ -21,7 +21,7 @@ import practiceP01Image from '@/assets/images/vocabulary-context/practice-p-01-g
 import practiceP02Image from '@/assets/images/vocabulary-context/practice-p-02-thanks.png';
 import practiceP03Image from '@/assets/images/vocabulary-context/practice-p-03-sorry.png';
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
-import vocabularyGuideAudio from '@/assets/sounds/practice/vocabulary-context/guide.mp3';
+import vocabularyGuideAudio from '@/assets/sounds/vocabulary-context/question-guide.mp3';
 import {
   PRACTICE_CORRECT_FEEDBACK_AUDIO,
   PRACTICE_CORRECT_FEEDBACK_TEXT,
@@ -31,6 +31,7 @@ import {
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { renderTextWithTargetWord } from './renderTextWithTargetWord';
@@ -334,12 +335,13 @@ export function VocabularyContextPracticeScreen() {
       softenChrome
       totalTimer={undefined}
     >
-      <ImageBackground
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover"
-        source={vocabularyContextBackgroundImage}
-        style={styles.container}
-      >
+      <ImageMountGate source={vocabularyContextBackgroundImage} style={styles.container}>
+        <ImageBackground
+          imageStyle={styles.backgroundImage}
+          resizeMode="cover"
+          source={vocabularyContextBackgroundImage}
+          style={styles.container}
+        >
         {phase === 'question' ? (
           <View style={styles.questionContent}>
             <View style={styles.promptCard}>
@@ -463,7 +465,8 @@ export function VocabularyContextPracticeScreen() {
             </View>
           </View>
         ) : null}
-      </ImageBackground>
+        </ImageBackground>
+      </ImageMountGate>
     </GameLayout>
   );
 }

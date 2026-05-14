@@ -34,6 +34,7 @@ import {
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './SituationalSpeakingShared.styles';
@@ -448,8 +449,9 @@ export function SituationalSpeakingPracticeScreen() {
           </View>
         </View>
       ) : (
-        <View
+        <ImageMountGate
           collapsable={false}
+          source={situationalSpeakingBackgroundImage}
           style={styles.gameShell}
         >
           <ImageBackground
@@ -548,7 +550,7 @@ export function SituationalSpeakingPracticeScreen() {
               </View>
             ) : null}
           </View>
-        </View>
+        </ImageMountGate>
       )}
     </GameLayout>
   );

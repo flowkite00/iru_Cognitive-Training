@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 
+import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -26,7 +27,12 @@ function RavenMatricesGameContent() {
 
   if (ravenMatricesState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="raven-matrices" areaId="problem-solving">
+      <GameIntroLayout
+        activeGameId="raven-matrices"
+        areaId="problem-solving"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <RavenMatricesPlay {...ravenMatricesState} startPractice={startPractice} />
       </GameIntroLayout>
     );

@@ -7,6 +7,7 @@ import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper
 import leftArrowImage from '@/assets/images/left_arrow.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './DigitSpanMemoryShared.styles';
 import type { GameMode } from '../model/types';
@@ -104,7 +105,6 @@ export function DigitSpanMemoryPlay({
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>{INTRO_TEXT.title}</Text>
-          <Text style={styles.description}>{INTRO_TEXT.description}</Text>
 
           <DigitIntroDemo />
 
@@ -193,8 +193,9 @@ function DigitDemoCard({
 }
 
   return (
-    <View
+    <ImageMountGate
       onLayout={handleGameLayout}
+      source={digitSpanBackgroundImage}
       style={[styles.gameShell, responsiveStyles.gameShell]}
     >
       <ImageBackground
@@ -333,7 +334,7 @@ function DigitDemoCard({
         ) : null}
 
       </View>
-    </View>
+    </ImageMountGate>
   );
 
 }
