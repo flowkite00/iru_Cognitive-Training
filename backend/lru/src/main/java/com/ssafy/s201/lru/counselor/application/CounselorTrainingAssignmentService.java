@@ -171,7 +171,8 @@ public class CounselorTrainingAssignmentService {
                     childId,
                     item.domainId(),
                     item.gameId(),
-                    item.difficultyLevelSnapshot()
+                    item.difficultyLevelSnapshot(),
+                    TEMP_COUNSELOR_ID
             );
         }
     }

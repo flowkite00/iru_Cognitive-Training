@@ -628,7 +628,6 @@ public class CounselorDashboardRepository {
                 WHERE i.training_assignment_id IN (:assignmentIds)
                 ORDER BY
                     i.training_assignment_id ASC,
-                    i.game_order ASC,
                     i.assignment_item_id ASC
                 """;
 

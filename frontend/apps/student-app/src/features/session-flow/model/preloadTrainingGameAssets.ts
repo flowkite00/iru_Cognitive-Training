@@ -13,6 +13,9 @@ import hanoiPoleLavenderImage from '@/assets/images/hanoi/hanoi-pole-lavender.pn
 import hanoiPolePeachImage from '@/assets/images/hanoi/hanoi-pole-peach.png';
 import hanoiRibbonLabelImage from '@/assets/images/hanoi/hanoi-ribbon-label.png';
 import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
+import inferenceSpeakingPracticeP01Image from '@/assets/images/inference-speaking/practice-p-01-greeting.png';
+import inferenceSpeakingPracticeP02Image from '@/assets/images/inference-speaking/practice-p-02-thanks.png';
+import inferenceSpeakingPracticeP03Image from '@/assets/images/inference-speaking/practice-p-03-sorry.png';
 import introShrubLeftImage from '@/assets/images/intro/intro-shrub-left.png';
 import introShrubRightImage from '@/assets/images/intro/intro-shrub-right.png';
 import introSkyPaperTextureImage from '@/assets/images/intro/intro-sky-paper-texture.png';
@@ -51,6 +54,9 @@ import shadowLevel3OptionC from '@/assets/images/shadow/level3/option_c.png';
 import shadowLevel3OptionD from '@/assets/images/shadow/level3/option_d.png';
 import shadowLevel3Problem from '@/assets/images/shadow/level3/problem.png';
 import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
+import situationalSpeakingPracticeP01Image from '@/assets/images/situational-speaking/practice/p-01-rabbit-hurt-knee.png';
+import situationalSpeakingPracticeP02Image from '@/assets/images/situational-speaking/practice/p-02-panda-dropped-icecream.png';
+import situationalSpeakingPracticeP03Image from '@/assets/images/situational-speaking/practice/p-03-squirrel-lost-balloon.png';
 import situationalSpeakingReferenceImage from '@/assets/images/situational-speaking/references/animal-cast-reference.png';
 import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
 import soundTapCandyImage from '@/assets/images/sound-tap/candy.png';
@@ -60,6 +66,9 @@ import nightImage from '@/assets/images/star-position/night.png';
 import xImage from '@/assets/images/star-position/x.png';
 import yellowStarImage from '@/assets/images/star-position/yellow-star.png';
 import guideBannerImage from '@/assets/images/text.png';
+import vocabularyContextPracticeP01Image from '@/assets/images/vocabulary-context/practice-p-01-greeting.png';
+import vocabularyContextPracticeP02Image from '@/assets/images/vocabulary-context/practice-p-02-thanks.png';
+import vocabularyContextPracticeP03Image from '@/assets/images/vocabulary-context/practice-p-03-sorry.png';
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import type { TrainingAreaId, TrainingGameId, TrainingGameRoute } from '@/src/entities/training-game';
 import { TRAINING_AREAS } from '@/src/entities/training-game';
@@ -94,6 +103,9 @@ const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset
   ],
   'inference-speaking': [
     inferenceSpeakingBackgroundImage,
+    inferenceSpeakingPracticeP01Image,
+    inferenceSpeakingPracticeP02Image,
+    inferenceSpeakingPracticeP03Image,
   ],
   'n-back': [
     candyFluffImage,
@@ -139,6 +151,9 @@ const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset
   'situational-speaking': [
     situationalSpeakingBackgroundImage,
     situationalSpeakingReferenceImage,
+    situationalSpeakingPracticeP01Image,
+    situationalSpeakingPracticeP02Image,
+    situationalSpeakingPracticeP03Image,
   ],
   'sound-tap': [
     soundTapCandyImage,
@@ -159,6 +174,9 @@ const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset
   ],
   'vocabulary-context': [
     vocabularyContextBackgroundImage,
+    vocabularyContextPracticeP01Image,
+    vocabularyContextPracticeP02Image,
+    vocabularyContextPracticeP03Image,
   ],
 };
 

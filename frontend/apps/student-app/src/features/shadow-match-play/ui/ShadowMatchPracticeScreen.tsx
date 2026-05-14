@@ -27,13 +27,18 @@ import shadowLevel3OptionCImage from '@/assets/images/shadow/level3/option_c.png
 import shadowLevel3OptionDImage from '@/assets/images/shadow/level3/option_d.png';
 import shadowLevel3ProblemImage from '@/assets/images/shadow/level3/problem.png';
 import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
-import shadowMatchCorrectAudio from '@/assets/sounds/practice/shadow-match/correct.mp3';
 import level1GuideAudio from '@/assets/sounds/practice/shadow-match/guide.mp3';
 import level2GuideAudio from '@/assets/sounds/practice/shadow-match/level2-guide.mp3';
 import level3GuideAudio from '@/assets/sounds/practice/shadow-match/level3-guide.mp3';
-import shadowMatchWrongAudio from '@/assets/sounds/practice/shadow-match/wrong.mp3';
 import { getBackendTrainingGameLevels } from '@/src/features/session-flow/model/store';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './ShadowMatchShared.styles';
@@ -75,7 +80,6 @@ const LEVEL1_GUIDE_AUDIO: AudioSource = level1GuideAudio;
 const LEVEL2_GUIDE_AUDIO: AudioSource = level2GuideAudio;
 const LEVEL3_GUIDE_AUDIO: AudioSource = level3GuideAudio;
 const INSTRUCTION_AUDIO_FALLBACK_MS = 5000;
-const FEEDBACK_AUDIO_FALLBACK_MS = 3500;
 const PRACTICE_LEVELS: Record<ShadowMatchDifficultyLevel, PracticeLevel> = {
   1: {
     completeBody: '기본 그림 조각 찾기 연습을 마쳤어요.',
@@ -236,11 +240,11 @@ export function ShadowMatchPracticeScreen() {
     }
 
     setFeedback({
-      audio: option.isAnswer ? shadowMatchCorrectAudio : shadowMatchWrongAudio,
+      audio: option.isAnswer ? PRACTICE_CORRECT_FEEDBACK_AUDIO : PRACTICE_WRONG_FEEDBACK_AUDIO,
       isCorrect: option.isAnswer,
-      message: option.isAnswer ? KOREAN_TEXT.correctMessage : KOREAN_TEXT.wrongMessage,
+      message: option.isAnswer ? PRACTICE_CORRECT_FEEDBACK_TEXT : PRACTICE_WRONG_FEEDBACK_TEXT,
       selectedOptionId: option.id,
-      title: option.isAnswer ? KOREAN_TEXT.correctTitle : KOREAN_TEXT.wrongTitle,
+      title: option.isAnswer ? PRACTICE_CORRECT_FEEDBACK_TEXT : PRACTICE_WRONG_FEEDBACK_TEXT,
     });
     setIsFeedbackAudioComplete(false);
     setPhase('feedback');
@@ -318,59 +322,17 @@ export function ShadowMatchPracticeScreen() {
       return undefined;
     }
 
-    const player = createAudioPlayer(feedback.audio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
+    const { cleanup, player } = playAudioSourceWithCompletion(feedback.audio, {
+      onComplete: () => setIsFeedbackAudioComplete(true),
+      warnLabel: 'shadow match practice feedback audio',
     });
-    let hasCompletedFeedback = false;
-    const completeFeedbackAudio = () => {
-      if (hasCompletedFeedback) {
-        return;
-      }
-
-      hasCompletedFeedback = true;
-      setIsFeedbackAudioComplete(true);
-    };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeFeedbackAudio();
-        }
-      },
-    );
-    const fallbackTimeout = setTimeout(completeFeedbackAudio, FEEDBACK_AUDIO_FALLBACK_MS);
-
     feedbackAudioPlayerRef.current = player;
-    let isCancelled = false;
-
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    })
-      .then(() => {
-        if (isCancelled || feedbackAudioPlayerRef.current !== player) {
-          return;
-        }
-
-        player.play();
-      })
-      .catch((error: unknown) => {
-        console.warn('[student-app] failed to prepare shadow match feedback audio', error);
-        completeFeedbackAudio();
-      });
 
     return () => {
-      isCancelled = true;
-      clearTimeout(fallbackTimeout);
-      subscription.remove();
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [feedback, phase]);
 

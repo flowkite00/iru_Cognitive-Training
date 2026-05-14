@@ -55,6 +55,38 @@ export type TrainingSessionCalendarItem = {
   trainingSessionId: number | null;
 };
 
+export type TrainingSessionHistoryResponse = {
+  content: TrainingSessionHistoryItem[];
+  page: {
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+  };
+};
+
+export type TrainingSessionHistoryItem = {
+  assignmentItems: TrainingSessionHistoryAssignmentItem[];
+  assignmentStatus: string | null;
+  calendarStatus: string;
+  createdAt: string | null;
+  dueAt: string | null;
+  endedAt: string | null;
+  executionMode: string | null;
+  sessionStatus: string | null;
+  startedAt: string | null;
+  trainingAssignmentId: number | null;
+  trainingSessionId: number | null;
+};
+
+export type TrainingSessionHistoryAssignmentItem = {
+  assignmentItemId: number;
+  difficultyLevelSnapshot: number | null;
+  domainId: number | string;
+  gameId: number | string;
+  gameName: string;
+};
+
 export type DomainGameStatisticsResponse = {
   childId: number;
   difficultyBoundaries: DomainGameDifficultyBoundary[];
@@ -160,6 +192,27 @@ export type TrainingAssignmentDetailResponse = {
   trainingAssignmentId: number;
 };
 
+export type TrainingAssignmentListResponse = {
+  content: TrainingAssignmentSummaryResponse[];
+  page: {
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+  };
+};
+
+export type TrainingAssignmentSummaryResponse = {
+  childId: number;
+  counselorId: number;
+  createdAt: string;
+  dueAt: string;
+  executionMode: string;
+  itemCount: number | null;
+  status: string;
+  trainingAssignmentId: number;
+};
+
 export type TrainingAssignmentItemResponse = {
   assignmentItemId: number;
   createdAt: string;
@@ -190,6 +243,12 @@ export async function getChildDashboard(childId: number) {
 export async function getTrainingSessionCalendar(childId: number, year: number, month: number) {
   return getJson<TrainingSessionCalendarResponse>(
     `/counselor/children/${childId}/training-sessions/calendar?year=${year}&month=${month}`,
+  );
+}
+
+export async function getTrainingSessionHistory(childId: number, page = 0, size = 50) {
+  return getJson<TrainingSessionHistoryResponse>(
+    `/counselor/children/${childId}/training-sessions?page=${page}&size=${size}`,
   );
 }
 
@@ -249,6 +308,39 @@ export async function createTrainingAssignment(
   return postJson<TrainingAssignmentDetailResponse>(
     `/counselor/children/${childId}/training-assignments`,
     request,
+  );
+}
+
+export async function getTrainingAssignments(
+  childId: number,
+  options: {
+    date?: string;
+    executionMode?: 'CENTER' | 'HOME';
+    page?: number;
+    size?: number;
+  } = {},
+) {
+  const query = new URLSearchParams({
+    page: String(options.page ?? 0),
+    size: String(options.size ?? 10),
+  });
+
+  if (options.date) {
+    query.set('date', options.date);
+  }
+
+  if (options.executionMode) {
+    query.set('executionMode', options.executionMode);
+  }
+
+  return getJson<TrainingAssignmentListResponse>(
+    `/counselor/children/${childId}/training-assignments?${query.toString()}`,
+  );
+}
+
+export async function getTrainingAssignment(assignmentId: number) {
+  return getJson<TrainingAssignmentDetailResponse>(
+    `/counselor/training-assignments/${assignmentId}`,
   );
 }
 

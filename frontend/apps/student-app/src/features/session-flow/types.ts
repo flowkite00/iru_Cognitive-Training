@@ -2,6 +2,11 @@ export type AgeSession = {
   affiliation: string | null;
   age: number;
   childId: number;
+  dueAt?: string | null;
+  executionMode?: string | null;
+  serialCode?: string | null;
+  serialType?: string | null;
+  trainingAssignmentId?: number | null;
   verifiedAt: number;
 };
 
@@ -49,11 +54,52 @@ export type ChildCreationResponse = {
   status: string;
 };
 
+export type ChildRewardResponse = {
+  cycleCompleted: boolean;
+  childId: number;
+  lastRewardedTrainingSessionId: number | null;
+  maxStampCount: number;
+  stampCount: number;
+  status: string;
+};
+
+export type TrainingSessionRewardResponse = {
+  alreadyRewarded: boolean;
+  childId: number;
+  cycleCompleted: boolean;
+  earnedThisSession: boolean;
+  maxStampCount: number;
+  stampCountAfter: number;
+  stampCountBefore: number;
+  trainingSessionId: number;
+};
+
+export type AssignedTrainingGame = {
+  assignmentItemId?: number | null;
+  difficultyLevel: number;
+  gameId: number;
+  gameOrder: number;
+  gameType: BackendGameType;
+};
+
+export type ValidateSerialResponse = {
+  childId: number;
+  dueAt: string | null;
+  executionMode: string;
+  games: AssignedTrainingGame[];
+  serialType: string;
+  status: string;
+  trainingAssignmentId: number;
+};
+
 export type TrainingSessionStartResponse = {
   childId: number;
+  completedSessionGameIds?: number[];
   games: BackendTrainingGame[];
+  nextSessionGameId?: number | null;
   sessionNo: TrainingSessionNo;
   status: string;
+  trainingAssignmentId?: number | null;
   trainingSessionId: number;
 };
 

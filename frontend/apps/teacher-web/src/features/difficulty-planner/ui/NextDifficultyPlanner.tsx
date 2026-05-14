@@ -92,7 +92,7 @@ export function NextDifficultyPlanner({
         <div className="difficulty-planner-title-group">
           <CardTitle className="difficulty-planner-title">훈련 난이도 선택</CardTitle>
           <CardDescription className="difficulty-planner-description">
-            {formatFullDate(selectedDate)} 훈련의 다음 게임과 난이도를 확인합니다.
+            {formatFullDate(selectedDate)} 훈련 일정과 난이도를 확인합니다.
           </CardDescription>
         </div>
         <CardAction className="difficulty-header-actions">

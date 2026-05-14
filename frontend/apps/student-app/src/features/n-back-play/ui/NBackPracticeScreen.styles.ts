@@ -301,6 +301,9 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 18,
     width: 200,
   },
+  startButtonDisabled: {
+    opacity: 0.58,
+  },
   startButtonText: {
     color: '#ffffff',
     fontSize: 20,

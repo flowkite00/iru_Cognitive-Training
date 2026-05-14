@@ -509,12 +509,14 @@ function readBackendInferenceSession(): InferenceSession {
   const questions = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
     const context = `REASONING_SPEECH.levels[${levelIndex}].payload`;
     const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+    const expectedChoiceCount = optionalNumber(payload, 'choiceCount');
     const levelQuestions = requireArray(payload.questions, `${context}.questions`);
 
     return levelQuestions.map((question, index) =>
       toInferenceQuestion(
         question,
         difficultyLevel,
+        expectedChoiceCount,
         `${context}.questions[${index}]`,
       ),
     );
@@ -543,10 +545,15 @@ function readBackendInferenceSession(): InferenceSession {
 function toInferenceQuestion(
   question: unknown,
   difficultyLevel: number,
+  expectedChoiceCount: number | undefined,
   context: string,
 ): InferenceQuestion {
   const backendQuestion = requireRecord(question, context);
-  const options = readBackendTextChoiceOptions(backendQuestion.options, `${context}.options`);
+  const options = readBackendTextChoiceOptions(
+    backendQuestion.options,
+    `${context}.options`,
+    { expectedChoiceCount },
+  );
   const answer = requireAnswerTextChoiceOption(options, `${context}.options`);
 
   return {
