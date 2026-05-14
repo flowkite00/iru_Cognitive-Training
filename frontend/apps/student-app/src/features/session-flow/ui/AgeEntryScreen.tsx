@@ -23,24 +23,25 @@ import { styles } from './AgeEntryScreen.styles';
 import { ApiRequestError, sanitizeSerialInput, validateSerialCode } from '../api';
 import { saveAgeSession } from '../model/store';
 
-const POST_LOGIN_ROUTE = '/session' as Href;
+const POST_LOGIN_ROUTE = '/reward' as Href;
+
 const SCREEN_TEXT = {
-  accessibilitySerial: '시리얼번호',
+  accessibilitySerial: '입장 코드',
   accessibilityStart: '시작하기',
-  errorInvalidSerial: '올바른 시리얼번호를 입력해주세요.',
-  errorMissingSerial: '시리얼번호를 입력해주세요.',
+  errorInvalidSerial: '올바른 입장 코드를 입력해 주세요.',
+  errorMissingSerial: '입장 코드를 입력해 주세요.',
   errorNetwork: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
   errorServer: '잠시 문제가 생겼어요. 조금 뒤에 다시 시도해 주세요.',
   errorSaveChild: '아동 정보를 저장하지 못했어요.',
-  serialPlaceholder: '시리얼번호를 입력해주세요',
+  serialPlaceholder: '예: LRU-0526-1842',
   startButton: '시작하기',
-  subtitle: '학습을 시작할 시리얼번호를 입력해주세요',
-  title: '시리얼번호 입력',
+  subtitle: '학습을 시작할 입장 코드를 입력해 주세요',
+  title: '입장 코드 입력',
 } as const;
 
 const SERIAL_ERROR_MESSAGES: Record<string, string> = {
-  EXPIRED_TEMP_SERIAL: '시리얼번호의 사용 시간이 지났어요. 새 번호를 받아 주세요.',
-  INVALID_SERIAL_CODE: '시리얼번호를 다시 확인해 주세요.',
+  EXPIRED_TEMP_SERIAL: '입장 코드의 사용 시간이 지났어요. 새 코드를 받아 주세요.',
+  INVALID_SERIAL_CODE: '입장 코드를 다시 확인해 주세요.',
   NO_ACTIVE_TRAINING_ASSIGNMENT:
     '아직 배정된 훈련이 없어요. 선생님이나 보호자에게 확인해 주세요.',
   TRAINING_ASSIGNMENT_EXPIRED:

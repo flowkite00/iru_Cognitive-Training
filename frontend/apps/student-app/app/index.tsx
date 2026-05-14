@@ -20,6 +20,7 @@ const REWARD_STAMP_ROUTE = {
   params: { mode: 'stamp' },
   pathname: '/reward',
 } as const;
+const TRAINING_ENTRY_ROUTE = '/reward' as Href;
 
 export default function HomeScreen() {
   if (hasActivePrivacyConsent()) {
@@ -94,12 +95,12 @@ function StartupRecoveryScreen() {
           clearLearningSessionSelection();
         }
 
-        setNextRoute('/session');
+        setNextRoute(TRAINING_ENTRY_ROUTE);
       } catch (error) {
         console.warn('[student-app] failed to recover active training session', error);
 
         if (!isCancelled) {
-          setNextRoute(resolveLocalRoute(localTrainingFlow, '/session'));
+          setNextRoute(resolveLocalRoute(localTrainingFlow, TRAINING_ENTRY_ROUTE));
         }
       }
     };

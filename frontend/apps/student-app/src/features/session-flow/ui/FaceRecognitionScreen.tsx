@@ -1,13 +1,18 @@
 import { Feather } from '@expo/vector-icons';
+import type { AudioSource } from 'expo-audio';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, Pressable, Text, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 
 import leftEarImage from '@/assets/images/ear_l.png';
 import rightEarImage from '@/assets/images/ear_r.png';
 import noseImage from '@/assets/images/nose.png';
+import faceCheckMissingAudio from '@/assets/sounds/face-check/face-not-visible.mp3';
+import faceCheckIntroAudio from '@/assets/sounds/face-check/intro.mp3';
+import faceCheckSuccessAudio from '@/assets/sounds/face-check/success.mp3';
+import { playAudioSourceWithCompletion } from '@/src/shared/audio';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage/model/preloadMainPageAssets';
 
 import { styles } from './FaceRecognitionScreen.styles';
@@ -22,6 +27,7 @@ const NEXT_ROUTE = '/main' as Href;
 const GAME_ROUTE_PREFIX = '/games/';
 const DEFAULT_REMAINING_SECONDS = 4;
 const DEFAULT_STATUS_TEXT = '얼굴을 화면에 맞춰주세요.';
+const FACE_GUIDE_AUDIO_REPEAT_MS = 5200;
 
 type FaceGuideState = {
   centerX: number;
@@ -35,6 +41,7 @@ type FaceGuideState = {
 export function FaceRecognitionScreen() {
   const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
   const [cameraStatusText, setCameraStatusText] = useState(DEFAULT_STATUS_TEXT);
+  const [isIntroAudioComplete, setIsIntroAudioComplete] = useState(false);
   const [isEnteringMainPage, setIsEnteringMainPage] = useState(false);
   const [previewRotationDegrees, setPreviewRotationDegrees] =
     useState<CameraPreviewRotationDegrees>(0);
@@ -51,9 +58,93 @@ export function FaceRecognitionScreen() {
   });
   const nextRoute = useMemo(() => toFaceCheckReturnRoute(returnTo), [returnTo]);
   const isRecognized = status === 'recognized';
+  const audioCleanupRef = useRef<(() => void) | null>(null);
+  const promptAudioCleanupRef = useRef<(() => void) | null>(null);
+  const lastPromptAudioAtRef = useRef(0);
+  const hasPlayedSuccessAudioRef = useRef(false);
+
+  const stopPromptAudio = useCallback(() => {
+    promptAudioCleanupRef.current?.();
+    promptAudioCleanupRef.current = null;
+  }, []);
+
+  const stopPrimaryAudio = useCallback(() => {
+    audioCleanupRef.current?.();
+    audioCleanupRef.current = null;
+  }, []);
+
+  const playPrimaryAudio = useCallback(
+    (audioSource: AudioSource, warnLabel: string, onComplete?: () => void) => {
+      stopPrimaryAudio();
+      const { cleanup } = playAudioSourceWithCompletion(audioSource, {
+        onComplete: () => {
+          audioCleanupRef.current = null;
+          onComplete?.();
+        },
+        warnLabel,
+      });
+      audioCleanupRef.current = cleanup;
+    },
+    [stopPrimaryAudio],
+  );
+
   useEffect(() => {
     void preloadMainPageAssets();
   }, []);
+
+  useEffect(() => {
+    playPrimaryAudio(faceCheckIntroAudio, 'face check intro audio', () => {
+      setIsIntroAudioComplete(true);
+    });
+
+    return () => {
+      stopPrimaryAudio();
+      stopPromptAudio();
+    };
+  }, [playPrimaryAudio, stopPrimaryAudio, stopPromptAudio]);
+
+  useEffect(() => {
+    if (!isRecognized || hasPlayedSuccessAudioRef.current) {
+      return;
+    }
+
+    hasPlayedSuccessAudioRef.current = true;
+    stopPromptAudio();
+    playPrimaryAudio(faceCheckSuccessAudio, 'face check success audio');
+  }, [isRecognized, playPrimaryAudio, stopPromptAudio]);
+
+  useEffect(() => {
+    if (!isIntroAudioComplete || isRecognized || isEnteringMainPage) {
+      return;
+    }
+
+    const shouldGuideFace =
+      !faceGuide.facePresent || shouldPlayMissingFaceAudio(cameraStatusText);
+
+    if (!shouldGuideFace || promptAudioCleanupRef.current) {
+      return;
+    }
+
+    const now = Date.now();
+    if (now - lastPromptAudioAtRef.current < FACE_GUIDE_AUDIO_REPEAT_MS) {
+      return;
+    }
+
+    lastPromptAudioAtRef.current = now;
+    const { cleanup } = playAudioSourceWithCompletion(faceCheckMissingAudio, {
+      onComplete: () => {
+        promptAudioCleanupRef.current = null;
+      },
+      warnLabel: 'face check missing face audio',
+    });
+    promptAudioCleanupRef.current = cleanup;
+  }, [
+    cameraStatusText,
+    faceGuide.facePresent,
+    isEnteringMainPage,
+    isIntroAudioComplete,
+    isRecognized,
+  ]);
 
   const handleConfirm = useCallback(async () => {
     if (isEnteringMainPage) {
@@ -186,13 +277,6 @@ export function FaceRecognitionScreen() {
             <Text style={styles.starText}>★</Text>
           </View>
 
-          <View style={styles.headerPanel}>
-            <Text style={styles.title}>
-              <Text style={styles.titleAccent}>코끼리</Text>
-              {' 얼굴에 맞춰볼까?'}
-            </Text>
-          </View>
-
           <View style={styles.timerBadge}>
             <View
               style={[
@@ -243,8 +327,8 @@ export function FaceRecognitionScreen() {
         <Modal animationType="fade" transparent visible={isRecognized}>
           <View style={styles.modalBackdrop}>
             <View style={styles.completeModal}>
-              <Text style={styles.modalTitle}>얼굴 인식 완료!</Text>
-              <Text style={styles.modalDescription}>준비가 끝났어요. 이제 놀이를 시작해볼까요?</Text>
+              <Text style={styles.modalTitle}>잘했어요!</Text>
+              <Text style={styles.modalDescription}>게임하러 갈까요?</Text>
               <Pressable
                 accessibilityRole="button"
                 disabled={isEnteringMainPage}
@@ -270,4 +354,14 @@ function toFaceCheckReturnRoute(returnTo: string | undefined): Href {
   }
 
   return NEXT_ROUTE;
+}
+
+function shouldPlayMissingFaceAudio(statusText: string) {
+  return (
+    statusText.includes('보이지') ||
+    statusText.includes('가까이') ||
+    statusText.includes('가운데') ||
+    statusText.includes('정지') ||
+    statusText.includes('정면')
+  );
 }
