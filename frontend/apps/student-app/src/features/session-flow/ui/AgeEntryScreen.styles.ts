@@ -18,6 +18,9 @@ export const styles = StyleSheet.create({
     position: 'relative',
     width: '100%',
   },
+  stageHidden: {
+    opacity: 0,
+  },
   header: {
     alignItems: 'center',
     marginBottom: 24,

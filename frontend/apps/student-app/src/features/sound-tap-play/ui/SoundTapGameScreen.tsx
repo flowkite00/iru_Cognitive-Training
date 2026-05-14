@@ -1,11 +1,13 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { View } from 'react-native';
 
 import backgroundImage from '@/assets/images/background2.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -25,8 +27,12 @@ export function SoundTapGameScreen() {
 
 function SoundTapGameContent() {
   const soundTapState = useSoundTapPlay();
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const startPractice = useCallback(() => {
     router.push(SOUND_TAP_PRACTICE_ROUTE);
+  }, []);
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
   }, []);
 
   if (soundTapState.phase === 'intro') {
@@ -39,6 +45,24 @@ function SoundTapGameContent() {
       >
         <SoundTapPlay {...soundTapState} startPractice={startPractice} />
       </GameIntroLayout>
+    );
+  }
+
+  if (!isPlayBackgroundReady) {
+    return (
+      <View style={styles.playBackgroundLoadingScreen}>
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
+          priority="high"
+          source={soundTapBackgroundImage}
+          style={styles.preloadBackgroundImage}
+          transition={0}
+        />
+        <AssetLoadingOverlay />
+      </View>
     );
   }
 
@@ -65,6 +89,8 @@ function SoundTapGameContent() {
         <Image
           cachePolicy="memory-disk"
           contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
           priority="high"
           source={soundTapBackgroundImage}
           style={styles.backgroundImage}

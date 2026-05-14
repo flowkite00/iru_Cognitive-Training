@@ -24,6 +24,7 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
+import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './DigitSpanMemoryShared.styles';
@@ -358,7 +359,11 @@ export function DigitSpanMemoryPracticeScreen() {
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
-        <View onLayout={handleGameLayout} style={[styles.gameShell, responsiveStyles.gameShell]}>
+        <ImageMountGate
+          onLayout={handleGameLayout}
+          source={digitSpanBackgroundImage}
+          style={[styles.gameShell, responsiveStyles.gameShell]}
+        >
           <ImageBackground
             imageStyle={styles.backgroundImage}
             resizeMode="cover"
@@ -501,7 +506,7 @@ export function DigitSpanMemoryPracticeScreen() {
               </View>
             </View>
           ) : null}
-        </View>
+        </ImageMountGate>
       ) : null}
 
       {phase === 'complete' ? (

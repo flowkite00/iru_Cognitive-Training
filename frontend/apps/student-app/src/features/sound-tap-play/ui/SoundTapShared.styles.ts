@@ -40,6 +40,7 @@ export const soundTapSharedStyles = StyleSheet.create({
   },
   container: {
     flex: 1,
+    position: 'relative',
   },
   centerContent: {
     alignItems: 'center',
@@ -55,6 +56,18 @@ export const soundTapSharedStyles = StyleSheet.create({
     height: '100%',
     opacity: 0.88,
     width: '100%',
+  },
+  hiddenContent: {
+    opacity: 0,
+  },
+  playBackgroundLoadingScreen: {
+    backgroundColor: '#fff6e6',
+    flex: 1,
+    position: 'relative',
+  },
+  preloadBackgroundImage: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0,
   },
   areaText: {
     color: '#6b9d3e',

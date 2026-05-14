@@ -1,11 +1,13 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { View } from 'react-native';
 
 import backgroundImage from '@/assets/images/background2.png';
 import nightImage from '@/assets/images/star-position/night.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -25,8 +27,12 @@ export function StarPositionMemoryGameScreen() {
 
 function StarPositionMemoryGameContent() {
   const starPositionState = useStarPositionMemoryPlay();
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const startPractice = useCallback(() => {
     router.push(STAR_POSITION_PRACTICE_ROUTE);
+  }, []);
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
   }, []);
 
   if (starPositionState.phase === 'intro') {
@@ -39,6 +45,24 @@ function StarPositionMemoryGameContent() {
       >
         <StarPositionMemoryPlay {...starPositionState} startPractice={startPractice} />
       </GameIntroLayout>
+    );
+  }
+
+  if (!isPlayBackgroundReady) {
+    return (
+      <View style={styles.playBackgroundLoadingScreen}>
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
+          priority="high"
+          source={nightImage}
+          style={styles.preloadBackgroundImage}
+          transition={0}
+        />
+        <AssetLoadingOverlay />
+      </View>
     );
   }
 
@@ -67,6 +91,8 @@ function StarPositionMemoryGameContent() {
         <Image
           cachePolicy="memory-disk"
           contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
           priority="high"
           source={nightImage}
           style={styles.nightBackground}

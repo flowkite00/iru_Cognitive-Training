@@ -9,3 +9,11 @@ export function toNBackDifficultyLevel(value: unknown): NBackDifficultyLevel | n
 export function getNBackGuideBackLevel(difficultyLevel: NBackDifficultyLevel): NBackGuideBackLevel {
   return difficultyLevel === 3 ? 2 : 1;
 }
+
+export function getNBackGuideBackLevelFromBackLevel(backLevel: unknown): NBackGuideBackLevel | null {
+  if (typeof backLevel !== 'number' || !Number.isFinite(backLevel) || backLevel < 1) {
+    return null;
+  }
+
+  return backLevel >= 2 ? 2 : 1;
+}

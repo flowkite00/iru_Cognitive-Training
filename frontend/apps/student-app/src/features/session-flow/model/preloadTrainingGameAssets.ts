@@ -23,7 +23,9 @@ import remainingBannerImage from '@/assets/images/less.png';
 import guideSunImage from '@/assets/images/mainpage/sun.png';
 import candyFluffImage from '@/assets/images/n-back/candy-fluff.png';
 import churrosImage from '@/assets/images/n-back/churros.png';
+import greenBalloonImage from '@/assets/images/n-back/green_ballroon.png';
 import popcornImage from '@/assets/images/n-back/popcorn.png';
+import redBalloonImage from '@/assets/images/n-back/red_balloon.png';
 import snackBoothBackgroundImage from '@/assets/images/n-back/snack-booth-background.png';
 import puzzleMatchBackgroundImage from '@/assets/images/puzzle/puzzle-match-background.png';
 import puzzleBoardImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 문제.png';
@@ -77,7 +79,6 @@ import { preloadImageAssets, type StaticImageAsset } from '@/src/shared/assets';
 import { getAssignedBackendTrainingGame } from './store';
 import type { BackendGameType, BackendTrainingGame } from '../types';
 
-const GAME_ASSET_PRELOAD_TIMEOUT_MS = 8000;
 const GAME_INTRO_ASSETS: readonly StaticImageAsset[] = [
   introShrubLeftImage,
   introShrubRightImage,
@@ -88,6 +89,7 @@ const GAME_LAYOUT_ASSETS: readonly StaticImageAsset[] = [
   guideSunImage,
   guideBannerImage,
 ];
+const GAME_ASSET_PRELOAD_TIMEOUT_MS = 10000;
 
 const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset[]> = {
   'digit-span': [
@@ -156,6 +158,8 @@ const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset
     situationalSpeakingPracticeP03Image,
   ],
   'sound-tap': [
+    greenBalloonImage,
+    redBalloonImage,
     soundTapCandyImage,
     soundTapIcecreamImage,
     soundTapBackgroundImage,
@@ -284,12 +288,25 @@ async function preloadTrainingGameAssetsOnce(
     ...backendImageUrls.map((uri) => ({ uri }) satisfies ImageSourcePropType),
   ];
 
+  return preloadImageAssetsWithTimeout(assets);
+}
+
+function preloadImageAssetsWithTimeout(assets: readonly StaticImageAsset[]) {
+  let timeout: ReturnType<typeof setTimeout> | null = null;
+
   return Promise.race([
     preloadImageAssets(assets),
     new Promise<boolean>((resolve) => {
-      setTimeout(() => resolve(true), GAME_ASSET_PRELOAD_TIMEOUT_MS);
+      timeout = setTimeout(() => {
+        console.warn('[student-app] training game asset preload timed out');
+        resolve(false);
+      }, GAME_ASSET_PRELOAD_TIMEOUT_MS);
     }),
-  ]);
+  ]).finally(() => {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+  });
 }
 
 function getBackendImageUrls(backendGame: BackendTrainingGame | null | undefined) {

@@ -42,6 +42,7 @@ import type {
 } from '@/src/features/session-flow/types';
 
 import {
+  toShadowMatchIntroPracticeDifficultyLevel,
   toShadowMatchDifficultyLevel,
   type ShadowMatchDifficultyLevel,
 } from './difficulty';
@@ -113,7 +114,7 @@ export type ShadowIntroGuideItem = {
 export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const sequence = useMemo<ShadowMatchLevel[]>(() => readBackendShadowLevels(), []);
   const sessionDifficultyLevel = toShadowMatchDifficultyLevel(sequence[0]?.difficultyLevel) ?? 1;
-  const introDifficultyLevel = sessionDifficultyLevel;
+  const introDifficultyLevel = toShadowMatchIntroPracticeDifficultyLevel(sessionDifficultyLevel);
   const totalProblemCount = sequence.length;
   const totalTimeLimitMs = useMemo(
     () => sequence.reduce((sum, level) => sum + level.answerTimeMs, 0),

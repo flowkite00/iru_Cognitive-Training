@@ -14,6 +14,7 @@ import rightArrowImage from '@/assets/images/right_arrow.png';
 import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './SituationalSpeakingShared.styles';
 import type { SituationalSpeakingChoice } from '../model/types';
@@ -164,9 +165,10 @@ export function SituationalSpeakingPlay({
   }
 
   return (
-    <View
+    <ImageMountGate
       collapsable={false}
       onLayout={handleGameLayout}
+      source={situationalSpeakingBackgroundImage}
       style={[styles.gameShell, responsiveStyles.gameShell]}
     >
       <ImageBackground
@@ -237,7 +239,7 @@ export function SituationalSpeakingPlay({
         </View>
 
       </View>
-    </View>
+    </ImageMountGate>
   );
 }
 

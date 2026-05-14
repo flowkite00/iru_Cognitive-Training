@@ -5,6 +5,7 @@ import leftArrowImage from '@/assets/images/left_arrow.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
 import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './ShadowMatchShared.styles';
 import type {
@@ -107,7 +108,7 @@ export function ShadowMatchPlay({
       ) : null}
 
       {phase === 'playing' ? (
-        <View style={styles.playContainer}>
+        <ImageMountGate source={shadowMatchBackgroundImage} style={styles.playContainer}>
           <ImageBackground
             imageStyle={styles.backgroundImage}
             resizeMode="cover"
@@ -199,7 +200,7 @@ export function ShadowMatchPlay({
               </View>
             </View>
           </View>
-        </View>
+        </ImageMountGate>
       ) : null}
     </View>
   );

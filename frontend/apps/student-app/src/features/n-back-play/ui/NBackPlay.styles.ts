@@ -67,6 +67,13 @@ export const styles = StyleSheet.create({
     transform: [{ translateY: 12 }],
     width: '100%',
   },
+  introMountGate: {
+    flex: 1,
+    width: '100%',
+  },
+  introContainerHidden: {
+    opacity: 0,
+  },
   introDescription: {
     color: '#4d4d4d',
     fontSize: 27,
@@ -323,6 +330,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 18,
     paddingVertical: 10,
+    position: 'relative',
   },
   snackImage: {
     height: 560,

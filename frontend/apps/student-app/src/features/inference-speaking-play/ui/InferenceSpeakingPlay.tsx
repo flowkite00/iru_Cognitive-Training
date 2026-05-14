@@ -9,6 +9,7 @@ import rightArrowImage from '@/assets/images/right_arrow.png';
 import { styles } from '@/src/features/vocabulary-context-play/ui/VocabularyContextPlay.styles';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import type { UseInferenceSpeakingPlayResult } from '../model/useInferenceSpeakingPlay';
 
@@ -114,12 +115,13 @@ export function InferenceSpeakingPlay({
   }
 
   return (
-    <ImageBackground
-      imageStyle={styles.backgroundImage}
-      resizeMode="cover"
-      source={inferenceSpeakingBackgroundImage}
-      style={styles.container}
-    >
+    <ImageMountGate source={inferenceSpeakingBackgroundImage} style={styles.container}>
+      <ImageBackground
+        imageStyle={styles.backgroundImage}
+        resizeMode="cover"
+        source={inferenceSpeakingBackgroundImage}
+        style={styles.container}
+      >
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
           {currentQuestion.contextImage ? (
@@ -213,6 +215,7 @@ export function InferenceSpeakingPlay({
           </Pressable>
         </View>
       ) : null}
-    </ImageBackground>
+      </ImageBackground>
+    </ImageMountGate>
   );
 }

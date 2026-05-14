@@ -386,6 +386,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
 
     const { cleanup, player } = playAudioSourceWithCompletion(currentQuestion.audioUrl, {
+      downloadFirst: true,
       fallbackMs: QUESTION_AUDIO_FALLBACK_MS,
       onComplete: markQuestionReady,
       updateInterval: 100,

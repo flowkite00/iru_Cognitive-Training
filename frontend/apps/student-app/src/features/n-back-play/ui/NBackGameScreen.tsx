@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 
 import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
@@ -35,11 +35,13 @@ export function NBackGameScreen() {
 
 function NBackGameContent() {
   const nBackState = useNBackPlay();
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const startPractice = useCallback(() => {
-    router.push(
-      `${N_BACK_PRACTICE_ROUTE}?difficultyLevel=${nBackState.introDifficultyLevel}` as Href,
-    );
-  }, [nBackState.introDifficultyLevel]);
+    router.push(N_BACK_PRACTICE_ROUTE);
+  }, []);
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
+  }, []);
 
   if (nBackState.phase === 'intro') {
     return (
@@ -65,6 +67,7 @@ function NBackGameContent() {
       }
       isAreaComplete={nBackState.isSessionComplete}
       isPauseBackdropActive={nBackState.isPaused}
+      isStageBackgroundReady={isPlayBackgroundReady}
       onPausePress={nBackState.pauseGame}
       onResumePress={nBackState.resumeGame}
       pauseAccessibilityLabel="n-back pause game"
@@ -80,6 +83,8 @@ function NBackGameContent() {
         <Image
           cachePolicy="memory-disk"
           contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
           priority="high"
           source={nBackState.backgroundImage}
           style={{

@@ -33,6 +33,7 @@ import {
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './InferenceSpeakingPracticeScreen.styles';
@@ -326,7 +327,7 @@ export function InferenceSpeakingPracticeScreen() {
       softenChrome
       totalTimer={undefined}
     >
-      <View style={styles.container}>
+      <ImageMountGate source={inferenceSpeakingBackgroundImage} style={styles.container}>
         {shouldShowPlayBackground ? (
           <ImageBackground
             imageStyle={styles.backgroundImage}
@@ -453,7 +454,7 @@ export function InferenceSpeakingPracticeScreen() {
             </View>
           </View>
         ) : null}
-      </View>
+      </ImageMountGate>
     </GameLayout>
   );
 }

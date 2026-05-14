@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { PropsWithChildren, useCallback, useEffect, useState } from 'react';
+import { PropsWithChildren, useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
 import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
@@ -19,7 +19,12 @@ import {
   getTrainingFlowState,
   isTrainingAreaPlayable,
 } from '@/src/features/session-flow/model/store';
-import { GAME_STAGE_HEIGHT, GAME_STAGE_WIDTH, ResponsiveStage } from '@/src/shared/ui';
+import {
+  AssetLoadingOverlay,
+  GAME_STAGE_HEIGHT,
+  GAME_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 type GameIntroLayoutProps = PropsWithChildren<{
   activeGameId: TrainingGameId;
@@ -30,6 +35,11 @@ type GameIntroLayoutProps = PropsWithChildren<{
 
 const MAIN_ROUTE = '/main' as Href;
 const COMPLETE_ROUTE = '/complete' as Href;
+
+type LoadedIntroImagesState = {
+  imageIds: Set<string>;
+  key: string;
+};
 
 export function GameIntroLayout({
   activeGameId,
@@ -52,6 +62,19 @@ export function GameIntroLayout({
   const assignedGame = getAssignedTrainingGame(areaId);
   const flowState = getTrainingFlowState();
   const isPlayableArea = isTrainingAreaPlayable(areaId);
+  const panelBackgroundImage = backgroundImage ?? introIvoryPaperTextureImage;
+  const imageLoadKey = `${frameless}:${getImageSourceKey(panelBackgroundImage)}`;
+  const [loadedImages, setLoadedImages] = useState<LoadedIntroImagesState>(() => ({
+    imageIds: new Set(),
+    key: imageLoadKey,
+  }));
+  const requiredImageIds = useMemo(
+    () => (frameless ? ['background'] : ['background', 'shrub-left', 'shrub-right']),
+    [frameless],
+  );
+  const areImagesReady =
+    loadedImages.key === imageLoadKey &&
+    requiredImageIds.every((imageId) => loadedImages.imageIds.has(imageId));
 
   const isLoading = !bgLoaded || !minTimePassed;
 
@@ -84,6 +107,25 @@ export function GameIntroLayout({
     }
   }, [activeGame, activeGameId, assignedGame, flowState?.completedAt, isPlayableArea]);
 
+  const handleImageLoaded = useCallback((imageId: string) => {
+    setLoadedImages((currentLoadedImages) => {
+      const currentImageIds =
+        currentLoadedImages.key === imageLoadKey ? currentLoadedImages.imageIds : new Set<string>();
+
+      if (currentImageIds.has(imageId) && currentLoadedImages.key === imageLoadKey) {
+        return currentLoadedImages;
+      }
+
+      const nextImageIds = new Set(currentImageIds);
+      nextImageIds.add(imageId);
+
+      return {
+        imageIds: nextImageIds,
+        key: imageLoadKey,
+      };
+    });
+  }, [imageLoadKey]);
+
   if (!activeGame || flowState?.completedAt || !isPlayableArea) {
     return null;
   }
@@ -99,80 +141,71 @@ export function GameIntroLayout({
           <Image
             cachePolicy="memory-disk"
             contentFit="cover"
+            onError={() => handleImageLoaded('background')}
+            onLoad={() => handleImageLoaded('background')}
             pointerEvents="none"
-            source={isLoading ? introIvoryPaperTextureImage : (backgroundImage ?? introIvoryPaperTextureImage)}
-            style={[styles.panelBackground, (frameless || isLoading) && styles.framelessBackground]}
+            priority="high"
+            source={panelBackgroundImage}
+            style={[
+              styles.panelBackground,
+              frameless && styles.framelessBackground,
+              isLoading && styles.hiddenElement,
+            ]}
             transition={0}
           />
-          {/* background2.png를 숨겨서 preload - 로딩 완료 시 코끼리 → 인트로 전환 */}
-          {isLoading && backgroundImage ? (
-            <Image
-              cachePolicy="memory-disk"
-              contentFit="cover"
-              onLoad={() => setBgLoaded(true)}
-              pointerEvents="none"
-              source={backgroundImage}
-              style={[styles.panelBackground, styles.framelessBackground, { opacity: 0 }]}
-              transition={0}
-            />
+          {frameless && !isLoading ? (
+            <View pointerEvents="none" style={styles.framelessOverlay} />
           ) : null}
-          {frameless && !isLoading ? <View pointerEvents="none" style={styles.framelessOverlay} /> : null}
-          {frameless || isLoading ? null : (
+          {frameless ? null : (
             <>
               <Image
                 cachePolicy="memory-disk"
                 contentFit="contain"
+                onError={() => handleImageLoaded('shrub-left')}
+                onLoad={() => handleImageLoaded('shrub-left')}
                 pointerEvents="none"
+                priority="high"
                 source={introShrubLeftImage}
-                style={styles.shrubLeft}
+                style={[styles.shrubLeft, !areImagesReady && styles.hiddenElement]}
                 transition={0}
               />
               <Image
                 cachePolicy="memory-disk"
                 contentFit="contain"
+                onError={() => handleImageLoaded('shrub-right')}
+                onLoad={() => handleImageLoaded('shrub-right')}
                 pointerEvents="none"
+                priority="high"
                 source={introShrubRightImage}
-                style={styles.shrubRight}
+                style={[styles.shrubRight, !areImagesReady && styles.hiddenElement]}
                 transition={0}
               />
             </>
           )}
-          <View style={styles.content}>
-            {isLoading ? <ElephantLoader /> : children}
+          <View style={[styles.content, isLoading && styles.hiddenElement]}>
+            {children}
           </View>
+          {isLoading ? <AssetLoadingOverlay /> : null}
         </View>
       </ResponsiveStage>
     </View>
   );
 }
 
-function ElephantLoader() {
-  const [activeIndex, setActiveIndex] = useState(0);
+function getImageSourceKey(source: ImageSourcePropType) {
+  if (typeof source === 'number') {
+    return `module-${source}`;
+  }
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % 3);
-    }, 900);
-    return () => clearInterval(timer);
-  }, []);
+  if (typeof source === 'string') {
+    return `uri-${source}`;
+  }
 
-  return (
-    <View style={loadingStyles.container}>
-      {([0, 1, 2] as const).map((index) => (
-        <Image
-          key={index}
-          contentFit="contain"
-          pointerEvents="none"
-          source={index === activeIndex ? loadActiveImage : loadInactiveImage}
-          style={[
-            loadingStyles.elephant,
-            index === activeIndex && loadingStyles.elephantActive,
-          ]}
-          transition={0}
-        />
-      ))}
-    </View>
-  );
+  if (Array.isArray(source)) {
+    return source.map((item) => item.uri ?? 'empty').join('|');
+  }
+
+  return source.uri ?? 'unknown';
 }
 
 const styles = StyleSheet.create({
@@ -195,6 +228,9 @@ const styles = StyleSheet.create({
   framelessStage: {
     paddingHorizontal: 0,
     paddingVertical: 0,
+  },
+  hiddenElement: {
+    opacity: 0,
   },
   panel: {
     borderColor: '#d9c27a',

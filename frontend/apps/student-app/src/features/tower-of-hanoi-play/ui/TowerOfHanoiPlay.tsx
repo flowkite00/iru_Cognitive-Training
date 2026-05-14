@@ -18,7 +18,7 @@ import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper
 import leftArrowImage from '@/assets/images/left_arrow.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
-import { GAME_STAGE_WIDTH } from '@/src/shared/ui';
+import { GAME_STAGE_WIDTH, ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './TowerOfHanoiPlay.styles';
 import { POLE_IDS, POLE_LANE_POSITIONS, diskBottom, diskWidth } from '../model/puzzle';
@@ -269,7 +269,16 @@ export function TowerOfHanoiPlay({
   }
 
   return (
-    <View style={[styles.gameShell, responsiveStyles.gameShell]}>
+    <ImageMountGate
+      sources={[
+        hanoiBackgroundImage,
+        hanoiPoleBlueImage,
+        hanoiPoleLavenderImage,
+        hanoiPolePeachImage,
+        hanoiRibbonLabelImage,
+      ]}
+      style={[styles.gameShell, responsiveStyles.gameShell]}
+    >
       <View
         ref={boardRef}
         onLayout={handleBoardLayout}
@@ -395,7 +404,7 @@ export function TowerOfHanoiPlay({
           );
         })}
       </View>
-    </View>
+    </ImageMountGate>
   );
 
 }

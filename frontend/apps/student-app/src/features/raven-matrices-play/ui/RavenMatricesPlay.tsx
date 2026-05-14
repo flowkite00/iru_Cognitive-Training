@@ -14,6 +14,7 @@ import leftArrowImage from '@/assets/images/left_arrow.png';
 import ravenMatricesBackgroundImage from '@/assets/images/raven/raven-matrices-background.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './RavenMatricesShared.styles';
 import type { RavenMatricesOption } from '../model/types';
@@ -80,7 +81,7 @@ export function RavenMatricesPlay({
   }
 
   return (
-    <View style={styles.playContainer}>
+    <ImageMountGate source={ravenMatricesBackgroundImage} style={styles.playContainer}>
       <ImageBackground
         imageStyle={styles.backgroundImage}
         resizeMode="cover"
@@ -101,7 +102,7 @@ export function RavenMatricesPlay({
           placedChoiceId={placedChoiceId}
         />
       </View>
-    </View>
+    </ImageMountGate>
   );
 }
 
