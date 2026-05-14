@@ -22,9 +22,9 @@ export type CalendarMark = {
   markers?: Array<{
     color: string;
     label?: string;
-    variant?: 'solid' | 'ring';
+    variant?: 'solid' | 'ring' | 'soft';
   }>;
-  variant?: 'solid' | 'ring';
+  variant?: 'solid' | 'ring' | 'soft';
 };
 
 type CalendarProps = Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & {
@@ -75,11 +75,11 @@ function getDisplayMarkers(mark?: CalendarMark) {
   return [{ color: mark.color, label: mark.label, variant: mark.variant }];
 }
 
-function getTrainingTypeMarkers(markers: ReturnType<typeof getDisplayMarkers>) {
+function getLabeledMarkers(markers: ReturnType<typeof getDisplayMarkers>) {
   const markerMap = new Map<string, (typeof markers)[number]>();
 
   markers.forEach((marker) => {
-    const label = toTrainingTypeLabel(marker.label);
+    const label = marker.label?.trim();
 
     if (label && !markerMap.has(label)) {
       markerMap.set(label, { ...marker, label });
@@ -87,22 +87,6 @@ function getTrainingTypeMarkers(markers: ReturnType<typeof getDisplayMarkers>) {
   });
 
   return Array.from(markerMap.values());
-}
-
-function toTrainingTypeLabel(label?: string) {
-  if (!label) {
-    return null;
-  }
-
-  if (label.includes('상담센터')) {
-    return '상담센터';
-  }
-
-  if (label.includes('숙제')) {
-    return '숙제';
-  }
-
-  return null;
 }
 
 export function Calendar({
@@ -170,7 +154,7 @@ export function Calendar({
           const isToday = isSameDay(day, today);
           const markedDate = getMarkedDate(day, markedDates);
           const displayMarkers = !isOutside ? getDisplayMarkers(markedDate) : [];
-          const trainingTypeMarkers = getTrainingTypeMarkers(displayMarkers);
+          const labeledMarkers = getLabeledMarkers(displayMarkers);
           const markLabel = markedDate && !isOutside ? `, ${markedDate.label ?? '표시됨'}` : '';
 
           return (
@@ -195,13 +179,14 @@ export function Calendar({
               type="button"
             >
               <span className="ui-calendar__day-number">{day.getDate()}</span>
-              {trainingTypeMarkers.length > 0 ? (
+              {labeledMarkers.length > 0 ? (
                 <span aria-hidden="true" className="ui-calendar__marker-lines">
-                  {trainingTypeMarkers.map((marker, index) => (
+                  {labeledMarkers.map((marker, index) => (
                     <span
                       className={cn(
                         'ui-calendar__marker-line',
                         marker.variant === 'ring' && 'ui-calendar__marker-line--ring',
+                        marker.variant === 'soft' && 'ui-calendar__marker-line--soft',
                       )}
                       key={`${day.toISOString()}-${marker.label}-${index}`}
                       style={{ '--calendar-mark-color': marker.color } as CSSProperties}
