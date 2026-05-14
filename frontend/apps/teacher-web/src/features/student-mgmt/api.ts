@@ -100,7 +100,7 @@ export async function issueTemporarySerial(childId: number, validDays: number) {
 }
 
 export async function getTemporarySerial(childId: number) {
-  return getJson<TemporarySerialResponse>(`/children/${childId}/temporary-serial`);
+  return getJson<TemporarySerialResponse | null>(`/children/${childId}/temporary-serial`);
 }
 
 export async function deleteTemporarySerial(childId: number) {

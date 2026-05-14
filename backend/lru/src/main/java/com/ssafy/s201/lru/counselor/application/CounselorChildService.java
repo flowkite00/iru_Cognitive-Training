@@ -83,13 +83,7 @@ public class CounselorChildService {
         repository.findChildById(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
-        return repository.findActiveTemporarySerial(childId)
-                .orElseThrow(() -> notFound(
-                        "TEMP_SERIAL_NOT_FOUND",
-                        "Active temporary serial not found.",
-                        "childId",
-                        childId
-                ));
+        return repository.findActiveTemporarySerial(childId).orElse(null);
     }
 
     @Transactional

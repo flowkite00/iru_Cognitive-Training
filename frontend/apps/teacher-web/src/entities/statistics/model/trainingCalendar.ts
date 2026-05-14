@@ -112,12 +112,46 @@ export function mergeTrainingCalendarMarks(
   baseMarks: TrainingCalendarMark[],
   savedMarks: TrainingCalendarMark[],
 ) {
-  const savedDateKeys = new Set(savedMarks.map((mark) => getCalendarDayKey(mark.date)));
+  const markMap = new Map<string, TrainingCalendarMark>();
 
-  return [
-    ...baseMarks.filter((mark) => !savedDateKeys.has(getCalendarDayKey(mark.date))),
-    ...savedMarks,
-  ];
+  [...baseMarks, ...savedMarks].forEach((mark) => {
+    const key = getCalendarDayKey(mark.date);
+    const previous = markMap.get(key);
+
+    markMap.set(key, previous ? mergeCalendarMark(previous, mark) : mark);
+  });
+
+  return Array.from(markMap.values());
+}
+
+function mergeCalendarMark(
+  previous: TrainingCalendarMark,
+  next: TrainingCalendarMark,
+): TrainingCalendarMark {
+  return {
+    ...next,
+    date: normalizeCalendarDate(next.date),
+    label: [previous.label, next.label].filter(Boolean).join(', '),
+    markers: [...previous.markers, ...next.markers],
+    plannedStatus: next.plannedStatus ?? previous.plannedStatus,
+    status: getMergedTrainingStatus(previous.status, next.status),
+    trainingSessionId: next.trainingSessionId ?? previous.trainingSessionId,
+  };
+}
+
+function getMergedTrainingStatus(
+  previous: TrainingDateStatus,
+  next: TrainingDateStatus,
+): TrainingDateStatus {
+  if (previous === 'inProgress' || next === 'inProgress') {
+    return 'inProgress';
+  }
+
+  if (previous === 'untrained' || next === 'untrained') {
+    return 'untrained';
+  }
+
+  return next;
 }
 
 export function buildMonthlyTrainingMarks(month: Date): TrainingCalendarMark[] {

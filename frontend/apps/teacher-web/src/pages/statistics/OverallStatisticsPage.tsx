@@ -17,11 +17,13 @@ import {
   TabsTrigger,
 } from '@/shared/ui/primitives/tabs';
 import { AiAssistantChat } from '@/widgets/ai-assistant-chat';
+import type { AreaId } from '@/entities/statistics';
 import {
   AreaNavigation,
   statisticsTabs,
   useStatisticsDashboard,
 } from '@/widgets/statistics-dashboard';
+import type { StatisticsTabId } from '@/widgets/statistics-dashboard';
 import { TrainingCalendarCard } from '@/widgets/training-calendar';
 
 const AreaDetailCharts = lazy(() =>
@@ -49,7 +51,15 @@ const RoundStatisticsDashboard = lazy(() =>
 );
 
 type OverallStatisticsPageProps = {
+  initialAreaId?: AreaId | null;
+  initialChildId?: string | null;
+  initialStatisticsTab?: StatisticsTabId;
+  isChildListRoute?: boolean;
   onBackToLogin: () => void;
+  onOpenChildList?: () => void;
+  onOpenDashboard?: (childId: string) => void;
+  onStatisticsTabChange?: (tabId: StatisticsTabId, childId: string | null) => void;
+  onAreaChange?: (areaId: AreaId, childId: string | null) => void;
   profileName: string;
 };
 
@@ -66,10 +76,23 @@ function getProfileInitial(profileName: string) {
 }
 
 export function OverallStatisticsPage({
+  initialAreaId = null,
+  initialChildId = null,
+  initialStatisticsTab = 'overall',
+  isChildListRoute = true,
   onBackToLogin,
+  onOpenChildList,
+  onOpenDashboard,
+  onStatisticsTabChange,
+  onAreaChange,
   profileName,
 }: OverallStatisticsPageProps) {
-  const childManagement = useChildManagement();
+  const childManagement = useChildManagement({
+    initialChildId,
+    initialIsChildListOpen: isChildListRoute,
+    onOpenChildList,
+    onOpenDashboard,
+  });
   const statisticsDashboard = useStatisticsDashboard(childManagement.selectedChildApiId);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -79,6 +102,16 @@ export function OverallStatisticsPage({
     childManagement.childListProps.onOpenDashboard(childId);
     statisticsDashboard.onStatisticsTabChange('overall');
   };
+
+  useEffect(() => {
+    statisticsDashboard.onStatisticsTabChange(initialStatisticsTab);
+  }, [initialStatisticsTab]);
+
+  useEffect(() => {
+    if (initialAreaId) {
+      statisticsDashboard.onAreaChange(initialAreaId);
+    }
+  }, [initialAreaId]);
 
   useEffect(() => {
     if (!isProfileMenuOpen) {
@@ -137,7 +170,21 @@ export function OverallStatisticsPage({
       return;
     }
 
+    onStatisticsTabChange?.(
+      value as StatisticsTabId,
+      childManagement.selectedChildProfile?.id ?? null,
+    );
     statisticsDashboard.onStatisticsTabChange(value);
+  };
+
+  const handleAreaChange = (areaId: AreaId) => {
+    onAreaChange?.(areaId, childManagement.selectedChildProfile?.id ?? null);
+    statisticsDashboard.onAreaChange(areaId);
+  };
+
+  const handleCloseAreaDetail = () => {
+    onStatisticsTabChange?.('overall', childManagement.selectedChildProfile?.id ?? null);
+    statisticsDashboard.onCloseAreaDetail();
   };
 
   return (
@@ -282,7 +329,7 @@ export function OverallStatisticsPage({
 
                     <AreaNavigation
                       activeArea={statisticsDashboard.activeArea}
-                      onAreaChange={statisticsDashboard.onAreaChange}
+                      onAreaChange={handleAreaChange}
                     />
                   </section>
                 </TabsContent>
@@ -321,7 +368,7 @@ export function OverallStatisticsPage({
 
                     <AreaNavigation
                       activeArea={statisticsDashboard.activeArea}
-                      onAreaChange={statisticsDashboard.onAreaChange}
+                      onAreaChange={handleAreaChange}
                     />
                   </section>
                 </TabsContent>
@@ -363,7 +410,7 @@ export function OverallStatisticsPage({
                     <AreaDetailCharts
                       areaId={statisticsDashboard.activeArea}
                       childId={childManagement.selectedChildApiId}
-                      onBack={statisticsDashboard.onCloseAreaDetail}
+                      onBack={handleCloseAreaDetail}
                     />
                   </Suspense>
                 </TabsContent>
