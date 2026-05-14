@@ -11,10 +11,14 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.Gam
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AiSessionReportService {
+
+    private static final Pattern PERCENT_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)?)%");
 
     private final AiLlmReportClient llmReportClient;
 
@@ -39,22 +43,9 @@ public class AiSessionReportService {
         );
         if (llmReport.isPresent()) {
             AiSessionReportResponse generated = llmReport.get();
-            List<AiReportItemResponse> gameSummaries = gameSummaryItems(gameMetrics);
-            if (!gameSummaries.isEmpty()) {
-                return new AiSessionReportResponse(
-                        generated.overallSummary(),
-                        gameSummaries,
-                        generated.repeatedMistakes(),
-                        generated.nextSessionSuggestion(),
-                        generated.cautions(),
-                        generated.facts(),
-                        generated.source(),
-                        gameAnalyses
-                );
-            }
             return new AiSessionReportResponse(
                     generated.overallSummary(),
-                    generated.strengths(),
+                    sanitizeStrengths(generated.strengths(), gameMetrics),
                     generated.repeatedMistakes(),
                     generated.nextSessionSuggestion(),
                     generated.cautions(),
@@ -78,6 +69,19 @@ public class AiSessionReportService {
         List<AiReportItemResponse> strengths = gameSummaries.isEmpty()
                 ? List.of(emptyItem("게임 요약 데이터 부족", "아직 게임별 수행을 요약할 만큼의 결과가 충분하지 않습니다."))
                 : gameSummaries;
+        strengths = strengthItems(gameMetrics);
+        if (strengths.isEmpty()) {
+            strengths = strongest == null
+                    ? List.of(emptyItem(
+                            "확인된 강점 부족",
+                            "이번 회차만으로 뚜렷한 강점을 판단하기에는 데이터가 부족합니다. 다음 회차 결과와 함께 다시 확인하는 것이 좋습니다."
+                    ))
+                    : List.of(new AiReportItemResponse(
+                            "상대적으로 안정적인 영역: " + label(strongest.domainName(), strongest.gameName()),
+                            "이번 회차에서 가장 안정적인 수행을 보인 영역입니다. 다만 강점으로 확정하기보다는 다음 회차에서도 같은 흐름이 유지되는지 확인하는 것이 좋습니다.",
+                            gameSummaryEvidence(strongest)
+                    ));
+        }
 
         List<AiReportItemResponse> repeatedMistakes = impulseRisk != null
                 ? List.of(new AiReportItemResponse(
@@ -257,6 +261,52 @@ public class AiSessionReportService {
         return metrics.stream()
                 .filter(metric -> metric.accuracy() != null)
                 .min(Comparator.comparingDouble(GameMetricRecord::accuracy));
+    }
+
+    private List<AiReportItemResponse> strengthItems(List<GameMetricRecord> gameMetrics) {
+        return gameMetrics.stream()
+                .filter(metric -> safeDouble(metric.accuracy()) >= 80.0)
+                .filter(metric -> safeInt(metric.tooFastWrongCount()) == 0)
+                .map(metric -> new AiReportItemResponse(
+                        "안정적인 수행: " + label(metric.domainName(), metric.gameName()),
+                        "정답률이 높고 성급한 오답 지표가 없어 이번 회차에서 강점으로 볼 수 있는 영역입니다.",
+                        gameSummaryEvidence(metric)
+                ))
+                .toList();
+    }
+
+    private List<AiReportItemResponse> sanitizeStrengths(
+            List<AiReportItemResponse> generatedStrengths,
+            List<GameMetricRecord> gameMetrics
+    ) {
+        List<AiReportItemResponse> sanitized = generatedStrengths == null
+                ? List.of()
+                : generatedStrengths.stream()
+                        .filter(item -> !containsLowPercentEvidence(item))
+                        .toList();
+        if (!sanitized.isEmpty()) {
+            return sanitized;
+        }
+        return strengthItems(gameMetrics);
+    }
+
+    private boolean containsLowPercentEvidence(AiReportItemResponse item) {
+        if (item == null) {
+            return true;
+        }
+        String text = String.join(" ",
+                item.title() == null ? "" : item.title(),
+                item.detail() == null ? "" : item.detail(),
+                item.evidence() == null ? "" : item.evidence()
+        );
+        Matcher matcher = PERCENT_PATTERN.matcher(text);
+        while (matcher.find()) {
+            double percent = Double.parseDouble(matcher.group(1));
+            if (percent < 80.0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private AiReportItemResponse emptyItem(String title, String detail) {
