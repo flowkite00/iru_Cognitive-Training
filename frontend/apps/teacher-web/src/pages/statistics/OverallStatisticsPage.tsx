@@ -292,6 +292,7 @@ export function OverallStatisticsPage({
               childManagement.isChildListOpen ? null : childManagement.selectedChildProfile
             }
             isChildListOpen={childManagement.isChildListOpen}
+            isNavbarCollapsed={statisticsDashboard.isNavbarCollapsed}
             onDeleteSerial={childManagement.childListProps.onDeleteSerial}
             onOpenChildList={childManagement.openChildList}
             onOpenSerialModal={childManagement.childListProps.onOpenSerialModal}
