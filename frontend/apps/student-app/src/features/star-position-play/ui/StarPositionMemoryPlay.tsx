@@ -94,7 +94,7 @@ export function StarPositionMemoryPlay({
         onLayout={handleGameLayout}
         style={[styles.gameShell, responsiveStyles.gameShell]}
       >
-        <HiddenMountedImages sources={[nightImage]} />
+        <HiddenMountedImages sources={[nightImage, xImage, round.starImage]} />
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>

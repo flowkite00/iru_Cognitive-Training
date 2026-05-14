@@ -1,3 +1,4 @@
+import { type AudioPlayer } from 'expo-audio';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -29,6 +30,10 @@ import type {
   GameProblemResult,
 } from '@/src/features/session-flow/types';
 import {
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
+import {
   cancelSpeechRecognition,
   startSpeechRecognition,
   stopSpeechRecognition,
@@ -45,6 +50,8 @@ const STT_EMPTY_TEXT = '말을 인식하지 못했어요.';
 const STT_PERMISSION_TEXT = '마이크 권한이 필요해요.';
 const STT_UNAVAILABLE_TEXT = '이 기기에서 음성 인식을 사용할 수 없어요.';
 const STT_ERROR_TEXT = '음성 인식을 실패했어요.';
+
+const QUESTION_AUDIO_FALLBACK_MS = 12000;
 
 type VocabularySession = {
   answerSeconds: number;
@@ -70,6 +77,7 @@ export type UseVocabularyContextPlayResult = {
   sttSecondsLeft: number;
   sttText: string;
   totalCount: number;
+  isQuestionReady: boolean;
   startGame: () => void;
   selectOption: (optionId: string) => void;
   finishSttStep: () => void;
@@ -84,6 +92,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const [sttTranscript, setSttTranscript] = useState(EMPTY_STT_TRANSCRIPT);
   const [sttStatusText, setSttStatusText] = useState(STT_LISTENING_TEXT);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
+  const [completedAudioQuestionId, setCompletedAudioQuestionId] = useState<string | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [, setResponses] = useState<VocabularyResponse[]>([]);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
@@ -97,10 +106,16 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const sttFinalTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
   const sttPartialTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
   const sttCompletionTargetRef = useRef<SttCompletionTarget | null>(null);
+  const questionAudioPlayerRef = useRef<AudioPlayer | null>(null);
+  const questionAudioCleanupRef = useRef<(() => void) | null>(null);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
+  const isQuestionReady =
+    phase !== 'question' ||
+    !currentQuestion?.audioUrl ||
+    completedAudioQuestionId === currentQuestion.id;
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -124,9 +139,30 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     }
   }, []);
 
+  const stopQuestionAudio = useCallback(() => {
+    questionAudioCleanupRef.current?.();
+    questionAudioCleanupRef.current = null;
+    stopAndRemoveAudioPlayer(questionAudioPlayerRef.current);
+    questionAudioPlayerRef.current = null;
+  }, []);
+
+  const markQuestionReady = useCallback(() => {
+    if (!currentQuestion) {
+      return;
+    }
+
+    setCompletedAudioQuestionId(currentQuestion.id);
+    const startedAt = Date.now();
+    questionStartedAtRef.current = startedAt;
+    if (gameStartedAtRef.current === null) {
+      gameStartedAtRef.current = startedAt;
+    }
+  }, [currentQuestion]);
+
   const goToStt = useCallback(
     (optionId: string | null) => {
       clearTimer();
+      stopQuestionAudio();
       sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
@@ -138,7 +174,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       setSttSecondsLeft(session.sttSeconds);
       setPhase('stt');
     },
-    [clearTimer, session.sttSeconds],
+    [clearTimer, session.sttSeconds, stopQuestionAudio],
   );
 
   const appendResponse = useCallback(
@@ -183,22 +219,27 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       return;
     }
 
+    const nextQuestion = session.questions[nextIndex];
+    const now = Date.now();
     setSelectedOptionId(null);
     setIsPaused(false);
     setAnswerSecondsLeft(session.answerSeconds);
+    setCompletedAudioQuestionId(null);
     sttCompletionTargetRef.current = null;
-    questionStartedAtRef.current = Date.now();
+    questionStartedAtRef.current = nextQuestion?.audioUrl ? null : now;
     setCurrentIndex(nextIndex);
     setPhase('question');
-  }, [currentIndex, session.answerSeconds, totalCount]);
+  }, [currentIndex, session.answerSeconds, session.questions, totalCount]);
 
   const startGame = () => {
     clearTimer();
+    stopQuestionAudio();
     setCurrentIndex(0);
     setResponses([]);
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('language', []);
     setSelectedOptionId(null);
+    setCompletedAudioQuestionId(null);
     setAnswerSecondsLeft(session.answerSeconds);
     setSttSecondsLeft(session.sttSeconds);
     sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
@@ -208,15 +249,16 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     setSttTranscript(EMPTY_STT_TRANSCRIPT);
     setSttStatusText(STT_LISTENING_TEXT);
     isFinishingSttRef.current = false;
+    const firstQuestion = session.questions[0];
     const startedAt = Date.now();
-    gameStartedAtRef.current = startedAt;
-    questionStartedAtRef.current = startedAt;
+    gameStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
+    questionStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
     pauseStartedAtRef.current = null;
     setPhase('question');
   };
 
   const selectOption = (optionId: string) => {
-    if (isPaused || phase !== 'question') {
+    if (isPaused || phase !== 'question' || !isQuestionReady) {
       return;
     }
 
@@ -281,11 +323,12 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     }
 
     clearTimer();
+    stopQuestionAudio();
     isFinishingSttRef.current = true;
     void cancelSpeechRecognition().catch(() => undefined);
     appendResponse(EMPTY_STT_TRANSCRIPT);
     setPhase('done');
-  }, [appendResponse, clearTimer, finishSessionFromSttDueToTime, isPaused, phase]);
+  }, [appendResponse, clearTimer, finishSessionFromSttDueToTime, isPaused, phase, stopQuestionAudio]);
 
   const pauseGame = useCallback(() => {
     if (isPaused || phase === 'intro' || phase === 'done') {
@@ -293,10 +336,11 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     }
 
     clearTimer();
+    stopQuestionAudio();
     void cancelSpeechRecognition().catch(() => undefined);
     pauseStartedAtRef.current = Date.now();
     setIsPaused(true);
-  }, [clearTimer, isPaused, phase]);
+  }, [clearTimer, isPaused, phase, stopQuestionAudio]);
 
   const resumeGame = useCallback(() => {
     if (phase === 'intro' || phase === 'done') {
@@ -317,9 +361,44 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     setIsPaused(false);
   }, [phase]);
 
+  useEffect(() => {
+    stopQuestionAudio();
+
+    if (phase !== 'question' || isPaused || !currentQuestion) {
+      return stopQuestionAudio;
+    }
+
+    if (!currentQuestion.audioUrl || completedAudioQuestionId === currentQuestion.id) {
+      return stopQuestionAudio;
+    }
+
+    const { cleanup, player } = playAudioSourceWithCompletion(currentQuestion.audioUrl, {
+      fallbackMs: QUESTION_AUDIO_FALLBACK_MS,
+      onComplete: markQuestionReady,
+      updateInterval: 100,
+      warnLabel: 'vocabulary context question audio',
+    });
+    questionAudioCleanupRef.current = cleanup;
+    questionAudioPlayerRef.current = player;
+
+    return stopQuestionAudio;
+  }, [
+    completedAudioQuestionId,
+    currentIndex,
+    currentQuestion,
+    isPaused,
+    markQuestionReady,
+    phase,
+    stopQuestionAudio,
+  ]);
+
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
-    isRunning: !isPaused && phase !== 'intro' && phase !== 'done',
+    isRunning:
+      !isPaused &&
+      phase !== 'intro' &&
+      phase !== 'done' &&
+      (phase !== 'question' || isQuestionReady),
     onExpire: finishSessionDueToTime,
     preserveRemainingOnStop: true,
     resetKey: 'vocabulary-context-session',
@@ -332,7 +411,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       return clearTimer;
     }
 
-    if (phase === 'question') {
+    if (phase === 'question' && isQuestionReady) {
       intervalRef.current = setInterval(() => {
         setAnswerSecondsLeft((prevSeconds) => Math.max(prevSeconds - 1, 0));
       }, 1000);
@@ -345,17 +424,17 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     }
 
     return clearTimer;
-  }, [clearTimer, currentIndex, isPaused, phase]);
+  }, [clearTimer, currentIndex, isPaused, isQuestionReady, phase]);
 
   useEffect(() => {
-    if (!isPaused && phase === 'question' && answerSecondsLeft === 0) {
+    if (!isPaused && isQuestionReady && phase === 'question' && answerSecondsLeft === 0) {
       const timeout = setTimeout(() => {
         goToStt(null);
       }, 0);
 
       return () => clearTimeout(timeout);
     }
-  }, [answerSecondsLeft, goToStt, isPaused, phase]);
+  }, [answerSecondsLeft, goToStt, isPaused, isQuestionReady, phase]);
 
   useEffect(() => {
     if (!isPaused && phase === 'stt' && sttSecondsLeft === 0) {
@@ -475,12 +554,16 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     layoutTimer: {
       question: {
         durationMs: session.answerTimeMs,
-        isRunning: !isPaused && phase === 'question',
+        isRunning: !isPaused && isQuestionReady && phase === 'question',
         resetKey: `${currentIndex}-question`,
       },
       total: {
         durationMs: session.totalTimeLimitMs,
-        isRunning: !isPaused && phase !== 'intro' && phase !== 'done',
+        isRunning:
+          !isPaused &&
+          phase !== 'intro' &&
+          phase !== 'done' &&
+          (phase !== 'question' || isQuestionReady),
         resetKey: 'vocabulary-context-session',
       },
     },
@@ -492,6 +575,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     sttSecondsLeft,
     sttText,
     totalCount,
+    isQuestionReady,
     startGame,
     selectOption,
     finishSttStep,
@@ -714,6 +798,7 @@ function toVocabularyQuestion(
   context: string,
 ): VocabularyQuestion {
   const backendQuestion = requireRecord(question, context);
+  const audioUrl = optionalString(backendQuestion, 'audioUrl') ?? '';
   const contextImageUrl = optionalString(backendQuestion, 'contextImageUrl') ?? '';
   const options = readBackendTextChoiceOptions(
     backendQuestion.options,
@@ -724,6 +809,7 @@ function toVocabularyQuestion(
 
   return {
     answerId: answerOption.id,
+    audioUrl,
     contextImage: contextImageUrl
       ? toImageSource(contextImageUrl, `${context}.contextImageUrl`)
       : undefined,

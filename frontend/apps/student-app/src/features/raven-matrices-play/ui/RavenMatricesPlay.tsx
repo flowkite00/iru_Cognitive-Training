@@ -1,15 +1,11 @@
 import { Image } from 'expo-image';
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback } from 'react';
 import {
-  Animated,
   ImageBackground,
-  LayoutChangeEvent,
-  PanResponder,
   Pressable,
   Text,
   View,
   type ImageSourcePropType,
-  type PanResponderGestureState,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -21,19 +17,10 @@ import { styles } from './RavenMatricesShared.styles';
 import type { RavenMatricesOption } from '../model/types';
 import type { UseRavenMatricesPlayResult } from '../model/useRavenMatricesPlay';
 
-const DROP_TARGET_HIT_SLOP = 24;
-
 type RavenMatricesPlayProps = UseRavenMatricesPlayResult & {
   optionPanelStyle?: StyleProp<ViewStyle>;
   showInstruction?: boolean;
   startPractice?: () => void;
-};
-
-type DropTargetRect = {
-  height: number;
-  width: number;
-  x: number;
-  y: number;
 };
 
 const KOREAN_TEXT = {
@@ -59,67 +46,13 @@ export function RavenMatricesPlay({
   startGame,
   startPractice,
 }: RavenMatricesPlayProps) {
-  const dropTargetRef = useRef<View>(null);
-  const contentRef = useRef<View>(null);
-  const dropTargetRectRef = useRef<DropTargetRect | null>(null);
-  const [isDropTargetActive, setIsDropTargetActive] = useState(false);
-  const [dragScale, setDragScale] = useState(1);
-
-  const handleContentLayout = useCallback((event: LayoutChangeEvent) => {
-    const layoutWidth = event.nativeEvent.layout.width;
-
-    requestAnimationFrame(() => {
-      contentRef.current?.measureInWindow((_x, _y, measuredWidth) => {
-        const nextDragScale = layoutWidth > 0 ? measuredWidth / layoutWidth : 1;
-        setDragScale(currentScale =>
-          Math.abs(currentScale - nextDragScale) > 0.001 ? nextDragScale : currentScale,
-        );
-      });
-    });
-  }, []);
-
-  const measureDropTarget = useCallback(() => {
-    requestAnimationFrame(() => {
-      dropTargetRef.current?.measureInWindow((x, y, width, height) => {
-        dropTargetRectRef.current = { height, width, x, y };
-      });
-    });
-  }, []);
-
-  const handleDragStateChange = useCallback(
-    (isDragging: boolean, gestureState?: PanResponderGestureState) => {
-      if (!isDragging || !gestureState) {
-        setIsDropTargetActive(false);
+  const handleOptionPress = useCallback(
+    (option: RavenMatricesOption) => {
+      if (isInteractionLocked) {
         return;
       }
 
-      setIsDropTargetActive(
-        isPointInsideDropTarget(gestureState.moveX, gestureState.moveY, dropTargetRectRef.current),
-      );
-    },
-    [],
-  );
-
-  const handleOptionDrop = useCallback(
-    (option: RavenMatricesOption, gestureState: PanResponderGestureState) => {
-      setIsDropTargetActive(false);
-
-      if (isInteractionLocked) {
-        return false;
-      }
-
-      const isInsideBoard = isPointInsideDropTarget(
-        gestureState.moveX,
-        gestureState.moveY,
-        dropTargetRectRef.current,
-      );
-
-      if (!isInsideBoard) {
-        return false;
-      }
-
       handleOptionSelect(option);
-      return true;
     },
     [handleOptionSelect, isInteractionLocked],
   );
@@ -153,24 +86,14 @@ export function RavenMatricesPlay({
         style={styles.backgroundLayer}
       />
 
-      <View
-        collapsable={false}
-        onLayout={handleContentLayout}
-        ref={contentRef}
-        style={styles.content}
-      >
+      <View style={styles.content}>
         <RavenMatricesBoardSection
           boardImage={currentProblem.boardImage}
-          dropTargetRef={dropTargetRef}
-          isDropTargetActive={isDropTargetActive}
-          onLayout={measureDropTarget}
           showInstruction={showInstruction}
         />
         <RavenMatricesOptionSection
-          dragScale={dragScale}
           isInteractionLocked={isInteractionLocked}
-          onDragStateChange={handleDragStateChange}
-          onOptionDrop={handleOptionDrop}
+          onOptionPress={handleOptionPress}
           panelStyle={optionPanelStyle}
           options={currentProblem.options}
           placedChoiceId={placedChoiceId}
@@ -197,7 +120,9 @@ function RavenMatricesIntroSection({
 }: RavenMatricesIntroSectionProps) {
   return (
     <View style={styles.introContainer}>
-      <HiddenMountedImages sources={[ravenMatricesBackgroundImage]} />
+      <HiddenMountedImages
+        sources={[ravenMatricesBackgroundImage, boardImage, ...optionImages]}
+      />
       <Text style={styles.introAreaText}>{KOREAN_TEXT.area}</Text>
       <Text style={styles.introTitle}>{KOREAN_TEXT.title}</Text>
       <Text style={styles.introDescription}>{KOREAN_TEXT.description}</Text>
@@ -264,17 +189,11 @@ function RavenMatricesIntroSection({
 
 type RavenMatricesBoardSectionProps = {
   boardImage: ImageSourcePropType;
-  dropTargetRef: RefObject<View | null>;
-  isDropTargetActive: boolean;
-  onLayout: () => void;
   showInstruction?: boolean;
 };
 
 function RavenMatricesBoardSection({
   boardImage,
-  dropTargetRef,
-  isDropTargetActive,
-  onLayout,
   showInstruction = false,
 }: RavenMatricesBoardSectionProps) {
   return (
@@ -287,12 +206,7 @@ function RavenMatricesBoardSection({
         <View style={styles.practiceTitleSpacer} />
       )}
 
-      <View
-        collapsable={false}
-        onLayout={onLayout}
-        ref={dropTargetRef}
-        style={[styles.boardCard, isDropTargetActive && styles.boardCardDropActive]}
-      >
+      <View style={styles.boardCard}>
         <View style={styles.boardImageFrame}>
           <Image
             cachePolicy="memory-disk"
@@ -307,20 +221,16 @@ function RavenMatricesBoardSection({
 }
 
 type RavenMatricesOptionSectionProps = {
-  dragScale: number;
   isInteractionLocked: boolean;
-  onDragStateChange: (isDragging: boolean, gestureState?: PanResponderGestureState) => void;
-  onOptionDrop: (option: RavenMatricesOption, gestureState: PanResponderGestureState) => boolean;
+  onOptionPress: (option: RavenMatricesOption) => void;
   options: readonly RavenMatricesOption[];
   panelStyle?: StyleProp<ViewStyle>;
   placedChoiceId: number | null;
 };
 
 function RavenMatricesOptionSection({
-  dragScale,
   isInteractionLocked,
-  onDragStateChange,
-  onOptionDrop,
+  onOptionPress,
   options,
   panelStyle,
   placedChoiceId,
@@ -330,12 +240,10 @@ function RavenMatricesOptionSection({
       <View style={styles.optionGrid}>
         {options.map((option) => (
           <RavenMatricesOptionCard
-            dragScale={dragScale}
             isDisabled={isInteractionLocked}
             isPlaced={option.choiceId === placedChoiceId}
             key={option.choiceId}
-            onDragStateChange={onDragStateChange}
-            onDrop={onOptionDrop}
+            onPress={onOptionPress}
             option={option}
           />
         ))}
@@ -345,87 +253,30 @@ function RavenMatricesOptionSection({
 }
 
 type RavenMatricesOptionCardProps = {
-  dragScale: number;
   isDisabled: boolean;
   isPlaced: boolean;
-  onDragStateChange: (isDragging: boolean, gestureState?: PanResponderGestureState) => void;
-  onDrop: (option: RavenMatricesOption, gestureState: PanResponderGestureState) => boolean;
+  onPress: (option: RavenMatricesOption) => void;
   option: RavenMatricesOption;
 };
 
 function RavenMatricesOptionCard({
-  dragScale,
   isDisabled,
   isPlaced,
-  onDragStateChange,
-  onDrop,
+  onPress,
   option,
 }: RavenMatricesOptionCardProps) {
-  const [pan] = useState(() => new Animated.ValueXY());
-  const [isDragging, setIsDragging] = useState(false);
-
-  const resetPosition = useCallback(() => {
-    Animated.spring(pan, {
-      friction: 18,
-      tension: 180,
-      toValue: { x: 0, y: 0 },
-      useNativeDriver: true,
-    }).start();
-  }, [pan]);
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, gestureState) =>
-          !isDisabled && (Math.abs(gestureState.dx) > 4 || Math.abs(gestureState.dy) > 4),
-        onPanResponderGrant: (_, gestureState) => {
-          pan.stopAnimation();
-          pan.setValue({ x: 0, y: 0 });
-          setIsDragging(true);
-          onDragStateChange(true, gestureState);
-        },
-        onPanResponderMove: (_, gestureState) => {
-          const coordinateScale = dragScale > 0 ? dragScale : 1;
-          pan.setValue({
-            x: gestureState.dx / coordinateScale,
-            y: gestureState.dy / coordinateScale,
-          });
-          onDragStateChange(true, gestureState);
-        },
-        onPanResponderRelease: (_, gestureState) => {
-          setIsDragging(false);
-          onDragStateChange(false);
-          onDrop(option, gestureState);
-          resetPosition();
-        },
-        onPanResponderTerminate: () => {
-          setIsDragging(false);
-          onDragStateChange(false);
-          resetPosition();
-        },
-        onShouldBlockNativeResponder: () => true,
-        onStartShouldSetPanResponder: () => !isDisabled,
-      }),
-    [dragScale, isDisabled, onDragStateChange, onDrop, option, pan, resetPosition],
-  );
-
   return (
-    <Animated.View
-      {...panResponder.panHandlers}
+    <Pressable
       accessibilityLabel={`option ${option.optionIndex}`}
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, selected: isPlaced }}
-      style={[
+      disabled={isDisabled}
+      onPress={() => onPress(option)}
+      style={({ pressed }) => [
         styles.optionCard,
         isPlaced && styles.optionCardPlaced,
         isDisabled && !isPlaced && styles.optionCardLocked,
-        isDragging && styles.optionCardDragging,
-        {
-          transform: [
-            ...pan.getTranslateTransform(),
-            { scale: isPlaced ? 1.03 : isDragging ? 1.04 : 1 },
-          ],
-        },
+        pressed && !isDisabled && styles.optionCardDragging,
       ]}
     >
       <View style={[styles.optionBadge, isPlaced && styles.optionBadgePlaced]}>
@@ -445,19 +296,6 @@ function RavenMatricesOptionCard({
           },
         ]}
       />
-    </Animated.View>
-  );
-}
-
-function isPointInsideDropTarget(x: number, y: number, target: DropTargetRect | null) {
-  if (!target) {
-    return false;
-  }
-
-  return (
-    x >= target.x - DROP_TARGET_HIT_SLOP &&
-    x <= target.x + target.width + DROP_TARGET_HIT_SLOP &&
-    y >= target.y - DROP_TARGET_HIT_SLOP &&
-    y <= target.y + target.height + DROP_TARGET_HIT_SLOP
+    </Pressable>
   );
 }

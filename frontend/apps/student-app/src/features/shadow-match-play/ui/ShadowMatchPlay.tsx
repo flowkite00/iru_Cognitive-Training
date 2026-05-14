@@ -5,7 +5,6 @@ import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-back
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './ShadowMatchShared.styles';
-import type { ShadowMatchDifficultyLevel } from '../model/difficulty';
 import type {
   ShadowIntroGuideItem,
   UseShadowMatchPlayResult,
@@ -24,13 +23,10 @@ const KOREAN_TEXT = {
 
 export function ShadowMatchPlay({
   currentLevel,
-  debugDifficultyLevel,
   handleOptionPress,
-  introDifficultyLevel,
   introGuideItems,
   isPreparingAssets,
   phase,
-  selectDebugDifficultyLevel,
   selectedOptionId,
   startGame,
   startPractice,
@@ -42,19 +38,18 @@ export function ShadowMatchPlay({
     <View style={styles.container}>
       {phase === 'intro' ? (
         <View style={styles.introArea}>
-          <HiddenMountedImages sources={[shadowMatchBackgroundImage]} />
+          <HiddenMountedImages
+            sources={[
+              shadowMatchBackgroundImage,
+              currentLevel.problemImage,
+              ...(currentLevel.helperImage ? [currentLevel.helperImage] : []),
+              ...options.map((option) => option.image),
+            ]}
+          />
           <View style={styles.introContent}>
             <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
             <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
             <Text style={styles.introDescription}>{KOREAN_TEXT.introDescription}</Text>
-
-            {__DEV__ ? (
-              <DebugDifficultySelector
-                selectedDifficultyLevel={introDifficultyLevel}
-                sourceDifficultyLevel={debugDifficultyLevel}
-                onSelect={selectDebugDifficultyLevel}
-              />
-            ) : null}
 
             <View style={styles.introGuideGrid}>
               {introGuideItems.map((item) => (
@@ -192,54 +187,6 @@ export function ShadowMatchPlay({
           </View>
         </View>
       ) : null}
-    </View>
-  );
-}
-
-function DebugDifficultySelector({
-  selectedDifficultyLevel,
-  sourceDifficultyLevel,
-  onSelect,
-}: {
-  selectedDifficultyLevel: ShadowMatchDifficultyLevel;
-  sourceDifficultyLevel: ShadowMatchDifficultyLevel | null;
-  onSelect: (difficultyLevel: ShadowMatchDifficultyLevel) => void;
-}) {
-  return (
-    <View style={styles.debugDifficultyRow}>
-      {[
-        { label: 'Lv 1', value: 1 },
-        { label: 'Lv 2', value: 2 },
-        { label: 'Lv 3', value: 3 },
-      ].map((option) => {
-        const isSelected = selectedDifficultyLevel === option.value;
-
-        return (
-          <Pressable
-            accessibilityLabel={`debug shadow difficulty ${option.value}`}
-            accessibilityRole="button"
-            key={option.value}
-            onPress={() => onSelect(option.value as ShadowMatchDifficultyLevel)}
-            style={({ pressed }) => [
-              styles.debugDifficultyButton,
-              isSelected && styles.debugDifficultyButtonSelected,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <Text
-              style={[
-                styles.debugDifficultyButtonText,
-                isSelected && styles.debugDifficultyButtonTextSelected,
-              ]}
-            >
-              {option.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-      <Text style={styles.debugDifficultyHint}>
-        {sourceDifficultyLevel == null ? 'backend' : 'debug'} difficulty {selectedDifficultyLevel}
-      </Text>
     </View>
   );
 }

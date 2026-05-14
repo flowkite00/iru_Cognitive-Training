@@ -192,7 +192,15 @@ export function TowerOfHanoiPlay({
   if (phase === 'intro') {
     return (
       <View style={[styles.gameShell, responsiveStyles.gameShell]}>
-        <HiddenMountedImages sources={[hanoiBackgroundImage]} />
+        <HiddenMountedImages
+          sources={[
+            hanoiBackgroundImage,
+            hanoiPoleBlueImage,
+            hanoiPoleLavenderImage,
+            hanoiPolePeachImage,
+            hanoiRibbonLabelImage,
+          ]}
+        />
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>
