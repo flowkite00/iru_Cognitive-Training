@@ -1,7 +1,6 @@
 import { Image } from 'expo-image';
 import { useCallback, useMemo, useState } from 'react';
 import {
-  ImageBackground,
   LayoutChangeEvent,
   Pressable,
   Text,
@@ -171,13 +170,6 @@ export function SituationalSpeakingPlay({
       source={situationalSpeakingBackgroundImage}
       style={[styles.gameShell, responsiveStyles.gameShell]}
     >
-      <ImageBackground
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover"
-        source={situationalSpeakingBackgroundImage}
-        style={styles.backgroundLayer}
-      />
-
       <View style={[styles.board, responsiveStyles.board]}>
         <View style={[styles.dialogGrid, responsiveStyles.dialogGrid]}>
           <View style={[styles.dialogColumn, responsiveStyles.dialogColumn]}>

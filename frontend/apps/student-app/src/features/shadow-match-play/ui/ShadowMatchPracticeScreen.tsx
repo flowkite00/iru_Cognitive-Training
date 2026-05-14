@@ -9,7 +9,7 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ImageBackground, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
+import { Pressable, Text, View, type ImageSourcePropType } from 'react-native';
 
 import optionWaterdropImage from '@/assets/images/shadow/level1/option_A_waterdrop.png';
 import optionHeartImage from '@/assets/images/shadow/level1/option_B_heart.png';
@@ -39,7 +39,6 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
-import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './ShadowMatchShared.styles';
@@ -324,6 +323,7 @@ export function ShadowMatchPracticeScreen() {
       activeGameId="shadow-match"
       areaId="attention"
       guideTextOverride={practiceLevel.guideText}
+      immersivePlayArea={phase !== 'complete'}
       isAttentionMonitoringActive={false}
       isAreaComplete={false}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
@@ -332,17 +332,22 @@ export function ShadowMatchPracticeScreen() {
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
       softenChrome
+      stageBackground={
+        phase !== 'complete' ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            priority="high"
+            source={shadowMatchBackgroundImage}
+            style={styles.backgroundImage}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
-        <ImageMountGate source={shadowMatchBackgroundImage} style={styles.container}>
-          <ImageBackground
-            imageStyle={styles.backgroundImage}
-            resizeMode="cover"
-            source={shadowMatchBackgroundImage}
-            style={styles.backgroundLayer}
-          />
-
+        <View style={styles.container}>
           <View style={styles.content}>
             <View style={styles.leftPanel}>
               <View style={styles.practiceTitleSpacer} />
@@ -431,7 +436,7 @@ export function ShadowMatchPracticeScreen() {
               </View>
             </View>
           </View>
-        </ImageMountGate>
+        </View>
       ) : null}
 
       {phase === 'feedback' && feedback ? (

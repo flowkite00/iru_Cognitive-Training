@@ -11,10 +11,6 @@ export const styles = StyleSheet.create({
     height: '100%',
     width: '100%',
   },
-  backgroundLayer: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 0,
-  },
   container: {
     flex: 1,
     overflow: 'hidden',

@@ -1,7 +1,6 @@
 ﻿import { Image } from 'expo-image';
 import { useCallback } from 'react';
 import {
-  ImageBackground,
   Pressable,
   Text,
   View,
@@ -15,7 +14,6 @@ import leftArrowImage from '@/assets/images/left_arrow.png';
 import puzzleMatchBackgroundImage from '@/assets/images/puzzle/puzzle-match-background.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
-import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './PuzzleMatchShared.styles';
 import type { PuzzleMatchOption } from '../model/types';
@@ -84,14 +82,7 @@ export function PuzzleMatchPlay({
   }
 
   return (
-    <ImageMountGate source={puzzleMatchBackgroundImage} style={styles.playContainer}>
-      <ImageBackground
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover"
-        source={puzzleMatchBackgroundImage}
-        style={styles.backgroundLayer}
-      />
-
+    <View style={styles.playContainer}>
       <View style={styles.content}>
         <PuzzleMatchBoardSection
           boardImage={currentProblem.boardImage}
@@ -105,7 +96,7 @@ export function PuzzleMatchPlay({
           selectedChoiceId={selectedChoiceId}
         />
       </View>
-    </ImageMountGate>
+    </View>
   );
 }
 

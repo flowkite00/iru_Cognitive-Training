@@ -1,11 +1,10 @@
 import { Image } from 'expo-image';
-import { ImageBackground, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import leftArrowImage from '@/assets/images/left_arrow.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
 import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
-import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './ShadowMatchShared.styles';
 import type {
@@ -108,14 +107,7 @@ export function ShadowMatchPlay({
       ) : null}
 
       {phase === 'playing' ? (
-        <ImageMountGate source={shadowMatchBackgroundImage} style={styles.playContainer}>
-          <ImageBackground
-            imageStyle={styles.backgroundImage}
-            resizeMode="cover"
-            source={shadowMatchBackgroundImage}
-            style={styles.backgroundLayer}
-          />
-
+        <View style={styles.playContainer}>
           <View style={styles.content}>
             <View style={styles.leftPanel}>
               <View style={styles.practiceTitleSpacer} />
@@ -200,7 +192,7 @@ export function ShadowMatchPlay({
               </View>
             </View>
           </View>
-        </ImageMountGate>
+        </View>
       ) : null}
     </View>
   );

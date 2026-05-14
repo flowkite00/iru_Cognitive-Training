@@ -5,11 +5,13 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import puzzleMatchBackgroundImage from '@/assets/images/puzzle/puzzle-match-background.png';
 import puzzleBoardImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 문제.png';
 import puzzleOption1Image from '@/assets/images/puzzle/퍼즐형 3단계 20번 선택지1(정답).png';
 import puzzleOption2Image from '@/assets/images/puzzle/퍼즐형 3단계 20번 선택지2.png';
@@ -242,6 +244,7 @@ export function PuzzleMatchPracticeScreen() {
       activeGameId="puzzle-match"
       areaId="problem-solving"
       guideTextOverride={KOREAN_TEXT.guide}
+      immersivePlayArea={phase !== 'complete'}
       isAttentionMonitoringActive={false}
       isAreaComplete={false}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
@@ -250,6 +253,18 @@ export function PuzzleMatchPracticeScreen() {
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
       softenChrome
+      stageBackground={
+        phase !== 'complete' ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            priority="high"
+            source={puzzleMatchBackgroundImage}
+            style={styles.backgroundImage}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
