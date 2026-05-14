@@ -37,7 +37,7 @@ const KOREAN_TEXT = {
 
 function getBackLevelInstruction(backLevel: number) {
   if (backLevel === 1) {
-    return '한번 전 간식과 같으면 클릭!';
+    return null;
   }
 
   if (backLevel === 2) {
@@ -56,16 +56,17 @@ export function NBackPlay({
   hasSubmittedResponse,
   introBackLevel,
   introDifficultyLevel,
-  isPaused,
   introSnackImages,
   phase,
   recordResponse,
-  resumeGame,
   selectDebugDifficultyLevel,
   snackScale,
   startGame,
   startPractice,
 }: NBackPlayProps) {
+  const instructionText = getBackLevelInstruction(currentBackLevel);
+  const shouldShowBackLevelGuide = currentBackLevel !== 1;
+
   if (phase === 'finished') {
     return <View style={styles.playAreaContent} />;
   }
@@ -90,12 +91,16 @@ export function NBackPlay({
   return (
     <View style={styles.playAreaContent}>
       <View style={styles.overlay}>
-        <View style={styles.instructionWrap}>
-          <Text style={styles.backLevelText}>{currentBackLevel}-BACK</Text>
-          <Animated.Text style={styles.instructionText}>
-            {getBackLevelInstruction(currentBackLevel)}
-          </Animated.Text>
-        </View>
+        {shouldShowBackLevelGuide ? (
+          <View style={styles.instructionWrap}>
+            <Text style={styles.backLevelText}>{currentBackLevel}-BACK</Text>
+            {instructionText ? (
+              <Animated.Text style={styles.instructionText}>
+                {instructionText}
+              </Animated.Text>
+            ) : null}
+          </View>
+        ) : null}
 
         <View style={styles.snackStage}>
           {phase === 'show' && currentSnack ? (
@@ -124,22 +129,6 @@ export function NBackPlay({
           )}
         </View>
       </View>
-
-      {isPaused ? (
-        <View style={styles.pauseOverlay}>
-          <View style={styles.pausePanel}>
-            <Text style={styles.pauseTitle}>일시정지</Text>
-            <Pressable
-              accessibilityLabel="게임 계속 하기"
-              accessibilityRole="button"
-              onPress={resumeGame}
-              style={({ pressed }) => [styles.resumeButton, pressed && styles.startButtonPressed]}
-            >
-              <Text style={styles.resumeButtonText}>게임 계속 하기</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }

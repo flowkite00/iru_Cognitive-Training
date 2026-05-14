@@ -221,19 +221,11 @@ export const styles = StyleSheet.create({
   scene: {
     height: 560,
     position: 'relative',
-    transform: [{ translateY: 46 }],
+    transform: [{ translateY: 58 }],
     width: 880,
   },
-  grassStage: {
-    bottom: -90,
-    height: 615,
-    left: 30,
-    position: 'absolute',
-    width: 820,
-    zIndex: 1,
-  },
   hatBack: {
-    bottom: 160,
+    bottom: 120,
     height: 330,
     left: 275,
     position: 'absolute',
@@ -241,7 +233,7 @@ export const styles = StyleSheet.create({
     zIndex: 2,
   },
   animalWindow: {
-    bottom: 248,
+    bottom: 208,
     height: 370,
     left: 250,
     overflow: 'hidden',
@@ -263,7 +255,7 @@ export const styles = StyleSheet.create({
     width: 348,
   },
   hatFrontClip: {
-    bottom: 70,
+    bottom: 30,
     borderTopLeftRadius: 140,
     borderTopRightRadius: 140,
     height: 390,
