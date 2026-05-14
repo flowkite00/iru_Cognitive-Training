@@ -1,3 +1,5 @@
+import type { ImageSourcePropType } from 'react-native';
+
 export type VocabularyContextPhase = 'intro' | 'question' | 'stt' | 'done';
 
 export type VocabularyOption = {
@@ -7,6 +9,8 @@ export type VocabularyOption = {
 
 export type VocabularyQuestion = {
   id: string;
+  contextImage?: ImageSourcePropType;
+  contextImageUrl: string;
   level: 1 | 2 | 3;
   passage: string;
   targetWord: string;

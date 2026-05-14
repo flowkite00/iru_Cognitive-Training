@@ -120,8 +120,7 @@ export function diskBottom(positionIndex: number, level: Level, scale: number) {
   return scaleValue(positionIndex * stackStep + stackBase, scale);
 }
 
-export function diskWidth(size: number, level: Level, scale: number) {
-  const diskCount = LEVELS[level].diskCount;
+export function diskWidth(size: number, diskCount: number, scale: number) {
   const widths = DISK_WIDTHS.slice(0, diskCount);
   return scaleValue(widths[size - 1] ?? widths[widths.length - 1], scale);
 }

@@ -9,6 +9,7 @@ import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 
+import { renderTextWithTargetWord } from './renderTextWithTargetWord';
 import { styles } from './VocabularyContextPlay.styles';
 import type { UseVocabularyContextPlayResult } from '../model/useVocabularyContextPlay';
 
@@ -116,24 +117,80 @@ export function VocabularyContextPlay({
     >
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
-          <View style={styles.promptCard}>
-            <Text style={styles.passage}>{keepKoreanWordsTogether(currentQuestion.passage)}</Text>
-            <Text style={styles.question}>
-              {renderTextWithTargetWord(currentQuestion.question, currentQuestion.targetWord)}
-            </Text>
-          </View>
+          {currentQuestion.contextImage ? (
+            <>
+              <View style={styles.promptCard}>
+                <Text style={styles.passage}>
+                  {renderTextWithTargetWord({
+                    targetWord: currentQuestion.targetWord,
+                    targetWordStyle: styles.targetWord,
+                    text: currentQuestion.passage,
+                  })}
+                </Text>
+                <Text style={styles.question}>
+                  {renderTextWithTargetWord({
+                    targetWord: currentQuestion.targetWord,
+                    targetWordStyle: styles.targetWord,
+                    text: currentQuestion.question,
+                  })}
+                </Text>
+              </View>
 
-          <View style={styles.optionGrid}>
-            {currentQuestion.options.map((option) => (
-              <Pressable
-                key={option.id}
-                onPress={() => selectOption(option.id)}
-                style={({ pressed }) => [styles.optionButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.optionText}>{keepKoreanWordsTogether(option.text)}</Text>
-              </Pressable>
-            ))}
-          </View>
+              <View style={styles.practiceBoard}>
+                <View style={styles.practiceScenePanel}>
+                  <Image
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
+                    source={currentQuestion.contextImage}
+                    style={styles.practiceImage}
+                  />
+                </View>
+
+                <View style={styles.practiceOptionColumn}>
+                  {currentQuestion.options.map((option, index) => (
+                    <Pressable
+                      key={option.id}
+                      onPress={() => selectOption(option.id)}
+                      style={({ pressed }) => [
+                        styles.optionButton,
+                        styles.practiceOptionButton,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.optionText}>
+                        {index + 1}. {keepKoreanWordsTogether(option.text)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            </>
+          ) : (
+            <View style={styles.promptCard}>
+              <Text style={styles.passage}>{keepKoreanWordsTogether(currentQuestion.passage)}</Text>
+              <Text style={styles.question}>
+                {renderTextWithTargetWord({
+                  targetWord: currentQuestion.targetWord,
+                  targetWordStyle: styles.targetWord,
+                  text: currentQuestion.question,
+                })}
+              </Text>
+            </View>
+          )}
+
+          {currentQuestion.contextImage ? null : (
+            <View style={styles.optionGrid}>
+              {currentQuestion.options.map((option) => (
+                <Pressable
+                  key={option.id}
+                  onPress={() => selectOption(option.id)}
+                  style={({ pressed }) => [styles.optionButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.optionText}>{keepKoreanWordsTogether(option.text)}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
       ) : null}
 
@@ -158,22 +215,5 @@ export function VocabularyContextPlay({
         </View>
       ) : null}
     </ImageBackground>
-  );
-}
-
-function renderTextWithTargetWord(text: string, targetWord: string) {
-  const target = targetWord.trim();
-  const targetIndex = target ? text.indexOf(target) : -1;
-
-  if (targetIndex < 0) {
-    return keepKoreanWordsTogether(text);
-  }
-
-  return (
-    <>
-      {keepKoreanWordsTogether(text.slice(0, targetIndex))}
-      <Text style={styles.targetWord}>{keepKoreanWordsTogether(target)}</Text>
-      {keepKoreanWordsTogether(text.slice(targetIndex + target.length))}
-    </>
   );
 }
