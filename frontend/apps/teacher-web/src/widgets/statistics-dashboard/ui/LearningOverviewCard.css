@@ -89,9 +89,9 @@
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 32rem;
+  max-width: 38rem;
   min-width: 1px;
-  height: clamp(21rem, 31vw, 28rem);
+  height: clamp(23rem, 34vw, 30rem);
   min-height: 17rem;
   overflow: visible;
   transform-origin: center;

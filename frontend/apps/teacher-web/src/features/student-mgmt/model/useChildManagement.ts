@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import {
+  ChildApiError,
   createChild,
   deleteTemporarySerial,
   getChild,
@@ -21,6 +22,7 @@ import type {
 } from '@/entities/student';
 
 type ChildFormMode = 'create' | 'edit';
+type ChildFormErrors = Partial<Record<keyof ChildFormValues, string>>;
 
 type UseChildManagementOptions = {
   initialChildId?: string | null;
@@ -36,6 +38,56 @@ const emptySerialFormValues: ChildTemporarySerialValues = {
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const MAX_TEMP_SERIAL_VALID_DAYS = 3;
+const guardianPhoneErrorMessage =
+  '보호자 연락처는 010-0000-0000 형식으로 입력해 주세요.';
+const childNameCollator = new Intl.Collator('ko-KR', {
+  numeric: true,
+  sensitivity: 'base',
+});
+
+function sortChildProfilesByName(profiles: ChildProfile[]) {
+  return [...profiles].sort((left, right) => {
+    const nameOrder = childNameCollator.compare(left.name, right.name);
+
+    if (nameOrder !== 0) {
+      return nameOrder;
+    }
+
+    const guardianOrder = childNameCollator.compare(left.guardianName, right.guardianName);
+
+    if (guardianOrder !== 0) {
+      return guardianOrder;
+    }
+
+    return childNameCollator.compare(left.id, right.id);
+  });
+}
+
+function validateChildForm(values: ChildFormValues): ChildFormErrors {
+  const errors: ChildFormErrors = {};
+
+  if (!isValidGuardianPhone(values.guardianPhone)) {
+    errors.guardianPhone = guardianPhoneErrorMessage;
+  }
+
+  return errors;
+}
+
+function isValidGuardianPhone(value: string) {
+  const digits = value.replace(/\D/g, '');
+
+  return /^01[016789]\d{7,8}$/.test(digits);
+}
+
+function getChildFormErrorsFromApiError(error: unknown): ChildFormErrors {
+  if (error instanceof ChildApiError && error.status === 400) {
+    return {
+      guardianPhone: guardianPhoneErrorMessage,
+    };
+  }
+
+  return {};
+}
 
 export function useChildManagement(options: UseChildManagementOptions = {}) {
   const [isChildListOpen, setIsChildListOpen] = useState(
@@ -53,6 +105,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
   const [childFormValues, setChildFormValues] = useState<ChildFormValues>(() =>
     createChildFormValues(),
   );
+  const [childFormErrors, setChildFormErrors] = useState<ChildFormErrors>({});
   const [isSerialModalOpen, setIsSerialModalOpen] = useState(false);
   const [serialEditingChildId, setSerialEditingChildId] = useState<string | null>(null);
   const [serialFormValues, setSerialFormValues] = useState<ChildTemporarySerialValues>(
@@ -82,16 +135,18 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
           return;
         }
 
-        setChildProfiles(nextProfiles);
+        const sortedProfiles = sortChildProfilesByName(nextProfiles);
+
+        setChildProfiles(sortedProfiles);
         setSelectedChildId((current) => {
-          if (nextProfiles.some((profile) => profile.id === current)) {
+          if (sortedProfiles.some((profile) => profile.id === current)) {
             return current;
           }
 
-          return nextProfiles[0]?.id ?? '';
+          return sortedProfiles[0]?.id ?? '';
         });
         setExpandedChildId((current) => {
-          if (current && nextProfiles.some((profile) => profile.id === current)) {
+          if (current && sortedProfiles.some((profile) => profile.id === current)) {
             return current;
           }
 
@@ -138,6 +193,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
     setChildFormMode('create');
     setEditingChildId(null);
     setChildFormValues(createChildFormValues());
+    setChildFormErrors({});
     setIsChildModalOpen(true);
   };
 
@@ -145,11 +201,13 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
     setChildFormMode('edit');
     setEditingChildId(child.id);
     setChildFormValues(createChildFormValues(child));
+    setChildFormErrors({});
     setIsChildModalOpen(true);
   };
 
   const closeChildModal = () => {
     setIsChildModalOpen(false);
+    setChildFormErrors({});
   };
 
   const updateChildFormValue = (field: keyof ChildFormValues, value: string) => {
@@ -157,24 +215,49 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
       ...current,
       [field]: field === 'guardianPhone' ? formatGuardianPhone(value) : value,
     }));
+    setChildFormErrors((current) => {
+      if (!current[field]) {
+        return current;
+      }
+
+      const next = { ...current };
+      delete next[field];
+
+      return next;
+    });
   };
 
   const submitChildForm = async () => {
     setChildListError('');
+    const validationErrors = validateChildForm(childFormValues);
+
+    if (Object.keys(validationErrors).length > 0) {
+      setChildFormErrors(validationErrors);
+      return;
+    }
+
+    setChildFormErrors({});
 
     if (childFormMode === 'edit' && editingChildId) {
       try {
         const updatedChild = toChildProfile(await updateChild(Number(editingChildId), childFormValues));
 
         setChildProfiles((current) =>
-          current.map((profile) => (profile.id === editingChildId ? updatedChild : profile)),
+          sortChildProfilesByName(
+            current.map((profile) => (profile.id === editingChildId ? updatedChild : profile)),
+          ),
         );
         setSelectedChildId(updatedChild.id);
         setExpandedChildId(updatedChild.id);
         setIsChildModalOpen(false);
+        setChildFormErrors({});
       } catch (error) {
+        const apiFormErrors = getChildFormErrorsFromApiError(error);
+        setChildFormErrors(apiFormErrors);
         setChildListError(
-          error instanceof Error
+          Object.keys(apiFormErrors).length > 0
+            ? guardianPhoneErrorMessage
+            : error instanceof Error
             ? error.message
             : '?ê¾©ì” ç‘œ???ì„ì ™? ï§ì‚µë»½?ë“¬ë•²??',
         );
@@ -185,13 +268,18 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
     try {
       const nextChild = toChildProfile(await createChild(childFormValues));
 
-      setChildProfiles((current) => [...current, nextChild]);
+      setChildProfiles((current) => sortChildProfilesByName([...current, nextChild]));
       setSelectedChildId(nextChild.id);
       setExpandedChildId(nextChild.id);
       setIsChildModalOpen(false);
+      setChildFormErrors({});
     } catch (error) {
+      const apiFormErrors = getChildFormErrorsFromApiError(error);
+      setChildFormErrors(apiFormErrors);
       setChildListError(
-        error instanceof Error
+        Object.keys(apiFormErrors).length > 0
+          ? guardianPhoneErrorMessage
+          : error instanceof Error
           ? error.message
           : '아이를 생성하지 못했습니다.',
       );
@@ -319,6 +407,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
       serialFormChildName: serialEditingChild?.name ?? '',
       serialFormValues,
       errorMessage: childListError,
+      formErrors: childFormErrors,
       isLoading: isChildListLoading,
     },
     isChildListOpen,

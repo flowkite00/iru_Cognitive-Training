@@ -152,7 +152,11 @@ export function LearningOverviewCard({
                 </Typography>
               ) : (
                 <ChartContainer config={learningChartConfig} className="radar-chart-shell mx-auto">
-                  <RadarChart data={chartData} margin={{ bottom: 26, left: 42, right: 42, top: 26 }}>
+                  <RadarChart
+                    data={chartData}
+                    margin={{ bottom: 10, left: 16, right: 16, top: 10 }}
+                    outerRadius="88%"
+                  >
                     <ChartTooltip content={<ChartTooltipContent />} cursor={false} />
                     <PolarAngleAxis
                       dataKey="area"

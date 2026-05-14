@@ -42,7 +42,7 @@ const pendingTrainingMarkMeta = {
   },
   untrained: {
     color: flexUntrained,
-    label: '훈련 미진행',
+    label: '훈련예정',
     variant: 'ring' as const,
   },
 } satisfies Record<PendingTrainingStatus, CalendarMarker>;
@@ -102,8 +102,8 @@ function createStatusMarker(
     statusMeta === completedTrainingMarkerMeta
       ? '완료'
       : statusMeta === pendingTrainingMarkMeta.inProgress
-        ? '진행'
-        : '미진행';
+        ? '훈련중'
+        : '훈련예정';
 
   return {
     color: plannedTrainingMarkMeta[plannedStatus].color,
