@@ -23,6 +23,12 @@ import type {
 
 type ChildFormMode = 'create' | 'edit';
 type ChildFormErrors = Partial<Record<keyof ChildFormValues, string>>;
+type ChildManagementToast = {
+  description: string;
+  id: number;
+  tone: 'error' | 'info' | 'success';
+  title: string;
+};
 
 type UseChildManagementOptions = {
   initialChildId?: string | null;
@@ -111,12 +117,24 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
   const [serialFormValues, setSerialFormValues] = useState<ChildTemporarySerialValues>(
     emptySerialFormValues,
   );
+  const [toast, setToast] = useState<ChildManagementToast | null>(null);
 
   const selectedChild =
     childProfiles.find((profile) => profile.id === selectedChildId) ?? childProfiles[0];
   const selectedChildApiId = selectedChild ? Number(selectedChild.id) : null;
   const selectedChildName = selectedChild?.name ?? defaultChildName;
   const serialEditingChild = childProfiles.find((profile) => profile.id === serialEditingChildId);
+
+  const showToast = (nextToast: Omit<ChildManagementToast, 'id'>) => {
+    setToast({
+      ...nextToast,
+      id: Date.now(),
+    });
+  };
+
+  const dismissToast = () => {
+    setToast(null);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -188,6 +206,20 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
       setIsChildListOpen(options.initialIsChildListOpen);
     }
   }, [options.initialChildId, options.initialIsChildListOpen]);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setToast(null);
+    }, 4200);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [toast]);
 
   const openChildCreateModal = () => {
     setChildFormMode('create');
@@ -367,6 +399,43 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
     }
   };
 
+  const deleteChildLocally = (childId: string) => {
+    const targetChild = childProfiles.find((profile) => profile.id === childId);
+
+    if (!targetChild) {
+      return;
+    }
+
+    if (!window.confirm('정말 삭제하시겠습니까?')) {
+      return;
+    }
+
+    const remainingProfiles = childProfiles.filter((profile) => profile.id !== childId);
+
+    setChildProfiles(remainingProfiles);
+    setSelectedChildId((current) => {
+      if (current !== childId) {
+        return current;
+      }
+
+      return remainingProfiles[0]?.id ?? '';
+    });
+    setExpandedChildId((current) => {
+      if (current === childId) {
+        return null;
+      }
+
+      return current;
+    });
+    setSerialEditingChildId((current) => (current === childId ? null : current));
+    setChildListError('');
+    showToast({
+      description: `${targetChild.name} 아동이 목록에서 삭제되었습니다.`,
+      title: '아동이 삭제되었습니다',
+      tone: 'success',
+    });
+  };
+
   const openChildDashboard = (childId: string) => {
     setSelectedChildId(childId);
     setIsChildListOpen(false);
@@ -394,6 +463,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
       onCloseModal: closeChildModal,
       onCloseSerialModal: closeSerialModal,
       onCreateChild: openChildCreateModal,
+      onDeleteChild: deleteChildLocally,
       onEditChild: openChildEditModal,
       onOpenDashboard: openChildDashboard,
       onOpenSerialModal: openSerialModal,
@@ -406,6 +476,8 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
       searchTerm: childSearchTerm,
       serialFormChildName: serialEditingChild?.name ?? '',
       serialFormValues,
+      toast,
+      onDismissToast: dismissToast,
       errorMessage: childListError,
       formErrors: childFormErrors,
       isLoading: isChildListLoading,

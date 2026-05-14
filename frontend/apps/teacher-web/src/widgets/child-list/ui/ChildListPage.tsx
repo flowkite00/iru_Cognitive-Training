@@ -4,6 +4,7 @@ import {
   Plus,
   Search,
   Trash2,
+  UserX,
 } from 'lucide-react';
 
 import type {
@@ -32,6 +33,7 @@ type ChildListPageProps = {
   onChangeForm: (field: keyof ChildFormValues, value: string) => void;
   onCloseModal: () => void;
   onCreateChild: () => void;
+  onDeleteChild: (childId: string) => void;
   onDeleteSerial: (childId: string) => void;
   onEditChild: (child: ChildProfile) => void;
   onOpenDashboard: (childId: string) => void;
@@ -54,6 +56,7 @@ export function ChildListPage({
   onChangeForm,
   onCloseModal,
   onCreateChild,
+  onDeleteChild,
   onDeleteSerial,
   onEditChild,
   onOpenDashboard,
@@ -242,6 +245,15 @@ export function ChildListPage({
                               임시 시리얼 폐기
                             </ShadButton>
                           ) : null}
+                          <ShadButton
+                            className="child-delete-button"
+                            onClick={() => onDeleteChild(profile.id)}
+                            type="button"
+                            variant="outline"
+                          >
+                            <UserX aria-hidden="true" />
+                            아동 삭제
+                          </ShadButton>
                         </footer>
                       </article>
                     ) : null}

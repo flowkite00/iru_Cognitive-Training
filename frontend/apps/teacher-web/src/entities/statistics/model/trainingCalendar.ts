@@ -1,8 +1,4 @@
-const flexProgress = 'var(--calendar-in-progress)';
-const flexAccent = 'var(--accent)';
-const flexComplete = 'var(--calendar-completed)';
-const flexUntrained = 'var(--calendar-untrained)';
-const homeworkAccent = 'var(--chart-5)';
+const centerAccent = 'var(--calendar-center-completed)';
 
 export type TrainingDateStatus = 'center' | 'homework' | 'inProgress' | 'untrained';
 export type PlannedTrainingStatus = Extract<TrainingDateStatus, 'center' | 'homework'>;
@@ -18,42 +14,51 @@ export type TrainingCalendarMark = {
   date: Date;
   label: string;
   markers: CalendarMarker[];
+  trainingAssignmentId?: number | null;
   plannedStatus?: PlannedTrainingStatus;
   status: TrainingDateStatus;
   trainingSessionId?: number | null;
 };
 
-const plannedTrainingMarkMeta = {
-  center: {
-    color: flexAccent,
-    label: '상담센터 훈련',
-  },
-  homework: {
-    color: homeworkAccent,
-    label: '숙제 훈련',
-    variant: 'ring' as const,
-  },
-} satisfies Record<PlannedTrainingStatus, CalendarMarker>;
-
 const pendingTrainingMarkMeta = {
   inProgress: {
-    color: flexProgress,
+    color: centerAccent,
     label: '훈련 진행중',
   },
   untrained: {
-    color: flexUntrained,
+    color: centerAccent,
     label: '훈련예정',
-    variant: 'ring' as const,
   },
 } satisfies Record<PendingTrainingStatus, CalendarMarker>;
 
 const completedTrainingMarkerMeta = {
-  color: flexComplete,
+  color: centerAccent,
   label: '훈련 완료',
 } satisfies CalendarMarker;
 
+const markerColorByTrainingStatus = {
+  center: {
+    completed: 'var(--calendar-center-completed)',
+    inProgress: 'var(--calendar-center-progress)',
+    untrained: 'var(--calendar-center-scheduled)',
+  },
+  homework: {
+    completed: 'var(--calendar-homework-completed)',
+    inProgress: 'var(--calendar-homework-progress)',
+    untrained: 'var(--calendar-homework-scheduled)',
+  },
+} satisfies Record<PlannedTrainingStatus, Record<'completed' | PendingTrainingStatus, string>>;
+
 function getCalendarDayKey(date: Date) {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+function getCalendarMarkModeKey(mark: TrainingCalendarMark) {
+  return mark.plannedStatus ?? mark.status;
+}
+
+function getCalendarEntryKey(mark: TrainingCalendarMark) {
+  return `${getCalendarDayKey(mark.date)}:${getCalendarMarkModeKey(mark)}`;
 }
 
 function normalizeCalendarDate(date: Date) {
@@ -98,6 +103,12 @@ function createStatusMarker(
   statusMeta: CalendarMarker,
 ): CalendarMarker {
   const modeLabel = plannedStatus === 'center' ? '센터' : '숙제';
+  const statusKey =
+    statusMeta === completedTrainingMarkerMeta
+      ? 'completed'
+      : statusMeta === pendingTrainingMarkMeta.inProgress
+        ? 'inProgress'
+        : 'untrained';
   const statusLabel =
     statusMeta === completedTrainingMarkerMeta
       ? '완료'
@@ -106,7 +117,7 @@ function createStatusMarker(
         : '훈련예정';
 
   return {
-    color: plannedTrainingMarkMeta[plannedStatus].color,
+    color: markerColorByTrainingStatus[plannedStatus][statusKey],
     label: `${modeLabel} ${statusLabel}`,
     variant:
       statusMeta === pendingTrainingMarkMeta.inProgress ? 'soft' : statusMeta.variant,
@@ -129,20 +140,49 @@ export function findCalendarMark(date: Date, marks: TrainingCalendarMark[]) {
   return marks.find((mark) => isSameCalendarDay(date, mark.date));
 }
 
+export function findCalendarMarkByPlannedStatus(
+  date: Date,
+  plannedStatus: PlannedTrainingStatus,
+  marks: TrainingCalendarMark[],
+) {
+  return marks.find(
+    (mark) => isSameCalendarDay(date, mark.date) && mark.plannedStatus === plannedStatus,
+  );
+}
+
 export function mergeTrainingCalendarMarks(
   baseMarks: TrainingCalendarMark[],
   savedMarks: TrainingCalendarMark[],
 ) {
-  const markMap = new Map<string, TrainingCalendarMark>();
+  const entryMap = new Map<string, TrainingCalendarMark>();
+  const dayMap = new Map<string, TrainingCalendarMark[]>();
 
   [...baseMarks, ...savedMarks].forEach((mark) => {
-    const key = getCalendarDayKey(mark.date);
-    const previous = markMap.get(key);
-
-    markMap.set(key, previous ? mergeCalendarMark(previous, mark) : mark);
+    entryMap.set(getCalendarEntryKey(mark), mark);
   });
 
-  return Array.from(markMap.values());
+  entryMap.forEach((mark) => {
+    const dayKey = getCalendarDayKey(mark.date);
+    const dayMarks = dayMap.get(dayKey) ?? [];
+
+    dayMarks.push(mark);
+    dayMap.set(dayKey, dayMarks);
+  });
+
+  return Array.from(dayMap.values()).map((dayMarks) =>
+    dayMarks
+      .sort(compareCalendarMarksByMode)
+      .reduce((previous, next) => mergeCalendarMark(previous, next)),
+  );
+}
+
+function compareCalendarMarksByMode(left: TrainingCalendarMark, right: TrainingCalendarMark) {
+  const modeOrder: Record<string, number> = {
+    center: 0,
+    homework: 1,
+  };
+
+  return (modeOrder[getCalendarMarkModeKey(left)] ?? 99) - (modeOrder[getCalendarMarkModeKey(right)] ?? 99);
 }
 
 function mergeCalendarMark(
