@@ -1,10 +1,11 @@
+import { Image } from 'expo-image';
 import { ImageBackground, Pressable, Text, View } from 'react-native';
 
 import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
+import { styles } from '@/src/features/vocabulary-context-play/ui/VocabularyContextPlay.styles';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 
-import { styles } from './InferenceSpeakingPlay.styles';
 import type { UseInferenceSpeakingPlayResult } from '../model/useInferenceSpeakingPlay';
 
 type InferenceSpeakingPlayProps = UseInferenceSpeakingPlayResult & {
@@ -12,19 +13,20 @@ type InferenceSpeakingPlayProps = UseInferenceSpeakingPlayResult & {
 };
 
 const KOREAN_TEXT = {
-  title: '추론 질문 답하기 - 왜 그랬을까요?',
-  intro: '이야기를 읽고 단서를 연결해서 알맞은 답을 골라요. 이 게임은 4분 안에 진행돼요.',
+  title: '추론해서 말하기',
+  intro: '이야기를 듣고 알맞은 답을 고른 뒤 말해보세요.',
   practice: '연습문제',
   start: '시작하기',
-  sttGuide: '답을 고른 이유를 말해보세요.',
-  sttPrompt: '왜 그렇게 생각했나요?',
-  sttTime: '말하기',
+  sttGuide: '방금 고른 답을 소리 내어 말해보세요.',
+  sttPrompt: '마이크에 대고 말해보세요.',
+  sttTime: '말하기 시간',
   skipStt: '말하기 끝내기',
 } as const;
 
 export function InferenceSpeakingPlay({
   currentQuestion,
   finishSttStep,
+  isQuestionReady,
   phase,
   selectOption,
   startGame,
@@ -32,21 +34,15 @@ export function InferenceSpeakingPlay({
   sttSecondsLeft,
   sttText,
 }: InferenceSpeakingPlayProps) {
-  return (
-    <View style={styles.container}>
-      {phase === 'intro' ? (
-        <HiddenMountedImages sources={[inferenceSpeakingBackgroundImage]} />
-      ) : null}
-      {phase === 'question' || phase === 'stt' ? (
-        <ImageBackground
-          imageStyle={styles.backgroundImage}
-          resizeMode="cover"
-          source={inferenceSpeakingBackgroundImage}
-          style={styles.backgroundLayer}
+  if (phase === 'intro') {
+    return (
+      <View style={styles.container}>
+        <HiddenMountedImages
+          sources={[
+            inferenceSpeakingBackgroundImage,
+            ...(currentQuestion?.contextImage ? [currentQuestion.contextImage] : []),
+          ]}
         />
-      ) : null}
-
-      {phase === 'intro' ? (
         <View style={styles.centerContent}>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
           <Text style={styles.description}>{keepKoreanWordsTogether(KOREAN_TEXT.intro)}</Text>
@@ -67,32 +63,84 @@ export function InferenceSpeakingPlay({
             </Pressable>
           </View>
         </View>
-      ) : null}
+      </View>
+    );
+  }
 
+  return (
+    <ImageBackground
+      imageStyle={styles.backgroundImage}
+      resizeMode="cover"
+      source={inferenceSpeakingBackgroundImage}
+      style={styles.container}
+    >
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
-          <View style={styles.contentColumn}>
+          {currentQuestion.contextImage ? (
+            <>
+              <View style={styles.promptCard}>
+                <Text style={styles.question}>
+                  {keepKoreanWordsTogether(currentQuestion.question)}
+                </Text>
+              </View>
+
+              <View style={styles.practiceBoard}>
+                <View style={styles.practiceScenePanel}>
+                  <Image
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
+                    source={currentQuestion.contextImage}
+                    style={styles.practiceImage}
+                  />
+                </View>
+
+                <View style={styles.practiceOptionColumn}>
+                  {currentQuestion.options.map((option, index) => (
+                    <Pressable
+                      disabled={!isQuestionReady}
+                      key={option.id}
+                      onPress={() => selectOption(option.id)}
+                      style={({ pressed }) => [
+                        styles.optionButton,
+                        styles.practiceOptionButton,
+                        !isQuestionReady && styles.optionButtonDisabled,
+                        pressed && isQuestionReady && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.optionText}>
+                        {index + 1}. {keepKoreanWordsTogether(option.text)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            </>
+          ) : (
             <View style={styles.promptCard}>
-              <Text style={styles.passage}>
-                {keepKoreanWordsTogether(currentQuestion.passage)}
-              </Text>
               <Text style={styles.question}>
                 {keepKoreanWordsTogether(currentQuestion.question)}
               </Text>
             </View>
+          )}
 
+          {currentQuestion.contextImage ? null : (
             <View style={styles.optionGrid}>
               {currentQuestion.options.map((option) => (
                 <Pressable
+                  disabled={!isQuestionReady}
                   key={option.id}
                   onPress={() => selectOption(option.id)}
-                  style={({ pressed }) => [styles.optionButton, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.optionButton,
+                    !isQuestionReady && styles.optionButtonDisabled,
+                    pressed && isQuestionReady && styles.pressed,
+                  ]}
                 >
                   <Text style={styles.optionText}>{keepKoreanWordsTogether(option.text)}</Text>
                 </Pressable>
               ))}
             </View>
-          </View>
+          )}
         </View>
       ) : null}
 
@@ -119,6 +167,6 @@ export function InferenceSpeakingPlay({
           </Pressable>
         </View>
       ) : null}
-    </View>
+    </ImageBackground>
   );
 }

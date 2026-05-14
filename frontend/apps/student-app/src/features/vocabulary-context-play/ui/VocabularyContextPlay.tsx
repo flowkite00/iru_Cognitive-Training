@@ -31,6 +31,7 @@ const KOREAN_TEXT = {
 export function VocabularyContextPlay({
   currentQuestion,
   finishSttStep,
+  isQuestionReady,
   phase,
   selectOption,
   startGame,
@@ -41,7 +42,13 @@ export function VocabularyContextPlay({
   if (phase === 'intro') {
     return (
       <View style={styles.container}>
-        <HiddenMountedImages sources={[vocabularyContextBackgroundImage]} />
+        <HiddenMountedImages
+          sources={[
+            vocabularyContextBackgroundImage,
+            vocabularyIntroCookiesImage,
+            ...(currentQuestion?.contextImage ? [currentQuestion.contextImage] : []),
+          ]}
+        />
         <View style={styles.centerContent}>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
           <Text style={styles.description}>{keepKoreanWordsTogether(KOREAN_TEXT.intro)}</Text>
@@ -149,12 +156,14 @@ export function VocabularyContextPlay({
                 <View style={styles.practiceOptionColumn}>
                   {currentQuestion.options.map((option, index) => (
                     <Pressable
+                      disabled={!isQuestionReady}
                       key={option.id}
                       onPress={() => selectOption(option.id)}
                       style={({ pressed }) => [
                         styles.optionButton,
                         styles.practiceOptionButton,
-                        pressed && styles.pressed,
+                        !isQuestionReady && styles.optionButtonDisabled,
+                        pressed && isQuestionReady && styles.pressed,
                       ]}
                     >
                       <Text style={styles.optionText}>
@@ -182,9 +191,14 @@ export function VocabularyContextPlay({
             <View style={styles.optionGrid}>
               {currentQuestion.options.map((option) => (
                 <Pressable
+                  disabled={!isQuestionReady}
                   key={option.id}
                   onPress={() => selectOption(option.id)}
-                  style={({ pressed }) => [styles.optionButton, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.optionButton,
+                    !isQuestionReady && styles.optionButtonDisabled,
+                    pressed && isQuestionReady && styles.pressed,
+                  ]}
                 >
                   <Text style={styles.optionText}>{keepKoreanWordsTogether(option.text)}</Text>
                 </Pressable>

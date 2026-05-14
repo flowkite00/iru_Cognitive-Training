@@ -22,10 +22,8 @@ export function ShadowMatchGameScreen() {
 function ShadowMatchGameContent() {
   const shadowMatchState = useShadowMatchPlay();
   const startPractice = useCallback(() => {
-    router.push(
-      `${SHADOW_MATCH_PRACTICE_ROUTE}?difficultyLevel=${shadowMatchState.introDifficultyLevel}` as Href,
-    );
-  }, [shadowMatchState.introDifficultyLevel]);
+    router.push(SHADOW_MATCH_PRACTICE_ROUTE);
+  }, []);
 
   if (shadowMatchState.phase === 'intro') {
     return (
