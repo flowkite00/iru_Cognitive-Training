@@ -1,9 +1,9 @@
 import { StyleSheet } from 'react-native';
 
-const TILE_SIZE = 116;
+const BOARD_TILE_SIZE = 136;
 const TILE_GAP = 10;
-const BOARD_FRAME_SIZE = TILE_SIZE * 3 + TILE_GAP * 2 + 36;
-const OPTION_TILE_SIZE = Math.floor((BOARD_FRAME_SIZE - TILE_GAP) / 2);
+const BOARD_FRAME_SIZE = BOARD_TILE_SIZE * 3 + TILE_GAP * 2 + 36;
+const OPTION_TILE_SIZE = 197;
 const OPTION_FRAME_WIDTH = OPTION_TILE_SIZE * 2 + TILE_GAP;
 
 export const styles = StyleSheet.create({
@@ -40,6 +40,7 @@ export const styles = StyleSheet.create({
   },
   boardImage: {
     height: '100%',
+    transform: [{ scale: 2.5 }],
     width: '100%',
   },
   boardImageFrame: {

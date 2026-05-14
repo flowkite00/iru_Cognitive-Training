@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { ImageBackground, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import inferenceSoupImage from '@/assets/images/inference-speaking/I1-12-careful-hot-soup-Photoroom.png';
 import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
@@ -9,7 +9,6 @@ import rightArrowImage from '@/assets/images/right_arrow.png';
 import { styles } from '@/src/features/vocabulary-context-play/ui/VocabularyContextPlay.styles';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
-import { ImageMountGate } from '@/src/shared/ui';
 
 import type { UseInferenceSpeakingPlayResult } from '../model/useInferenceSpeakingPlay';
 
@@ -115,13 +114,7 @@ export function InferenceSpeakingPlay({
   }
 
   return (
-    <ImageMountGate source={inferenceSpeakingBackgroundImage} style={styles.container}>
-      <ImageBackground
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover"
-        source={inferenceSpeakingBackgroundImage}
-        style={styles.container}
-      >
+    <View style={styles.container}>
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
           {currentQuestion.contextImage ? (
@@ -215,7 +208,6 @@ export function InferenceSpeakingPlay({
           </Pressable>
         </View>
       ) : null}
-      </ImageBackground>
-    </ImageMountGate>
+    </View>
   );
 }

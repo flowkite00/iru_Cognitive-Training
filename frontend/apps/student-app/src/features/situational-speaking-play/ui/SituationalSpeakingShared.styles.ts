@@ -3,11 +3,8 @@ import { StyleSheet } from 'react-native';
 export const styles = StyleSheet.create({
   backgroundImage: {
     height: '100%',
+    opacity: 0.75,
     width: '100%',
-  },
-  backgroundLayer: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 0,
   },
   bSpeechBadge: {
     backgroundColor: '#e9e1f5',

@@ -1,14 +1,15 @@
 import { StyleSheet } from 'react-native';
 
-const TILE_SIZE = 116;
+const BOARD_TILE_SIZE = 156;
+const OPTION_TILE_SIZE = 197;
 const TILE_GAP = 10;
-const BOARD_FRAME_SIZE = TILE_SIZE * 3 + TILE_GAP * 2 + 36;
-const OPTION_TILE_SIZE = Math.floor((BOARD_FRAME_SIZE - TILE_GAP) / 2);
+const BOARD_FRAME_SIZE = BOARD_TILE_SIZE * 3 + TILE_GAP * 2 + 36;
 const OPTION_FRAME_WIDTH = OPTION_TILE_SIZE * 2 + TILE_GAP;
 
 export const styles = StyleSheet.create({
   backgroundImage: {
     height: '100%',
+    opacity: 0.88,
     width: '100%',
   },
   backgroundLayer: {
@@ -167,6 +168,7 @@ export const styles = StyleSheet.create({
   },
   leftPanel: {
     gap: 16,
+    transform: [{ translateY: -35 }],
     width: BOARD_FRAME_SIZE,
   },
   optionBadge: {
@@ -326,7 +328,7 @@ export const styles = StyleSheet.create({
   },
   rightPanel: {
     alignSelf: 'flex-start',
-    marginTop: 80,
+    marginTop: 96,
     transform: [{ translateX: -30 }],
     width: OPTION_FRAME_WIDTH,
   },

@@ -32,6 +32,7 @@ import { resetCompletedRewardProgress } from '@/src/features/reward/model/reward
 import { reconcileActiveTrainingSession } from '@/src/features/session-flow/model/activeTrainingSessionGuard';
 import { preloadTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
 import {
+  clearSessionFlow,
   getAssignedTrainingGame,
   useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
@@ -67,6 +68,7 @@ const MAIN_PAGE_TEXT = {
   language: '언어',
   memory: '기억력',
   problemSolving: '문제해결',
+  startScreen: '시작화면',
 } as const;
 const SUN_ENCOURAGEMENT_MESSAGES = [
   '주의력 게임부터 시작해볼까요?',
@@ -412,6 +414,12 @@ export function MainPage() {
       Math.abs(currentStageWidth - nextStageWidth) > 1 ? nextStageWidth : currentStageWidth,
     );
   }, []);
+
+  const handleStartScreenPress = useCallback(() => {
+    clearSessionFlow();
+    router.replace('/');
+  }, []);
+
   const handleImageLoaded = useCallback((imageId: string) => {
     setLoadedImageIds((currentImageIds) => {
       if (currentImageIds.has(imageId)) {
@@ -448,6 +456,19 @@ export function MainPage() {
           source={backgroundImage}
           style={[styles.map, !areVisibleImagesReady && styles.mapHidden]}
         >
+          <Pressable
+            accessibilityLabel={MAIN_PAGE_TEXT.startScreen}
+            accessibilityRole="button"
+            disabled={!areVisibleImagesReady || isStartingGame}
+            onPress={handleStartScreenPress}
+            style={({ pressed }) => [
+              styles.startScreenButton,
+              pressed && styles.startScreenButtonPressed,
+            ]}
+          >
+            <Text style={styles.startScreenButtonText}>{MAIN_PAGE_TEXT.startScreen}</Text>
+          </Pressable>
+
           <Animated.View
             pointerEvents="none"
             style={[

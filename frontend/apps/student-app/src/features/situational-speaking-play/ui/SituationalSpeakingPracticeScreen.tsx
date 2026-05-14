@@ -10,7 +10,6 @@ import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ImageBackground,
   Pressable,
   Text,
   View,
@@ -418,6 +417,7 @@ export function SituationalSpeakingPracticeScreen() {
       activeGameId="situational-speaking"
       areaId="language"
       guideTextOverride={KOREAN_TEXT.guide}
+      immersivePlayArea={phase !== 'complete'}
       isAttentionMonitoringActive={false}
       isAreaComplete={false}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
@@ -426,6 +426,18 @@ export function SituationalSpeakingPracticeScreen() {
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
       softenChrome
+      stageBackground={
+        phase !== 'complete' ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            priority="high"
+            source={situationalSpeakingBackgroundImage}
+            style={styles.backgroundImage}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       {phase === 'complete' ? (
@@ -454,13 +466,6 @@ export function SituationalSpeakingPracticeScreen() {
           source={situationalSpeakingBackgroundImage}
           style={styles.gameShell}
         >
-          <ImageBackground
-            imageStyle={styles.backgroundImage}
-            resizeMode="cover"
-            source={situationalSpeakingBackgroundImage}
-            style={styles.backgroundLayer}
-          />
-
           <View style={styles.board}>
             <View style={styles.dialogGrid}>
               <View style={styles.dialogColumn}>
