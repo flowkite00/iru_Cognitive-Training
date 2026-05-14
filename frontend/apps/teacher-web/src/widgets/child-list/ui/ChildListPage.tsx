@@ -1,12 +1,8 @@
 import {
-  Cake,
-  CalendarDays,
-  ChevronDown,
   ClipboardEdit,
   KeyRound,
   Plus,
   Search,
-  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 
@@ -122,119 +118,136 @@ export function ChildListPage({
             </div>
           ) : null}
 
-          <div className="child-list-stack" aria-busy={isLoading}>
-            {filteredProfiles.map((profile) => {
-              const isActive = profile.id === expandedChildId;
+          {!errorMessage && filteredProfiles.length > 0 ? (
+            <div className="child-list-table" aria-busy={isLoading}>
+              <div className="child-list-head" aria-hidden="true">
+                <span>이름</span>
+                <span>보호자</span>
+                <span>시리얼 상태</span>
+                <span>등록일</span>
+                <span>이동</span>
+              </div>
 
-              return (
-                <div className="child-list-entry" key={profile.id}>
-                  <button
-                    aria-expanded={isActive}
-                    className={`child-list-row${isActive ? ' is-active' : ''}`}
-                    onClick={() => onSelectChild(profile.id)}
-                    type="button"
-                  >
-                    <span>{profile.name}</span>
-                    <small>{profile.guardianName} 보호자</small>
-                    <ChevronDown aria-hidden="true" />
-                  </button>
+              {filteredProfiles.map((profile) => {
+                const isActive = profile.id === expandedChildId;
+                const hasSerial = Boolean(profile.serialNumber);
 
-                  {isActive ? (
-                    <article className="child-detail-panel" aria-label={`${profile.name} 상세 정보`}>
-                      <header className="child-detail-panel__header">
-                        <div>
-                          <p className="child-detail-panel__eyebrow">선택된 아이</p>
-                          <div className="child-detail-panel__title-row">
-                            <h2>{profile.name}</h2>
-                            <Badge className="child-gender-badge" variant="outline">
-                              {profile.gender}
-                            </Badge>
-                          </div>
-                        </div>
-                      </header>
-
-                      <div className="child-info-grid">
-                        <div className="child-info-item">
-                          <Cake aria-hidden="true" />
-                          <span>생년월일</span>
-                          <strong>{formatProfileDate(profile.birthDate)}</strong>
-                        </div>
-                        <div className="child-info-item">
-                          <ShieldCheck aria-hidden="true" />
-                          <span>보호자</span>
-                          <strong>{profile.guardianName}</strong>
-                        </div>
-                        <div className="child-info-item">
-                          <CalendarDays aria-hidden="true" />
-                          <span>등록일자</span>
-                          <strong>{formatProfileDate(profile.registeredAt)}</strong>
-                        </div>
-                        <div className="child-info-item">
-                          <KeyRound aria-hidden="true" />
-                          <span>외부 시리얼</span>
-                          <strong>{profile.externalSerialNumber}</strong>
-                        </div>
-                      </div>
-
-                      <section className="child-serial-panel" aria-label="임시 시리얼 번호">
-                        <div>
-                          <span>임시 시리얼 번호</span>
-                          <strong>{profile.serialNumber || '설정 전'}</strong>
-                        </div>
-                        <div>
-                          <span>유효기간</span>
-                          <strong>
-                            {profile.serialValidUntil
-                              ? formatProfileDate(profile.serialValidUntil)
-                              : '설정 전'}
-                          </strong>
-                        </div>
-                      </section>
-
-                      <div className="child-guardian-panel">
-                        <span>보호자 연락처</span>
-                        <strong>{profile.guardianPhone}</strong>
-                      </div>
-
-                      <section className="child-memo-panel">
-                        <span>메모</span>
-                        <p>{profile.memo || '등록된 메모가 없습니다.'}</p>
-                      </section>
-
-                      <footer className="child-detail-actions">
-                        <ShadButton onClick={() => onEditChild(profile)} type="button" variant="outline">
-                          <ClipboardEdit aria-hidden="true" />
-                          수정
-                        </ShadButton>
-                        <ShadButton onClick={() => onOpenSerialModal(profile)} type="button" variant="outline">
-                          <KeyRound aria-hidden="true" />
-                          임시 시리얼 발급
-                        </ShadButton>
-                        {profile.serialNumber ? (
-                          <ShadButton
-                            className="child-delete-serial-button"
-                            onClick={() => onDeleteSerial(profile.id)}
-                            type="button"
+                return (
+                  <div className="child-list-entry" key={profile.id}>
+                    <div className={`child-list-row${isActive ? ' is-active' : ''}`}>
+                      <button
+                        aria-expanded={isActive}
+                        className="child-list-toggle"
+                        onClick={() => onSelectChild(profile.id)}
+                        type="button"
+                      >
+                        <span className="child-row-name">{profile.name}</span>
+                        <span className="child-row-muted">{profile.guardianName || '-'}</span>
+                        <span>
+                          <Badge
+                            className={`child-serial-status${
+                              hasSerial ? ' child-serial-status--issued' : ''
+                            }`}
                             variant="outline"
                           >
-                            <Trash2 aria-hidden="true" />
-                            임시 시리얼 폐기
+                            {hasSerial ? '발급됨' : '미발급'}
+                          </Badge>
+                        </span>
+                        <span className="child-row-muted">{formatProfileDate(profile.registeredAt)}</span>
+                      </button>
+                      <ShadButton
+                        className="child-row-dashboard-button"
+                        data-child-dashboard-id={profile.id}
+                        onClick={() => onOpenDashboard(profile.id)}
+                        type="button"
+                        variant="outline"
+                      >
+                        대시보드로
+                      </ShadButton>
+                    </div>
+
+                    {isActive ? (
+                      <article className="child-detail-panel" aria-label={`${profile.name} 상세 정보`}>
+                        <header className="child-detail-panel__header">
+                          <div>
+                            <p className="child-detail-panel__eyebrow">선택된 아이 상세</p>
+                            <div className="child-detail-panel__title-row">
+                              <h2>{profile.name}</h2>
+                              <Badge className="child-gender-badge" variant="outline">
+                                {profile.gender}
+                              </Badge>
+                            </div>
+                          </div>
+                        </header>
+
+                        <dl className="child-detail-grid">
+                          <div>
+                            <dt>생년월일</dt>
+                            <dd>{formatProfileDate(profile.birthDate)}</dd>
+                          </div>
+                          <div>
+                            <dt>보호자</dt>
+                            <dd>{profile.guardianName}</dd>
+                          </div>
+                          <div>
+                            <dt>보호자 연락처</dt>
+                            <dd>{profile.guardianPhone}</dd>
+                          </div>
+                          <div>
+                            <dt>등록일자</dt>
+                            <dd>{formatProfileDate(profile.registeredAt)}</dd>
+                          </div>
+                          <div>
+                            <dt>외부 시리얼</dt>
+                            <dd>{profile.externalSerialNumber}</dd>
+                          </div>
+                          <div>
+                            <dt>임시 시리얼 번호</dt>
+                            <dd>{profile.serialNumber || '설정 전'}</dd>
+                          </div>
+                          <div>
+                            <dt>유효기간</dt>
+                            <dd>
+                              {profile.serialValidUntil
+                                ? formatProfileDate(profile.serialValidUntil)
+                                : '설정 전'}
+                            </dd>
+                          </div>
+                        </dl>
+
+                        <section className="child-memo-panel">
+                          <span>메모</span>
+                          <p>{profile.memo || '등록된 메모가 없습니다.'}</p>
+                        </section>
+
+                        <footer className="child-detail-actions">
+                          <ShadButton onClick={() => onEditChild(profile)} type="button" variant="outline">
+                            <ClipboardEdit aria-hidden="true" />
+                            수정
                           </ShadButton>
-                        ) : null}
-                        <ShadButton
-                          data-child-dashboard-id={profile.id}
-                          onClick={() => onOpenDashboard(profile.id)}
-                          type="button"
-                        >
-                          대시보드로
-                        </ShadButton>
-                      </footer>
-                    </article>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
+                          <ShadButton onClick={() => onOpenSerialModal(profile)} type="button" variant="outline">
+                            <KeyRound aria-hidden="true" />
+                            임시 시리얼 발급
+                          </ShadButton>
+                          {profile.serialNumber ? (
+                            <ShadButton
+                              className="child-delete-serial-button"
+                              onClick={() => onDeleteSerial(profile.id)}
+                              type="button"
+                              variant="outline"
+                            >
+                              <Trash2 aria-hidden="true" />
+                              임시 시리얼 폐기
+                            </ShadButton>
+                          ) : null}
+                        </footer>
+                      </article>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
 
           {!isLoading && !errorMessage && filteredProfiles.length === 0 ? (
             <div className="child-empty-state" role="status">
