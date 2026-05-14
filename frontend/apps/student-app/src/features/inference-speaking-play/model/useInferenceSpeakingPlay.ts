@@ -1,13 +1,16 @@
+import { type AudioPlayer } from 'expo-audio';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   getPayloadLevels,
   optionalNumber,
+  optionalString,
   requireArray,
   requireDifficultyLevel,
   requirePositiveNumber,
   requireRecord,
   requireString,
+  toImageSource,
   toNullableProblemId,
   toPositiveSeconds,
 } from '@/src/features/session-flow/model/backendPayload';
@@ -27,6 +30,10 @@ import type {
   GameProblemResult,
 } from '@/src/features/session-flow/types';
 import {
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
+import {
   cancelSpeechRecognition,
   startSpeechRecognition,
   stopSpeechRecognition,
@@ -38,6 +45,7 @@ import type { InferenceQuestion, InferenceResponse, InferenceSpeakingPhase } fro
 
 const EMPTY_STT_TRANSCRIPT = '';
 const DEFAULT_STT_TIME_MS = 10000;
+const QUESTION_AUDIO_FALLBACK_MS = 12000;
 const STT_LISTENING_TEXT = '음성을 듣는 중이에요...';
 const STT_DONE_TEXT = '생각을 저장했어요.';
 const STT_EMPTY_TEXT = '말을 인식하지 못했어요.';
@@ -59,6 +67,7 @@ type SttCompletionTarget = 'done' | 'next';
 export type UseInferenceSpeakingPlayResult = {
   currentQuestion: InferenceQuestion | null;
   isPaused: boolean;
+  isQuestionReady: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   pauseGame: () => void;
   phase: InferenceSpeakingPhase;
@@ -83,6 +92,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const [sttTranscript, setSttTranscript] = useState(EMPTY_STT_TRANSCRIPT);
   const [sttStatusText, setSttStatusText] = useState(STT_LISTENING_TEXT);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
+  const [completedAudioQuestionId, setCompletedAudioQuestionId] = useState<string | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [, setResponses] = useState<InferenceResponse[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -96,10 +106,16 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const sttFinalTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
   const sttPartialTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
   const sttCompletionTargetRef = useRef<SttCompletionTarget | null>(null);
+  const questionAudioPlayerRef = useRef<AudioPlayer | null>(null);
+  const questionAudioCleanupRef = useRef<(() => void) | null>(null);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
+  const isQuestionReady =
+    phase !== 'question' ||
+    !currentQuestion?.audioUrl ||
+    completedAudioQuestionId === currentQuestion.id;
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -122,6 +138,26 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       intervalRef.current = null;
     }
   }, []);
+
+  const stopQuestionAudio = useCallback(() => {
+    questionAudioCleanupRef.current?.();
+    questionAudioCleanupRef.current = null;
+    stopAndRemoveAudioPlayer(questionAudioPlayerRef.current);
+    questionAudioPlayerRef.current = null;
+  }, []);
+
+  const markQuestionReady = useCallback(() => {
+    if (!currentQuestion) {
+      return;
+    }
+
+    setCompletedAudioQuestionId(currentQuestion.id);
+    const startedAt = Date.now();
+    questionStartedAtRef.current = startedAt;
+    if (gameStartedAtRef.current === null) {
+      gameStartedAtRef.current = startedAt;
+    }
+  }, [currentQuestion]);
 
   const appendResponse = useCallback((sttText: string) => {
     const isCurrentQuestionRecorded = resultHistoryRef.current.some(
@@ -164,6 +200,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       setSelectedOptionId(null);
       setSecondsLeft(session.questionSeconds);
       setSttSecondsLeft(session.sttSeconds);
+      setCompletedAudioQuestionId(null);
       sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
@@ -171,15 +208,16 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       isFinishingSttRef.current = false;
       setSttTranscript(EMPTY_STT_TRANSCRIPT);
       setSttStatusText(STT_LISTENING_TEXT);
-      questionStartedAtRef.current = Date.now();
+      questionStartedAtRef.current = session.questions[nextIndex]?.audioUrl ? null : Date.now();
       setCurrentIndex(nextIndex);
       setPhase('question');
     }
-  }, [appendResponse, currentIndex, session.questionSeconds, session.sttSeconds, totalCount]);
+  }, [appendResponse, currentIndex, session.questionSeconds, session.questions, session.sttSeconds, totalCount]);
 
   const goToStt = useCallback(
     (optionId: string | null) => {
       clearTimer();
+      stopQuestionAudio();
       sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
@@ -190,15 +228,17 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       setSttSecondsLeft(session.sttSeconds);
       setPhase('stt');
     },
-    [clearTimer, session.sttSeconds],
+    [clearTimer, session.sttSeconds, stopQuestionAudio],
   );
 
   const startGame = () => {
     clearTimer();
+    stopQuestionAudio();
     setCurrentIndex(0);
     setSecondsLeft(session.questionSeconds);
     setSttSecondsLeft(session.sttSeconds);
     setSelectedOptionId(null);
+    setCompletedAudioQuestionId(null);
     setIsPaused(false);
     setResponses([]);
     resultHistoryRef.current = [];
@@ -210,15 +250,16 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     isFinishingSttRef.current = false;
     setSttTranscript(EMPTY_STT_TRANSCRIPT);
     setSttStatusText(STT_LISTENING_TEXT);
+    const firstQuestion = session.questions[0];
     const startedAt = Date.now();
-    gameStartedAtRef.current = startedAt;
-    questionStartedAtRef.current = startedAt;
+    gameStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
+    questionStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
     pauseStartedAtRef.current = null;
     setPhase('question');
   };
 
   const selectOption = (optionId: string) => {
-    if (isPaused || phase !== 'question') {
+    if (isPaused || phase !== 'question' || !isQuestionReady) {
       return;
     }
 
@@ -283,11 +324,12 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
 
     clearTimer();
+    stopQuestionAudio();
     void cancelSpeechRecognition().catch(() => undefined);
     appendResponse(EMPTY_STT_TRANSCRIPT);
 
     setPhase('done');
-  }, [appendResponse, clearTimer, finishSessionFromSttDueToTime, isPaused, phase]);
+  }, [appendResponse, clearTimer, finishSessionFromSttDueToTime, isPaused, phase, stopQuestionAudio]);
 
   const pauseGame = useCallback(() => {
     if (isPaused || phase === 'intro' || phase === 'done') {
@@ -295,10 +337,11 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
 
     clearTimer();
+    stopQuestionAudio();
     void cancelSpeechRecognition().catch(() => undefined);
     pauseStartedAtRef.current = Date.now();
     setIsPaused(true);
-  }, [clearTimer, isPaused, phase]);
+  }, [clearTimer, isPaused, phase, stopQuestionAudio]);
 
   const resumeGame = useCallback(() => {
     if (phase === 'intro' || phase === 'done') {
@@ -321,11 +364,46 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
-    isRunning: !isPaused && phase !== 'intro' && phase !== 'done',
+    isRunning:
+      !isPaused &&
+      phase !== 'intro' &&
+      phase !== 'done' &&
+      (phase !== 'question' || isQuestionReady),
     onExpire: finishSessionDueToTime,
     preserveRemainingOnStop: true,
     resetKey: 'inference-speaking-session',
   });
+
+  useEffect(() => {
+    stopQuestionAudio();
+
+    if (phase !== 'question' || isPaused || !currentQuestion) {
+      return stopQuestionAudio;
+    }
+
+    if (!currentQuestion.audioUrl || completedAudioQuestionId === currentQuestion.id) {
+      return stopQuestionAudio;
+    }
+
+    const { cleanup, player } = playAudioSourceWithCompletion(currentQuestion.audioUrl, {
+      fallbackMs: QUESTION_AUDIO_FALLBACK_MS,
+      onComplete: markQuestionReady,
+      updateInterval: 100,
+      warnLabel: 'inference speaking question audio',
+    });
+    questionAudioCleanupRef.current = cleanup;
+    questionAudioPlayerRef.current = player;
+
+    return stopQuestionAudio;
+  }, [
+    completedAudioQuestionId,
+    currentIndex,
+    currentQuestion,
+    isPaused,
+    markQuestionReady,
+    phase,
+    stopQuestionAudio,
+  ]);
 
   useEffect(() => {
     clearTimer();
@@ -334,7 +412,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       return clearTimer;
     }
 
-    if (phase === 'question') {
+    if (phase === 'question' && isQuestionReady) {
       intervalRef.current = setInterval(() => {
         setSecondsLeft((prevSeconds) => Math.max(prevSeconds - 1, 0));
       }, 1000);
@@ -347,10 +425,10 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
 
     return clearTimer;
-  }, [clearTimer, currentIndex, isPaused, phase]);
+  }, [clearTimer, currentIndex, isPaused, isQuestionReady, phase]);
 
   useEffect(() => {
-    if (!isPaused && phase === 'question' && secondsLeft === 0) {
+    if (!isPaused && isQuestionReady && phase === 'question' && secondsLeft === 0) {
       const timeout = setTimeout(() => {
         clearTimer();
         goToStt(null);
@@ -358,7 +436,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
 
       return () => clearTimeout(timeout);
     }
-  }, [clearTimer, goToStt, isPaused, phase, secondsLeft]);
+  }, [clearTimer, goToStt, isPaused, isQuestionReady, phase, secondsLeft]);
 
   useEffect(() => {
     if (!isPaused && phase === 'stt' && sttSecondsLeft === 0) {
@@ -474,15 +552,20 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   return {
     currentQuestion,
     isPaused,
+    isQuestionReady,
     layoutTimer: {
       question: {
         durationMs: session.questionTimeMs,
-        isRunning: !isPaused && phase === 'question',
+        isRunning: !isPaused && isQuestionReady && phase === 'question',
         resetKey: `${currentIndex}-question`,
       },
       total: {
         durationMs: session.totalTimeLimitMs,
-        isRunning: !isPaused && phase !== 'intro' && phase !== 'done',
+        isRunning:
+          !isPaused &&
+          phase !== 'intro' &&
+          phase !== 'done' &&
+          (phase !== 'question' || isQuestionReady),
         resetKey: 'inference-speaking-session',
       },
     },
@@ -531,14 +614,16 @@ function readBackendInferenceSession(): InferenceSession {
     'answerTimeMs',
     'REASONING_SPEECH.levels[0].payload',
   );
+  const sttTimeMs =
+    optionalNumber(payloadLevels[0].payload, 'sttTimeMs') ?? DEFAULT_STT_TIME_MS;
 
   return {
     questionSeconds: toPositiveSeconds(questionTimeMs),
     questionTimeMs,
     questions,
-    sttSeconds: toPositiveSeconds(DEFAULT_STT_TIME_MS),
-    sttTimeMs: DEFAULT_STT_TIME_MS,
-    totalTimeLimitMs: questions.length * (questionTimeMs + DEFAULT_STT_TIME_MS),
+    sttSeconds: toPositiveSeconds(sttTimeMs),
+    sttTimeMs,
+    totalTimeLimitMs: questions.length * (questionTimeMs + sttTimeMs),
   };
 }
 
@@ -549,6 +634,8 @@ function toInferenceQuestion(
   context: string,
 ): InferenceQuestion {
   const backendQuestion = requireRecord(question, context);
+  const audioUrl = optionalString(backendQuestion, 'audioUrl') ?? '';
+  const contextImageUrl = optionalString(backendQuestion, 'contextImageUrl') ?? '';
   const options = readBackendTextChoiceOptions(
     backendQuestion.options,
     `${context}.options`,
@@ -558,6 +645,11 @@ function toInferenceQuestion(
 
   return {
     answerId: answer.id,
+    audioUrl,
+    contextImage: contextImageUrl
+      ? toImageSource(contextImageUrl, `${context}.contextImageUrl`)
+      : undefined,
+    contextImageUrl,
     id: requireString(backendQuestion, 'questionId', context),
     level: readDifficultyLevel(difficultyLevel),
     options: options.map((option) => ({

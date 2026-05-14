@@ -9,6 +9,7 @@ export type VocabularyOption = {
 
 export type VocabularyQuestion = {
   id: string;
+  audioUrl: string;
   contextImage?: ImageSourcePropType;
   contextImageUrl: string;
   level: 1 | 2 | 3;

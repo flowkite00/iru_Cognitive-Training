@@ -20,7 +20,6 @@ import shadowLevel3Problem from '@/assets/images/shadow/level3/problem.png';
 import {
   getPayloadLevels,
   optionalNumber,
-  optionalString,
   requireArray,
   requireBoolean,
   requireNumber,
@@ -88,7 +87,6 @@ const LOCAL_SHADOW_SAME_SHAPE_INTRO_LEVEL = createLocalShadowIntroLevel({
 export type UseShadowMatchPlayResult = {
   currentLevel: ShadowMatchLevel;
   currentProblemNumber: number;
-  debugDifficultyLevel: ShadowMatchDifficultyLevel | null;
   handleOptionPress: (optionId: ShadowMatchOption['id']) => void;
   introDifficultyLevel: ShadowMatchDifficultyLevel;
   introGuideItems: ShadowIntroGuideItem[];
@@ -100,7 +98,6 @@ export type UseShadowMatchPlayResult = {
   remainingCount: number;
   restart: () => void;
   resumeGame: () => void;
-  selectDebugDifficultyLevel: (difficultyLevel: ShadowMatchDifficultyLevel) => void;
   selectedOptionId: ShadowMatchOption['id'] | null;
   startGame: () => void;
   totalProblemCount: number;
@@ -116,9 +113,7 @@ export type ShadowIntroGuideItem = {
 export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const sequence = useMemo<ShadowMatchLevel[]>(() => readBackendShadowLevels(), []);
   const sessionDifficultyLevel = toShadowMatchDifficultyLevel(sequence[0]?.difficultyLevel) ?? 1;
-  const [debugDifficultyLevel, setDebugDifficultyLevel] =
-    useState<ShadowMatchDifficultyLevel | null>(null);
-  const introDifficultyLevel = debugDifficultyLevel ?? sessionDifficultyLevel;
+  const introDifficultyLevel = sessionDifficultyLevel;
   const totalProblemCount = sequence.length;
   const totalTimeLimitMs = useMemo(
     () => sequence.reduce((sum, level) => sum + level.answerTimeMs, 0),
@@ -345,7 +340,6 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   return {
     currentLevel,
     currentProblemNumber: currentIndex + 1,
-    debugDifficultyLevel,
     handleOptionPress,
     introDifficultyLevel,
     introGuideItems,
@@ -368,7 +362,6 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     remainingCount,
     restart,
     resumeGame,
-    selectDebugDifficultyLevel: setDebugDifficultyLevel,
     selectedOptionId,
     startGame,
     totalProblemCount,
@@ -414,13 +407,6 @@ function toShadowLevel(
 ): ShadowMatchLevel {
   const backendQuestion = requireRecord(question, context);
   const questionId = String(requireNumber(backendQuestion, 'questionId', context));
-  const angleImageUrl =
-    optionalString(backendQuestion, 'angleImageUrl') ??
-    optionalString(backendQuestion, 'angleUrl') ??
-    optionalString(backendQuestion, 'angleURL');
-  const angleImage = angleImageUrl
-    ? toImageSource(angleImageUrl, `${context}.angleImageUrl`)
-    : undefined;
   const options = requireArray(backendQuestion.options, `${context}.options`)
     .map((option, index) => toShadowOption(option, `${context}.options[${index}]`, index))
     .sort((first, second) => first.optionOrder - second.optionOrder);
@@ -434,9 +420,7 @@ function toShadowLevel(
     answerId: answer.id,
     answerTimeMs: Math.max(config.answerTimeMs, MIN_SHADOW_ANSWER_TIME_MS),
     difficultyLevel: config.difficultyLevel,
-    helperImage: angleImage,
-    helperImagePosition: angleImage ? 'side' : undefined,
-    guideText: getShadowGuideText(config.difficultyLevel, Boolean(angleImage)),
+    guideText: getShadowGuideText(config.difficultyLevel, false),
     id: `backend-shadow-${config.levelIndex}-${questionId}`,
     options,
     problemImage: toImageSource(
