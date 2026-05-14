@@ -7,17 +7,27 @@ import com.ssafy.s201.lru.app.domain.game.socialskill.SocialSkillSource;
 import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularySource;
 import com.ssafy.s201.lru.app.exception.AppErrorCode;
 import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository;
+import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.ActiveSessionGameRecord;
+import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.ActiveTrainingSessionRecord;
+import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.ChildRewardProgressRecord;
 import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.SerialChildRecord;
 import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.SerialType;
 import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.SessionGameRecord;
 import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.TemporarySerialRecord;
 import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.TrainingAssignmentItemRecord;
 import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.TrainingAssignmentRecord;
+import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.TrainingSessionRewardEligibilityRecord;
+import com.ssafy.s201.lru.app.infrastructure.repository.AppTrainingSessionRepository.TrainingSessionRewardRecord;
+import com.ssafy.s201.lru.app.presentation.dto.ActiveTrainingGame;
+import com.ssafy.s201.lru.app.presentation.dto.ActiveTrainingSessionResponse;
 import com.ssafy.s201.lru.app.presentation.dto.AssignedTrainingGame;
+import com.ssafy.s201.lru.app.presentation.dto.ChildRewardResponse;
 import com.ssafy.s201.lru.app.presentation.dto.CreateTrainingSessionRequest;
 import com.ssafy.s201.lru.app.presentation.dto.SelectedGame;
 import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionRequest;
 import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionResponse;
+import com.ssafy.s201.lru.app.presentation.dto.TrainingSessionRewardRequest;
+import com.ssafy.s201.lru.app.presentation.dto.TrainingSessionRewardResponse;
 import com.ssafy.s201.lru.app.presentation.dto.ValidateSerialRequest;
 import com.ssafy.s201.lru.app.presentation.dto.ValidateSerialResponse;
 import com.ssafy.s201.lru.global.exception.BusinessException;
@@ -39,6 +49,7 @@ public class AppTrainingSessionService {
 
     private static final String EXECUTION_MODE_HOME = "HOME";
     private static final String EXECUTION_MODE_CENTER = "CENTER";
+    private static final int MAX_REWARD_STAMP_COUNT = 15;
 
     private final AppTrainingSessionRepository repository;
     private final GameDefinitionService gameDefinitionService;
@@ -119,6 +130,188 @@ public class AppTrainingSessionService {
                 reasoningSpeechSources,
                 vocabularySources,
                 socialSkillSources
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public ChildRewardResponse getChildReward(Long childId) {
+        long normalizedChildId = normalizeRequiredId(childId, "childId");
+        ChildRewardProgressRecord progress = repository.findChildRewardProgress(normalizedChildId)
+                .orElseThrow(() -> appException(
+                        HttpStatus.NOT_FOUND,
+                        AppErrorCode.CHILD_NOT_FOUND,
+                        "Child not found",
+                        List.of(normalizedChildId)
+                ));
+
+        return toChildRewardResponse(progress);
+    }
+
+    @Transactional(readOnly = true)
+    public ActiveTrainingSessionResponse getActiveTrainingSession(
+            Long childId,
+            List<ReasoningSpeechSource> reasoningSpeechSources,
+            List<VocabularySource> vocabularySources,
+            List<SocialSkillSource> socialSkillSources
+    ) {
+        long normalizedChildId = normalizeRequiredId(childId, "childId");
+        ActiveTrainingSessionRecord session = repository.findActiveTrainingSession(normalizedChildId)
+                .orElseThrow(() -> appException(
+                        HttpStatus.NOT_FOUND,
+                        AppErrorCode.NO_ACTIVE_TRAINING_ASSIGNMENT,
+                        "No active training session exists",
+                        List.of(normalizedChildId)
+                ));
+
+        List<ActiveSessionGameRecord> sessionGames = repository.findActiveSessionGames(session.trainingSessionId());
+        if (sessionGames.isEmpty()) {
+            throw appException(
+                    HttpStatus.NOT_FOUND,
+                    AppErrorCode.NO_ACTIVE_TRAINING_ASSIGNMENT,
+                    "Active training session has no games",
+                    List.of(session.trainingSessionId())
+            );
+        }
+
+        List<TrainingAssignmentItemRecord> assignmentItems = sessionGames.stream()
+                .map(ActiveSessionGameRecord::toAssignmentItem)
+                .toList();
+        List<TrainingGameAssembler.GameConfigSpec<?>> specs = buildSpecs(
+                assignmentItems,
+                reasoningSpeechSources,
+                vocabularySources,
+                socialSkillSources
+        );
+        List<SelectedGame> selectedGames = trainingGameAssembler.assemble(specs);
+        List<ActiveTrainingGame> games = new ArrayList<>();
+        for (int index = 0; index < selectedGames.size(); index++) {
+            ActiveSessionGameRecord sessionGame = sessionGames.get(index);
+            SelectedGame selectedGame = selectedGames.get(index);
+            games.add(new ActiveTrainingGame(
+                    selectedGame.gameId(),
+                    selectedGame.gameType(),
+                    selectedGame.payload(),
+                    sessionGame.sessionGameId(),
+                    sessionGame.domainId(),
+                    sessionGame.gameOrder(),
+                    normalizeStatus(sessionGame.status())
+            ));
+        }
+
+        List<Long> completedSessionGameIds = sessionGames.stream()
+                .filter(game -> "COMPLETED".equals(normalizeStatus(game.status())))
+                .map(ActiveSessionGameRecord::sessionGameId)
+                .toList();
+        Long nextSessionGameId = sessionGames.stream()
+                .filter(game -> !"COMPLETED".equals(normalizeStatus(game.status())))
+                .map(ActiveSessionGameRecord::sessionGameId)
+                .findFirst()
+                .orElse(null);
+
+        return new ActiveTrainingSessionResponse(
+                "active",
+                games,
+                session.trainingSessionId(),
+                session.childId(),
+                session.trainingAssignmentId(),
+                completedSessionGameIds,
+                nextSessionGameId
+        );
+    }
+
+    @Transactional
+    public TrainingSessionRewardResponse rewardTrainingSession(
+            Long trainingSessionId,
+            TrainingSessionRewardRequest request
+    ) {
+        long normalizedTrainingSessionId = normalizeRequiredId(trainingSessionId, "trainingSessionId");
+        long childId = normalizeRequiredId(request == null ? null : request.childId(), "childId");
+
+        TrainingSessionRewardEligibilityRecord eligibility = repository.findRewardEligibility(
+                normalizedTrainingSessionId,
+                childId
+        ).orElseThrow(() -> appException(
+                HttpStatus.NOT_FOUND,
+                AppErrorCode.NO_ACTIVE_TRAINING_ASSIGNMENT,
+                "Training session not found for child",
+                List.of(normalizedTrainingSessionId, childId)
+        ));
+
+        if (!eligibility.isCompleted()) {
+            throw appException(
+                    HttpStatus.CONFLICT,
+                    AppErrorCode.TRAINING_SESSION_ALREADY_EXISTS,
+                    "Training session is not completed",
+                    List.of(normalizedTrainingSessionId, childId)
+            );
+        }
+        if (!eligibility.hasAllGamesCompleted()) {
+            throw appException(
+                    HttpStatus.CONFLICT,
+                    AppErrorCode.INVALID_GAME_RESULT_PAYLOAD,
+                    "Training session games are not all completed",
+                    List.of(
+                            normalizedTrainingSessionId,
+                            eligibility.gameCount(),
+                            eligibility.completedGameCount()
+                    )
+            );
+        }
+
+        Optional<TrainingSessionRewardRecord> existingReward = repository.findRewardByTrainingSession(
+                normalizedTrainingSessionId
+        );
+        if (existingReward.isPresent()) {
+            return toAlreadyRewardedResponse(existingReward.get());
+        }
+
+        ChildRewardProgressRecord lockedProgress = repository.lockChildRewardProgress(childId)
+                .orElseThrow(() -> appException(
+                        HttpStatus.NOT_FOUND,
+                        AppErrorCode.CHILD_NOT_FOUND,
+                        "Child not found",
+                        List.of(childId)
+                ));
+
+        existingReward = repository.findRewardByTrainingSession(normalizedTrainingSessionId);
+        if (existingReward.isPresent()) {
+            return toAlreadyRewardedResponse(existingReward.get());
+        }
+
+        int stampCountBefore = clampStampCount(lockedProgress.stampCount());
+        int stampCountAfter = Math.min(stampCountBefore + 1, MAX_REWARD_STAMP_COUNT);
+        boolean cycleCompleted = stampCountAfter >= MAX_REWARD_STAMP_COUNT;
+
+        boolean inserted = repository.insertTrainingSessionReward(
+                normalizedTrainingSessionId,
+                childId,
+                stampCountBefore,
+                stampCountAfter,
+                MAX_REWARD_STAMP_COUNT,
+                cycleCompleted
+        );
+        if (!inserted) {
+            return repository.findRewardByTrainingSession(normalizedTrainingSessionId)
+                    .map(this::toAlreadyRewardedResponse)
+                    .orElseThrow(() -> new IllegalStateException("Failed to resolve training session reward"));
+        }
+
+        repository.updateChildRewardProgress(
+                childId,
+                stampCountAfter,
+                cycleCompleted,
+                normalizedTrainingSessionId
+        );
+
+        return new TrainingSessionRewardResponse(
+                childId,
+                normalizedTrainingSessionId,
+                stampCountBefore,
+                stampCountAfter,
+                MAX_REWARD_STAMP_COUNT,
+                true,
+                false,
+                cycleCompleted
         );
     }
 
@@ -212,6 +405,8 @@ public class AppTrainingSessionService {
             );
         }
 
+        repository.resetCompletedRewardCycleIfNeeded(assignment.childId());
+
         List<TrainingGameAssembler.GameConfigSpec<?>> specs = buildSpecs(
                 assignmentItems,
                 reasoningSpeechSources,
@@ -289,6 +484,41 @@ public class AppTrainingSessionService {
                 vocabularySources,
                 socialSkillSources
         );
+    }
+
+    private ChildRewardResponse toChildRewardResponse(ChildRewardProgressRecord progress) {
+        return new ChildRewardResponse(
+                "ok",
+                progress.childId(),
+                clampStampCount(progress.stampCount()),
+                MAX_REWARD_STAMP_COUNT,
+                Boolean.TRUE.equals(progress.cycleCompleted()),
+                progress.lastRewardedTrainingSessionId()
+        );
+    }
+
+    private TrainingSessionRewardResponse toAlreadyRewardedResponse(TrainingSessionRewardRecord reward) {
+        return new TrainingSessionRewardResponse(
+                reward.childId(),
+                reward.trainingSessionId(),
+                reward.stampCountAfter(),
+                reward.stampCountAfter(),
+                reward.maxStampCount(),
+                false,
+                true,
+                Boolean.TRUE.equals(reward.cycleCompleted())
+        );
+    }
+
+    private int clampStampCount(Integer stampCount) {
+        if (stampCount == null) {
+            return 0;
+        }
+        return Math.max(0, Math.min(stampCount, MAX_REWARD_STAMP_COUNT));
+    }
+
+    private String normalizeStatus(String status) {
+        return status == null ? null : status.toUpperCase(Locale.ROOT);
     }
 
     private List<AssignedTrainingGame> toAssignedGames(List<TrainingAssignmentItemRecord> assignmentItems) {

@@ -3,6 +3,8 @@ package com.ssafy.s201.lru.counselor.infrastructure;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.AttentionSummaryRecord;
 import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.GameMetricRecord;
 import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.SessionRecord;
@@ -44,16 +46,16 @@ public class AiLlmReportClient {
     public AiLlmReportClient(
             ObjectMapper objectMapper,
             @Value("${ai.llm.enabled:false}") boolean enabled,
-            @Value("${ai.llm.base-url:http://localhost:8000/v1}") String baseUrl,
+            @Value("${ai.llm.base-url:http://54.180.105.199:8000/v1}") String baseUrl,
             @Value("${ai.llm.api-key:}") String apiKey,
             @Value("${ai.llm.model:Qwen/Qwen3-4B-AWQ}") String model,
             @Value("${ai.llm.timeout-seconds:8}") long timeoutSeconds,
             @Value("${ai.llm.temperature:0.2}") double temperature,
             @Value("${ai.llm.max-tokens:900}") int maxTokens
     ) {
-        this.objectMapper = objectMapper;
+        this.objectMapper = llmObjectMapper(objectMapper);
         this.enabled = enabled;
-        this.baseUrl = baseUrl;
+        this.baseUrl = normalizeBaseUrl(baseUrl);
         this.apiKey = apiKey;
         this.model = model;
         this.timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
@@ -99,10 +101,7 @@ public class AiLlmReportClient {
                 requestBuilder.header("Authorization", "Bearer " + apiKey);
             }
 
-            HttpResponse<String> response = httpClient.send(
-                    requestBuilder.build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
+            HttpResponse<String> response = sendRequest(requestBuilder.build());
 
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("LLM report request failed. status={}, body={}", response.statusCode(), truncate(response.body()));
@@ -139,11 +138,76 @@ public class AiLlmReportClient {
         body.put("model", model);
         body.put("temperature", temperature);
         body.put("max_tokens", maxTokens);
+        body.put("response_format", Map.of("type", "json_object"));
         body.put("messages", List.of(
-                Map.of("role", "system", "content", systemPrompt()),
-                Map.of("role", "user", "content", userPrompt(payload))
+                Map.of("role", "system", "content", strictReportSystemPrompt()),
+                Map.of("role", "user", "content", strictReportUserPrompt(payload))
         ));
         return objectMapper.writeValueAsString(body);
+    }
+
+    private String strictReportSystemPrompt() {
+        return """
+                /no_think
+                You are an assistant that summarizes child training results for counselors.
+                Write Korean text inside a single JSON object only.
+                Do not include markdown, code fences, explanations, or thinking text.
+                Do not diagnose medical conditions or invent facts.
+                Use only the provided metrics and evidence.
+                Required JSON schema:
+                {
+                  "overallSummary": "one short Korean paragraph",
+                  "strengths": [{"title": "...", "detail": "...", "evidence": "..."}],
+                  "repeatedMistakes": [{"title": "...", "detail": "...", "evidence": "..."}],
+                  "nextSessionSuggestion": [{"title": "...", "detail": "...", "evidence": "..."}],
+                  "cautions": [{"title": "...", "detail": "...", "evidence": "..."}],
+                  "facts": ["observed evidence from input"]
+                }
+                """;
+    }
+
+    private String strictReportUserPrompt(Map<String, Object> payload) throws JsonProcessingException {
+        return """
+                Create a counselor support report from this JSON.
+                Each array must contain 1 or 2 items.
+                Keep every field concise.
+                Evidence fields must quote actual numbers or observed facts.
+                Return JSON only.
+
+                Input JSON:
+                %s
+                """.formatted(objectMapper.writeValueAsString(payload));
+    }
+
+    private String reportSystemPrompt() {
+        return """
+                당신은 아동 훈련 결과를 상담사가 이해하기 쉽게 요약하는 보조 AI입니다.
+                의료적 진단, 장애 추정, 확정적 평가는 하지 않습니다.
+                입력으로 제공된 수치와 관찰 근거만 사용하고, 없는 사실을 만들지 않습니다.
+                한국어로 짧고 구체적으로 작성합니다.
+                반드시 JSON 객체 하나만 반환합니다.
+                반환 스키마:
+                {
+                  "overallSummary": "한 문단 요약",
+                  "strengths": [{"title": "...", "detail": "...", "evidence": "..."}],
+                  "repeatedMistakes": [{"title": "...", "detail": "...", "evidence": "..."}],
+                  "nextSessionSuggestion": [{"title": "...", "detail": "...", "evidence": "..."}],
+                  "cautions": [{"title": "...", "detail": "...", "evidence": "..."}],
+                  "facts": ["입력에서 확인한 근거"]
+                }
+                """;
+    }
+
+    private String reportUserPrompt(Map<String, Object> payload) throws JsonProcessingException {
+        return """
+                아래 JSON 데이터를 보고 상담 보조 리포트를 만드세요.
+                각 배열은 1~2개 항목만 작성하세요.
+                evidence에는 실제 수치나 관찰 근거를 짧게 넣으세요.
+                주의집중 신뢰도가 낮으면 해석 주의 문구를 cautions에 포함하세요.
+
+                입력 데이터:
+                %s
+                """.formatted(objectMapper.writeValueAsString(payload));
     }
 
     private String systemPrompt() {
@@ -177,6 +241,13 @@ public class AiLlmReportClient {
                 """.formatted(objectMapper.writeValueAsString(payload));
     }
 
+    private ObjectMapper llmObjectMapper(ObjectMapper objectMapper) {
+        return objectMapper.copy()
+                .registerModule(new JavaTimeModule())
+                .findAndRegisterModules()
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    }
+
     private String extractMessageContent(String responseBody) throws JsonProcessingException {
         JsonNode root = objectMapper.readTree(responseBody);
         JsonNode content = root.path("choices").path(0).path("message").path("content");
@@ -186,11 +257,27 @@ public class AiLlmReportClient {
         return content.asText();
     }
 
+    private HttpResponse<String> sendRequest(HttpRequest request) throws IOException, InterruptedException {
+        try {
+            return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException exception) {
+            log.debug("LLM report request transport failed once. Retrying.", exception);
+            return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
     private AiSessionReportResponse parseReportContent(
             String content,
             List<String> fallbackFacts
     ) throws JsonProcessingException {
-        JsonNode root = objectMapper.readTree(extractJsonObject(content));
+        String jsonContent;
+        try {
+            jsonContent = extractJsonObject(content);
+        } catch (IllegalArgumentException exception) {
+            log.warn("LLM report content did not contain JSON. content={}", truncate(content));
+            throw exception;
+        }
+        JsonNode root = objectMapper.readTree(jsonContent);
         String overallSummary = text(root, "overallSummary");
         if (!hasText(overallSummary)) {
             throw new IllegalArgumentException("LLM report overallSummary is empty.");
@@ -214,7 +301,9 @@ public class AiLlmReportClient {
                 repeatedMistakes,
                 nextSessionSuggestion,
                 cautions,
-                strings(root.path("facts"), fallbackFacts)
+                strings(root.path("facts"), fallbackFacts),
+                "live_llm",
+                List.of()
         );
     }
 
@@ -307,6 +396,20 @@ public class AiLlmReportClient {
     private String chatCompletionsUrl() {
         String normalized = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         return normalized + "/chat/completions";
+    }
+
+    private String normalizeBaseUrl(String value) {
+        if (value == null) {
+            return "";
+        }
+        String normalized = value.trim();
+        if (normalized.isBlank()) {
+            return "";
+        }
+        if (!normalized.startsWith("http://") && !normalized.startsWith("https://")) {
+            return "http://" + normalized;
+        }
+        return normalized;
     }
 
     private String truncate(String value) {

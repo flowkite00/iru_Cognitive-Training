@@ -10,6 +10,7 @@ import com.ssafy.s201.lru.app.presentation.dto.SelectedGame;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1ChildRepository;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository;
+import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository.V1SessionCompletionRecord;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository.V1SessionGameRecord;
 import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1CompleteTrainingSessionRequest;
 import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1CompleteTrainingSessionResponse;
@@ -29,6 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class V1TrainingSessionService {
@@ -125,22 +127,40 @@ public class V1TrainingSessionService {
         return new V1TrainingSessionResponse("started", trainingSessionId, childId, sessionNo, games);
     }
 
+    @Transactional
     public V1CompleteTrainingSessionResponse completeSession(
             Long trainingSessionId,
             V1CompleteTrainingSessionRequest request
     ) {
         long validTrainingSessionId = validateTrainingSessionId(trainingSessionId);
         Integer totalDurationSeconds = validateTotalDurationSeconds(request);
+
+        V1SessionCompletionRecord completionRecord = v1TrainingSessionRepository.findSessionCompletionRecord(
+                validTrainingSessionId
+        ).orElseThrow(() -> new BusinessException(
+                HttpStatus.NOT_FOUND,
+                "V1_TRAINING_SESSION_NOT_FOUND",
+                "trainingSessionId does not exist",
+                List.of(validTrainingSessionId)
+        ));
+
+        if (completionRecord.isCompleted()) {
+            return new V1CompleteTrainingSessionResponse(
+                    "completed",
+                    validTrainingSessionId,
+                    totalDurationSeconds
+            );
+        }
+
         int updatedCount = v1TrainingSessionRepository.completeTrainingSession(
                 validTrainingSessionId,
                 totalDurationSeconds
         );
         if (updatedCount == 0) {
-            throw new BusinessException(
-                    HttpStatus.NOT_FOUND,
-                    "V1_TRAINING_SESSION_NOT_FOUND",
-                    "trainingSessionId does not exist",
-                    List.of(validTrainingSessionId)
+            return new V1CompleteTrainingSessionResponse(
+                    "completed",
+                    validTrainingSessionId,
+                    totalDurationSeconds
             );
         }
         try {

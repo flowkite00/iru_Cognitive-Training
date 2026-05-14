@@ -3,11 +3,14 @@ import type {
   AgeAuthResult,
   BackendGameType,
   ChildCreationResponse,
+  ChildRewardResponse,
   GameProblemResult,
   GameResultsSaveResponse,
   TrainingSessionCompleteResponse,
   TrainingSessionNo,
+  TrainingSessionRewardResponse,
   TrainingSessionStartResponse,
+  ValidateSerialResponse,
 } from './types';
 
 const MIN_SESSION_AGE = 6;
@@ -52,6 +55,26 @@ type ApiErrorResponse = {
 
 type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
 
+type AppSelectedGameResponse = {
+  domainId: number;
+  gameId: number;
+  gameOrder: number;
+  gameType: BackendGameType;
+  payload: unknown;
+  sessionGameId: number;
+  sessionGameStatus?: string | null;
+};
+
+type AppTrainingSessionStartResponse = {
+  childId: number;
+  completedSessionGameIds?: number[];
+  games: AppSelectedGameResponse[];
+  nextSessionGameId?: number | null;
+  status: string;
+  trainingAssignmentId: number;
+  trainingSessionId: number;
+};
+
 export class ApiRequestError extends Error {
   constructor(
     message: string,
@@ -90,6 +113,10 @@ export function sanitizeAgeInput(ageInput: string) {
   return ageInput.replace(/\D/g, '').slice(0, 2);
 }
 
+export function sanitizeSerialInput(serialInput: string) {
+  return serialInput.replace(/\s/g, '').toUpperCase().slice(0, 32);
+}
+
 export async function createChild(
   age: number,
   affiliation?: string | null,
@@ -102,6 +129,140 @@ export async function createChild(
   assertNumber(data.childId, 'childId');
   assertNumber(data.age, 'age');
   return data;
+}
+
+export async function validateSerialCode(serialCode: string): Promise<ValidateSerialResponse> {
+  const data = await postAppJson<ValidateSerialResponse>('/training-sessions/validate-serial', {
+    serialCode,
+  });
+  assertNumber(data.childId, 'childId');
+  assertNumber(data.trainingAssignmentId, 'trainingAssignmentId');
+  if (!Array.isArray(data.games)) {
+    throw new Error('validate serial response is missing games');
+  }
+  data.games.forEach((game, index) => {
+    assertNumber(game.gameId, `games[${index}].gameId`);
+    assertNumber(game.gameOrder, `games[${index}].gameOrder`);
+    assertNumber(game.difficultyLevel, `games[${index}].difficultyLevel`);
+    if (!BACKEND_GAME_TYPES.has(game.gameType)) {
+      throw new Error(`validate serial response has an invalid games[${index}].gameType`);
+    }
+  });
+  return data;
+}
+
+export async function getChildReward(childId: number): Promise<ChildRewardResponse> {
+  const data = await getAppJson<ChildRewardResponse>(`/children/${childId}/reward-progress`);
+  assertNumber(data.childId, 'childId');
+  assertNumber(data.stampCount, 'stampCount');
+  assertNumber(data.maxStampCount, 'maxStampCount');
+  return data;
+}
+
+export async function rewardTrainingSession({
+  childId,
+  trainingSessionId,
+}: {
+  childId: number;
+  trainingSessionId: number;
+}): Promise<TrainingSessionRewardResponse> {
+  const data = await postAppJson<TrainingSessionRewardResponse>(
+    `/training-sessions/${trainingSessionId}/reward`,
+    { childId },
+  );
+  assertNumber(data.childId, 'childId');
+  assertNumber(data.trainingSessionId, 'trainingSessionId');
+  assertNumber(data.stampCountBefore, 'stampCountBefore');
+  assertNumber(data.stampCountAfter, 'stampCountAfter');
+  assertNumber(data.maxStampCount, 'maxStampCount');
+  return data;
+}
+
+export async function createAssignedTrainingSession({
+  childId,
+  trainingAssignmentId,
+}: {
+  childId: number;
+  trainingAssignmentId: number;
+}): Promise<TrainingSessionStartResponse> {
+  const data = await postAppJson<AppTrainingSessionStartResponse>('/training-sessions', {
+    childId,
+    trainingAssignmentId,
+  });
+  return toTrainingSessionStartResponse(data);
+}
+
+export async function getActiveTrainingSession(
+  childId: number,
+): Promise<TrainingSessionStartResponse | null> {
+  try {
+    const data = await getAppJson<AppTrainingSessionStartResponse>(
+      `/children/${childId}/training-sessions/active`,
+    );
+    return toTrainingSessionStartResponse(data);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+function toTrainingSessionStartResponse(
+  data: AppTrainingSessionStartResponse,
+): TrainingSessionStartResponse {
+  assertNumber(data.trainingSessionId, 'trainingSessionId');
+  assertNumber(data.childId, 'childId');
+  assertNumber(data.trainingAssignmentId, 'trainingAssignmentId');
+  if (!Array.isArray(data.games)) {
+    throw new Error('training session response is missing games');
+  }
+  if (
+    data.completedSessionGameIds != null &&
+    !Array.isArray(data.completedSessionGameIds)
+  ) {
+    throw new Error('training session response has invalid completedSessionGameIds');
+  }
+
+  return {
+    childId: data.childId,
+    completedSessionGameIds: data.completedSessionGameIds?.filter(
+      (sessionGameId): sessionGameId is number =>
+        typeof sessionGameId === 'number' && Number.isFinite(sessionGameId),
+    ),
+    games: data.games.map((game, index) => {
+      assertNumber(game.sessionGameId, `games[${index}].sessionGameId`);
+      assertNumber(game.domainId, `games[${index}].domainId`);
+      assertNumber(game.gameId, `games[${index}].gameId`);
+      assertNumber(game.gameOrder, `games[${index}].gameOrder`);
+      if (!BACKEND_GAME_TYPES.has(game.gameType)) {
+        throw new Error(`training session response has an invalid games[${index}].gameType`);
+      }
+
+      return {
+        domainId: game.domainId,
+        gameId: game.gameId,
+        gameOrder: game.gameOrder,
+        gameType: game.gameType,
+        levels: [
+          {
+            difficultyLevel: 0,
+            payload: game.payload,
+            problemCount: 0,
+          },
+        ],
+        sessionGameId: game.sessionGameId,
+      };
+    }),
+    nextSessionGameId:
+      typeof data.nextSessionGameId === 'number' && Number.isFinite(data.nextSessionGameId)
+        ? data.nextSessionGameId
+        : null,
+    sessionNo: 1,
+    status: data.status,
+    trainingAssignmentId: data.trainingAssignmentId,
+    trainingSessionId: data.trainingSessionId,
+  };
 }
 
 export async function startTrainingSession(
@@ -187,6 +348,20 @@ function parseAge(ageInput: string) {
 
 async function postJson<T>(path: string, body: object): Promise<T> {
   const url = `${API_BASE_URL}${API_VERSION_PATH}${normalizeApiPath(path)}`;
+  return postJsonToUrl<T>(url, body);
+}
+
+async function postAppJson<T>(path: string, body: object): Promise<T> {
+  const url = `${API_BASE_URL}/app${normalizeApiPath(path)}`;
+  return postJsonToUrl<T>(url, body);
+}
+
+async function getAppJson<T>(path: string): Promise<T> {
+  const url = `${API_BASE_URL}/app${normalizeApiPath(path)}`;
+  return fetchJsonToUrl<T>(url);
+}
+
+async function postJsonToUrl<T>(url: string, body: object): Promise<T> {
   let response: Response;
 
   try {
@@ -202,7 +377,6 @@ async function postJson<T>(path: string, body: object): Promise<T> {
       baseUrl: API_BASE_URL,
       error,
       requestBody: body,
-      versionPath: API_VERSION_PATH,
       url,
     });
     throw error;
@@ -220,6 +394,51 @@ async function postJson<T>(path: string, body: object): Promise<T> {
       JSON.stringify(
         {
           requestBody: body,
+          responseBody: payload ?? responseText,
+          status: response.status,
+          url,
+        },
+        null,
+        2,
+      ),
+    );
+    throw new ApiRequestError(
+      errorMessage || `API request failed: ${response.status}`,
+      errorCode,
+      response.status,
+    );
+  }
+
+  return payload.data;
+}
+
+async function fetchJsonToUrl<T>(url: string): Promise<T> {
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+    });
+  } catch (error) {
+    console.error('[student-app api] request error', {
+      baseUrl: API_BASE_URL,
+      error,
+      url,
+    });
+    throw error;
+  }
+
+  const responseText = await response.text().catch(() => '');
+  const payload = parseApiResponse<T>(responseText);
+
+  if (!response.ok || !payload || payload.success === false) {
+    const errorCode = payload && payload.success === false ? payload.error?.code ?? null : null;
+    const errorMessage =
+      payload && payload.success === false ? payload.error?.message || payload.error?.code : null;
+    console.error(
+      '[student-app api] request failed',
+      JSON.stringify(
+        {
           responseBody: payload ?? responseText,
           status: response.status,
           url,

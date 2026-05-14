@@ -6,7 +6,18 @@ import { Pressable, Text, View } from 'react-native';
 
 import backgroundImage from '@/assets/images/background2.png';
 import standImage from '@/assets/images/reward/stand.png';
-import { getTrainingFlowState } from '@/src/features/session-flow/model/store';
+import {
+  createAssignedTrainingSession,
+  getActiveTrainingSession,
+  getChildReward,
+  rewardTrainingSession,
+} from '@/src/features/session-flow/api';
+import { preloadAssignedTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
+import {
+  getAgeSession,
+  getTrainingFlowState,
+  saveLearningSessionSelection,
+} from '@/src/features/session-flow/model/store';
 import {
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,
@@ -17,9 +28,9 @@ import { styles } from './RewardMapScreen.styles';
 import { TreasureMap } from './TreasureMap';
 import {
   MAX_REWARD_STAMP_COUNT,
-  addRewardStampForTrainingSession,
   getRewardStampCount,
   resetCompletedRewardProgress,
+  saveRewardStampCount,
 } from '../model/rewardProgress';
 
 const NEXT_ROUTE = '/face-check' as Href;
@@ -41,6 +52,38 @@ export function RewardMapScreen() {
     isStampMode ? getRewardStampCount() : resetCompletedRewardProgress().stampCount
   ));
   const [highlightedStampId, setHighlightedStampId] = useState<number | null>(null);
+  const [isStartingTraining, setIsStartingTraining] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isStampMode) {
+      return undefined;
+    }
+
+    const childId = getAgeSession()?.childId;
+
+    if (childId == null || !Number.isFinite(childId)) {
+      return undefined;
+    }
+
+    let isCancelled = false;
+
+    getChildReward(childId)
+      .then((reward) => {
+        if (isCancelled) {
+          return;
+        }
+
+        setStampCount(saveRewardStampCount(reward.stampCount));
+      })
+      .catch((error) => {
+        console.warn('[student-app] failed to sync reward stamp count', error);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [isStampMode]);
 
   useEffect(() => {
     if (!isStampMode || hasHandledStampRewardRef.current) {
@@ -50,24 +93,55 @@ export function RewardMapScreen() {
     hasHandledStampRewardRef.current = true;
 
     const trainingSessionId = getTrainingFlowState()?.trainingSessionId;
-    const rewardResult = addRewardStampForTrainingSession(trainingSessionId);
+    const childId = getAgeSession()?.childId;
 
-    if (!rewardResult.awarded || rewardResult.stampCount <= rewardResult.previousStampCount) {
+    if (
+      trainingSessionId == null ||
+      !Number.isFinite(trainingSessionId) ||
+      childId == null ||
+      !Number.isFinite(childId)
+    ) {
       return undefined;
     }
 
-    const stampTimer = setTimeout(() => {
-      setStampCount(rewardResult.stampCount);
-      setHighlightedStampId(rewardResult.stampCount);
-    }, 900);
+    let isCancelled = false;
+    let stampTimer: ReturnType<typeof setTimeout> | null = null;
+    let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const highlightTimer = setTimeout(() => {
-      setHighlightedStampId(null);
-    }, 1800);
+    rewardTrainingSession({ childId, trainingSessionId })
+      .then((reward) => {
+        if (isCancelled) {
+          return;
+        }
+
+        setStampCount(saveRewardStampCount(reward.stampCountBefore));
+
+        if (!reward.earnedThisSession || reward.stampCountAfter <= reward.stampCountBefore) {
+          setStampCount(saveRewardStampCount(reward.stampCountAfter));
+          return;
+        }
+
+        stampTimer = setTimeout(() => {
+          setStampCount(saveRewardStampCount(reward.stampCountAfter));
+          setHighlightedStampId(reward.stampCountAfter);
+        }, 900);
+
+        highlightTimer = setTimeout(() => {
+          setHighlightedStampId(null);
+        }, 1800);
+      })
+      .catch((error) => {
+        console.warn('[student-app] failed to grant reward stamp', error);
+      });
 
     return () => {
-      clearTimeout(stampTimer);
-      clearTimeout(highlightTimer);
+      isCancelled = true;
+      if (stampTimer) {
+        clearTimeout(stampTimer);
+      }
+      if (highlightTimer) {
+        clearTimeout(highlightTimer);
+      }
     };
   }, [isStampMode]);
 
@@ -83,8 +157,47 @@ export function RewardMapScreen() {
       : SCREEN_TEXT.stampButton
     : SCREEN_TEXT.previewButton;
 
-  const handleStartPress = () => {
-    router.replace(isStampMode ? COMPLETE_ROUTE : NEXT_ROUTE);
+  const handleStartPress = async () => {
+    if (isStampMode) {
+      router.replace(COMPLETE_ROUTE);
+      return;
+    }
+
+    if (isStartingTraining) {
+      return;
+    }
+
+    const existingTrainingFlow = getTrainingFlowState();
+
+    if (existingTrainingFlow && !existingTrainingFlow.completedAt) {
+      router.replace(NEXT_ROUTE);
+      return;
+    }
+
+    const ageSession = getAgeSession();
+
+    if (!ageSession?.childId || !ageSession.trainingAssignmentId) {
+      setErrorMessage('훈련 정보를 다시 확인해 주세요.');
+      return;
+    }
+
+    setErrorMessage(null);
+    setIsStartingTraining(true);
+    try {
+      const activeSession = await getActiveTrainingSession(ageSession.childId);
+      const backendSession = activeSession ?? await createAssignedTrainingSession({
+        childId: ageSession.childId,
+        trainingAssignmentId: ageSession.trainingAssignmentId,
+      });
+      saveLearningSessionSelection('A', backendSession);
+      void preloadAssignedTrainingGameAssets(backendSession.games);
+      router.replace(NEXT_ROUTE);
+    } catch (error) {
+      console.warn('[student-app] failed to create training session', error);
+      setErrorMessage('놀이를 시작하지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      setIsStartingTraining(false);
+    }
   };
 
   return (
@@ -128,14 +241,22 @@ export function RewardMapScreen() {
         <Pressable
           accessibilityLabel={buttonText}
           accessibilityRole="button"
+          accessibilityState={{ disabled: isStartingTraining }}
+          disabled={isStartingTraining}
           onPress={handleStartPress}
           style={({ pressed }) => [
             styles.startButton,
-            pressed && styles.startButtonPressed,
+            isStartingTraining && styles.startButtonDisabled,
+            pressed && !isStartingTraining && styles.startButtonPressed,
           ]}
         >
-          <Text style={styles.startButtonText}>{buttonText}</Text>
+          <Text style={styles.startButtonText}>
+            {isStartingTraining ? '준비 중...' : buttonText}
+          </Text>
         </Pressable>
+        <Text style={[styles.feedbackText, !errorMessage && styles.feedbackTextHidden]}>
+          {errorMessage ?? ' '}
+        </Text>
       </ResponsiveStage>
     </View>
   );

@@ -20,7 +20,7 @@ import squirrelImage from '@/assets/images/start/squirrel.png';
 import { ONBOARDING_STAGE_HEIGHT, ONBOARDING_STAGE_WIDTH, ResponsiveStage } from '@/src/shared/ui';
 
 import { styles } from './AgeEntryScreen.styles';
-import { authenticateAge, createChild, sanitizeAgeInput } from '../api';
+import { sanitizeSerialInput, validateSerialCode } from '../api';
 import { saveAgeSession } from '../model/store';
 
 const POST_LOGIN_ROUTE = '/session' as Href;
@@ -48,7 +48,7 @@ export function AgeEntryScreen() {
   );
 
   const handleSerialChange = (value: string) => {
-    setSerialInput(sanitizeAgeInput(value));
+    setSerialInput(sanitizeSerialInput(value));
     setErrorMessage(null);
   };
 
@@ -58,21 +58,25 @@ export function AgeEntryScreen() {
       return;
     }
 
-    const result = authenticateAge(serialInput);
-
-    if (!result.ok) {
-      setErrorMessage(SCREEN_TEXT.errorInvalidSerial);
+    const serialCode = serialInput.trim();
+    if (!serialCode) {
+      setErrorMessage(SCREEN_TEXT.errorMissingSerial);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const child = await createChild(result.session.age, null);
+      const validatedSerial = await validateSerialCode(serialCode);
       saveAgeSession({
         affiliation: null,
-        age: child.age,
-        childId: child.childId,
-        verifiedAt: result.session.verifiedAt,
+        age: 0,
+        childId: validatedSerial.childId,
+        dueAt: validatedSerial.dueAt,
+        executionMode: validatedSerial.executionMode,
+        serialCode,
+        serialType: validatedSerial.serialType,
+        trainingAssignmentId: validatedSerial.trainingAssignmentId,
+        verifiedAt: Date.now(),
       });
       router.replace(POST_LOGIN_ROUTE);
     } catch {
@@ -130,9 +134,11 @@ export function AgeEntryScreen() {
                   ) : null}
                   <TextInput
                     accessibilityLabel={SCREEN_TEXT.accessibilitySerial}
-                    inputMode="numeric"
-                    keyboardType="number-pad"
-                    maxLength={2}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    inputMode="text"
+                    keyboardType="default"
+                    maxLength={32}
                     onBlur={() => setIsSerialInputFocused(false)}
                     onChangeText={handleSerialChange}
                     onFocus={() => setIsSerialInputFocused(true)}

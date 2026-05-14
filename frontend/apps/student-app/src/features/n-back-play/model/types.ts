@@ -9,6 +9,7 @@ export type NBackTrial = {
   assetId: number;
   assetIndex: number;
   isTarget: boolean;
+  scored: boolean;
 };
 
 export type NBackSession = {
@@ -36,4 +37,3 @@ export type NBackTrialResult = {
   reaction_time_ms: number | null;
   outcome: NBackTrialOutcome;
 };
-
