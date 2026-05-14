@@ -22,11 +22,10 @@ import {
 } from '../model/store';
 
 const COMPLETE_TEXT = {
-  description: '오늘 모든 게임을 마쳤어요.',
   backToStart: '처음으로',
   description: '오늘의 네 가지 게임을 모두 마쳤어요.',
   retryAttentionUpload: '다시 저장',
-  sessionSelect: '세션 선택으로',
+  sessionSelect: '스탬프판으로',
   title: '정말 멋져요!',
   uploadFailed: '주의력 결과 저장에 실패했어요.',
   uploadRetryGuide: '네트워크를 확인한 뒤 다시 저장해 주세요.',
@@ -199,7 +198,7 @@ export function CompleteScreen() {
 
   const handleSessionSelectPress = () => {
     clearLearningSessionSelection();
-    router.replace('/session');
+    router.replace('/reward');
   };
 
   return (
@@ -430,7 +429,7 @@ export function CompleteScreen() {
                 source={rightArrowImage}
                 style={styles.arrowButtonImage}
               />
-              <Text style={styles.arrowButtonLabel}>세션</Text>
+              <Text style={styles.arrowButtonLabel}>스탬프</Text>
             </Pressable>
           </View>
         </View>

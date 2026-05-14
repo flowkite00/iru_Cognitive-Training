@@ -170,20 +170,20 @@ export const styles = StyleSheet.create({
     resizeMode: 'contain',
   },
   squirrelImage: {
-    height: 252,
+    height: 280,
     marginBottom: 34,
-    transform: [{ translateX: -96 }],
-    width: 226,
+    transform: [{ translateX: -130 }],
+    width: 251,
   },
   soccerBallImage: {
-    height: 98,
+    height: 110,
     marginBottom: 18,
     transform: [{ translateX: -46 }],
-    width: 98,
+    width: 110,
   },
   rabbitImage: {
-    height: 270,
-    width: 242,
+    height: 300,
+    width: 269,
   },
   picnicImage: {
     bottom: 0,
