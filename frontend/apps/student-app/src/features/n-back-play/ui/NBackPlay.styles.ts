@@ -336,7 +336,7 @@ export const styles = StyleSheet.create({
     minHeight: 560,
     minWidth: 620,
     position: 'absolute',
-    top: 70,
+    top: 45,
   },
   snackPressed: {
     opacity: 1,

@@ -66,6 +66,7 @@ function NBackGameContent() {
       isAreaComplete={nBackState.isSessionComplete}
       isPauseBackdropActive={nBackState.isPaused}
       onPausePress={nBackState.pauseGame}
+      onResumePress={nBackState.resumeGame}
       pauseAccessibilityLabel="n-back pause game"
       questionTimer={nBackState.layoutTimer.question}
       remainingQuestionCount={nBackState.remainingQuestionCount}
@@ -81,7 +82,11 @@ function NBackGameContent() {
           contentFit="cover"
           priority="high"
           source={nBackState.backgroundImage}
-          style={{ height: '100%', width: '100%' }}
+          style={{
+            height: '110%',
+            transform: [{ translateY: -70 }],
+            width: '100%',
+          }}
           transition={0}
         />
       }
