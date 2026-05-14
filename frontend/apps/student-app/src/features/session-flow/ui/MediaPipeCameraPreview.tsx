@@ -102,6 +102,7 @@ type MediaPipeCameraPreviewProps = {
 
 export type CameraPreviewRotationDegrees = 0 | 90 | 180 | 270;
 
+const ENABLE_FACE_DEBUG_LOGS = false;
 const RECOGNITION_CONFIDENCE_THRESHOLD = 0.65;
 const CALIBRATION_MIN_ACCEPTED_SAMPLES = 45;
 const RECOGNITION_TARGET_FPS = 12;
@@ -619,6 +620,7 @@ export function MediaPipeCameraPreview({
       }
 
       if (
+        ENABLE_FACE_DEBUG_LOGS &&
         result.pluginStatus !== 'ok' &&
         result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000
       ) {
@@ -733,7 +735,10 @@ export function MediaPipeCameraPreview({
           attentionCalibrationRef.current.acceptedSamples > previousAcceptedSamples;
       }
 
-      if (result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000) {
+      if (
+        ENABLE_FACE_DEBUG_LOGS &&
+        result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000
+      ) {
         console.warn('[student-app face-debug]', {
           acceptedSamples: attentionCalibrationRef.current.acceptedSamples,
           avgEAR,

@@ -142,7 +142,6 @@ export async function validateSerialCode(serialCode: string): Promise<ValidateSe
   }
   data.games.forEach((game, index) => {
     assertNumber(game.gameId, `games[${index}].gameId`);
-    assertNumber(game.gameOrder, `games[${index}].gameOrder`);
     assertNumber(game.difficultyLevel, `games[${index}].difficultyLevel`);
     if (!BACKEND_GAME_TYPES.has(game.gameType)) {
       throw new Error(`validate serial response has an invalid games[${index}].gameType`);
