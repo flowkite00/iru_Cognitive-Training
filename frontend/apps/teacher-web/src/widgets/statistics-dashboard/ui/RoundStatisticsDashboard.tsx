@@ -1,5 +1,5 @@
-import { ArrowLeft } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { CalendarDays } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 
 import {
@@ -14,6 +14,7 @@ import {
   buildRoundGameStats,
   type AreaId,
   type RoundGameStats,
+  type TrainingCalendarMark,
   type WrongGameItem,
 } from '@/entities/statistics';
 import type { AiAnalysisDashboard, AiReportItem } from '@/features/ai-analysis';
@@ -21,11 +22,10 @@ import {
   type DifficultySettingState,
 } from '@/features/difficulty-planner';
 import { formatCompactDate } from '@/shared/lib/date';
-import { Card as AppCard, Typography } from '@/shared/ui';
+import { Calendar, Card as AppCard, Typography } from '@/shared/ui';
 import { ChartLineMultiple } from '@/shared/ui/chart-line-multiple';
 import type { ChartLineDataKey } from '@/shared/ui/chart-line-multiple';
 import { Badge } from '@/shared/ui/primitives/badge';
-import { Button as ShadButton } from '@/shared/ui/primitives/button';
 import {
   Card,
   CardAction,
@@ -377,10 +377,13 @@ function WrongGameCard({ items }: { items: readonly WrongGameItem[] }) {
 type RoundStatisticsDashboardProps = {
   aiAnalysis: AiAnalysisDashboard | null;
   aiError: string;
+  calendarMarks: TrainingCalendarMark[];
+  calendarMonth: Date;
   childId: number | null;
   difficultySettings: DifficultySettingState;
   isAiLoading: boolean;
-  onBack: () => void;
+  onCalendarMonthChange: (month: Date) => void;
+  onCalendarSelect: (date: Date) => boolean;
   selectedDate: Date;
   trainingSessionId: number | null;
 };
@@ -388,10 +391,13 @@ type RoundStatisticsDashboardProps = {
 export function RoundStatisticsDashboard({
   aiAnalysis,
   aiError,
+  calendarMarks,
+  calendarMonth,
   childId,
   difficultySettings,
   isAiLoading,
-  onBack,
+  onCalendarMonthChange,
+  onCalendarSelect,
   selectedDate,
   trainingSessionId,
 }: RoundStatisticsDashboardProps) {
@@ -468,14 +474,8 @@ export function RoundStatisticsDashboard({
             일자 데이터
           </Typography>
         </div>
-        <ShadButton className="round-back-button" onClick={onBack} size="sm" variant="outline">
-          <ArrowLeft aria-hidden="true" />
-          back
-        </ShadButton>
-      </header>
-
-      <div className="round-dashboard-body">
-        <ToggleGroup
+        <div className="round-dashboard-actions">
+          <ToggleGroup
           aria-label="영역별 회차 요약"
           className="round-domain-tabs"
           onValueChange={(value) => {
@@ -496,8 +496,18 @@ export function RoundStatisticsDashboard({
               {area.label}
             </ToggleGroupItem>
           ))}
-        </ToggleGroup>
+          </ToggleGroup>
+          <RoundDateNavigator
+            calendarMarks={calendarMarks}
+            month={calendarMonth}
+            onMonthChange={onCalendarMonthChange}
+            onSelect={onCalendarSelect}
+            selectedDate={selectedDate}
+          />
+        </div>
+      </header>
 
+      <div className="round-dashboard-body">
         <div className="dashboard-content dashboard-content--round">
           <RoundScoreChartCard
             difficulty={latestDifficulty}
@@ -542,6 +552,89 @@ export function RoundStatisticsDashboard({
         </AppCard>
       </section>
     </section>
+  );
+}
+
+type RoundDateNavigatorProps = {
+  calendarMarks: TrainingCalendarMark[];
+  month: Date;
+  onMonthChange: (month: Date) => void;
+  onSelect: (date: Date) => boolean;
+  selectedDate: Date;
+};
+
+function RoundDateNavigator({
+  calendarMarks,
+  month,
+  onMonthChange,
+  onSelect,
+  selectedDate,
+}: RoundDateNavigatorProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!pickerRef.current?.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+
+  const handleDateSelect = (date: Date) => {
+    const didNavigate = onSelect(date);
+
+    if (didNavigate) {
+      setIsOpen(false);
+    }
+  };
+
+  return (
+    <div className="round-date-picker" ref={pickerRef}>
+      <button
+        aria-expanded={isOpen}
+        aria-label="일자 데이터 날짜 선택"
+        className="round-calendar-trigger"
+        onClick={() => setIsOpen((current) => !current)}
+        type="button"
+      >
+        <CalendarDays aria-hidden="true" size={18} strokeWidth={2.4} />
+      </button>
+
+      {isOpen ? (
+        <div className="round-date-popover" role="dialog" aria-label="일자 데이터 날짜 선택 캘린더">
+          <Calendar
+            className="round-date-calendar"
+            markedDates={calendarMarks}
+            month={month}
+            onMonthChange={onMonthChange}
+            onSelect={handleDateSelect}
+            selected={selectedDate}
+          />
+          <p className="round-date-popover__hint">
+            센터 완료 또는 숙제 완료 날짜만 일자 데이터로 이동할 수 있어요.
+          </p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

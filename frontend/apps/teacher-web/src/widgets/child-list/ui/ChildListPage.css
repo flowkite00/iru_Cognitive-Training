@@ -305,7 +305,12 @@
   color: #b42318;
 }
 
-.child-delete-serial-button:hover {
+.child-delete-button {
+  color: #b42318;
+}
+
+.child-delete-serial-button:hover,
+.child-delete-button:hover {
   border-color: #f2b8b5;
   background: #fff1f0;
   color: #8f1d14;

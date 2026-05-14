@@ -1,3 +1,5 @@
+import { Bot, Send, Sparkles, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import './AiAssistantChat.css';
@@ -11,69 +13,185 @@ type AiAssistantChatProps = {
 };
 
 export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [lastQuestion, setLastQuestion] = useState('');
   const assistant = useAiAssistant({
     childId,
     childName,
   });
+  const statusLabel =
+    assistant.sourceLabel === 'Ready'
+      ? '대기 중'
+      : assistant.sourceLabel === 'LLM answer'
+        ? 'AI 답변'
+        : '데이터 요약';
 
   const submitQuestion = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setLastQuestion(assistant.question.trim());
     void assistant.submitQuestion();
   };
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
   return (
-    <section className="ai-assistant" aria-labelledby="ai-assistant-title">
-      <Card className="ai-assistant__card">
-        <header className="ai-assistant__header">
-          <div className="ai-assistant__title-group">
-            <Typography as="h2" id="ai-assistant-title" variant="h2">
-              AI counselor assistant
-            </Typography>
-            <Typography variant="muted">
-              Ask naturally, such as &quot;May 6 attention&quot; or &quot;recent weak areas&quot;.
-            </Typography>
-          </div>
-          <span className="ai-assistant__badge">{assistant.sourceLabel}</span>
-        </header>
+    <section className={`ai-assistant${isOpen ? ' is-open' : ''}`} aria-label="AI 상담 어시스턴트">
+      {isOpen ? (
+        <Card className="ai-assistant__panel" role="dialog" aria-labelledby="ai-assistant-title">
+          <header className="ai-assistant__header">
+            <div className="ai-assistant__identity" aria-hidden="true">
+              <Bot />
+            </div>
+            <div className="ai-assistant__title-group">
+              <Typography as="h2" id="ai-assistant-title" variant="h2">
+                E-AI 상담 도우미
+              </Typography>
+              <Typography variant="muted">
+                {childName} 아동의 학습, 주의, 훈련 방향을 바로 물어보세요.
+              </Typography>
+            </div>
+            <button
+              aria-label="AI 상담 도우미 닫기"
+              className="ai-assistant__close"
+              onClick={() => setIsOpen(false)}
+              type="button"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </header>
 
-        <form className="ai-assistant__form" onSubmit={submitQuestion}>
-          <label className="ai-assistant__field">
-            <span className="ai-assistant__label">Question</span>
-            <textarea
-              className="ai-assistant__textarea"
-              onChange={(event) => assistant.setQuestion(event.target.value)}
-              placeholder={`${childName} May 6 attention and next training direction`}
-              value={assistant.question}
-            />
-          </label>
+          <div className="ai-assistant__conversation" aria-live="polite">
+            <article className="ai-assistant__message ai-assistant__message--assistant">
+              <span className="ai-assistant__message-icon" aria-hidden="true">
+                <Sparkles />
+              </span>
+              <div className="ai-assistant__bubble">
+                <p>
+                  안녕하세요. <strong>E-AI</strong>입니다.
+                </p>
+                <p>
+                  최근 훈련 기록과 주의 흐름을 바탕으로 상담에 필요한 요약을
+                  도와드릴게요.
+                </p>
+              </div>
+            </article>
 
-          <div className="ai-assistant__actions">
-            {assistant.error ? <p className="ai-assistant__error">{assistant.error}</p> : null}
-            <Button disabled={!assistant.canSubmit} type="submit">
-              {assistant.isLoading ? 'Generating' : 'Ask'}
-            </Button>
-          </div>
-        </form>
+            {lastQuestion ? (
+              <article className="ai-assistant__message ai-assistant__message--user">
+                <div className="ai-assistant__bubble">{lastQuestion}</div>
+              </article>
+            ) : null}
 
-        {assistant.answer ? (
-          <div className="ai-assistant__answer" aria-live="polite">
-            <Typography as="p" className="ai-assistant__answer-text">
-              {assistant.answer.answer}
-            </Typography>
+            {assistant.isLoading ? (
+              <article className="ai-assistant__message ai-assistant__message--assistant">
+                <span className="ai-assistant__message-icon" aria-hidden="true">
+                  <Sparkles />
+                </span>
+                <div className="ai-assistant__bubble ai-assistant__bubble--loading">
+                  답변을 정리하는 중입니다
+                  <span aria-hidden="true" />
+                </div>
+              </article>
+            ) : null}
 
-            {assistant.answer.evidence.length ? (
-              <ul className="ai-assistant__evidence" aria-label="Answer evidence">
-                {assistant.answer.evidence.slice(0, 6).map((item, index) => (
-                  <li className="ai-assistant__evidence-item" key={`${item.label}-${index}`}>
-                    <span>{item.label}</span>
-                    <span className="ai-assistant__evidence-value">{item.value}</span>
-                  </li>
-                ))}
-              </ul>
+            {assistant.answer ? (
+              <article className="ai-assistant__message ai-assistant__message--assistant">
+                <span className="ai-assistant__message-icon" aria-hidden="true">
+                  <Sparkles />
+                </span>
+                <div className="ai-assistant__bubble">
+                  <p className="ai-assistant__answer-text">{assistant.answer.answer}</p>
+
+                  {assistant.answer.evidence.length ? (
+                    <ul className="ai-assistant__evidence" aria-label="답변 근거">
+                      {assistant.answer.evidence.slice(0, 4).map((item, index) => (
+                        <li className="ai-assistant__evidence-item" key={`${item.label}-${index}`}>
+                          <span>{item.label}</span>
+                          <strong>{item.value}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              </article>
+            ) : null}
+
+            {assistant.error ? (
+              <p className="ai-assistant__error" role="alert">
+                {assistant.error}
+              </p>
             ) : null}
           </div>
-        ) : null}
-      </Card>
+
+          <div className="ai-assistant__suggestions" aria-label="추천 질문">
+            {[
+              '최근 약한 영역 알려줘',
+              '다음 훈련 방향 추천해줘',
+              '주의 집중 변화 요약해줘',
+            ].map((suggestion) => (
+              <button
+                className="ai-assistant__suggestion"
+                key={suggestion}
+                onClick={() => assistant.setQuestion(`${childName} ${suggestion}`)}
+                type="button"
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+
+          <form className="ai-assistant__form" onSubmit={submitQuestion}>
+            <label className="ai-assistant__field">
+              <span className="ai-assistant__label">상담 질문</span>
+              <textarea
+                className="ai-assistant__textarea"
+                onChange={(event) => assistant.setQuestion(event.target.value)}
+                placeholder={`${childName}의 최근 주의 흐름과 다음 훈련 방향`}
+                rows={2}
+                value={assistant.question}
+              />
+            </label>
+
+            <Button
+              aria-label="질문 보내기"
+              className="ai-assistant__send"
+              disabled={!assistant.canSubmit}
+              size="icon"
+              type="submit"
+            >
+              <Send aria-hidden="true" />
+            </Button>
+          </form>
+        </Card>
+      ) : null}
+
+      <button
+        aria-expanded={isOpen}
+        aria-label={isOpen ? 'AI 상담 도우미 런처 접기' : 'AI 상담 도우미 열기'}
+        className="ai-assistant__launcher"
+        onClick={() => setIsOpen((current) => !current)}
+        type="button"
+      >
+        <span className="ai-assistant__launcher-icon" aria-hidden="true">
+          <Bot />
+        </span>
+        <span className="ai-assistant__launcher-text">
+          <strong>E-AI</strong>
+          <span>{statusLabel}</span>
+        </span>
+      </button>
     </section>
   );
 }

@@ -19,6 +19,7 @@ import {
   createPendingTrainingCalendarMark,
   createTrainingCalendarMark,
   findCalendarMark,
+  findCalendarMarkByPlannedStatus,
   isSameCalendarDay,
   learningRadarData,
   mergeTrainingCalendarMarks,
@@ -58,6 +59,11 @@ type DashboardToast = {
   id: number;
   tone: 'error' | 'info' | 'success';
   title: string;
+};
+
+type EditingTrainingPlan = {
+  dateKey: string;
+  plannedStatus: PlannedTrainingStatus;
 };
 
 function getReadableRequestError(error: unknown, fallbackMessage: string) {
@@ -157,6 +163,11 @@ export function useStatisticsDashboard(childId: number | null) {
   const [, setDifficultySaveMessage] = useState('');
   const [plannedTrainingStatus, setPlannedTrainingStatus] =
     useState<PlannedTrainingStatus>('center');
+  const [deletedTrainingMarkKeys, setDeletedTrainingMarkKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [editingTrainingPlan, setEditingTrainingPlan] =
+    useState<EditingTrainingPlan | null>(null);
   const [savedTrainingMarks, setSavedTrainingMarks] = useState<TrainingCalendarMark[]>([]);
   const [aiAnalysis, setAiAnalysis] = useState<AiAnalysisDashboard | null>(null);
   const [aiError, setAiError] = useState('');
@@ -217,12 +228,30 @@ export function useStatisticsDashboard(childId: number | null) {
       });
   };
 
+  const rawCalendarMarks = useMemo<TrainingCalendarMark[]>(() => {
+    const markMap = new Map<string, TrainingCalendarMark>();
+
+    [...calendarApiMarks, ...savedTrainingMarks].forEach((mark) => {
+      const markKey = getTrainingMarkKey(mark);
+
+      if (!deletedTrainingMarkKeys.has(markKey)) {
+        markMap.set(markKey, mark);
+      }
+    });
+
+    return Array.from(markMap.values());
+  }, [calendarApiMarks, deletedTrainingMarkKeys, savedTrainingMarks]);
   const calendarMarks = useMemo<TrainingCalendarMark[]>(
-    () => mergeTrainingCalendarMarks(calendarApiMarks, savedTrainingMarks),
-    [calendarApiMarks, savedTrainingMarks],
+    () => mergeTrainingCalendarMarks(rawCalendarMarks, []),
+    [rawCalendarMarks],
   );
   const selectedCalendarMark = findCalendarMark(selectedDate, calendarMarks);
-  const isDifficultyLocked = selectedCalendarMark?.status === 'inProgress';
+  const selectedTrainingStatusMark = findCalendarMarkByPlannedStatus(
+    selectedDate,
+    plannedTrainingStatus,
+    rawCalendarMarks,
+  );
+  const isDifficultyLocked = selectedTrainingStatusMark?.status === 'inProgress';
 
   useEffect(() => {
     if (childId === null) {
@@ -434,6 +463,25 @@ export function useStatisticsDashboard(childId: number | null) {
     setActiveStatisticsTab('latest-round');
   };
 
+  const handleLatestRoundCalendarSelect = (date: Date) => {
+    const calendarMark = findCalendarMark(date, calendarMarks);
+    const hasRoundData = calendarMark?.status === 'center' || calendarMark?.status === 'homework';
+
+    if (!hasRoundData) {
+      showToast({
+        description: '센터 완료 또는 숙제 완료 날짜만 일자 데이터로 이동할 수 있어요.',
+        title: '이동할 일자 데이터가 없어요',
+        tone: 'info',
+      });
+
+      return false;
+    }
+
+    handleCalendarSelect(date);
+
+    return true;
+  };
+
   const updateDifficultySetting = (
     id: DifficultySettingId,
     field: DifficultySettingField,
@@ -468,14 +516,35 @@ export function useStatisticsDashboard(childId: number | null) {
       return;
     }
 
-    const currentMark = findCalendarMark(selectedDate, calendarMarks);
-    const isTrainingInProgress = currentMark?.status === 'inProgress';
+    const currentTrainingStatusMark = findCalendarMarkByPlannedStatus(
+      selectedDate,
+      plannedTrainingStatus,
+      rawCalendarMarks,
+    );
+    const savePlanKey = getTrainingPlanKey(selectedDate, plannedTrainingStatus);
+    const isEditingCurrentPlan =
+      editingTrainingPlan?.dateKey === savePlanKey &&
+      editingTrainingPlan.plannedStatus === plannedTrainingStatus;
+
+    if (currentTrainingStatusMark && !isEditingCurrentPlan) {
+      const duplicateMessage = `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련은 이 날짜에 이미 저장되어 있습니다. 하루에는 상담센터 훈련 1개, 숙제 훈련 1개까지만 저장할 수 있어요.`;
+
+      setDifficultySaveMessage(duplicateMessage);
+      showToast({
+        description: duplicateMessage,
+        title: '훈련 일정 저장 불가',
+        tone: 'info',
+      });
+      return;
+    }
+
     const savedMark = createPendingTrainingCalendarMark(
       selectedDate,
       plannedTrainingStatus,
-      isTrainingInProgress,
+      false,
     );
-    const visibleStatusLabel = isTrainingInProgress ? '훈련중' : '훈련예정';
+    const visibleStatusLabel = '훈련예정';
+    let savedAssignmentKey: string | null = null;
 
     try {
       setDifficultySaveMessage('훈련 과제를 저장하는 중입니다...');
@@ -484,6 +553,8 @@ export function useStatisticsDashboard(childId: number | null) {
         executionMode: toTrainingAssignmentExecutionMode(plannedTrainingStatus),
         items: toTrainingAssignmentItems(difficultySettings),
       });
+      savedMark.trainingAssignmentId = assignment.trainingAssignmentId;
+      savedAssignmentKey = getTrainingAssignmentKey(assignment.trainingAssignmentId);
       setDifficultySettings(toDifficultySettings(assignment.items));
     } catch (error) {
       const errorToastDescription = getReadableRequestError(
@@ -501,15 +572,95 @@ export function useStatisticsDashboard(childId: number | null) {
     }
 
     setSavedTrainingMarks((current) => [
-      ...current.filter((mark) => !isSameCalendarDay(mark.date, selectedDate)),
+      ...current.filter(
+        (mark) =>
+          !(
+            isSameCalendarDay(mark.date, selectedDate) &&
+            mark.plannedStatus === plannedTrainingStatus
+          ),
+      ),
       savedMark,
     ]);
+    setDeletedTrainingMarkKeys((current) => {
+      const next = new Set(current);
+
+      next.delete(savePlanKey);
+      if (savedAssignmentKey) {
+        next.delete(savedAssignmentKey);
+      }
+      return next;
+    });
+    setEditingTrainingPlan(null);
     setDifficultySaveMessage(
       `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련 배정을 저장했습니다. 같은 날짜 배정이 있으면 수정으로 반영됩니다. 완료 전까지 캘린더에는 ${visibleStatusLabel}으로 표시됩니다.`,
     );
     showToast({
       description: `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련 배정을 저장했습니다. 같은 날짜 배정이 있으면 수정으로 반영됩니다. 완료 전까지 캘린더에는 ${visibleStatusLabel}으로 표시됩니다.`,
       title: '훈련 배정 저장 완료',
+      tone: 'success',
+    });
+  };
+
+  const editScheduledTraining = (date: Date, status: PlannedTrainingStatus) => {
+    const mark = findCalendarMarkByPlannedStatus(date, status, rawCalendarMarks);
+
+    if (!mark || mark.status !== 'untrained') {
+      showToast({
+        description: '훈련예정 상태의 일정만 수정할 수 있어요.',
+        title: '수정할 수 없는 일정입니다',
+        tone: 'info',
+      });
+      return;
+    }
+
+    setSelectedDate(date);
+    setPlannedTrainingStatus(status);
+    setEditingTrainingPlan({
+      dateKey: getTrainingPlanKey(date, status),
+      plannedStatus: status,
+    });
+    setActiveStatisticsTab('next-difficulty');
+    setDifficultySaveMessage(`${plannedTrainingStatusLabel[status]} 훈련 일정을 수정합니다.`);
+  };
+
+  const deleteScheduledTraining = (date: Date, status: PlannedTrainingStatus) => {
+    const mark = findCalendarMarkByPlannedStatus(date, status, rawCalendarMarks);
+
+    if (!mark || mark.status !== 'untrained') {
+      showToast({
+        description: '훈련예정 상태의 일정만 삭제할 수 있어요.',
+        title: '삭제할 수 없는 일정입니다',
+        tone: 'info',
+      });
+      return;
+    }
+
+    if (!window.confirm('정말 삭제하시겠습니까?')) {
+      return;
+    }
+
+    const markKey = getTrainingMarkKey(mark);
+
+    setDeletedTrainingMarkKeys((current) => {
+      const next = new Set(current);
+
+      next.add(markKey);
+      return next;
+    });
+    setSavedTrainingMarks((current) =>
+      current.filter((savedMark) => getTrainingMarkKey(savedMark) !== markKey),
+    );
+
+    if (
+      editingTrainingPlan?.dateKey === getTrainingPlanKey(date, status) &&
+      editingTrainingPlan.plannedStatus === status
+    ) {
+      setEditingTrainingPlan(null);
+    }
+
+    showToast({
+      description: `${plannedTrainingStatusLabel[status]} 훈련 일정이 삭제되었습니다.`,
+      title: '훈련 일정 삭제 완료',
       tone: 'success',
     });
   };
@@ -595,8 +746,11 @@ export function useStatisticsDashboard(childId: number | null) {
     activeArea,
     activeStatisticsTab,
     calendarProps: {
+      calendarActionMarks: rawCalendarMarks,
       calendarMarks,
       month: calendarMonth,
+      onDeleteScheduledTraining: deleteScheduledTraining,
+      onEditScheduledTraining: editScheduledTraining,
       onMonthChange: setCalendarMonth,
       onSelect: handleCalendarSelect,
       selectedDate,
@@ -622,9 +776,13 @@ export function useStatisticsDashboard(childId: number | null) {
     latestRoundProps: {
       aiAnalysis,
       aiError,
+      calendarMarks,
+      calendarMonth,
       childId,
       difficultySettings,
       isAiLoading,
+      onCalendarMonthChange: setCalendarMonth,
+      onCalendarSelect: handleLatestRoundCalendarSelect,
       onBack: moveToOverall,
       selectedDate,
       trainingSessionId: selectedCalendarMark?.trainingSessionId ?? null,
@@ -762,6 +920,7 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
   if (item.calendarStatus === 'HOME_COMPLETED') {
     return {
       ...createTrainingCalendarMark(markDate, 'homework'),
+      trainingAssignmentId: item.trainingAssignmentId,
       trainingSessionId: item.trainingSessionId,
     };
   }
@@ -769,6 +928,7 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
   if (item.calendarStatus === 'CENTER_COMPLETED') {
     return {
       ...createTrainingCalendarMark(markDate, 'center'),
+      trainingAssignmentId: item.trainingAssignmentId,
       trainingSessionId: item.trainingSessionId,
     };
   }
@@ -780,6 +940,7 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
         isHomeTraining(item.executionMode) ? 'homework' : 'center',
         false,
       ),
+      trainingAssignmentId: item.trainingAssignmentId,
       trainingSessionId: item.trainingSessionId,
     };
   }
@@ -794,6 +955,7 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
         isHomeTraining(item.executionMode) ? 'homework' : 'center',
         true,
       ),
+      trainingAssignmentId: item.trainingAssignmentId,
       trainingSessionId: item.trainingSessionId,
     };
   }
@@ -804,6 +966,7 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
       isHomeTraining(item.executionMode) ? 'homework' : 'center',
       false,
     ),
+    trainingAssignmentId: item.trainingAssignmentId,
     trainingSessionId: item.trainingSessionId,
   };
 }
@@ -882,6 +1045,24 @@ function toDifficultySettings(items: TrainingAssignmentItemResponse[]) {
 
 function toTrainingAssignmentExecutionMode(status: PlannedTrainingStatus) {
   return status === 'homework' ? 'HOME' : 'CENTER';
+}
+
+function getTrainingPlanKey(date: Date, status: PlannedTrainingStatus) {
+  return `${formatLocalDate(date)}:${status}`;
+}
+
+function getTrainingMarkKey(mark: TrainingCalendarMark) {
+  if (mark.trainingAssignmentId) {
+    return getTrainingAssignmentKey(mark.trainingAssignmentId);
+  }
+
+  return mark.plannedStatus
+    ? getTrainingPlanKey(mark.date, mark.plannedStatus)
+    : `${formatLocalDate(mark.date)}:${mark.status}`;
+}
+
+function getTrainingAssignmentKey(assignmentId: number) {
+  return `assignment:${assignmentId}`;
 }
 
 function parseDifficultyLevel(difficulty: string) {
