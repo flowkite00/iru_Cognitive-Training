@@ -33,6 +33,7 @@ import {
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import { GameLayout } from '@/src/widgets/game-layout';
 
+import { renderTextWithTargetWord } from './renderTextWithTargetWord';
 import { styles } from './VocabularyContextPracticeScreen.styles';
 
 type PracticePhase = 'question' | 'feedback' | 'complete';
@@ -343,10 +344,18 @@ export function VocabularyContextPracticeScreen() {
           <View style={styles.questionContent}>
             <View style={styles.promptCard}>
               <Text style={styles.passage}>
-                {renderTextWithTargetWord(currentQuestion.passage, currentQuestion.targetWord)}
+                {renderTextWithTargetWord({
+                  targetWord: currentQuestion.targetWord,
+                  targetWordStyle: styles.targetWord,
+                  text: currentQuestion.passage,
+                })}
               </Text>
               <Text style={styles.question}>
-                {renderTextWithTargetWord(currentQuestion.question, currentQuestion.targetWord)}
+                {renderTextWithTargetWord({
+                  targetWord: currentQuestion.targetWord,
+                  targetWordStyle: styles.targetWord,
+                  text: currentQuestion.question,
+                })}
               </Text>
             </View>
 
@@ -456,23 +465,5 @@ export function VocabularyContextPracticeScreen() {
         ) : null}
       </ImageBackground>
     </GameLayout>
-  );
-}
-
-function renderTextWithTargetWord(text: string, targetWord: string) {
-  const targetIndex = text.indexOf(targetWord);
-
-  if (targetIndex < 0) {
-    return keepKoreanWordsTogether(text);
-  }
-
-  return (
-    <>
-      {keepKoreanWordsTogether(text.slice(0, targetIndex))}
-      <Text style={styles.targetWord}>
-        {keepKoreanWordsTogether(text.slice(targetIndex, targetIndex + targetWord.length))}
-      </Text>
-      {keepKoreanWordsTogether(text.slice(targetIndex + targetWord.length))}
-    </>
   );
 }

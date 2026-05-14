@@ -40,6 +40,7 @@ type DraggableDiskProps = {
   canDrag: boolean;
   dragScale: number;
   disk: Disk;
+  diskCount: number;
   draggingDiskId: string | null;
   isPracticeHint?: boolean;
   level: Level;
@@ -93,6 +94,7 @@ const PRACTICE_TEXT = {
 export function TowerOfHanoiPlay({
   boardRef,
   boardDragScale,
+  diskCount,
   draggingDiskId,
   dragPosition,
   finishDrag,
@@ -347,6 +349,7 @@ export function TowerOfHanoiPlay({
                 {practiceHint?.targetPole === poleId ? (
                   <HintDisk
                     disk={practiceHint.disk}
+                    diskCount={diskCount}
                     level={level}
                     positionIndex={stack.length}
                     responsiveStyles={responsiveStyles}
@@ -365,6 +368,7 @@ export function TowerOfHanoiPlay({
                       }
                       dragScale={boardDragScale}
                       disk={disk}
+                      diskCount={diskCount}
                       draggingDiskId={draggingDiskId}
                       isPracticeHint={practiceHint?.disk.id === disk.id && isTop}
                       level={level}
@@ -479,11 +483,13 @@ function PracticePlayingGuide({
 
 function HintDisk({
   disk,
+  diskCount,
   level,
   positionIndex,
   responsiveStyles,
 }: {
   disk: Disk;
+  diskCount: number;
   level: Level;
   positionIndex: number;
   responsiveStyles: ResponsiveStyles;
@@ -497,7 +503,7 @@ function HintDisk({
         {
           backgroundColor: getDiskDisplayColor(disk),
           bottom: diskBottom(positionIndex, level, responsiveStyles.scale),
-          width: diskWidth(disk.size, level, responsiveStyles.scale),
+          width: diskWidth(disk.size, diskCount, responsiveStyles.scale),
         },
         responsiveStyles.disk,
       ]}
@@ -602,6 +608,7 @@ function DraggableDisk({
   canDrag,
   dragScale,
   disk,
+  diskCount,
   draggingDiskId,
   isPracticeHint,
   level,
@@ -650,7 +657,7 @@ function DraggableDisk({
         {
           backgroundColor: getDiskDisplayColor(disk),
           bottom: diskBottom(positionIndex, level, responsiveStyles.scale),
-          width: diskWidth(disk.size, level, responsiveStyles.scale),
+          width: diskWidth(disk.size, diskCount, responsiveStyles.scale),
         },
         responsiveStyles.disk,
         isPracticeHint && styles.practiceHintDisk,
