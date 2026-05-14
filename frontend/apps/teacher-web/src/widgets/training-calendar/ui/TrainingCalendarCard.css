@@ -93,6 +93,8 @@
 
 .calendar-legend__badge--center-completed {
   --calendar-legend-color: var(--calendar-center-completed);
+
+  border: 1px solid var(--notion-black);
 }
 
 .calendar-legend__badge--center-progress {
@@ -110,6 +112,8 @@
 
 .calendar-legend__badge--homework-completed {
   --calendar-legend-color: var(--calendar-homework-completed);
+
+  border: 1px solid var(--notion-black);
 }
 
 .calendar-legend__badge--homework-progress {
