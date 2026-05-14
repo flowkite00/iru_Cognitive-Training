@@ -481,8 +481,14 @@ export function OverallStatisticsPage({
               </Suspense>
             ) : (
               <>
-                <TabsContent className="statistics-panel" value="next-difficulty">
-                  <section className="overall-dashboard" aria-labelledby="next-difficulty-title">
+                <TabsContent
+                  className="statistics-panel statistics-panel--schedule"
+                  value="next-difficulty"
+                >
+                  <section
+                    className="overall-dashboard overall-dashboard--schedule"
+                    aria-labelledby="next-difficulty-title"
+                  >
                     <header className="dashboard-header">
                       <div className="dashboard-title-group">
                         <Typography
@@ -496,15 +502,10 @@ export function OverallStatisticsPage({
                       </div>
                     </header>
 
-                    <div className="dashboard-content">
+                    <div className="dashboard-content dashboard-content--schedule">
                       <NextDifficultyPlanner {...statisticsDashboard.difficultyPlannerProps} />
                       <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
                     </div>
-
-                    <AreaNavigation
-                      activeArea={statisticsDashboard.activeArea}
-                      onAreaChange={handleAreaChange}
-                    />
                   </section>
                 </TabsContent>
 
@@ -606,6 +607,28 @@ export function OverallStatisticsPage({
             onSubmit={childManagement.childListProps.onSubmitSerial}
             values={childManagement.childListProps.serialFormValues}
           />
+        ) : null}
+
+        {statisticsDashboard.toast ? (
+          <div
+            className="statistics-toast"
+            data-tone={statisticsDashboard.toast.tone}
+            key={statisticsDashboard.toast.id}
+            role={statisticsDashboard.toast.tone === 'error' ? 'alert' : 'status'}
+          >
+            <div className="statistics-toast__body">
+              <strong>{statisticsDashboard.toast.title}</strong>
+              <span>{statisticsDashboard.toast.description}</span>
+            </div>
+            <button
+              aria-label="알림 닫기"
+              className="statistics-toast__close"
+              onClick={statisticsDashboard.dismissToast}
+              type="button"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>
         ) : null}
       </Tabs>
     </main>

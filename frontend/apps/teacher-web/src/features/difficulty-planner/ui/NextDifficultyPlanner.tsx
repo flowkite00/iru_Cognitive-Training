@@ -41,7 +41,6 @@ type NextDifficultyPlannerProps = {
   isAiLoading: boolean;
   isLocked?: boolean;
   lockReason?: string;
-  message: string;
   onApplyRecommendation: () => void;
   onBack: () => void;
   onChange: (
@@ -72,7 +71,6 @@ export function NextDifficultyPlanner({
   isAiLoading,
   isLocked = false,
   lockReason,
-  message,
   onApplyRecommendation,
   onChange,
   onBack,
@@ -199,9 +197,6 @@ export function NextDifficultyPlanner({
         </div>
 
         <div className="difficulty-actions">
-          <Typography as="p" className="difficulty-save-message" role="status" variant="muted">
-            {message}
-          </Typography>
           <div className="difficulty-action-buttons">
             <ToggleGroup
               aria-label="훈련 유형 선택"
