@@ -15,3 +15,9 @@ export function toShadowMatchDifficultyLevel(value: unknown): ShadowMatchDifficu
 
   return 3;
 }
+
+export function toShadowMatchIntroPracticeDifficultyLevel(
+  value: ShadowMatchDifficultyLevel,
+): ShadowMatchDifficultyLevel {
+  return value;
+}

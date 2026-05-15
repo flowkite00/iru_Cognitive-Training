@@ -368,11 +368,12 @@
   position: relative;
   display: grid;
   width: 100%;
-  aspect-ratio: 1.08;
-  min-height: 2.5rem;
-  place-items: center;
+  aspect-ratio: 1;
+  min-height: 3.4rem;
+  align-content: start;
+  justify-items: center;
   border: 0;
-  border-radius: 999px;
+  border-radius: 1rem;
   background: transparent;
   color: var(--text-h);
   font-family: inherit;
@@ -388,9 +389,10 @@
     transform 180ms ease;
 }
 
-.ui-calendar__day > span {
+.ui-calendar__day-number {
   position: relative;
   z-index: 1;
+  margin-top: 0.45rem;
 }
 
 .ui-calendar__day:hover {
@@ -409,41 +411,54 @@
   font-weight: 700;
 }
 
-.ui-calendar__day--marked::after {
+.ui-calendar__markers {
   position: absolute;
-  bottom: 0.25rem;
-  left: 50%;
-  width: 0.35rem;
-  height: 0.35rem;
-  border-radius: 999px;
-  background: var(--calendar-mark-color, var(--accent));
-  box-shadow: 0 0 0 2px rgb(25 25 25 / 0.08);
-  content: '';
-  transform: translateX(-50%);
+  right: 0;
+  bottom: 0.3rem;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  gap: 0.22rem;
+  pointer-events: none;
 }
 
-.ui-calendar__day--mark-ring::after {
-  border: 2px solid var(--calendar-mark-color, var(--accent));
+.ui-calendar__marker {
+  width: 1.05rem;
+  height: 0.42rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--calendar-mark-color, var(--accent));
+}
+
+.ui-calendar__marker--ring {
+  border: 1px solid var(--calendar-mark-color, var(--accent));
   background: var(--surface);
-  box-shadow: none;
+}
+
+.ui-calendar__marker--soft {
+  background: color-mix(in srgb, var(--calendar-mark-color, var(--accent)) 58%, var(--surface));
 }
 
 .ui-calendar__day--selected,
 .ui-calendar__day--selected:hover {
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: #f8f3ea;
+  color: var(--primary);
   font-weight: 700;
-  box-shadow: 0 10px 24px rgb(25 25 25 / 0.18);
+  box-shadow: inset 0 0 0 1px #f8f3ea;
 }
 
-.ui-calendar__day--selected::after {
-  display: none;
+.ui-calendar__day--selected .ui-calendar__marker {
+  background: var(--calendar-mark-color, var(--accent));
 }
 
-.ui-calendar__day--selected.ui-calendar__day--marked::after {
-  display: block;
-  bottom: 0.35rem;
-  box-shadow: 0 0 0 2px var(--primary);
+.ui-calendar__day--selected .ui-calendar__marker--ring {
+  border-color: var(--calendar-mark-color, var(--accent));
+  background: var(--surface);
+}
+
+.ui-calendar__day--selected .ui-calendar__marker--soft {
+  background: color-mix(in srgb, var(--calendar-mark-color, var(--accent)) 58%, var(--surface));
 }
 
 .ui-calendar__day--ripple {

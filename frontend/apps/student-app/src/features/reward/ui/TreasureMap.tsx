@@ -13,6 +13,7 @@ import { styles } from './TreasureMap.styles';
 
 type TreasureMapProps = {
   highlightedStampId?: number | null;
+  onImageLoaded?: (imageId: string) => void;
   stampCount: number;
 };
 
@@ -23,26 +24,27 @@ type StampPosition = {
 };
 
 const STAMP_POSITIONS: StampPosition[] = [
-  { id: 1, x: 0.245, y: 0.305 },
-  { id: 2, x: 0.38, y: 0.305 },
-  { id: 3, x: 0.515, y: 0.305 },
-  { id: 4, x: 0.65, y: 0.305 },
-  { id: 5, x: 0.79, y: 0.305 },
-  { id: 6, x: 0.225, y: 0.525 },
-  { id: 7, x: 0.365, y: 0.525 },
-  { id: 8, x: 0.505, y: 0.525 },
-  { id: 9, x: 0.645, y: 0.525 },
-  { id: 10, x: 0.785, y: 0.525 },
-  { id: 11, x: 0.16, y: 0.745 },
-  { id: 12, x: 0.3, y: 0.745 },
-  { id: 13, x: 0.44, y: 0.745 },
-  { id: 14, x: 0.585, y: 0.745 },
-  { id: 15, x: 0.74, y: 0.745 },
+  { id: 1, x: 0.254, y: 0.282 },
+  { id: 2, x: 0.396, y: 0.282 },
+  { id: 3, x: 0.542, y: 0.282 },
+  { id: 4, x: 0.686, y: 0.282 },
+  { id: 5, x: 0.83, y: 0.282 },
+  { id: 6, x: 0.807, y: 0.517 },
+  { id: 7, x: 0.67, y: 0.517 },
+  { id: 8, x: 0.526, y: 0.517 },
+  { id: 9, x: 0.385, y: 0.517 },
+  { id: 10, x: 0.239, y: 0.517 },
+  { id: 11, x: 0.166, y: 0.766 },
+  { id: 12, x: 0.317, y: 0.766 },
+  { id: 13, x: 0.464, y: 0.766 },
+  { id: 14, x: 0.615, y: 0.766 },
+  { id: 15, x: 0.763, y: 0.766 },
 ] as const;
 
 const MAP_WIDTH = 960;
 const MAP_HEIGHT = 720;
 const STAMP_SIZE = 150;
+const FINAL_STAMP_SIZE = 180;
 const STAGE_WIDTH = 1080;
 const STAGE_HEIGHT = 780;
 const MAP_TOP = 34;
@@ -57,6 +59,7 @@ const RIGHT_ROLL_MAP_OVERLAP_RATIO = 0.48;
 
 export function TreasureMap({
   highlightedStampId = null,
+  onImageLoaded,
   stampCount,
 }: TreasureMapProps) {
   const unfoldAnimation = useMemo(() => new Animated.Value(0), []);
@@ -134,11 +137,24 @@ export function TreasureMap({
           },
         ]}
       >
-        <Image contentFit="fill" source={mapBaseImage} style={StyleSheet.absoluteFill} />
-        <Image contentFit="fill" source={mainMapImage} style={StyleSheet.absoluteFill} />
+        <Image
+          contentFit="fill"
+          onError={() => onImageLoaded?.('map-base')}
+          onLoad={() => onImageLoaded?.('map-base')}
+          source={mapBaseImage}
+          style={StyleSheet.absoluteFill}
+        />
+        <Image
+          contentFit="fill"
+          onError={() => onImageLoaded?.('main-map')}
+          onLoad={() => onImageLoaded?.('main-map')}
+          source={mainMapImage}
+          style={StyleSheet.absoluteFill}
+        />
         {visibleStamps.map((stamp) => {
           const isFinalStamp = stamp.id === 15;
           const isHighlighted = stamp.id === highlightedStampId;
+          const stampSize = isFinalStamp ? FINAL_STAMP_SIZE : STAMP_SIZE;
 
           return (
             <Animated.View
@@ -146,16 +162,18 @@ export function TreasureMap({
               style={[
                 styles.stamp,
                 {
-                  height: STAMP_SIZE,
-                  left: stamp.x * MAP_WIDTH - STAMP_SIZE / 2,
-                  top: stamp.y * MAP_HEIGHT - STAMP_SIZE / 2,
-                  width: STAMP_SIZE,
+                  height: stampSize,
+                  left: stamp.x * MAP_WIDTH - stampSize / 2,
+                  top: stamp.y * MAP_HEIGHT - stampSize / 2,
+                  width: stampSize,
                 },
                 isHighlighted && highlightedStampStyle,
               ]}
             >
               <Image
                 contentFit="contain"
+                onError={() => onImageLoaded?.(isFinalStamp ? 'stamp-complete' : 'stamp')}
+                onLoad={() => onImageLoaded?.(isFinalStamp ? 'stamp-complete' : 'stamp')}
                 source={isFinalStamp ? stampCompleteImage : stampImage}
                 style={StyleSheet.absoluteFill}
               />
@@ -176,7 +194,13 @@ export function TreasureMap({
           },
         ]}
       >
-        <Image contentFit="contain" source={mapLeftImage} style={StyleSheet.absoluteFill} />
+        <Image
+          contentFit="contain"
+          onError={() => onImageLoaded?.('map-left')}
+          onLoad={() => onImageLoaded?.('map-left')}
+          source={mapLeftImage}
+          style={StyleSheet.absoluteFill}
+        />
       </Animated.View>
 
       <Animated.View
@@ -191,7 +215,13 @@ export function TreasureMap({
           },
         ]}
       >
-        <Image contentFit="contain" source={mapRightImage} style={StyleSheet.absoluteFill} />
+        <Image
+          contentFit="contain"
+          onError={() => onImageLoaded?.('map-right')}
+          onLoad={() => onImageLoaded?.('map-right')}
+          source={mapRightImage}
+          style={StyleSheet.absoluteFill}
+        />
       </Animated.View>
     </View>
   );

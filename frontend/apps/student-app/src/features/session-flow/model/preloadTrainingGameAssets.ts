@@ -13,6 +13,9 @@ import hanoiPoleLavenderImage from '@/assets/images/hanoi/hanoi-pole-lavender.pn
 import hanoiPolePeachImage from '@/assets/images/hanoi/hanoi-pole-peach.png';
 import hanoiRibbonLabelImage from '@/assets/images/hanoi/hanoi-ribbon-label.png';
 import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
+import inferenceSpeakingPracticeP01Image from '@/assets/images/inference-speaking/practice-p-01-greeting.png';
+import inferenceSpeakingPracticeP02Image from '@/assets/images/inference-speaking/practice-p-02-thanks.png';
+import inferenceSpeakingPracticeP03Image from '@/assets/images/inference-speaking/practice-p-03-sorry.png';
 import introShrubLeftImage from '@/assets/images/intro/intro-shrub-left.png';
 import introShrubRightImage from '@/assets/images/intro/intro-shrub-right.png';
 import introSkyPaperTextureImage from '@/assets/images/intro/intro-sky-paper-texture.png';
@@ -20,7 +23,9 @@ import remainingBannerImage from '@/assets/images/less.png';
 import guideSunImage from '@/assets/images/mainpage/sun.png';
 import candyFluffImage from '@/assets/images/n-back/candy-fluff.png';
 import churrosImage from '@/assets/images/n-back/churros.png';
+import greenBalloonImage from '@/assets/images/n-back/green_ballroon.png';
 import popcornImage from '@/assets/images/n-back/popcorn.png';
+import redBalloonImage from '@/assets/images/n-back/red_balloon.png';
 import snackBoothBackgroundImage from '@/assets/images/n-back/snack-booth-background.png';
 import puzzleMatchBackgroundImage from '@/assets/images/puzzle/puzzle-match-background.png';
 import puzzleBoardImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 문제.png';
@@ -51,6 +56,9 @@ import shadowLevel3OptionC from '@/assets/images/shadow/level3/option_c.png';
 import shadowLevel3OptionD from '@/assets/images/shadow/level3/option_d.png';
 import shadowLevel3Problem from '@/assets/images/shadow/level3/problem.png';
 import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
+import situationalSpeakingPracticeP01Image from '@/assets/images/situational-speaking/practice/p-01-rabbit-hurt-knee.png';
+import situationalSpeakingPracticeP02Image from '@/assets/images/situational-speaking/practice/p-02-panda-dropped-icecream.png';
+import situationalSpeakingPracticeP03Image from '@/assets/images/situational-speaking/practice/p-03-squirrel-lost-balloon.png';
 import situationalSpeakingReferenceImage from '@/assets/images/situational-speaking/references/animal-cast-reference.png';
 import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
 import soundTapCandyImage from '@/assets/images/sound-tap/candy.png';
@@ -60,14 +68,17 @@ import nightImage from '@/assets/images/star-position/night.png';
 import xImage from '@/assets/images/star-position/x.png';
 import yellowStarImage from '@/assets/images/star-position/yellow-star.png';
 import guideBannerImage from '@/assets/images/text.png';
+import vocabularyContextPracticeP01Image from '@/assets/images/vocabulary-context/practice-p-01-greeting.png';
+import vocabularyContextPracticeP02Image from '@/assets/images/vocabulary-context/practice-p-02-thanks.png';
+import vocabularyContextPracticeP03Image from '@/assets/images/vocabulary-context/practice-p-03-sorry.png';
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import type { TrainingAreaId, TrainingGameId, TrainingGameRoute } from '@/src/entities/training-game';
 import { TRAINING_AREAS } from '@/src/entities/training-game';
 import { preloadImageAssets, type StaticImageAsset } from '@/src/shared/assets';
 
 import { getAssignedBackendTrainingGame } from './store';
+import type { BackendGameType, BackendTrainingGame } from '../types';
 
-const GAME_ASSET_PRELOAD_TIMEOUT_MS = 8000;
 const GAME_INTRO_ASSETS: readonly StaticImageAsset[] = [
   introShrubLeftImage,
   introShrubRightImage,
@@ -78,6 +89,8 @@ const GAME_LAYOUT_ASSETS: readonly StaticImageAsset[] = [
   guideSunImage,
   guideBannerImage,
 ];
+const GAME_ASSET_PRELOAD_TIMEOUT_MS = 10000;
+const MAX_BACKEND_IMAGE_URLS_FOR_ROUTE_PRELOAD = 12;
 
 const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset[]> = {
   'digit-span': [
@@ -93,6 +106,9 @@ const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset
   ],
   'inference-speaking': [
     inferenceSpeakingBackgroundImage,
+    inferenceSpeakingPracticeP01Image,
+    inferenceSpeakingPracticeP02Image,
+    inferenceSpeakingPracticeP03Image,
   ],
   'n-back': [
     candyFluffImage,
@@ -138,8 +154,13 @@ const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset
   'situational-speaking': [
     situationalSpeakingBackgroundImage,
     situationalSpeakingReferenceImage,
+    situationalSpeakingPracticeP01Image,
+    situationalSpeakingPracticeP02Image,
+    situationalSpeakingPracticeP03Image,
   ],
   'sound-tap': [
+    greenBalloonImage,
+    redBalloonImage,
     soundTapCandyImage,
     soundTapIcecreamImage,
     soundTapBackgroundImage,
@@ -158,7 +179,25 @@ const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset
   ],
   'vocabulary-context': [
     vocabularyContextBackgroundImage,
+    vocabularyContextPracticeP01Image,
+    vocabularyContextPracticeP02Image,
+    vocabularyContextPracticeP03Image,
   ],
+};
+
+const TRAINING_GAME_ID_BY_BACKEND_GAME_TYPE: Record<BackendGameType, TrainingGameId> = {
+  DIGIT_SPAN: 'digit-span',
+  GO_NOGO: 'go-no-go',
+  HANOI: 'tower-of-hanoi',
+  N_BACK: 'n-back',
+  RAVEN_MATRIX: 'raven-matrices',
+  RAVEN_PUZZLE: 'puzzle-match',
+  REASONING_SPEECH: 'inference-speaking',
+  SHADOW: 'shadow-match',
+  SOCIAL_SKILL: 'situational-speaking',
+  STAR_POSITION_MEMORY: 'star-position',
+  TAP_ON_SOUND: 'sound-tap',
+  VOCABULARY_COMPREHENSION: 'vocabulary-context',
 };
 
 const preloadPromises = new Map<string, Promise<boolean>>();
@@ -196,8 +235,56 @@ export function preloadTrainingGameRouteAssets(route: string) {
   return preloadTrainingGameAssets(routeTarget.areaId, routeTarget.gameId);
 }
 
-async function preloadTrainingGameAssetsOnce(areaId: TrainingAreaId, gameId: TrainingGameId) {
-  const backendImageUrls = getAssignedBackendImageUrls(areaId);
+export function preloadAssignedTrainingGameAssets(games: readonly BackendTrainingGame[]) {
+  const preloadTasks = games
+    .map((backendGame) => {
+      const target = findBackendGameTarget(backendGame);
+
+      if (!target) {
+        return null;
+      }
+
+      const cacheKey = `${target.areaId}:${target.gameId}:${backendGame.sessionGameId}`;
+
+      if (!preloadPromises.has(cacheKey)) {
+        preloadPromises.set(
+          cacheKey,
+          preloadTrainingGameAssetsOnce(target.areaId, target.gameId, backendGame).catch(
+            (error: unknown) => {
+              preloadPromises.delete(cacheKey);
+              console.warn('[student-app] failed to preload assigned training game assets', {
+                areaId: target.areaId,
+                error,
+                gameId: target.gameId,
+                sessionGameId: backendGame.sessionGameId,
+              });
+
+              return false;
+            },
+          ),
+        );
+      }
+
+      return preloadPromises.get(cacheKey) ?? Promise.resolve(false);
+    })
+    .filter((task): task is Promise<boolean> => task != null);
+
+  if (preloadTasks.length === 0) {
+    return Promise.resolve(false);
+  }
+
+  return Promise.all(preloadTasks).then((results) => results.some(Boolean));
+}
+
+async function preloadTrainingGameAssetsOnce(
+  areaId: TrainingAreaId,
+  gameId: TrainingGameId,
+  backendGame = getAssignedBackendTrainingGame(areaId),
+) {
+  const backendImageUrls = getBackendImageUrls(backendGame).slice(
+    0,
+    MAX_BACKEND_IMAGE_URLS_FOR_ROUTE_PRELOAD,
+  );
   const assets: StaticImageAsset[] = [
     ...GAME_INTRO_ASSETS,
     ...GAME_LAYOUT_ASSETS,
@@ -205,16 +292,28 @@ async function preloadTrainingGameAssetsOnce(areaId: TrainingAreaId, gameId: Tra
     ...backendImageUrls.map((uri) => ({ uri }) satisfies ImageSourcePropType),
   ];
 
+  return preloadImageAssetsWithTimeout(assets);
+}
+
+function preloadImageAssetsWithTimeout(assets: readonly StaticImageAsset[]) {
+  let timeout: ReturnType<typeof setTimeout> | null = null;
+
   return Promise.race([
     preloadImageAssets(assets),
     new Promise<boolean>((resolve) => {
-      setTimeout(() => resolve(true), GAME_ASSET_PRELOAD_TIMEOUT_MS);
+      timeout = setTimeout(() => {
+        console.warn('[student-app] training game asset preload timed out');
+        resolve(false);
+      }, GAME_ASSET_PRELOAD_TIMEOUT_MS);
     }),
-  ]);
+  ]).finally(() => {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+  });
 }
 
-function getAssignedBackendImageUrls(areaId: TrainingAreaId) {
-  const backendGame = getAssignedBackendTrainingGame(areaId);
+function getBackendImageUrls(backendGame: BackendTrainingGame | null | undefined) {
   const imageUrls = new Set<string>();
 
   backendGame?.levels.forEach((level) => collectBackendImageUrls(level.payload, imageUrls));
@@ -265,6 +364,24 @@ function findGameRouteTarget(route: string): {
       return {
         areaId: area.id,
         gameId: game.id,
+      };
+    }
+  }
+
+  return null;
+}
+
+function findBackendGameTarget(backendGame: BackendTrainingGame): {
+  areaId: TrainingAreaId;
+  gameId: TrainingGameId;
+} | null {
+  const gameId = TRAINING_GAME_ID_BY_BACKEND_GAME_TYPE[backendGame.gameType];
+
+  for (const area of TRAINING_AREAS) {
+    if (area.games.some((game) => game.id === gameId)) {
+      return {
+        areaId: area.id,
+        gameId,
       };
     }
   }

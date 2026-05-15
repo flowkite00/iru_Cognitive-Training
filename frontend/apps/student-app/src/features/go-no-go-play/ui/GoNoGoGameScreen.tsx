@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 
+import backgroundImage from '@/assets/images/background2.png';
 import skyImage from '@/assets/images/go-nogo/sky.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
@@ -24,13 +25,22 @@ export function GoNoGoGameScreen() {
 
 function GoNoGoGameContent() {
   const goNoGoState = useGoNoGoPlay();
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const startPractice = useCallback(() => {
     router.push(GO_NO_GO_PRACTICE_ROUTE);
+  }, []);
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
   }, []);
 
   if (goNoGoState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="go-no-go" areaId="attention">
+      <GameIntroLayout
+        activeGameId="go-no-go"
+        areaId="attention"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <GoNoGoPlay {...goNoGoState} startPractice={startPractice} />
       </GameIntroLayout>
     );
@@ -46,6 +56,7 @@ function GoNoGoGameContent() {
       }
       isAreaComplete={goNoGoState.phase === 'done'}
       isPauseBackdropActive={goNoGoState.isPaused}
+      isStageBackgroundReady={isPlayBackgroundReady}
       immersivePlayArea
       onPausePress={goNoGoState.pauseGame}
       pauseAccessibilityLabel="일시정지"
@@ -60,6 +71,8 @@ function GoNoGoGameContent() {
         <Image
           cachePolicy="memory-disk"
           contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
           priority="high"
           source={skyImage}
           style={{ height: '100%', width: '100%' }}

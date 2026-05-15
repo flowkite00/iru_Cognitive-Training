@@ -33,7 +33,6 @@ const STAR_IMAGES = [
 
 const CUE_GAP_MS = 260;
 const RESULT_DELAY_MS = 2500;
-const SLOT_COUNT = 5;
 
 export type StarPositionSession = {
   rounds: RoundState[];
@@ -110,8 +109,8 @@ export function useStarPositionMemoryPlay(
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
 
   const slotIndices = useMemo(
-    () => Array.from({ length: round.slotCount }, (_, index) => index),
-    [round.slotCount],
+    () => round.slotIndices,
+    [round.slotIndices],
   );
   const sessionEnded = sessionCompleted || sessionRemainingMs <= 0;
   const remainingCount = sessionEnded ? 0 : Math.max(session.rounds.length - roundIndex, 0);
@@ -603,6 +602,7 @@ function toRoundState(
   const cues = positions.map((position, index) =>
     toRoundCue(position, `${context}.positions[${index}]`, order),
   );
+  const slotIndices = getRoundSlotIndices(cues, answerSequence);
 
   return {
     cues,
@@ -611,10 +611,24 @@ function toRoundState(
     id: `backend-star-${config.levelIndex}-${order}`,
     order,
     responseTimeMs: config.responseTimeMs,
-    slotCount: SLOT_COUNT,
+    slotCount: slotIndices.length,
+    slotIndices,
     starImage: STAR_IMAGES[(order + config.levelIndex) % STAR_IMAGES.length],
     targetSlotIndices: answerSequence,
   };
+}
+
+function getRoundSlotIndices(cues: readonly RoundCue[], answerSequence: readonly number[]) {
+  const slotIndices = new Set<number>();
+
+  cues.forEach((cue) => {
+    slotIndices.add(cue.slotIndex);
+  });
+  answerSequence.forEach((slotIndex) => {
+    slotIndices.add(slotIndex);
+  });
+
+  return Array.from(slotIndices).sort((left, right) => left - right);
 }
 
 function toRoundCue(position: unknown, context: string, order: number): RoundCue {

@@ -1,24 +1,25 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import ravenMatricesBackgroundImage from '@/assets/images/raven/raven-matrices-background.png';
 import ravenBoardImage from '@/assets/images/raven/raven_lv3_q20_board.png';
 import ravenOption1Image from '@/assets/images/raven/raven_lv3_q20_option_1.png';
 import ravenOption2Image from '@/assets/images/raven/raven_lv3_q20_option_2.png';
 import ravenOption3Image from '@/assets/images/raven/raven_lv3_q20_option_3.png';
 import ravenOption4Image from '@/assets/images/raven/raven_lv3_q20_option_4.png';
-import ravenCorrectAudio from '@/assets/sounds/practice/raven-matrices/correct.mp3';
 import ravenGuideAudio from '@/assets/sounds/practice/raven-matrices/guide.mp3';
-import ravenWrongAudio from '@/assets/sounds/practice/raven-matrices/wrong.mp3';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { RavenMatricesPlay } from './RavenMatricesPlay';
@@ -35,7 +36,6 @@ type PracticeFeedback = {
 };
 
 const RAVEN_MATRICES_GAME_ROUTE = '/games/problem-solving/raven-matrices' as Href;
-const CORRECT_CHOICE_ID = 1;
 const OPTION_DISPLAY = {
   optionScale: 1,
   placedOffsetX: 0,
@@ -89,10 +89,6 @@ export function RavenMatricesPracticeScreen() {
     }, []),
   );
 
-  const correctOption = useMemo(
-    () => PRACTICE_PROBLEM.options.find((option) => option.choiceId === CORRECT_CHOICE_ID),
-    [],
-  );
   const isInteractionLocked = phase !== 'question' || !isInstructionComplete;
 
   const returnToGame = useCallback(() => {
@@ -115,6 +111,7 @@ export function RavenMatricesPracticeScreen() {
     setPhase('question');
     setFeedback(null);
     setPlacedChoiceId(null);
+    setIsInstructionComplete(false);
     setIsFeedbackAudioComplete(true);
   }, []);
 
@@ -132,27 +129,27 @@ export function RavenMatricesPracticeScreen() {
       if (option.isAnswer) {
         setPlacedChoiceId(option.choiceId);
         setFeedback({
-          audio: ravenCorrectAudio,
+          audio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
           isCorrect: true,
-          message: KOREAN_TEXT.correctMessage,
-          title: KOREAN_TEXT.correctTitle,
+          message: PRACTICE_CORRECT_FEEDBACK_TEXT,
+          title: PRACTICE_CORRECT_FEEDBACK_TEXT,
         });
         setIsFeedbackAudioComplete(false);
         setPhase('feedback');
         return;
       }
 
-      setPlacedChoiceId(correctOption?.choiceId ?? null);
+      setPlacedChoiceId(option.choiceId);
       setFeedback({
-        audio: ravenWrongAudio,
+        audio: PRACTICE_WRONG_FEEDBACK_AUDIO,
         isCorrect: false,
-        message: KOREAN_TEXT.wrongMessage,
-        title: KOREAN_TEXT.wrongTitle,
+        message: PRACTICE_WRONG_FEEDBACK_TEXT,
+        title: PRACTICE_WRONG_FEEDBACK_TEXT,
       });
       setIsFeedbackAudioComplete(false);
       setPhase('feedback');
     },
-    [correctOption?.choiceId, isInteractionLocked],
+    [isInteractionLocked],
   );
 
   useEffect(() => {
@@ -163,45 +160,20 @@ export function RavenMatricesPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(ravenGuideAudio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedInstruction = false;
-    const completeInstruction = () => {
-      if (hasCompletedInstruction) {
-        return;
-      }
-
-      hasCompletedInstruction = true;
-      setIsInstructionComplete(true);
-    };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
+    const { cleanup, player } = playAudioSourceWithCompletion(ravenGuideAudio, {
+      onComplete: () => {
+        setIsInstructionComplete(true);
       },
-    );
+      warnLabel: 'raven matrices practice guide audio',
+    });
 
     instructionAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
-      subscription.remove();
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [isInstructionComplete, phase]);
 
@@ -213,45 +185,17 @@ export function RavenMatricesPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
+    const { cleanup, player } = playAudioSourceWithCompletion(feedback.audio, {
+      onComplete: () => setIsFeedbackAudioComplete(true),
+      warnLabel: 'raven matrices practice feedback audio',
     });
-
-    const player = createAudioPlayer(feedback.audio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedFeedback = false;
-    const completeFeedbackAudio = () => {
-      if (hasCompletedFeedback) {
-        return;
-      }
-
-      hasCompletedFeedback = true;
-      setIsFeedbackAudioComplete(true);
-    };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeFeedbackAudio();
-        }
-      },
-    );
-
     feedbackAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
-      subscription.remove();
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [feedback, phase]);
 
@@ -259,6 +203,7 @@ export function RavenMatricesPracticeScreen() {
     <GameLayout
       activeGameId="raven-matrices"
       areaId="problem-solving"
+      immersivePlayArea={phase !== 'complete'}
       isAttentionMonitoringActive={false}
       isAreaComplete={false}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
@@ -267,6 +212,18 @@ export function RavenMatricesPracticeScreen() {
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
       softenChrome
+      stageBackground={
+        phase !== 'complete' ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            priority="high"
+            source={ravenMatricesBackgroundImage}
+            style={styles.backgroundImage}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (

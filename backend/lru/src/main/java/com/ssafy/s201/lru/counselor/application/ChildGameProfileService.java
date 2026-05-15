@@ -29,9 +29,10 @@ public class ChildGameProfileService {
             Long childId,
             Long domainId,
             Long gameId,
-            Integer difficultyLevel
+            Integer difficultyLevel,
+            Long updatedByCounselorId
     ) {
-        validateRequest(childId, domainId, gameId, difficultyLevel);
+        validateRequest(childId, domainId, gameId, difficultyLevel, updatedByCounselorId);
 
         if (!trainingAssignmentRepository.existsChild(childId)) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
@@ -45,18 +46,21 @@ public class ChildGameProfileService {
             );
         }
 
-        ChildGameProfileRow existing = repository.findByChildIdAndDomainIdAndGameId(
+        ChildGameProfileRow existing = repository.findByChildIdAndGameId(
                 childId,
-                domainId,
                 gameId
         ).orElse(null);
 
         if (existing == null) {
-            return repository.insert(childId, domainId, gameId, difficultyLevel)
+            return repository.insert(childId, gameId, difficultyLevel, updatedByCounselorId)
                     .orElseThrow(() -> new IllegalStateException("Failed to create child game profile"));
         }
 
-        return repository.updateDifficultyLevel(existing.childGameProfileId(), difficultyLevel)
+        return repository.updateDifficultyLevel(
+                        existing.childGameProfileId(),
+                        difficultyLevel,
+                        updatedByCounselorId
+                )
                 .orElseThrow(() -> new IllegalStateException("Failed to update child game profile"));
     }
 
@@ -64,7 +68,8 @@ public class ChildGameProfileService {
             Long childId,
             Long domainId,
             Long gameId,
-            Integer difficultyLevel
+            Integer difficultyLevel,
+            Long updatedByCounselorId
     ) {
         if (childId == null || childId <= 0) {
             throw validationError("childId", childId);
@@ -77,6 +82,9 @@ public class ChildGameProfileService {
         }
         if (difficultyLevel == null || difficultyLevel <= 0) {
             throw validationError("difficultyLevel", difficultyLevel);
+        }
+        if (updatedByCounselorId == null || updatedByCounselorId <= 0) {
+            throw validationError("updatedByCounselorId", updatedByCounselorId);
         }
     }
 

@@ -5,7 +5,13 @@ import {
 } from '@tanstack/react-router';
 
 import {
+  ChildrenRoute,
   DataDeletionRoute,
+  DashboardCumulativeRoute,
+  DashboardLatestRoundRoute,
+  DashboardRecordsRoute,
+  DashboardRoute,
+  DashboardScheduleRoute,
   LoginRoute,
   PrivacyRoute,
   RootRoute,
@@ -21,6 +27,54 @@ const indexRoute = createRoute({
   component: TeacherHomeRoute,
   getParentRoute: () => rootRoute,
   path: '/',
+});
+
+const childrenRoute = createRoute({
+  component: ChildrenRoute,
+  getParentRoute: () => rootRoute,
+  path: '/children',
+});
+
+const childDetailRoute = createRoute({
+  component: ChildrenRoute,
+  getParentRoute: () => rootRoute,
+  path: '/children/$childId',
+});
+
+const dashboardRoute = createRoute({
+  component: DashboardRoute,
+  getParentRoute: () => rootRoute,
+  path: '/dashboard/$childId',
+});
+
+const dashboardRecordsRoute = createRoute({
+  component: DashboardRecordsRoute,
+  getParentRoute: () => rootRoute,
+  path: '/dashboard/$childId/records',
+});
+
+const dashboardScheduleRoute = createRoute({
+  component: DashboardScheduleRoute,
+  getParentRoute: () => rootRoute,
+  path: '/dashboard/$childId/schedule',
+});
+
+const dashboardLatestRoundRoute = createRoute({
+  component: DashboardLatestRoundRoute,
+  getParentRoute: () => rootRoute,
+  path: '/dashboard/$childId/latest-round',
+});
+
+const dashboardCumulativeRoute = createRoute({
+  component: DashboardCumulativeRoute,
+  getParentRoute: () => rootRoute,
+  path: '/dashboard/$childId/cumulative',
+});
+
+const dashboardCumulativeAreaRoute = createRoute({
+  component: DashboardCumulativeRoute,
+  getParentRoute: () => rootRoute,
+  path: '/dashboard/$childId/cumulative/$areaId',
 });
 
 const loginRoute = createRoute({
@@ -55,6 +109,14 @@ const legacyDataDeletionRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  childrenRoute,
+  childDetailRoute,
+  dashboardRoute,
+  dashboardRecordsRoute,
+  dashboardScheduleRoute,
+  dashboardLatestRoundRoute,
+  dashboardCumulativeRoute,
+  dashboardCumulativeAreaRoute,
   loginRoute,
   signupRoute,
   privacyRoute,

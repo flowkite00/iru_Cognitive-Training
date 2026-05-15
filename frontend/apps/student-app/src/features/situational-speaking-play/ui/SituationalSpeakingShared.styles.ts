@@ -3,11 +3,8 @@ import { StyleSheet } from 'react-native';
 export const styles = StyleSheet.create({
   backgroundImage: {
     height: '100%',
+    opacity: 0.75,
     width: '100%',
-  },
-  backgroundLayer: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 0,
   },
   bSpeechBadge: {
     backgroundColor: '#e9e1f5',
@@ -82,8 +79,31 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 100,
+    gap: 56,
     justifyContent: 'center',
+  },
+  arrowButton: {
+    alignItems: 'center',
+    height: 172,
+    justifyContent: 'center',
+    position: 'relative',
+    width: 268,
+  },
+  arrowButtonImage: {
+    height: '100%',
+    position: 'absolute',
+    width: '100%',
+  },
+  arrowButtonLabel: {
+    color: '#5b3216',
+    fontSize: 31,
+    fontWeight: '900',
+    lineHeight: 39,
+    marginBottom: 22,
+    textAlign: 'center',
+    textShadowColor: 'rgba(255, 220, 151, 0.55)',
+    textShadowOffset: { height: 1, width: 0 },
+    textShadowRadius: 1,
   },
   centerContent: {
     alignItems: 'center',
@@ -127,7 +147,8 @@ export const styles = StyleSheet.create({
   demoConversation: {
     alignItems: 'center',
     gap: 14,
-    marginBottom: 34,
+    marginBottom: 40,
+    marginTop: 20,
   },
   demoSpeakerText: {
     color: '#8f6b9a',
@@ -135,18 +156,24 @@ export const styles = StyleSheet.create({
     fontWeight: '900',
     lineHeight: 32,
     marginRight: 12,
+    zIndex: 1,
   },
   demoSpeechBubble: {
     alignItems: 'center',
-    backgroundColor: '#fffaf0',
     borderColor: '#e2c47d',
     borderRadius: 26,
     borderWidth: 3,
     flexDirection: 'row',
     minHeight: 76,
+    overflow: 'hidden',
     paddingHorizontal: 24,
     paddingVertical: 14,
+    position: 'relative',
     width: 500,
+  },
+  demoSpeechBubbleBackground: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 0,
   },
   demoSpeechText: {
     color: '#242424',
@@ -154,6 +181,7 @@ export const styles = StyleSheet.create({
     fontSize: 30,
     fontWeight: '900',
     lineHeight: 38,
+    zIndex: 1,
   },
   dialogColumn: {
     flex: 1,
@@ -424,10 +452,11 @@ export const styles = StyleSheet.create({
   },
   title: {
     color: '#242424',
-    fontSize: 42,
+    fontSize: 55,
     fontWeight: '900',
     lineHeight: 52,
-    marginBottom: 10,
+    marginBottom: 40,
     textAlign: 'center',
+    transform: [{ translateY: -20 }],
   },
 });

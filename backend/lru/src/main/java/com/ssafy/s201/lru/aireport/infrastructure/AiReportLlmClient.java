@@ -15,12 +15,15 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public class AiReportLlmClient {
 
+    private static final Logger log = LoggerFactory.getLogger(AiReportLlmClient.class);
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
     };
 
@@ -59,6 +62,7 @@ public class AiReportLlmClient {
         if (isBlank(content)) {
             throw new IllegalStateException("LLM response content is empty");
         }
+        log.info("AI report LLM message content. contentBytes={}", utf8Bytes(content));
 
         JsonNode reportJson = parseReportJson(content);
         return new AiReportGenerationResult(
@@ -84,19 +88,30 @@ public class AiReportLlmClient {
     }
 
     private JsonNode requestChatCompletion(JsonNode inputJson) {
+        String developerPrompt = developerPrompt();
+        String userContent = writeJson(inputJson);
         Map<String, Object> body = Map.of(
                 "model", chatModel,
                 "messages", List.of(
                         Map.of(
                                 "role", "developer",
-                                "content", developerPrompt()
+                                "content", developerPrompt
                         ),
                         Map.of(
                                 "role", "user",
-                                "content", writeJson(inputJson)
+                                "content", userContent
                         )
                 ),
                 "response_format", Map.of("type", "json_object")
+        );
+        String requestBody = writeJson(body);
+        log.info(
+                "AI report LLM request. url={}, model={}, requestBodyBytes={}, developerPromptBytes={}, userContentBytes={}",
+                chatUrl,
+                chatModel,
+                utf8Bytes(requestBody),
+                utf8Bytes(developerPrompt),
+                utf8Bytes(userContent)
         );
 
         HttpRequest request = HttpRequest.newBuilder()
@@ -104,11 +119,17 @@ public class AiReportLlmClient {
                 .timeout(Duration.ofSeconds(60))
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + gmsKey)
-                .POST(HttpRequest.BodyPublishers.ofString(writeJson(body), StandardCharsets.UTF_8))
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
                 .build();
 
         try {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            log.info(
+                    "AI report LLM response. status={}, responseBodyBytes={}, usage={}",
+                    response.statusCode(),
+                    utf8Bytes(response.body()),
+                    usageSummary(response.body())
+            );
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new IllegalStateException("LLM request failed: HTTP " + response.statusCode());
             }
@@ -251,6 +272,34 @@ public class AiReportLlmClient {
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Failed to write JSON", exception);
         }
+    }
+
+    private int utf8Bytes(String value) {
+        return value == null ? 0 : value.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private String usageSummary(String responseBody) {
+        if (isBlank(responseBody)) {
+            return "none";
+        }
+        try {
+            JsonNode usage = objectMapper.readTree(responseBody).path("usage");
+            if (usage.isMissingNode() || usage.isNull()) {
+                return "none";
+            }
+            return "promptTokens=%s, completionTokens=%s, totalTokens=%s".formatted(
+                    tokenValue(usage, "prompt_tokens"),
+                    tokenValue(usage, "completion_tokens"),
+                    tokenValue(usage, "total_tokens")
+            );
+        } catch (JsonProcessingException exception) {
+            return "unreadable";
+        }
+    }
+
+    private String tokenValue(JsonNode usage, String field) {
+        JsonNode value = usage.path(field);
+        return value.isNumber() ? value.asText() : "unknown";
     }
 
     private boolean isBlank(String value) {

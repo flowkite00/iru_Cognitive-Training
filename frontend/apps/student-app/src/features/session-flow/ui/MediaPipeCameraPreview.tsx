@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   Pressable,
@@ -94,6 +94,7 @@ type MediaPipeCameraPreviewProps = {
     remainingSeconds: number;
     size: number;
   }) => void;
+  onPreviewReady?: () => void;
   onRecognized: (result: { confidence: number; source: 'mediapipe' }) => void;
   onStatusTextChange?: (statusText: string) => void;
   previewRotationDegrees?: CameraPreviewRotationDegrees;
@@ -102,6 +103,7 @@ type MediaPipeCameraPreviewProps = {
 
 export type CameraPreviewRotationDegrees = 0 | 90 | 180 | 270;
 
+const ENABLE_FACE_DEBUG_LOGS = false;
 const RECOGNITION_CONFIDENCE_THRESHOLD = 0.65;
 const CALIBRATION_MIN_ACCEPTED_SAMPLES = 45;
 const RECOGNITION_TARGET_FPS = 12;
@@ -529,6 +531,7 @@ const toMediaPipeFaceResult = (
 export function MediaPipeCameraPreview({
   isRecognized,
   onFaceGuideChange,
+  onPreviewReady,
   onRecognized,
   onStatusTextChange,
   previewRotationDegrees = 0,
@@ -572,6 +575,12 @@ export function MediaPipeCameraPreview({
     },
     [onStatusTextChange],
   );
+
+  useEffect(() => {
+    if (!hasPermission || device == null) {
+      onPreviewReady?.();
+    }
+  }, [device, hasPermission, onPreviewReady]);
 
   const updateFaceGuide = useCallback(
     ({
@@ -619,6 +628,7 @@ export function MediaPipeCameraPreview({
       }
 
       if (
+        ENABLE_FACE_DEBUG_LOGS &&
         result.pluginStatus !== 'ok' &&
         result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000
       ) {
@@ -733,7 +743,10 @@ export function MediaPipeCameraPreview({
           attentionCalibrationRef.current.acceptedSamples > previousAcceptedSamples;
       }
 
-      if (result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000) {
+      if (
+        ENABLE_FACE_DEBUG_LOGS &&
+        result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000
+      ) {
         console.warn('[student-app face-debug]', {
           acceptedSamples: attentionCalibrationRef.current.acceptedSamples,
           avgEAR,
@@ -922,6 +935,8 @@ export function MediaPipeCameraPreview({
         device={device}
         frameProcessor={frameProcessor}
         isActive={!isRecognized}
+        onPreviewStarted={onPreviewReady}
+        onStarted={onPreviewReady}
         outputOrientation="preview"
         pixelFormat="yuv"
         resizeMode="cover"

@@ -10,6 +10,7 @@ import './ChildProfileModal.css';
 export type ChildProfileModalMode = 'create' | 'edit';
 
 type ChildProfileModalProps = {
+  errors?: Partial<Record<keyof ChildFormValues, string>>;
   mode: ChildProfileModalMode;
   onChange: (field: keyof ChildFormValues, value: string) => void;
   onClose: () => void;
@@ -18,6 +19,7 @@ type ChildProfileModalProps = {
 };
 
 export function ChildProfileModal({
+  errors = {},
   mode,
   onChange,
   onClose,
@@ -109,12 +111,19 @@ export function ChildProfileModal({
             <label className="child-form-field">
               <span>보호자 번호</span>
               <input
+                aria-describedby={errors.guardianPhone ? 'child-guardian-phone-error' : undefined}
+                aria-invalid={Boolean(errors.guardianPhone)}
                 onChange={(event) => onChange('guardianPhone', event.target.value)}
                 placeholder="010-0000-0000"
                 required
                 type="tel"
                 value={values.guardianPhone}
               />
+              {errors.guardianPhone ? (
+                <p className="child-form-field__error" id="child-guardian-phone-error">
+                  {errors.guardianPhone}
+                </p>
+              ) : null}
             </label>
 
             <label className="child-form-field child-form-field--wide">

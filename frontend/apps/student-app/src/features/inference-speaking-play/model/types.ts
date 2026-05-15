@@ -1,3 +1,5 @@
+import type { ImageSourcePropType } from 'react-native';
+
 export type InferenceSpeakingPhase = 'intro' | 'question' | 'stt' | 'done';
 
 export type InferenceOption = {
@@ -6,6 +8,9 @@ export type InferenceOption = {
 };
 
 export type InferenceQuestion = {
+  audioUrl: string;
+  contextImage?: ImageSourcePropType;
+  contextImageUrl: string;
   id: string;
   level: 1 | 2 | 3;
   passage: string;

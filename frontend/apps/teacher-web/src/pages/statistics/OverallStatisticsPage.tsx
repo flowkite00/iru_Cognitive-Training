@@ -1,20 +1,32 @@
-import { ChevronDown, LogOut } from 'lucide-react';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import { faUserGroup } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { ChevronDown, LogOut, Search, X } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 
 import './OverallStatisticsPage.css';
 import './ui/StatisticsDashboard.css';
 import { StatisticsSidebar } from './ui/StatisticsSidebar';
 
+import type { AreaId } from '@/entities/statistics';
+import type { ChildProfile } from '@/entities/student';
 import { NextDifficultyPlanner } from '@/features/difficulty-planner';
-import { useChildManagement } from '@/features/student-mgmt';
+import { TemporarySerialModal, useChildManagement } from '@/features/student-mgmt';
 import { Typography } from '@/shared/ui';
+import { Button } from '@/shared/ui/primitives/button';
 import {
   Tabs,
   TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '@/shared/ui/primitives/tabs';
 import { AiAssistantChat } from '@/widgets/ai-assistant-chat';
-import { AreaNavigation, useStatisticsDashboard } from '@/widgets/statistics-dashboard';
+import {
+  AreaNavigation,
+  statisticsTabs,
+  useStatisticsDashboard,
+} from '@/widgets/statistics-dashboard';
+import type { StatisticsTabId } from '@/widgets/statistics-dashboard';
 import { TrainingCalendarCard } from '@/widgets/training-calendar';
 
 const AreaDetailCharts = lazy(() =>
@@ -42,7 +54,15 @@ const RoundStatisticsDashboard = lazy(() =>
 );
 
 type OverallStatisticsPageProps = {
+  initialAreaId?: AreaId | null;
+  initialChildId?: string | null;
+  initialStatisticsTab?: StatisticsTabId;
+  isChildListRoute?: boolean;
   onBackToLogin: () => void;
+  onOpenChildList?: () => void;
+  onOpenDashboard?: (childId: string) => void;
+  onStatisticsTabChange?: (tabId: StatisticsTabId, childId: string | null) => void;
+  onAreaChange?: (areaId: AreaId, childId: string | null) => void;
   profileName: string;
 };
 
@@ -58,18 +78,74 @@ function getProfileInitial(profileName: string) {
   return profileName.trim().charAt(0).toUpperCase() || 'U';
 }
 
+function normalizeChildSearchText(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function matchesChildSearch(profile: ChildProfile, searchTerm: string) {
+  if (!searchTerm) {
+    return true;
+  }
+
+  return [
+    profile.name,
+    profile.guardianName,
+    profile.guardianPhone,
+    profile.serialNumber,
+    profile.externalSerialNumber,
+  ].some((value) => normalizeChildSearchText(value).includes(searchTerm));
+}
+
 export function OverallStatisticsPage({
+  initialAreaId = null,
+  initialChildId = null,
+  initialStatisticsTab = 'overall',
+  isChildListRoute = true,
   onBackToLogin,
+  onOpenChildList,
+  onOpenDashboard,
+  onStatisticsTabChange,
+  onAreaChange,
   profileName,
 }: OverallStatisticsPageProps) {
-  const childManagement = useChildManagement();
+  const childManagement = useChildManagement({
+    initialChildId,
+    initialIsChildListOpen: isChildListRoute,
+    onOpenChildList,
+    onOpenDashboard,
+  });
   const statisticsDashboard = useStatisticsDashboard(childManagement.selectedChildApiId);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [childDashboardSearch, setChildDashboardSearch] = useState('');
+  const [isChildDashboardSearchOpen, setIsChildDashboardSearchOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const childDashboardSearchRef = useRef<HTMLDivElement>(null);
+  const isDashboardNavigationDisabled =
+    childManagement.isChildListOpen || childManagement.selectedChildProfile === null;
+  const normalizedChildDashboardSearch = normalizeChildSearchText(childDashboardSearch);
+  const shouldShowChildDashboardSearchResults =
+    isChildDashboardSearchOpen && normalizedChildDashboardSearch.length > 0;
+  const childDashboardSearchResults = useMemo(
+    () =>
+      childManagement.childListProps.profiles
+        .filter((profile) => matchesChildSearch(profile, normalizedChildDashboardSearch))
+        .slice(0, 6),
+    [childManagement.childListProps.profiles, normalizedChildDashboardSearch],
+  );
   const openChildDashboard = (childId: string) => {
     childManagement.childListProps.onOpenDashboard(childId);
     statisticsDashboard.onStatisticsTabChange('overall');
   };
+
+  useEffect(() => {
+    statisticsDashboard.onStatisticsTabChange(initialStatisticsTab);
+  }, [initialStatisticsTab]);
+
+  useEffect(() => {
+    if (initialAreaId) {
+      statisticsDashboard.onAreaChange(initialAreaId);
+    }
+  }, [initialAreaId]);
 
   useEffect(() => {
     if (!isProfileMenuOpen) {
@@ -101,6 +177,36 @@ export function OverallStatisticsPage({
     };
   }, [isProfileMenuOpen]);
 
+  useEffect(() => {
+    if (!isChildDashboardSearchOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        childDashboardSearchRef.current &&
+        event.target instanceof Node &&
+        !childDashboardSearchRef.current.contains(event.target)
+      ) {
+        setIsChildDashboardSearchOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsChildDashboardSearchOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isChildDashboardSearchOpen]);
+
   const handlePanelClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target;
 
@@ -123,187 +229,435 @@ export function OverallStatisticsPage({
     onBackToLogin();
   };
 
+  const handleChildDashboardSearchSelect = (profile: ChildProfile) => {
+    setChildDashboardSearch('');
+    setIsChildDashboardSearchOpen(false);
+    openChildDashboard(profile.id);
+  };
+
+  const handleChildDashboardSearchKeyDown = (
+    event: ReactKeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (event.key !== 'Enter') {
+      return;
+    }
+
+    const firstResult = childDashboardSearchResults[0];
+
+    if (!firstResult) {
+      return;
+    }
+
+    event.preventDefault();
+    handleChildDashboardSearchSelect(firstResult);
+  };
+
+  const handleStatisticsTabChange = (value: string) => {
+    if (isDashboardNavigationDisabled) {
+      return;
+    }
+
+    onStatisticsTabChange?.(
+      value as StatisticsTabId,
+      childManagement.selectedChildProfile?.id ?? null,
+    );
+    statisticsDashboard.onStatisticsTabChange(value);
+  };
+
+  const handleAreaChange = (areaId: AreaId) => {
+    onAreaChange?.(areaId, childManagement.selectedChildProfile?.id ?? null);
+    statisticsDashboard.onAreaChange(areaId);
+  };
+
   return (
-    <main className="overall-page">
-      <header className="statistics-app-header">
-        <div className="statistics-app-brand" aria-label="E-roun">
-          <span className="statistics-app-brand__mark">E</span>
-          <span className="statistics-app-brand__name">E-roun</span>
-        </div>
-
-        <div className="statistics-app-profile-menu" ref={profileMenuRef}>
-          <button
-            aria-expanded={isProfileMenuOpen}
-            aria-haspopup="menu"
-            aria-label={`${profileName} 계정 메뉴`}
-            className="statistics-app-profile"
-            onClick={() => setIsProfileMenuOpen((current) => !current)}
-            type="button"
-          >
-            <span className="statistics-app-profile__avatar" aria-hidden="true">
-              {getProfileInitial(profileName)}
-            </span>
-            <span className="statistics-app-profile__name">{profileName}</span>
-            <ChevronDown
-              aria-hidden="true"
-              className={`statistics-app-profile__chevron${isProfileMenuOpen ? ' is-open' : ''}`}
-            />
-          </button>
-
-          {isProfileMenuOpen ? (
-            <div
-              aria-label="계정 메뉴"
-              className="statistics-app-profile-dropdown"
-              role="menu"
-            >
-              <button
-                className="statistics-app-profile-logout"
-                onClick={handleLogout}
-                role="menuitem"
-                type="button"
-              >
-                <LogOut aria-hidden="true" />
-                <span>로그아웃</span>
-              </button>
-            </div>
-          ) : null}
-        </div>
-      </header>
-
+    <main className="overall-page-frame">
       <Tabs
-        className={`statistics-tabs${statisticsDashboard.isNavbarCollapsed ? ' is-collapsed' : ''}`}
-        onValueChange={statisticsDashboard.onStatisticsTabChange}
-        orientation="vertical"
+        className="overall-page"
+        onValueChange={handleStatisticsTabChange}
         value={statisticsDashboard.activeStatisticsTab}
       >
-        <StatisticsSidebar
-          activeChildName={childManagement.selectedChildName}
-          isChildListOpen={childManagement.isChildListOpen}
-          isCollapsed={statisticsDashboard.isNavbarCollapsed}
-          onOpenChildList={childManagement.openChildList}
-          onToggleCollapsed={statisticsDashboard.onToggleNavbar}
-        />
-
-        <div className="statistics-panels" onClickCapture={handlePanelClick}>
-          {childManagement.isChildListOpen ? (
-            <Suspense fallback={<StatisticsPanelFallback />}>
-              <ChildListPage
-                {...childManagement.childListProps}
-                onOpenDashboard={openChildDashboard}
+        <header className="statistics-app-header">
+          <div className="statistics-app-brand-cluster">
+            <div className="statistics-app-brand" aria-label="E-roun">
+              <span className="statistics-app-brand__mark">E</span>
+              <span className="statistics-app-brand__name">E-roun</span>
+            </div>
+            <Button
+              aria-label="아이 목록으로"
+              className={`statistics-header-child-list-button${
+                childManagement.isChildListOpen ? ' is-active' : ''
+              }`}
+              onClick={childManagement.openChildList}
+              title="아이 목록으로"
+              type="button"
+              variant="outline"
+            >
+              <FontAwesomeIcon
+                aria-hidden="true"
+                className="statistics-header-child-list-button__icon"
+                icon={faUserGroup}
               />
-            </Suspense>
-          ) : (
-            <>
-              <TabsContent className="statistics-panel" value="next-difficulty">
-                <section className="overall-dashboard" aria-labelledby="next-difficulty-title">
-                  <header className="dashboard-header">
-                    <div className="dashboard-title-group">
-                      <Typography
-                        as="h1"
-                        className="dashboard-title"
-                        id="next-difficulty-title"
-                        variant="h1"
-                      >
-                        다음 게임 난이도
-                      </Typography>
-                    </div>
-                  </header>
+              <span>아이 목록으로</span>
+            </Button>
+          </div>
 
-                  <div className="dashboard-content">
-                    <NextDifficultyPlanner {...statisticsDashboard.difficultyPlannerProps} />
-                    <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
+          <TabsList
+            aria-label="통계 화면 이동"
+            className="statistics-top-tab-list"
+            variant="default"
+          >
+            {statisticsTabs.map((tab) => (
+              <TabsTrigger
+                aria-label={tab.label}
+                className="statistics-top-tab-trigger"
+                disabled={isDashboardNavigationDisabled}
+                key={tab.id}
+                title={
+                  isDashboardNavigationDisabled
+                    ? '아동 상세에서 대시보드로 이동한 뒤 사용할 수 있습니다.'
+                    : tab.label
+                }
+                value={tab.id}
+              >
+                <span>{tab.label}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          <div className="statistics-child-dashboard-search" ref={childDashboardSearchRef}>
+            <label
+              className={`statistics-child-dashboard-search__field${
+                isChildDashboardSearchOpen ? ' is-open' : ''
+              }`}
+            >
+              <Search aria-hidden="true" />
+              <input
+                aria-autocomplete="list"
+                aria-controls="statistics-child-dashboard-search-results"
+                aria-expanded={isChildDashboardSearchOpen}
+                aria-label="아이 대시보드 바로 검색"
+                onChange={(event) => {
+                  setChildDashboardSearch(event.target.value);
+                  setIsChildDashboardSearchOpen(true);
+                }}
+                onKeyDown={handleChildDashboardSearchKeyDown}
+                placeholder="다른 아동으로"
+                role="combobox"
+                type="search"
+                value={childDashboardSearch}
+              />
+              {childDashboardSearch ? (
+                <button
+                  aria-label="검색어 지우기"
+                  className="statistics-child-dashboard-search__clear"
+                  onClick={() => {
+                    setChildDashboardSearch('');
+                    setIsChildDashboardSearchOpen(false);
+                  }}
+                  type="button"
+                >
+                  <X aria-hidden="true" />
+                </button>
+              ) : null}
+            </label>
+
+            {shouldShowChildDashboardSearchResults ? (
+              <div
+                className="statistics-child-dashboard-search__menu"
+                id="statistics-child-dashboard-search-results"
+                role="listbox"
+              >
+                {childManagement.childListProps.isLoading ? (
+                  <div className="statistics-child-dashboard-search__empty" role="status">
+                    아이 목록을 불러오는 중입니다.
                   </div>
+                ) : childDashboardSearchResults.length > 0 ? (
+                  childDashboardSearchResults.map((profile) => {
+                    const isSelectedChild =
+                      profile.id === childManagement.selectedChildProfile?.id;
+                    const serialLabel =
+                      profile.serialNumber || profile.externalSerialNumber || '시리얼 없음';
 
-                  <AreaNavigation
-                    activeArea={statisticsDashboard.activeArea}
-                    onAreaChange={statisticsDashboard.onAreaChange}
-                  />
-                </section>
-              </TabsContent>
-
-              <TabsContent className="statistics-panel" value="overall">
-                <section className="overall-dashboard" aria-labelledby="dashboard-title">
-                  <header className="dashboard-header">
-                    <div className="dashboard-title-group">
-                      <Typography
-                        as="h1"
-                        className="dashboard-title"
-                        id="dashboard-title"
-                        variant="h1"
+                    return (
+                      <button
+                        aria-selected={isSelectedChild}
+                        className="statistics-child-dashboard-search__result"
+                        key={profile.id}
+                        onClick={() => handleChildDashboardSearchSelect(profile)}
+                        role="option"
+                        type="button"
                       >
-                        <span className="dashboard-child-name">
-                          {childManagement.selectedChildName}
-                        </span>{' '}
-                        아동의 학습 현황
-                      </Typography>
-                    </div>
-                  </header>
+                        <span className="statistics-child-dashboard-search__result-main">
+                          <strong>{profile.name}</strong>
+                          {isSelectedChild ? <em>현재</em> : null}
+                        </span>
+                        <span className="statistics-child-dashboard-search__result-meta">
+                          {profile.guardianName || '보호자 없음'}
+                          <span aria-hidden="true" />
+                          {serialLabel}
+                        </span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="statistics-child-dashboard-search__empty" role="status">
+                    검색 결과가 없습니다.
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
 
-                  <div className="dashboard-content">
+          <div className="statistics-app-profile-menu" ref={profileMenuRef}>
+            <button
+              aria-expanded={isProfileMenuOpen}
+              aria-haspopup="menu"
+              aria-label={`${profileName} 계정 메뉴`}
+              className="statistics-app-profile"
+              onClick={() => setIsProfileMenuOpen((current) => !current)}
+              type="button"
+            >
+              <span className="statistics-app-profile__avatar" aria-hidden="true">
+                {getProfileInitial(profileName)}
+              </span>
+              <span className="statistics-app-profile__name">{profileName}</span>
+              <ChevronDown
+                aria-hidden="true"
+                className={`statistics-app-profile__chevron${isProfileMenuOpen ? ' is-open' : ''}`}
+              />
+            </button>
+
+            {isProfileMenuOpen ? (
+              <div
+                aria-label="계정 메뉴"
+                className="statistics-app-profile-dropdown"
+                role="menu"
+              >
+                <button
+                  className="statistics-app-profile-logout"
+                  onClick={handleLogout}
+                  role="menuitem"
+                  type="button"
+                >
+                  <LogOut aria-hidden="true" />
+                  <span>로그아웃</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </header>
+
+        <div
+          className={`statistics-tabs${
+            statisticsDashboard.isNavbarCollapsed ? ' is-collapsed' : ''
+          }`}
+        >
+          <StatisticsSidebar
+            activeChild={
+              childManagement.isChildListOpen ? null : childManagement.selectedChildProfile
+            }
+            isChildListOpen={childManagement.isChildListOpen}
+            isNavbarCollapsed={statisticsDashboard.isNavbarCollapsed}
+            onDeleteSerial={childManagement.childListProps.onDeleteSerial}
+            onNavbarCollapsedChange={statisticsDashboard.onNavbarCollapsedChange}
+            onLogout={handleLogout}
+            onOpenSerialModal={childManagement.childListProps.onOpenSerialModal}
+            onToggleNavbar={statisticsDashboard.onToggleNavbar}
+            profileName={profileName}
+          />
+
+          <div className="statistics-panels" onClickCapture={handlePanelClick}>
+            {childManagement.isChildListOpen ? (
+              <Suspense fallback={<StatisticsPanelFallback />}>
+                <ChildListPage
+                  {...childManagement.childListProps}
+                  onOpenDashboard={openChildDashboard}
+                />
+              </Suspense>
+            ) : (
+              <>
+                <TabsContent
+                  className="statistics-panel statistics-panel--schedule"
+                  value="next-difficulty"
+                >
+                  <section
+                    className="overall-dashboard overall-dashboard--schedule"
+                    aria-labelledby="next-difficulty-title"
+                  >
+                    <header className="dashboard-header">
+                      <div className="dashboard-title-group">
+                        <Typography
+                          as="h1"
+                          className="dashboard-title"
+                          id="next-difficulty-title"
+                          variant="h1"
+                        >
+                          훈련 일정
+                        </Typography>
+                      </div>
+                    </header>
+
+                    <div className="dashboard-content dashboard-content--schedule">
+                      <NextDifficultyPlanner {...statisticsDashboard.difficultyPlannerProps} />
+                      <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
+                    </div>
+                  </section>
+                </TabsContent>
+
+                <TabsContent className="statistics-panel" value="overall">
+                  <section className="overall-dashboard" aria-labelledby="dashboard-title">
+                    <header className="dashboard-header">
+                      <div className="dashboard-title-group">
+                        <Typography
+                          as="h1"
+                          className="dashboard-title"
+                          id="dashboard-title"
+                          variant="h1"
+                        >
+                          <span className="dashboard-child-name">
+                            {childManagement.selectedChildName}
+                          </span>{' '}
+                          아동의 학습 현황
+                        </Typography>
+                      </div>
+                    </header>
+
+                    <div className="dashboard-content">
+                      <Suspense fallback={<StatisticsPanelFallback />}>
+                        <LearningOverviewCard {...statisticsDashboard.learningOverviewProps} />
+                      </Suspense>
+                      <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
+                    </div>
+
+                  </section>
+                </TabsContent>
+
+                <TabsContent className="statistics-panel" value="records">
+                  <section className="overall-dashboard" aria-labelledby="records-title">
+                    <header className="dashboard-header">
+                      <div className="dashboard-title-group">
+                        <Typography
+                          as="h1"
+                          className="dashboard-title"
+                          id="records-title"
+                          variant="h1"
+                        >
+                          <span className="dashboard-child-name">
+                            {childManagement.selectedChildName}
+                          </span>{' '}
+                          아동의 훈련 내역
+                        </Typography>
+                      </div>
+                    </header>
+
+                    <div className="dashboard-content dashboard-content--single">
+                      <Suspense fallback={<StatisticsPanelFallback />}>
+                        <LearningRecordChart {...statisticsDashboard.learningRecordProps} />
+                      </Suspense>
+                    </div>
+                  </section>
+                </TabsContent>
+
+                <TabsContent className="statistics-panel" value="latest-round">
+                  <Suspense fallback={<StatisticsPanelFallback />}>
+                    <RoundStatisticsDashboard {...statisticsDashboard.latestRoundProps} />
+                  </Suspense>
+                </TabsContent>
+
+                <TabsContent className="statistics-panel" value="cumulative">
+                  <section className="overall-dashboard cumulative-dashboard" aria-labelledby="cumulative-title">
+                    <header className="dashboard-header cumulative-dashboard-header">
+                      <div className="dashboard-title-group">
+                        <Typography
+                          as="h1"
+                          className="dashboard-title"
+                          id="cumulative-title"
+                          variant="h1"
+                        >
+                          누적 데이터
+                        </Typography>
+                      </div>
+                      <div className="cumulative-dashboard-tabs cumulative-area-selector">
+                        <AreaNavigation
+                          activeArea={statisticsDashboard.activeArea}
+                          onAreaChange={handleAreaChange}
+                        />
+                      </div>
+                    </header>
+
                     <Suspense fallback={<StatisticsPanelFallback />}>
-                      <LearningOverviewCard {...statisticsDashboard.learningOverviewProps} />
+                      <AreaDetailCharts
+                        areaId={statisticsDashboard.activeArea}
+                        childId={childManagement.selectedChildApiId}
+                      />
                     </Suspense>
-                    <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
-                  </div>
-
-                  {childManagement.selectedChildApiId !== null ? (
-                    <AiAssistantChat
-                      childId={childManagement.selectedChildApiId}
-                      childName={childManagement.selectedChildName}
-                    />
-                  ) : null}
-
-                  <AreaNavigation
-                    activeArea={statisticsDashboard.activeArea}
-                    onAreaChange={statisticsDashboard.onAreaChange}
-                  />
-                </section>
-              </TabsContent>
-
-              <TabsContent className="statistics-panel" value="records">
-                <section className="overall-dashboard" aria-labelledby="records-title">
-                  <header className="dashboard-header">
-                    <div className="dashboard-title-group">
-                      <Typography
-                        as="h1"
-                        className="dashboard-title"
-                        id="records-title"
-                        variant="h1"
-                      >
-                        <span className="dashboard-child-name">
-                          {childManagement.selectedChildName}
-                        </span>{' '}
-                        아동의 학습 기록
-                      </Typography>
-                    </div>
-                  </header>
-
-                  <div className="dashboard-content dashboard-content--single">
-                    <Suspense fallback={<StatisticsPanelFallback />}>
-                      <LearningRecordChart {...statisticsDashboard.learningRecordProps} />
-                    </Suspense>
-                  </div>
-                </section>
-              </TabsContent>
-
-              <TabsContent className="statistics-panel" value="latest-round">
-                <Suspense fallback={<StatisticsPanelFallback />}>
-                  <RoundStatisticsDashboard {...statisticsDashboard.latestRoundProps} />
-                </Suspense>
-              </TabsContent>
-
-              <TabsContent className="statistics-panel" value="cumulative">
-                <Suspense fallback={<StatisticsPanelFallback />}>
-                  <AreaDetailCharts
-                    areaId={statisticsDashboard.activeArea}
-                    childId={childManagement.selectedChildApiId}
-                    onBack={statisticsDashboard.onCloseAreaDetail}
-                  />
-                </Suspense>
-              </TabsContent>
-            </>
-          )}
+                  </section>
+                </TabsContent>
+              </>
+            )}
+          </div>
         </div>
+
+        {childManagement.childListProps.isSerialModalOpen ? (
+          <TemporarySerialModal
+            childName={childManagement.childListProps.serialFormChildName}
+            onChange={childManagement.childListProps.onChangeSerialForm}
+            onClose={childManagement.childListProps.onCloseSerialModal}
+            onSubmit={childManagement.childListProps.onSubmitSerial}
+            values={childManagement.childListProps.serialFormValues}
+          />
+        ) : null}
+
+        {!childManagement.isChildListOpen && childManagement.selectedChildApiId !== null ? (
+          <AiAssistantChat
+            childId={childManagement.selectedChildApiId}
+            childName={childManagement.selectedChildName}
+          />
+        ) : null}
+
+        {statisticsDashboard.toast ? (
+          <div
+            className="statistics-toast"
+            data-tone={statisticsDashboard.toast.tone}
+            key={statisticsDashboard.toast.id}
+            role={statisticsDashboard.toast.tone === 'error' ? 'alert' : 'status'}
+          >
+            <div className="statistics-toast__body">
+              <strong>{statisticsDashboard.toast.title}</strong>
+              <span>{statisticsDashboard.toast.description}</span>
+            </div>
+            <button
+              aria-label="알림 닫기"
+              className="statistics-toast__close"
+              onClick={statisticsDashboard.dismissToast}
+              type="button"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
+        {childManagement.childListProps.toast ? (
+          <div
+            className="statistics-toast"
+            data-tone={childManagement.childListProps.toast.tone}
+            key={childManagement.childListProps.toast.id}
+            role={childManagement.childListProps.toast.tone === 'error' ? 'alert' : 'status'}
+          >
+            <div className="statistics-toast__body">
+              <strong>{childManagement.childListProps.toast.title}</strong>
+              <span>{childManagement.childListProps.toast.description}</span>
+            </div>
+            <button
+              aria-label="?뚮┝ ?リ린"
+              className="statistics-toast__close"
+              onClick={childManagement.childListProps.onDismissToast}
+              type="button"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
       </Tabs>
     </main>
   );

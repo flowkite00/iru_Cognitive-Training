@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 
+import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -34,15 +35,22 @@ export function NBackGameScreen() {
 
 function NBackGameContent() {
   const nBackState = useNBackPlay();
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const startPractice = useCallback(() => {
-    router.push(
-      `${N_BACK_PRACTICE_ROUTE}?difficultyLevel=${nBackState.introDifficultyLevel}` as Href,
-    );
-  }, [nBackState.introDifficultyLevel]);
+    router.push(N_BACK_PRACTICE_ROUTE);
+  }, []);
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
+  }, []);
 
   if (nBackState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="n-back" areaId="memory">
+      <GameIntroLayout
+        activeGameId="n-back"
+        areaId="memory"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <NBackPlay {...nBackState} startPractice={startPractice} />
       </GameIntroLayout>
     );
@@ -59,7 +67,9 @@ function NBackGameContent() {
       }
       isAreaComplete={nBackState.isSessionComplete}
       isPauseBackdropActive={nBackState.isPaused}
+      isStageBackgroundReady={isPlayBackgroundReady}
       onPausePress={nBackState.pauseGame}
+      onResumePress={nBackState.resumeGame}
       pauseAccessibilityLabel="n-back pause game"
       questionTimer={nBackState.layoutTimer.question}
       remainingQuestionCount={nBackState.remainingQuestionCount}
@@ -73,9 +83,15 @@ function NBackGameContent() {
         <Image
           cachePolicy="memory-disk"
           contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
           priority="high"
           source={nBackState.backgroundImage}
-          style={{ height: '100%', width: '100%' }}
+          style={{
+            height: '110%',
+            transform: [{ translateY: -70 }],
+            width: '100%',
+          }}
           transition={0}
         />
       }

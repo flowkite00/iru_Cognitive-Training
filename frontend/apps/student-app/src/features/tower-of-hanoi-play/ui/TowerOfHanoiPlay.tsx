@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 import {
   Animated,
   PanResponder,
-  Pressable,  Text,
+  Pressable,
+  Text,
   View,
 } from 'react-native';
 
@@ -12,8 +13,12 @@ import hanoiPoleBlueImage from '@/assets/images/hanoi/hanoi-pole-blue.png';
 import hanoiPoleLavenderImage from '@/assets/images/hanoi/hanoi-pole-lavender.png';
 import hanoiPolePeachImage from '@/assets/images/hanoi/hanoi-pole-peach.png';
 import hanoiRibbonLabelImage from '@/assets/images/hanoi/hanoi-ribbon-label.png';
+import hanoiIntroImage from '@/assets/images/hanoi/hanoi.png';
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
-import { GAME_STAGE_WIDTH } from '@/src/shared/ui';
+import { GAME_STAGE_WIDTH, ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './TowerOfHanoiPlay.styles';
 import { POLE_IDS, POLE_LANE_POSITIONS, diskBottom, diskWidth } from '../model/puzzle';
@@ -36,6 +41,7 @@ type DraggableDiskProps = {
   canDrag: boolean;
   dragScale: number;
   disk: Disk;
+  diskCount: number;
   draggingDiskId: string | null;
   isPracticeHint?: boolean;
   level: Level;
@@ -64,9 +70,9 @@ const POLE_IMAGES = {
 } as const;
 
 const INTRO_TEXT = {
-  area: '문제해결',
-  title: '하노이 탑 - 원반 옮기기',
-  description: '세 기둥 사이에서 원반을 하나씩 옮겨 도착에 쌓아요.',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
+  title: '원반 이동하기',
+  description: '', // 미니 가이드가 설명 역할을 하므로 게임 인트로 상단 설명은 비워둡니다.
   start: '시작하기',
 } as const;
 
@@ -89,6 +95,7 @@ const PRACTICE_TEXT = {
 export function TowerOfHanoiPlay({
   boardRef,
   boardDragScale,
+  diskCount,
   draggingDiskId,
   dragPosition,
   finishDrag,
@@ -186,7 +193,15 @@ export function TowerOfHanoiPlay({
   if (phase === 'intro') {
     return (
       <View style={[styles.gameShell, responsiveStyles.gameShell]}>
-        <HiddenMountedImages sources={[hanoiBackgroundImage]} />
+        <HiddenMountedImages
+          sources={[
+            hanoiBackgroundImage,
+            hanoiPoleBlueImage,
+            hanoiPoleLavenderImage,
+            hanoiPolePeachImage,
+            hanoiRibbonLabelImage,
+          ]}
+        />
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>
@@ -197,23 +212,35 @@ export function TowerOfHanoiPlay({
           </Text>
           {introMode === 'practice' ? <PracticeHanoiGuide /> : <MiniHanoiGuide />}
 
-          <View style={styles.actionRow}>
+          <View style={styles.introButtonRow}>
             {introMode === 'practice' && returnToGame ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={returnToGame}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
               >
-                <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.goToGame}</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>{PRACTICE_TEXT.goToGame}</Text>
               </Pressable>
             ) : null}
             {introMode === 'game' && startPractice ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={startPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
               >
-                <Text style={styles.secondaryButtonText}>연습문제</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>연습문제</Text>
               </Pressable>
             ) : null}
             <Pressable
@@ -221,11 +248,17 @@ export function TowerOfHanoiPlay({
               accessibilityRole="button"
               onPress={startGame}
               style={({ pressed }) => [
-                styles.startButton,
+                styles.arrowButton,
                 pressed && styles.buttonPressed,
               ]}
             >
-              <Text style={styles.startButtonText}>
+              <Image
+                contentFit="contain"
+                pointerEvents="none"
+                source={rightArrowImage}
+                style={styles.arrowButtonImage}
+              />
+              <Text style={styles.arrowButtonLabel}>
                 {introMode === 'practice' ? PRACTICE_TEXT.start : INTRO_TEXT.start}
               </Text>
             </Pressable>
@@ -236,7 +269,16 @@ export function TowerOfHanoiPlay({
   }
 
   return (
-    <View style={[styles.gameShell, responsiveStyles.gameShell]}>
+    <ImageMountGate
+      sources={[
+        hanoiBackgroundImage,
+        hanoiPoleBlueImage,
+        hanoiPoleLavenderImage,
+        hanoiPolePeachImage,
+        hanoiRibbonLabelImage,
+      ]}
+      style={[styles.gameShell, responsiveStyles.gameShell]}
+    >
       <View
         ref={boardRef}
         onLayout={handleBoardLayout}
@@ -262,14 +304,6 @@ export function TowerOfHanoiPlay({
             <Text style={[styles.warningText, responsiveStyles.warningText]}>{warningMessage}</Text>
           </View>
         ) : null}
-
-        <Image
-          contentFit="cover"
-          contentPosition="bottom center"
-          pointerEvents="none"
-          source={hanoiBackgroundImage}
-          style={styles.boardImage}
-        />
 
         {POLE_IDS.map((poleId) => (
           <View
@@ -325,6 +359,7 @@ export function TowerOfHanoiPlay({
                 {practiceHint?.targetPole === poleId ? (
                   <HintDisk
                     disk={practiceHint.disk}
+                    diskCount={diskCount}
                     level={level}
                     positionIndex={stack.length}
                     responsiveStyles={responsiveStyles}
@@ -343,6 +378,7 @@ export function TowerOfHanoiPlay({
                       }
                       dragScale={boardDragScale}
                       disk={disk}
+                      diskCount={diskCount}
                       draggingDiskId={draggingDiskId}
                       isPracticeHint={practiceHint?.disk.id === disk.id && isTop}
                       level={level}
@@ -360,7 +396,7 @@ export function TowerOfHanoiPlay({
           );
         })}
       </View>
-    </View>
+    </ImageMountGate>
   );
 
 }
@@ -369,18 +405,24 @@ function MiniHanoiGuide() {
   return (
     <View style={styles.guideWrap}>
       <View style={styles.miniBoard}>
-        <View style={styles.simpleHanoiScene}>
-          <MiniPole label="시작">
-            <MiniDisk color={SOFT_DISK_COLORS[2]} width={190} />
-            <MiniDisk color={SOFT_DISK_COLORS[1]} width={146} />
-            <MiniDisk color={SOFT_DISK_COLORS[0]} width={102} />
-          </MiniPole>
-          <MiniPole label="중간" />
-          <MiniPole label="도착" variant="target">
-            <MiniDisk color={SOFT_DISK_COLORS[2]} width={190} />
-            <MiniDisk color={SOFT_DISK_COLORS[1]} width={146} />
-            <MiniDisk color={SOFT_DISK_COLORS[0]} width={102} />
-          </MiniPole>
+        <Image
+          contentFit="cover"
+          pointerEvents="none"
+          source={introIvoryPaperTextureImage}
+          style={styles.miniBoardBackground}
+        />
+        <View pointerEvents="none" style={styles.hanoiIntroContent}>
+          <Image
+            contentFit="contain"
+            pointerEvents="none"
+            source={hanoiIntroImage}
+            style={styles.hanoiIntroImage}
+          />
+          <View style={styles.hanoiIntroLabelRow}>
+            <Text style={[styles.hanoiIntroLabel, { marginLeft: -10 }]}>시작</Text>
+            <Text style={styles.hanoiIntroLabel}>중간</Text>
+            <Text style={styles.hanoiIntroLabel}>도착</Text>
+          </View>
         </View>
       </View>
 
@@ -451,11 +493,13 @@ function PracticePlayingGuide({
 
 function HintDisk({
   disk,
+  diskCount,
   level,
   positionIndex,
   responsiveStyles,
 }: {
   disk: Disk;
+  diskCount: number;
   level: Level;
   positionIndex: number;
   responsiveStyles: ResponsiveStyles;
@@ -469,7 +513,7 @@ function HintDisk({
         {
           backgroundColor: getDiskDisplayColor(disk),
           bottom: diskBottom(positionIndex, level, responsiveStyles.scale),
-          width: diskWidth(disk.size, level, responsiveStyles.scale),
+          width: diskWidth(disk.size, diskCount, responsiveStyles.scale),
         },
         responsiveStyles.disk,
       ]}
@@ -528,52 +572,11 @@ function getSparePole(firstPole: PoleId, secondPole: PoleId) {
   return POLE_IDS.find((poleId) => poleId !== firstPole && poleId !== secondPole) ?? 'b';
 }
 
-type MiniPoleProps = {
-  children?: ReactNode;
-  label?: string;
-  variant?: 'source' | 'target';
-};
-
-function MiniPole({ children, label, variant }: MiniPoleProps) {
-  return (
-    <View style={[styles.miniPole, variant === 'target' && styles.targetPole]}>
-      <View style={styles.miniRod} />
-      <View style={styles.miniDiskStack}>{children}</View>
-      <View style={styles.miniBase} />
-      {label ? (
-        <Text style={[styles.miniPoleLabel, variant === 'target' && styles.targetPoleLabel]}>
-          {label}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-type MiniDiskProps = {
-  color: string;
-  width: number;
-};
-
-function MiniDisk({ color, width }: MiniDiskProps) {
-  return (
-    <View
-      style={[
-        styles.miniDisk,
-        {
-          backgroundColor: color,
-          width,
-        },
-      ]}
-    >
-      <View style={styles.miniDiskGloss} />
-    </View>
-  );
-}
-
 function DraggableDisk({
   canDrag,
   dragScale,
   disk,
+  diskCount,
   draggingDiskId,
   isPracticeHint,
   level,
@@ -622,7 +625,7 @@ function DraggableDisk({
         {
           backgroundColor: getDiskDisplayColor(disk),
           bottom: diskBottom(positionIndex, level, responsiveStyles.scale),
-          width: diskWidth(disk.size, level, responsiveStyles.scale),
+          width: diskWidth(disk.size, diskCount, responsiveStyles.scale),
         },
         responsiveStyles.disk,
         isPracticeHint && styles.practiceHintDisk,

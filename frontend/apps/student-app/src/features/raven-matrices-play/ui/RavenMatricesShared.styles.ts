@@ -1,14 +1,15 @@
 import { StyleSheet } from 'react-native';
 
-const TILE_SIZE = 116;
+const BOARD_TILE_SIZE = 156;
+const OPTION_TILE_SIZE = 197;
 const TILE_GAP = 10;
-const BOARD_FRAME_SIZE = TILE_SIZE * 3 + TILE_GAP * 2 + 36;
-const OPTION_TILE_SIZE = Math.floor((BOARD_FRAME_SIZE - TILE_GAP) / 2);
+const BOARD_FRAME_SIZE = BOARD_TILE_SIZE * 3 + TILE_GAP * 2 + 36;
 const OPTION_FRAME_WIDTH = OPTION_TILE_SIZE * 2 + TILE_GAP;
 
 export const styles = StyleSheet.create({
   backgroundImage: {
     height: '100%',
+    opacity: 0.88,
     width: '100%',
   },
   backgroundLayer: {
@@ -130,19 +131,44 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 100,
+    gap: 56,
     justifyContent: 'center',
+  },
+  arrowButton: {
+    alignItems: 'center',
+    height: 172,
+    justifyContent: 'center',
+    position: 'relative',
+    width: 268,
+  },
+  arrowButtonImage: {
+    height: '100%',
+    position: 'absolute',
+    width: '100%',
+  },
+  arrowButtonLabel: {
+    color: '#5b3216',
+    fontSize: 31,
+    fontWeight: '900',
+    lineHeight: 39,
+    marginBottom: 22,
+    textAlign: 'center',
+    textShadowColor: 'rgba(255, 220, 151, 0.55)',
+    textShadowOffset: { height: 1, width: 0 },
+    textShadowRadius: 1,
   },
   introTitle: {
     color: '#1d1d1b',
-    fontSize: 42,
+    fontSize: 55,
     fontWeight: '900',
     lineHeight: 52,
     marginBottom: 10,
     textAlign: 'center',
+    transform: [{ translateY: 20 }],
   },
   leftPanel: {
     gap: 16,
+    transform: [{ translateY: -35 }],
     width: BOARD_FRAME_SIZE,
   },
   optionBadge: {
@@ -302,7 +328,7 @@ export const styles = StyleSheet.create({
   },
   rightPanel: {
     alignSelf: 'flex-start',
-    marginTop: 80,
+    marginTop: 96,
     transform: [{ translateX: -30 }],
     width: OPTION_FRAME_WIDTH,
   },

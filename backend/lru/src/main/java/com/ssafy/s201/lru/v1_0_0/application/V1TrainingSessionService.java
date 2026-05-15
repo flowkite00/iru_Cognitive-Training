@@ -1,15 +1,16 @@
 package com.ssafy.s201.lru.v1_0_0.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.ssafy.s201.lru.aireport.application.AiReportService;
 import com.ssafy.s201.lru.app.application.GameDefinitionService;
 import com.ssafy.s201.lru.app.application.TrainingGameAssembler;
 import com.ssafy.s201.lru.app.domain.GameDefinition;
 import com.ssafy.s201.lru.app.domain.GameType;
 import com.ssafy.s201.lru.app.presentation.dto.SelectedGame;
+import com.ssafy.s201.lru.counselor.application.StoredAiSessionReportService;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1ChildRepository;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository;
+import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository.V1SessionCompletionRecord;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository.V1SessionGameRecord;
 import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1CompleteTrainingSessionRequest;
 import com.ssafy.s201.lru.v1_0_0.presentation.dto.V1CompleteTrainingSessionResponse;
@@ -25,15 +26,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class V1TrainingSessionService {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(V1TrainingSessionService.class);
+    private static final Logger log = LoggerFactory.getLogger(V1TrainingSessionService.class);
 
     private static final int TEMP_DISABLED_SHADOW_DIFFICULTY_LEVEL = 3;
     private static final int TEMP_HANOI_DIFFICULTY_LEVEL = 3;
@@ -65,7 +67,7 @@ public class V1TrainingSessionService {
     private final V1ChildRepository childRepository;
     private final TrainingGameAssembler trainingGameAssembler;
     private final V1TrainingSessionRepository v1TrainingSessionRepository;
-    private final AiReportService aiReportService;
+    private final StoredAiSessionReportService storedAiSessionReportService;
 
     public V1TrainingSessionService(
             GameDefinitionService gameDefinitionService,
@@ -73,14 +75,14 @@ public class V1TrainingSessionService {
             V1ChildRepository childRepository,
             TrainingGameAssembler trainingGameAssembler,
             V1TrainingSessionRepository v1TrainingSessionRepository,
-            AiReportService aiReportService
+            StoredAiSessionReportService storedAiSessionReportService
     ) {
         this.gameDefinitionService = gameDefinitionService;
         this.v1GameDefinitionConfigMapper = v1GameDefinitionConfigMapper;
         this.childRepository = childRepository;
         this.trainingGameAssembler = trainingGameAssembler;
         this.v1TrainingSessionRepository = v1TrainingSessionRepository;
-        this.aiReportService = aiReportService;
+        this.storedAiSessionReportService = storedAiSessionReportService;
     }
 
     public V1TrainingSessionResponse startSession(Integer sessionNo, V1StartTrainingSessionRequest request) {
@@ -125,29 +127,48 @@ public class V1TrainingSessionService {
         return new V1TrainingSessionResponse("started", trainingSessionId, childId, sessionNo, games);
     }
 
+    @Transactional
     public V1CompleteTrainingSessionResponse completeSession(
             Long trainingSessionId,
             V1CompleteTrainingSessionRequest request
     ) {
         long validTrainingSessionId = validateTrainingSessionId(trainingSessionId);
         Integer totalDurationSeconds = validateTotalDurationSeconds(request);
+
+        V1SessionCompletionRecord completionRecord = v1TrainingSessionRepository.findSessionCompletionRecord(
+                validTrainingSessionId
+        ).orElseThrow(() -> new BusinessException(
+                HttpStatus.NOT_FOUND,
+                "V1_TRAINING_SESSION_NOT_FOUND",
+                "trainingSessionId does not exist",
+                List.of(validTrainingSessionId)
+        ));
+
+        if (completionRecord.isCompleted()) {
+            return new V1CompleteTrainingSessionResponse(
+                    "completed",
+                    validTrainingSessionId,
+                    totalDurationSeconds
+            );
+        }
+
         int updatedCount = v1TrainingSessionRepository.completeTrainingSession(
                 validTrainingSessionId,
                 totalDurationSeconds
         );
         if (updatedCount == 0) {
-            throw new BusinessException(
-                    HttpStatus.NOT_FOUND,
-                    "V1_TRAINING_SESSION_NOT_FOUND",
-                    "trainingSessionId does not exist",
-                    List.of(validTrainingSessionId)
+            return new V1CompleteTrainingSessionResponse(
+                    "completed",
+                    validTrainingSessionId,
+                    totalDurationSeconds
             );
         }
+
         try {
-            aiReportService.getOrCreateReport(validTrainingSessionId);
+            storedAiSessionReportService.getOrCreateReport(validTrainingSessionId);
         } catch (RuntimeException exception) {
-            LOGGER.warn(
-                    "failed to generate AI report after training session completion. trainingSessionId={}",
+            log.warn(
+                    "Failed to create stored v2 AI report. trainingSessionId={}",
                     validTrainingSessionId,
                     exception
             );

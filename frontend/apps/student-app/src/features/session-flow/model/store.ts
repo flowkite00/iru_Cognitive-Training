@@ -1,4 +1,6 @@
 import { File, Paths } from 'expo-file-system';
+import { useStore } from 'zustand';
+import { createStore } from 'zustand/vanilla';
 
 import {
   getTrainingArea,
@@ -6,14 +8,17 @@ import {
   type TrainingGameId,
 } from '@/src/entities/training-game';
 
-import type { AttentionInferenceSource } from '../../attention-monitoring/model/attentionInference';
-import type { AttentionRuntimeLabel } from '../../attention-monitoring/model/attentionRuntimeModel';
 import {
   ATTENTION_MODEL_VERSION,
   ATTENTION_SCORING_VERSION,
   createAttentionSummaryPayload,
   createAttentionWindowPayload,
 } from '../../attention-monitoring/model/attentionWindow';
+import { resetCompletedRewardProgress } from '../../reward/model/rewardProgress';
+import { completeTrainingSession, saveGameResults } from '../api';
+import { toBackendTimestamp } from './resultTiming';
+import type { AttentionInferenceSource } from '../../attention-monitoring/model/attentionInference';
+import type { AttentionRuntimeLabel } from '../../attention-monitoring/model/attentionRuntimeModel';
 import type {
   AttentionDisplayStatus,
   AttentionSamplePayload,
@@ -21,7 +26,6 @@ import type {
   AttentionSummaryPayload,
   AttentionWindowPayload,
 } from '../../attention-monitoring/model/types';
-import { completeTrainingSession, saveGameResults } from '../api';
 import type {
   AgeSession,
   BackendGameType,
@@ -33,7 +37,6 @@ import type {
   TrainingSessionNo,
   TrainingSessionStartResponse,
 } from '../types';
-import { toBackendTimestamp } from './resultTiming';
 
 export const TRAINING_FLOW_AREA_ORDER: TrainingAreaId[] = [
   'attention',
@@ -89,6 +92,7 @@ type PersistedSessionFlowState = {
   attentionUploadPayload: SessionAttentionUploadPayload | null;
   faceRecognitionResult: FaceRecognitionResult | null;
   learningSessionSelection: LearningSessionSelection | null;
+  pendingAttentionUploads: PendingAttentionUpload[];
   privacyConsent: PrivacyConsentState | null;
   trainingFlow: TrainingFlowState | null;
 };
@@ -96,15 +100,6 @@ type PersistedSessionFlowState = {
 const STORAGE_FILE_NAME = 'student-session-flow.json';
 export const PRIVACY_CONSENT_VERSION = 'student-app-privacy-v1';
 const persistedState = readPersistedSessionFlowState();
-
-let currentAffiliation: string | null = persistedState.affiliation;
-let currentAgeSession: AgeSession | null = persistedState.ageSession;
-let currentLearningSessionSelection: LearningSessionSelection | null =
-  persistedState.learningSessionSelection;
-let currentFaceRecognitionResult: FaceRecognitionResult | null =
-  persistedState.faceRecognitionResult;
-let currentPrivacyConsent: PrivacyConsentState | null = persistedState.privacyConsent;
-let currentTrainingFlow: TrainingFlowState | null = persistedState.trainingFlow;
 
 export type SessionAttentionSample = AttentionFrameSample & {
   areaId: TrainingAreaId;
@@ -131,11 +126,57 @@ export type SessionAttentionUploadPayload = {
   windows: AttentionWindowPayload[];
 };
 
+export type PendingAttentionUpload = {
+  areaId: TrainingAreaId | null;
+  createdAtMs: number;
+  id: string;
+  lastTriedAtMs: number | null;
+  payload: SessionAttentionUploadPayload;
+  retryCount: number;
+};
+
+export type SessionFlowStoreState = {
+  affiliation: string | null;
+  ageSession: AgeSession | null;
+  attentionUploadPayload: SessionAttentionUploadPayload | null;
+  faceRecognitionResult: FaceRecognitionResult | null;
+  hasRecoveredInterruptedTrainingAttempt: boolean;
+  learningSessionSelection: LearningSessionSelection | null;
+  pendingAttentionUploads: PendingAttentionUpload[];
+  privacyConsent: PrivacyConsentState | null;
+  trainingFlow: TrainingFlowState | null;
+};
+
+const sessionFlowStore = createStore<SessionFlowStoreState>(() => ({
+  affiliation: persistedState.affiliation,
+  ageSession: persistedState.ageSession,
+  attentionUploadPayload: persistedState.attentionUploadPayload,
+  faceRecognitionResult: persistedState.faceRecognitionResult,
+  hasRecoveredInterruptedTrainingAttempt: false,
+  learningSessionSelection: persistedState.learningSessionSelection,
+  pendingAttentionUploads: persistedState.pendingAttentionUploads,
+  privacyConsent: persistedState.privacyConsent,
+  trainingFlow: persistedState.trainingFlow,
+}));
+
+const getSessionFlowStoreState = () => sessionFlowStore.getState();
+
+const updateSessionFlowStore = (
+  updater: (state: SessionFlowStoreState) => Partial<SessionFlowStoreState>,
+) => {
+  sessionFlowStore.setState((state) => updater(state));
+};
+
+export function useSessionFlowStore<T>(selector: (state: SessionFlowStoreState) => T): T {
+  return useStore(sessionFlowStore, selector);
+}
+
 let currentAttentionSamples: SessionAttentionSample[] = [];
-let currentAttentionUploadPayload: SessionAttentionUploadPayload | null =
-  persistedState.attentionUploadPayload;
 let currentAttentionResultOrderNoByArea: Partial<Record<TrainingAreaId, number | null>> = {};
-let hasRecoveredInterruptedTrainingAttempt = false;
+const inFlightSessionGameResultSubmissions = new Map<
+  string,
+  Promise<Awaited<ReturnType<typeof saveGameResults>> | null>
+>();
 
 const ATTENTION_SAMPLE_UPLOAD_INTERVAL_MS = 500;
 
@@ -151,55 +192,62 @@ export type TrainingFlowCompletionTarget =
     };
 
 export function saveAgeSession(session: AgeSession) {
-  currentAffiliation = normalizeAffiliation(session.affiliation);
-  currentAgeSession = session;
-  currentLearningSessionSelection = null;
-  currentFaceRecognitionResult = null;
-  currentTrainingFlow = null;
+  resetCompletedRewardProgress();
+  updateSessionFlowStore(() => ({
+    affiliation: normalizeAffiliation(session.affiliation),
+    ageSession: session,
+    faceRecognitionResult: null,
+    learningSessionSelection: null,
+    trainingFlow: null,
+  }));
   clearAttentionMonitoring();
   persistSessionFlowState();
 }
 
 export function getAgeSession() {
-  return currentAgeSession;
+  return getSessionFlowStoreState().ageSession;
 }
 
 export function saveAffiliation(affiliation: string | null) {
-  currentAffiliation = normalizeAffiliation(affiliation);
+  updateSessionFlowStore(() => ({ affiliation: normalizeAffiliation(affiliation) }));
   persistSessionFlowState();
 }
 
 export function getSavedAffiliation() {
-  return currentAffiliation;
+  return getSessionFlowStoreState().affiliation;
 }
 
 export function clearAgeSession() {
-  currentAgeSession = null;
-  currentLearningSessionSelection = null;
-  currentFaceRecognitionResult = null;
-  currentTrainingFlow = null;
+  updateSessionFlowStore(() => ({
+    ageSession: null,
+    faceRecognitionResult: null,
+    learningSessionSelection: null,
+    trainingFlow: null,
+  }));
   clearAttentionMonitoring();
   persistSessionFlowState();
 }
 
 export function savePrivacyConsent() {
-  currentPrivacyConsent = {
-    acceptedAt: Date.now(),
-    version: PRIVACY_CONSENT_VERSION,
-  };
+  updateSessionFlowStore(() => ({
+    privacyConsent: {
+      acceptedAt: Date.now(),
+      version: PRIVACY_CONSENT_VERSION,
+    },
+  }));
   persistSessionFlowState();
 }
 
 export function getPrivacyConsent() {
-  return currentPrivacyConsent;
+  return getSessionFlowStoreState().privacyConsent;
 }
 
 export function hasActivePrivacyConsent() {
-  return currentPrivacyConsent?.version === PRIVACY_CONSENT_VERSION;
+  return getSessionFlowStoreState().privacyConsent?.version === PRIVACY_CONSENT_VERSION;
 }
 
 export function clearPrivacyConsent() {
-  currentPrivacyConsent = null;
+  updateSessionFlowStore(() => ({ privacyConsent: null }));
   persistSessionFlowState();
 }
 
@@ -210,85 +258,303 @@ export function getTrainingSessionNo(sessionId: LearningSessionId) {
 export function saveLearningSessionSelection(
   sessionId: LearningSessionId,
   backendSession: TrainingSessionStartResponse,
+  options: { startedAt?: number | null } = {},
 ) {
-  currentLearningSessionSelection = {
-    backendSession,
-    selectedAt: Date.now(),
-    sessionId,
-  };
-  currentFaceRecognitionResult = null;
-  currentTrainingFlow = {
-    areaOrder: [...TRAINING_FLOW_AREA_ORDER],
-    attentionSubmittedAreaIds: [],
-    backendCompletedAt: null,
-    completedAreaIds: [],
-    completedAt: null,
-    games: backendSession.games,
-    pendingGameResultsByArea: {},
-    sessionGameResultSubmittedIds: [],
-    sessionId,
-    sessionNo: backendSession.sessionNo,
-    startedAt: Date.now(),
-    trainingSessionId: backendSession.trainingSessionId,
-  };
+  resetCompletedRewardProgress();
+  const completedSessionGameIds = backendSession.completedSessionGameIds ?? [];
+  const completedAreaIds = deriveCompletedAreaIdsFromSessionGames(
+    backendSession.games,
+    completedSessionGameIds,
+  );
+  const areaOrder = deriveAreaOrderFromSessionGames(backendSession.games);
+  const startedAt = Number.isFinite(options.startedAt)
+    ? Number(options.startedAt)
+    : Date.now();
+
+  if (areaOrder.length === 0) {
+    console.warn('[student-app] refusing to save training session without playable games', {
+      trainingSessionId: backendSession.trainingSessionId,
+    });
+    clearLearningSessionSelection();
+    return;
+  }
+
+  updateSessionFlowStore(() => ({
+    faceRecognitionResult: null,
+    learningSessionSelection: {
+      backendSession,
+      selectedAt: Date.now(),
+      sessionId,
+    },
+    trainingFlow: {
+      areaOrder,
+      attentionSubmittedAreaIds: [],
+      backendCompletedAt: null,
+      completedAreaIds,
+      completedAt: null,
+      games: backendSession.games,
+      pendingGameResultsByArea: {},
+      sessionGameResultSubmittedIds: completedSessionGameIds,
+      sessionId,
+      sessionNo: backendSession.sessionNo,
+      startedAt,
+      trainingSessionId: backendSession.trainingSessionId,
+    },
+  }));
   clearAttentionMonitoring();
   persistSessionFlowState();
 }
 
+export function refreshLearningSessionSelectionFromBackend(
+  sessionId: LearningSessionId,
+  backendSession: TrainingSessionStartResponse,
+) {
+  const backendCompletedSessionGameIds = backendSession.completedSessionGameIds ?? [];
+  const currentState = getSessionFlowStoreState();
+  const currentTrainingFlow = currentState.trainingFlow;
+  const isSameTrainingSession =
+    currentTrainingFlow?.trainingSessionId === backendSession.trainingSessionId;
+  const sessionGameResultSubmittedIds = isSameTrainingSession
+    ? Array.from(new Set([
+        ...currentTrainingFlow.sessionGameResultSubmittedIds,
+        ...backendCompletedSessionGameIds,
+      ]))
+    : backendCompletedSessionGameIds;
+  const completedAreaIds = deriveCompletedAreaIdsFromSessionGames(
+    backendSession.games,
+    sessionGameResultSubmittedIds,
+  );
+  const areaOrder = deriveAreaOrderFromSessionGames(backendSession.games);
+
+  if (areaOrder.length === 0) {
+    console.warn('[student-app] refusing to refresh training session without playable games', {
+      trainingSessionId: backendSession.trainingSessionId,
+    });
+    clearLearningSessionSelection();
+    return;
+  }
+
+  if (
+    isSameTrainingSession &&
+    currentTrainingFlow.sessionNo === backendSession.sessionNo &&
+    areArraysEqual(currentTrainingFlow.areaOrder, areaOrder) &&
+    areArraysEqual(currentTrainingFlow.completedAreaIds, completedAreaIds) &&
+    areArraysEqual(
+      currentTrainingFlow.sessionGameResultSubmittedIds,
+      sessionGameResultSubmittedIds,
+    ) &&
+    areBackendTrainingGamesEqual(currentTrainingFlow.games, backendSession.games)
+  ) {
+    return;
+  }
+
+  updateSessionFlowStore((state) => {
+    const existingTrainingFlow = state.trainingFlow;
+    const isSameTrainingSession =
+      existingTrainingFlow?.trainingSessionId === backendSession.trainingSessionId;
+    const sessionGameResultSubmittedIds = isSameTrainingSession
+      ? Array.from(new Set([
+          ...existingTrainingFlow.sessionGameResultSubmittedIds,
+          ...backendCompletedSessionGameIds,
+        ]))
+      : backendCompletedSessionGameIds;
+    const completedAreaIds = deriveCompletedAreaIdsFromSessionGames(
+      backendSession.games,
+      sessionGameResultSubmittedIds,
+    );
+    const areaOrder = deriveAreaOrderFromSessionGames(backendSession.games);
+
+    if (areaOrder.length === 0) {
+      return {
+        learningSessionSelection: null,
+        trainingFlow: null,
+      };
+    }
+
+    return {
+      learningSessionSelection: {
+        backendSession,
+        selectedAt: state.learningSessionSelection?.selectedAt ?? Date.now(),
+        sessionId,
+      },
+      trainingFlow: {
+        areaOrder,
+        attentionSubmittedAreaIds: isSameTrainingSession
+          ? existingTrainingFlow.attentionSubmittedAreaIds
+          : [],
+        backendCompletedAt: isSameTrainingSession
+          ? existingTrainingFlow.backendCompletedAt
+          : null,
+        completedAreaIds,
+        completedAt: isSameTrainingSession
+          ? existingTrainingFlow.completedAt
+          : null,
+        games: backendSession.games,
+        pendingGameResultsByArea: isSameTrainingSession
+          ? existingTrainingFlow.pendingGameResultsByArea
+          : {},
+        sessionGameResultSubmittedIds,
+        sessionId,
+        sessionNo: backendSession.sessionNo,
+        startedAt: isSameTrainingSession
+          ? existingTrainingFlow.startedAt
+          : Date.now(),
+        trainingSessionId: backendSession.trainingSessionId,
+      },
+    };
+  });
+  persistSessionFlowState();
+}
+
+export function hasCompletedAllBackendSessionGames(
+  backendSession: TrainingSessionStartResponse,
+) {
+  const sessionGameIds = backendSession.games
+    .map((game) => game.sessionGameId)
+    .filter((sessionGameId) => Number.isFinite(sessionGameId));
+
+  if (sessionGameIds.length === 0) {
+    return false;
+  }
+
+  const completedSessionGameIds = new Set(backendSession.completedSessionGameIds ?? []);
+
+  return sessionGameIds.every((sessionGameId) =>
+    completedSessionGameIds.has(sessionGameId),
+  );
+}
+
+export function hasPlayableBackendSessionGames(
+  backendSession: TrainingSessionStartResponse,
+) {
+  return deriveAreaOrderFromSessionGames(backendSession.games).length > 0;
+}
+
+function areArraysEqual<T extends number | string>(left: T[], right: T[]) {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function areBackendTrainingGamesEqual(left: BackendTrainingGame[], right: BackendTrainingGame[]) {
+  return left.length === right.length && left.every((leftGame, index) => {
+    const rightGame = right[index];
+
+    return rightGame != null &&
+      leftGame.sessionGameId === rightGame.sessionGameId &&
+      leftGame.domainId === rightGame.domainId &&
+      leftGame.gameId === rightGame.gameId &&
+      leftGame.gameOrder === rightGame.gameOrder &&
+      leftGame.gameType === rightGame.gameType &&
+      leftGame.levels.length === rightGame.levels.length &&
+      leftGame.levels.every((leftLevel, levelIndex) => {
+        const rightLevel = rightGame.levels[levelIndex];
+
+        return rightLevel != null &&
+          leftLevel.difficultyLevel === rightLevel.difficultyLevel &&
+          leftLevel.problemCount === rightLevel.problemCount &&
+          areBackendPayloadsEqual(leftLevel.payload, rightLevel.payload);
+      });
+  });
+}
+
+function areBackendPayloadsEqual(left: unknown, right: unknown) {
+  try {
+    return JSON.stringify(left) === JSON.stringify(right);
+  } catch {
+    return false;
+  }
+}
+
+export function hasCompletedAllTrainingFlowGames(trainingFlow: TrainingFlowState | null) {
+  if (!trainingFlow || trainingFlow.games.length === 0) {
+    return false;
+  }
+
+  const submittedSessionGameIds = new Set(trainingFlow.sessionGameResultSubmittedIds);
+
+  return trainingFlow.games.every((game) =>
+    submittedSessionGameIds.has(game.sessionGameId),
+  );
+}
+
+export function completeRecoveredTrainingFlow() {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow) {
+    return;
+  }
+
+  updateSessionFlowStore(() => ({
+    trainingFlow: {
+      ...trainingFlow,
+      completedAreaIds: [...trainingFlow.areaOrder],
+      completedAt: trainingFlow.completedAt ?? Date.now(),
+    },
+  }));
+  persistSessionFlowState();
+}
+
 export function getLearningSessionSelection() {
-  return currentLearningSessionSelection;
+  return getSessionFlowStoreState().learningSessionSelection;
 }
 
 export function clearLearningSessionSelection() {
-  currentLearningSessionSelection = null;
-  currentTrainingFlow = null;
+  resetCompletedRewardProgress();
+  updateSessionFlowStore(() => ({
+    learningSessionSelection: null,
+    trainingFlow: null,
+  }));
   clearAttentionMonitoring();
   persistSessionFlowState();
 }
 
 export function saveFaceRecognitionResult(result: FaceRecognitionResult) {
-  currentFaceRecognitionResult = result;
+  updateSessionFlowStore(() => ({ faceRecognitionResult: result }));
   persistSessionFlowState();
 }
 
 export function getFaceRecognitionResult() {
-  return currentFaceRecognitionResult;
+  return getSessionFlowStoreState().faceRecognitionResult;
 }
 
 export function clearFaceRecognitionResult() {
-  currentFaceRecognitionResult = null;
+  updateSessionFlowStore(() => ({ faceRecognitionResult: null }));
   persistSessionFlowState();
 }
 
 function recoverInterruptedTrainingAttemptOnLaunch() {
-  if (hasRecoveredInterruptedTrainingAttempt) {
+  const state = getSessionFlowStoreState();
+  const trainingFlow = state.trainingFlow;
+
+  if (state.hasRecoveredInterruptedTrainingAttempt) {
     return;
   }
 
-  hasRecoveredInterruptedTrainingAttempt = true;
+  updateSessionFlowStore(() => ({ hasRecoveredInterruptedTrainingAttempt: true }));
 
-  if (!currentTrainingFlow || currentTrainingFlow.completedAt) {
+  if (!trainingFlow || trainingFlow.completedAt) {
     return;
   }
 
-  const activeAreaId = currentTrainingFlow.areaOrder[currentTrainingFlow.completedAreaIds.length];
+  const activeAreaId = trainingFlow.areaOrder[trainingFlow.completedAreaIds.length];
 
   if (!activeAreaId) {
     return;
   }
 
   const nextPendingGameResultsByArea = {
-    ...currentTrainingFlow.pendingGameResultsByArea,
+    ...trainingFlow.pendingGameResultsByArea,
   };
   delete nextPendingGameResultsByArea[activeAreaId];
 
-  currentTrainingFlow = {
-    ...currentTrainingFlow,
-    pendingGameResultsByArea: nextPendingGameResultsByArea,
-  };
-  currentFaceRecognitionResult = null;
+  updateSessionFlowStore(() => ({
+    attentionUploadPayload: null,
+    faceRecognitionResult: null,
+    trainingFlow: {
+      ...trainingFlow,
+      pendingGameResultsByArea: nextPendingGameResultsByArea,
+    },
+  }));
   currentAttentionSamples = currentAttentionSamples.filter(sample => sample.areaId !== activeAreaId);
-  currentAttentionUploadPayload = null;
   currentAttentionResultOrderNoByArea = {
     ...currentAttentionResultOrderNoByArea,
     [activeAreaId]: null,
@@ -299,27 +565,31 @@ function recoverInterruptedTrainingAttemptOnLaunch() {
 
 const getAttentionChildId = () =>
   String(
-    currentLearningSessionSelection?.backendSession.childId ??
-      currentAgeSession?.childId ??
+    getSessionFlowStoreState().learningSessionSelection?.backendSession.childId ??
+      getSessionFlowStoreState().ageSession?.childId ??
       0,
   );
 
 const getTrainingSessionId = () => {
-  if (!currentTrainingFlow) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow) {
     return 'student-app-session-unknown';
   }
 
-  return String(currentTrainingFlow.trainingSessionId);
+  return String(trainingFlow.trainingSessionId);
 };
 
 const getAttentionBackendGame = (sample?: SessionAttentionSample) => {
-  if (!currentTrainingFlow || !sample) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow || !sample) {
     return null;
   }
 
   const gameType = BACKEND_GAME_TYPE_BY_TRAINING_GAME_ID[sample.gameId];
 
-  return currentTrainingFlow.games.find((game) => game.gameType === gameType) ?? null;
+  return trainingFlow.games.find((game) => game.gameType === gameType) ?? null;
 };
 
 const createAttentionContext = (sample?: SessionAttentionSample) => {
@@ -487,7 +757,8 @@ const buildAttentionPayloadFromSamples = ({
   summaryScope: 'GAME' | 'SESSION';
   windows: AttentionWindowPayload[];
 }): SessionAttentionUploadPayload | null => {
-  const flowState = currentTrainingFlow;
+  const state = getSessionFlowStoreState();
+  const flowState = state.trainingFlow;
 
   if (!flowState && samples.length === 0) {
     return null;
@@ -501,12 +772,12 @@ const buildAttentionPayloadFromSamples = ({
     createAttentionContext(summaryContextSample),
   );
   const learningSessionId =
-    flowState?.sessionId ?? currentLearningSessionSelection?.sessionId ?? 'A';
+    flowState?.sessionId ?? state.learningSessionSelection?.sessionId ?? 'A';
   const firstSample = samples[0];
   const startedAt = toBackendTimestamp(
     firstSample?.timestampMs ??
       flowState?.startedAt ??
-      currentLearningSessionSelection?.selectedAt ??
+      state.learningSessionSelection?.selectedAt ??
       Date.now(),
   );
 
@@ -532,7 +803,9 @@ export function appendAttentionSample(sample: SessionAttentionSample) {
         sample.resultOrderNo ?? currentAttentionResultOrderNoByArea[sample.areaId] ?? null,
     },
   ];
-  currentAttentionUploadPayload = null;
+  if (getSessionFlowStoreState().attentionUploadPayload != null) {
+    updateSessionFlowStore(() => ({ attentionUploadPayload: null }));
+  }
 }
 
 export function setActiveAttentionResultOrderNo(
@@ -550,7 +823,8 @@ export function getAttentionSamples() {
 }
 
 export function buildAttentionUploadPayload(): SessionAttentionUploadPayload | null {
-  const flowState = currentTrainingFlow;
+  const state = getSessionFlowStoreState();
+  const flowState = state.trainingFlow;
   const windows = createAttentionWindows(currentAttentionSamples);
   const completedAt = flowState?.completedAt == null
     ? null
@@ -581,69 +855,154 @@ export function buildAttentionAreaUploadPayload(
 
 export function finalizeAttentionSession() {
   const sessionPayload = buildAttentionUploadPayload();
-  const submittedAreaIds = currentTrainingFlow?.attentionSubmittedAreaIds ?? [];
+  const state = getSessionFlowStoreState();
+  const submittedAreaIds = state.trainingFlow?.attentionSubmittedAreaIds ?? [];
   const fallbackSamples = currentAttentionSamples.filter(
     sample => !submittedAreaIds.includes(sample.areaId),
   );
   const fallbackWindows = createAttentionWindows(fallbackSamples);
-  currentAttentionUploadPayload = sessionPayload == null
-    ? null
-    : {
-        ...sessionPayload,
-        samples: createAttentionSamplePayloads(fallbackSamples),
-        windows: fallbackWindows,
-      };
+  updateSessionFlowStore(() => ({
+    attentionUploadPayload: sessionPayload == null
+      ? null
+      : {
+          ...sessionPayload,
+          samples: createAttentionSamplePayloads(fallbackSamples),
+          windows: fallbackWindows,
+        },
+  }));
   persistSessionFlowState();
 
-  return currentAttentionUploadPayload;
+  return getSessionFlowStoreState().attentionUploadPayload;
 }
 
 export function getAttentionUploadPayload() {
-  return currentAttentionUploadPayload;
+  return getSessionFlowStoreState().attentionUploadPayload;
+}
+
+export function clearAttentionUploadPayload() {
+  updateSessionFlowStore(() => ({ attentionUploadPayload: null }));
+  persistSessionFlowState();
+}
+
+export function enqueueStoredAttentionUploadPayload(areaId: TrainingAreaId | null = null) {
+  const payload = getAttentionUploadPayload();
+
+  if (payload == null) {
+    return null;
+  }
+
+  const id = enqueuePendingAttentionUpload(areaId, payload);
+  clearAttentionUploadPayload();
+
+  return id;
+}
+
+export function enqueuePendingAttentionUpload(
+  areaId: TrainingAreaId | null,
+  payload: SessionAttentionUploadPayload,
+) {
+  const id = createPendingAttentionUploadId(areaId, payload);
+  const now = Date.now();
+  updateSessionFlowStore((state) => {
+    const existingUpload = state.pendingAttentionUploads.find(upload => upload.id === id);
+    const nextUpload: PendingAttentionUpload = {
+      areaId,
+      createdAtMs: existingUpload?.createdAtMs ?? now,
+      id,
+      lastTriedAtMs: existingUpload?.lastTriedAtMs ?? null,
+      payload,
+      retryCount: existingUpload?.retryCount ?? 0,
+    };
+
+    return {
+      pendingAttentionUploads: [
+        ...state.pendingAttentionUploads.filter(upload => upload.id !== id),
+        nextUpload,
+      ],
+    };
+  });
+  persistSessionFlowState();
+
+  return id;
+}
+
+export function getPendingAttentionUploads() {
+  return getSessionFlowStoreState().pendingAttentionUploads;
+}
+
+export function recordPendingAttentionUploadAttempt(id: string) {
+  const now = Date.now();
+  updateSessionFlowStore((state) => ({
+    pendingAttentionUploads: state.pendingAttentionUploads.map(upload =>
+      upload.id === id
+        ? {
+            ...upload,
+            lastTriedAtMs: now,
+            retryCount: upload.retryCount + 1,
+          }
+        : upload,
+    ),
+  }));
+  persistSessionFlowState();
+}
+
+export function removePendingAttentionUpload(id: string) {
+  updateSessionFlowStore((state) => ({
+    pendingAttentionUploads: state.pendingAttentionUploads.filter(upload => upload.id !== id),
+  }));
+  persistSessionFlowState();
 }
 
 export function isAttentionAreaSubmitted(areaId: TrainingAreaId) {
-  return currentTrainingFlow?.attentionSubmittedAreaIds.includes(areaId) ?? false;
+  return getSessionFlowStoreState().trainingFlow?.attentionSubmittedAreaIds.includes(areaId) ?? false;
 }
 
 export function markAttentionAreaSubmitted(areaId: TrainingAreaId) {
-  if (!currentTrainingFlow || isAttentionAreaSubmitted(areaId)) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow || isAttentionAreaSubmitted(areaId)) {
     return;
   }
 
-  currentTrainingFlow = {
-    ...currentTrainingFlow,
-    attentionSubmittedAreaIds: [
-      ...currentTrainingFlow.attentionSubmittedAreaIds,
-      areaId,
-    ],
-  };
+  updateSessionFlowStore(() => ({
+    trainingFlow: {
+      ...trainingFlow,
+      attentionSubmittedAreaIds: [
+        ...trainingFlow.attentionSubmittedAreaIds,
+        areaId,
+      ],
+    },
+  }));
   persistSessionFlowState();
 }
 
 export function clearAttentionMonitoring() {
   currentAttentionSamples = [];
-  currentAttentionUploadPayload = null;
+  updateSessionFlowStore(() => ({ attentionUploadPayload: null }));
 }
 
 export function getTrainingFlowState() {
-  return currentTrainingFlow;
+  return getSessionFlowStoreState().trainingFlow;
 }
 
 export function getActiveTrainingAreaId() {
-  if (!currentTrainingFlow || currentTrainingFlow.completedAt) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow || trainingFlow.completedAt) {
     return null;
   }
 
-  return currentTrainingFlow.areaOrder[currentTrainingFlow.completedAreaIds.length] ?? null;
+  return trainingFlow.areaOrder[trainingFlow.completedAreaIds.length] ?? null;
 }
 
 export function isTrainingAreaPlayable(areaId: TrainingAreaId) {
-  if (!currentTrainingFlow) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow) {
     return true;
   }
 
-  if (currentTrainingFlow.completedAt) {
+  if (trainingFlow.completedAt) {
     return false;
   }
 
@@ -653,19 +1012,23 @@ export function isTrainingAreaPlayable(areaId: TrainingAreaId) {
 }
 
 export function getAssignedTrainingGame(areaId: TrainingAreaId) {
-  if (!currentTrainingFlow) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow) {
     return null;
   }
 
   return getTrainingArea(areaId).games.find((game) => {
     const gameType = BACKEND_GAME_TYPE_BY_TRAINING_GAME_ID[game.id];
 
-    return currentTrainingFlow?.games.some((backendGame) => backendGame.gameType === gameType);
+    return trainingFlow.games.some((backendGame) => backendGame.gameType === gameType);
   }) ?? null;
 }
 
 export function getAssignedBackendTrainingGame(areaId: TrainingAreaId) {
-  if (!currentTrainingFlow) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow) {
     return null;
   }
 
@@ -677,7 +1040,43 @@ export function getAssignedBackendTrainingGame(areaId: TrainingAreaId) {
 
   const gameType = BACKEND_GAME_TYPE_BY_TRAINING_GAME_ID[assignedGame.id];
 
-  return currentTrainingFlow.games.find((game) => game.gameType === gameType) ?? null;
+  return trainingFlow.games.find((game) => game.gameType === gameType) ?? null;
+}
+
+function deriveCompletedAreaIdsFromSessionGames(
+  backendGames: BackendTrainingGame[],
+  completedSessionGameIds: number[],
+) {
+  if (completedSessionGameIds.length === 0) {
+    return [];
+  }
+
+  const completedSessionGameIdSet = new Set(completedSessionGameIds);
+
+  return TRAINING_FLOW_AREA_ORDER.filter((areaId) => {
+    const area = getTrainingArea(areaId);
+
+    return area.games.some((game) => {
+      const backendGameType = BACKEND_GAME_TYPE_BY_TRAINING_GAME_ID[game.id];
+      const backendGame = backendGames.find(
+        (candidate) => candidate.gameType === backendGameType,
+      );
+
+      return backendGame != null && completedSessionGameIdSet.has(backendGame.sessionGameId);
+    });
+  });
+}
+
+function deriveAreaOrderFromSessionGames(backendGames: BackendTrainingGame[]) {
+  return TRAINING_FLOW_AREA_ORDER.filter((areaId) => {
+    const area = getTrainingArea(areaId);
+
+    return area.games.some((game) => {
+      const backendGameType = BACKEND_GAME_TYPE_BY_TRAINING_GAME_ID[game.id];
+
+      return backendGames.some((backendGame) => backendGame.gameType === backendGameType);
+    });
+  });
 }
 
 export function getBackendTrainingGamePayload(areaId: TrainingAreaId) {
@@ -696,17 +1095,21 @@ export function saveAssignedTrainingGameResults(
   areaId: TrainingAreaId,
   results: GameProblemResult[],
 ) {
-  if (!currentTrainingFlow) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow) {
     return;
   }
 
-  currentTrainingFlow = {
-    ...currentTrainingFlow,
-    pendingGameResultsByArea: {
-      ...currentTrainingFlow.pendingGameResultsByArea,
-      [areaId]: results,
+  updateSessionFlowStore(() => ({
+    trainingFlow: {
+      ...trainingFlow,
+      pendingGameResultsByArea: {
+        ...trainingFlow.pendingGameResultsByArea,
+        [areaId]: results,
+      },
     },
-  };
+  }));
   persistSessionFlowState();
 }
 
@@ -714,7 +1117,9 @@ export async function submitAssignedTrainingGameResults(
   areaId: TrainingAreaId,
   results?: GameProblemResult[],
 ) {
-  if (!currentTrainingFlow) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow) {
     return null;
   }
 
@@ -724,97 +1129,152 @@ export async function submitAssignedTrainingGameResults(
     return null;
   }
 
-  if (currentTrainingFlow.sessionGameResultSubmittedIds.includes(backendGame.sessionGameId)) {
+  if (trainingFlow.sessionGameResultSubmittedIds.includes(backendGame.sessionGameId)) {
     return null;
   }
 
-  const gameResults = normalizeGameResults(
-    results ?? currentTrainingFlow.pendingGameResultsByArea[areaId] ?? [],
-  );
-  const response = await saveGameResults({
-    gameId: backendGame.gameId,
-    results: gameResults,
-    sessionGameId: backendGame.sessionGameId,
-    trainingSessionId: currentTrainingFlow.trainingSessionId,
-  });
-  currentTrainingFlow = {
-    ...currentTrainingFlow,
-    pendingGameResultsByArea: {
-      ...currentTrainingFlow.pendingGameResultsByArea,
-      [areaId]: gameResults,
-    },
-    sessionGameResultSubmittedIds: [
-      ...currentTrainingFlow.sessionGameResultSubmittedIds,
-      backendGame.sessionGameId,
-    ],
-  };
-  persistSessionFlowState();
+  const submissionKey = `${trainingFlow.trainingSessionId}:${backendGame.sessionGameId}`;
+  const inFlightSubmission = inFlightSessionGameResultSubmissions.get(submissionKey);
+  if (inFlightSubmission) {
+    return inFlightSubmission;
+  }
 
-  return response;
+  const gameResults = normalizeGameResults(
+    results ?? trainingFlow.pendingGameResultsByArea[areaId] ?? [],
+  );
+
+  const submissionPromise = (async () => {
+    const response = await saveGameResults({
+      gameId: backendGame.gameId,
+      results: gameResults,
+      sessionGameId: backendGame.sessionGameId,
+      trainingSessionId: trainingFlow.trainingSessionId,
+    });
+    updateSessionFlowStore((state) => {
+      if (
+        state.trainingFlow?.trainingSessionId !== trainingFlow.trainingSessionId ||
+        state.trainingFlow.sessionGameResultSubmittedIds.includes(backendGame.sessionGameId)
+      ) {
+        return {};
+      }
+
+      return {
+        trainingFlow: {
+          ...state.trainingFlow,
+          pendingGameResultsByArea: {
+            ...state.trainingFlow.pendingGameResultsByArea,
+            [areaId]: gameResults,
+          },
+          sessionGameResultSubmittedIds: [
+            ...state.trainingFlow.sessionGameResultSubmittedIds,
+            backendGame.sessionGameId,
+          ],
+        },
+      };
+    });
+    persistSessionFlowState();
+
+    return response;
+  })().finally(() => {
+    inFlightSessionGameResultSubmissions.delete(submissionKey);
+  });
+
+  inFlightSessionGameResultSubmissions.set(submissionKey, submissionPromise);
+
+  return submissionPromise;
 }
 
-export async function completeBackendTrainingSession() {
-  if (!currentTrainingFlow || currentTrainingFlow.backendCompletedAt) {
+export async function completeBackendTrainingSession({
+  totalDurationSeconds: requestedTotalDurationSeconds,
+}: { totalDurationSeconds?: number | null } = {}) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow || trainingFlow.backendCompletedAt) {
     return null;
   }
 
   const elapsedMs =
-    (currentTrainingFlow.completedAt ?? Date.now()) - currentTrainingFlow.startedAt;
-  const totalDurationSeconds = Math.max(0, Math.round(elapsedMs / 1000));
+    (trainingFlow.completedAt ?? Date.now()) - trainingFlow.startedAt;
+  const totalDurationSeconds = requestedTotalDurationSeconds === undefined
+    ? Math.max(0, Math.round(elapsedMs / 1000))
+    : requestedTotalDurationSeconds;
   const response = await completeTrainingSession(
-    currentTrainingFlow.trainingSessionId,
+    trainingFlow.trainingSessionId,
     totalDurationSeconds,
   );
 
-  currentTrainingFlow = {
-    ...currentTrainingFlow,
-    backendCompletedAt: Date.now(),
-  };
+  updateSessionFlowStore((state) => {
+    if (state.trainingFlow?.trainingSessionId !== trainingFlow.trainingSessionId) {
+      return {};
+    }
+
+    return {
+      trainingFlow: {
+        ...state.trainingFlow,
+        backendCompletedAt: Date.now(),
+      },
+    };
+  });
   persistSessionFlowState();
 
   return response;
 }
 
 export function completeTrainingArea(areaId: TrainingAreaId): TrainingFlowCompletionTarget {
-  if (!currentTrainingFlow) {
+  const trainingFlow = getSessionFlowStoreState().trainingFlow;
+
+  if (!trainingFlow) {
     return { status: 'all-complete' };
   }
 
-  if (currentTrainingFlow.completedAt) {
+  if (trainingFlow.completedAt) {
     return { status: 'all-complete' };
   }
 
   const activeAreaId = getActiveTrainingAreaId();
 
   if (activeAreaId !== areaId) {
-    const nextAreaId = activeAreaId ?? currentTrainingFlow.areaOrder[0];
+    const nextAreaId = activeAreaId ?? trainingFlow.areaOrder[0];
 
     return nextAreaId
       ? { nextAreaId, status: 'next-area' }
       : { status: 'all-complete' };
   }
 
-  const nextCompletedAreaIds = [...currentTrainingFlow.completedAreaIds, areaId];
+  const nextCompletedAreaIds = [...trainingFlow.completedAreaIds, areaId];
+  const completedBackendGame = getAssignedBackendTrainingGame(areaId);
+  const nextSessionGameResultSubmittedIds =
+    completedBackendGame == null
+      ? trainingFlow.sessionGameResultSubmittedIds
+      : Array.from(new Set([
+          ...trainingFlow.sessionGameResultSubmittedIds,
+          completedBackendGame.sessionGameId,
+        ]));
 
-  if (nextCompletedAreaIds.length >= currentTrainingFlow.areaOrder.length) {
-    currentTrainingFlow = {
-      ...currentTrainingFlow,
-      completedAreaIds: nextCompletedAreaIds,
-      completedAt: Date.now(),
-    };
+  if (nextCompletedAreaIds.length >= trainingFlow.areaOrder.length) {
+    updateSessionFlowStore(() => ({
+      trainingFlow: {
+        ...trainingFlow,
+        completedAreaIds: nextCompletedAreaIds,
+        completedAt: Date.now(),
+        sessionGameResultSubmittedIds: nextSessionGameResultSubmittedIds,
+      },
+    }));
     persistSessionFlowState();
     finalizeAttentionSession();
 
     return { status: 'all-complete' };
   }
 
-  currentTrainingFlow = {
-    ...currentTrainingFlow,
+  const nextTrainingFlow = {
+    ...trainingFlow,
     completedAreaIds: nextCompletedAreaIds,
+    sessionGameResultSubmittedIds: nextSessionGameResultSubmittedIds,
   };
+  updateSessionFlowStore(() => ({ trainingFlow: nextTrainingFlow }));
   persistSessionFlowState();
 
-  const nextAreaId = currentTrainingFlow.areaOrder[nextCompletedAreaIds.length];
+  const nextAreaId = nextTrainingFlow.areaOrder[nextCompletedAreaIds.length];
 
   return {
     nextAreaId,
@@ -823,10 +1283,13 @@ export function completeTrainingArea(areaId: TrainingAreaId): TrainingFlowComple
 }
 
 export function clearSessionFlow() {
-  currentAgeSession = null;
-  currentLearningSessionSelection = null;
-  currentFaceRecognitionResult = null;
-  currentTrainingFlow = null;
+  resetCompletedRewardProgress();
+  updateSessionFlowStore(() => ({
+    ageSession: null,
+    faceRecognitionResult: null,
+    learningSessionSelection: null,
+    trainingFlow: null,
+  }));
   clearAttentionMonitoring();
   persistSessionFlowState();
 }
@@ -849,6 +1312,13 @@ function normalizeGameResults(results: GameProblemResult[]) {
     }));
 }
 
+function createPendingAttentionUploadId(
+  areaId: TrainingAreaId | null,
+  payload: SessionAttentionUploadPayload,
+) {
+  return `${payload.trainingSessionId}:${areaId ?? 'session'}:${payload.createdAt}`;
+}
+
 function readPersistedSessionFlowState(): PersistedSessionFlowState {
   try {
     const file = getSessionFlowFile();
@@ -868,6 +1338,9 @@ function readPersistedSessionFlowState(): PersistedSessionFlowState {
       attentionUploadPayload: storedState.attentionUploadPayload ?? null,
       faceRecognitionResult: storedState.faceRecognitionResult ?? null,
       learningSessionSelection: storedState.learningSessionSelection ?? null,
+      pendingAttentionUploads: normalizePendingAttentionUploads(
+        storedState.pendingAttentionUploads,
+      ),
       privacyConsent:
         storedState.privacyConsent?.version === PRIVACY_CONSENT_VERSION
           ? storedState.privacyConsent
@@ -889,6 +1362,7 @@ function readPersistedSessionFlowState(): PersistedSessionFlowState {
 function persistSessionFlowState() {
   try {
     const file = getSessionFlowFile();
+    const state = getSessionFlowStoreState();
 
     if (!file.exists) {
       file.create({ intermediates: true, overwrite: true });
@@ -896,13 +1370,14 @@ function persistSessionFlowState() {
 
     file.write(
       JSON.stringify({
-        affiliation: currentAffiliation,
-        ageSession: currentAgeSession,
-        attentionUploadPayload: currentAttentionUploadPayload,
-        faceRecognitionResult: currentFaceRecognitionResult,
-        learningSessionSelection: currentLearningSessionSelection,
-        privacyConsent: currentPrivacyConsent,
-        trainingFlow: currentTrainingFlow,
+        affiliation: state.affiliation,
+        ageSession: state.ageSession,
+        attentionUploadPayload: state.attentionUploadPayload,
+        faceRecognitionResult: state.faceRecognitionResult,
+        learningSessionSelection: state.learningSessionSelection,
+        pendingAttentionUploads: state.pendingAttentionUploads,
+        privacyConsent: state.privacyConsent,
+        trainingFlow: state.trainingFlow,
       }),
     );
   } catch (error) {
@@ -921,9 +1396,61 @@ function createEmptyPersistedSessionFlowState(): PersistedSessionFlowState {
     attentionUploadPayload: null,
     faceRecognitionResult: null,
     learningSessionSelection: null,
+    pendingAttentionUploads: [],
     privacyConsent: null,
     trainingFlow: null,
   };
+}
+
+function normalizePendingAttentionUploads(value: unknown): PendingAttentionUpload[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((item): PendingAttentionUpload[] => {
+    if (
+      typeof item !== 'object' ||
+      item == null ||
+      !('id' in item) ||
+      typeof item.id !== 'string' ||
+      !('payload' in item) ||
+      typeof item.payload !== 'object' ||
+      item.payload == null
+    ) {
+      return [];
+    }
+
+    const areaId = 'areaId' in item && isTrainingAreaId(item.areaId)
+      ? item.areaId
+      : null;
+    const createdAtMs = 'createdAtMs' in item && typeof item.createdAtMs === 'number'
+      ? item.createdAtMs
+      : Date.now();
+    const lastTriedAtMs = 'lastTriedAtMs' in item && typeof item.lastTriedAtMs === 'number'
+      ? item.lastTriedAtMs
+      : null;
+    const retryCount = 'retryCount' in item && typeof item.retryCount === 'number'
+      ? Math.max(0, Math.floor(item.retryCount))
+      : 0;
+
+    return [{
+      areaId,
+      createdAtMs,
+      id: item.id,
+      lastTriedAtMs,
+      payload: item.payload as SessionAttentionUploadPayload,
+      retryCount,
+    }];
+  });
+}
+
+function isTrainingAreaId(value: unknown): value is TrainingAreaId {
+  return (
+    value === 'attention' ||
+    value === 'memory' ||
+    value === 'language' ||
+    value === 'problem-solving'
+  );
 }
 
 function normalizeAffiliation(affiliation: string | null | undefined) {

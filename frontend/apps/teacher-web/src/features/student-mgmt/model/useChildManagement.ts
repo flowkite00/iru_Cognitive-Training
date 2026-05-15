@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import {
+  ChildApiError,
   createChild,
   deleteTemporarySerial,
   getChild,
@@ -21,6 +22,20 @@ import type {
 } from '@/entities/student';
 
 type ChildFormMode = 'create' | 'edit';
+type ChildFormErrors = Partial<Record<keyof ChildFormValues, string>>;
+type ChildManagementToast = {
+  description: string;
+  id: number;
+  tone: 'error' | 'info' | 'success';
+  title: string;
+};
+
+type UseChildManagementOptions = {
+  initialChildId?: string | null;
+  initialIsChildListOpen?: boolean;
+  onOpenChildList?: () => void;
+  onOpenDashboard?: (childId: string) => void;
+};
 
 const emptySerialFormValues: ChildTemporarySerialValues = {
   serialNumber: '',
@@ -29,11 +44,63 @@ const emptySerialFormValues: ChildTemporarySerialValues = {
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const MAX_TEMP_SERIAL_VALID_DAYS = 3;
+const guardianPhoneErrorMessage =
+  '보호자 연락처는 010-0000-0000 형식으로 입력해 주세요.';
+const childNameCollator = new Intl.Collator('ko-KR', {
+  numeric: true,
+  sensitivity: 'base',
+});
 
-export function useChildManagement() {
-  const [isChildListOpen, setIsChildListOpen] = useState(true);
+function sortChildProfilesByName(profiles: ChildProfile[]) {
+  return [...profiles].sort((left, right) => {
+    const nameOrder = childNameCollator.compare(left.name, right.name);
+
+    if (nameOrder !== 0) {
+      return nameOrder;
+    }
+
+    const guardianOrder = childNameCollator.compare(left.guardianName, right.guardianName);
+
+    if (guardianOrder !== 0) {
+      return guardianOrder;
+    }
+
+    return childNameCollator.compare(left.id, right.id);
+  });
+}
+
+function validateChildForm(values: ChildFormValues): ChildFormErrors {
+  const errors: ChildFormErrors = {};
+
+  if (!isValidGuardianPhone(values.guardianPhone)) {
+    errors.guardianPhone = guardianPhoneErrorMessage;
+  }
+
+  return errors;
+}
+
+function isValidGuardianPhone(value: string) {
+  const digits = value.replace(/\D/g, '');
+
+  return /^01[016789]\d{7,8}$/.test(digits);
+}
+
+function getChildFormErrorsFromApiError(error: unknown): ChildFormErrors {
+  if (error instanceof ChildApiError && error.status === 400) {
+    return {
+      guardianPhone: guardianPhoneErrorMessage,
+    };
+  }
+
+  return {};
+}
+
+export function useChildManagement(options: UseChildManagementOptions = {}) {
+  const [isChildListOpen, setIsChildListOpen] = useState(
+    options.initialIsChildListOpen ?? true,
+  );
   const [childProfiles, setChildProfiles] = useState<ChildProfile[]>([]);
-  const [selectedChildId, setSelectedChildId] = useState('');
+  const [selectedChildId, setSelectedChildId] = useState(options.initialChildId ?? '');
   const [expandedChildId, setExpandedChildId] = useState<string | null>(null);
   const [childSearchTerm, setChildSearchTerm] = useState('');
   const [isChildListLoading, setIsChildListLoading] = useState(false);
@@ -44,17 +111,30 @@ export function useChildManagement() {
   const [childFormValues, setChildFormValues] = useState<ChildFormValues>(() =>
     createChildFormValues(),
   );
+  const [childFormErrors, setChildFormErrors] = useState<ChildFormErrors>({});
   const [isSerialModalOpen, setIsSerialModalOpen] = useState(false);
   const [serialEditingChildId, setSerialEditingChildId] = useState<string | null>(null);
   const [serialFormValues, setSerialFormValues] = useState<ChildTemporarySerialValues>(
     emptySerialFormValues,
   );
+  const [toast, setToast] = useState<ChildManagementToast | null>(null);
 
   const selectedChild =
     childProfiles.find((profile) => profile.id === selectedChildId) ?? childProfiles[0];
   const selectedChildApiId = selectedChild ? Number(selectedChild.id) : null;
   const selectedChildName = selectedChild?.name ?? defaultChildName;
   const serialEditingChild = childProfiles.find((profile) => profile.id === serialEditingChildId);
+
+  const showToast = (nextToast: Omit<ChildManagementToast, 'id'>) => {
+    setToast({
+      ...nextToast,
+      id: Date.now(),
+    });
+  };
+
+  const dismissToast = () => {
+    setToast(null);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -73,16 +153,18 @@ export function useChildManagement() {
           return;
         }
 
-        setChildProfiles(nextProfiles);
+        const sortedProfiles = sortChildProfilesByName(nextProfiles);
+
+        setChildProfiles(sortedProfiles);
         setSelectedChildId((current) => {
-          if (nextProfiles.some((profile) => profile.id === current)) {
+          if (sortedProfiles.some((profile) => profile.id === current)) {
             return current;
           }
 
-          return nextProfiles[0]?.id ?? '';
+          return sortedProfiles[0]?.id ?? '';
         });
         setExpandedChildId((current) => {
-          if (current && nextProfiles.some((profile) => profile.id === current)) {
+          if (current && sortedProfiles.some((profile) => profile.id === current)) {
             return current;
           }
 
@@ -115,10 +197,35 @@ export function useChildManagement() {
     };
   }, []);
 
+  useEffect(() => {
+    if (options.initialChildId !== undefined) {
+      setSelectedChildId(options.initialChildId ?? '');
+    }
+
+    if (options.initialIsChildListOpen !== undefined) {
+      setIsChildListOpen(options.initialIsChildListOpen);
+    }
+  }, [options.initialChildId, options.initialIsChildListOpen]);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setToast(null);
+    }, 4200);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [toast]);
+
   const openChildCreateModal = () => {
     setChildFormMode('create');
     setEditingChildId(null);
     setChildFormValues(createChildFormValues());
+    setChildFormErrors({});
     setIsChildModalOpen(true);
   };
 
@@ -126,11 +233,13 @@ export function useChildManagement() {
     setChildFormMode('edit');
     setEditingChildId(child.id);
     setChildFormValues(createChildFormValues(child));
+    setChildFormErrors({});
     setIsChildModalOpen(true);
   };
 
   const closeChildModal = () => {
     setIsChildModalOpen(false);
+    setChildFormErrors({});
   };
 
   const updateChildFormValue = (field: keyof ChildFormValues, value: string) => {
@@ -138,24 +247,49 @@ export function useChildManagement() {
       ...current,
       [field]: field === 'guardianPhone' ? formatGuardianPhone(value) : value,
     }));
+    setChildFormErrors((current) => {
+      if (!current[field]) {
+        return current;
+      }
+
+      const next = { ...current };
+      delete next[field];
+
+      return next;
+    });
   };
 
   const submitChildForm = async () => {
     setChildListError('');
+    const validationErrors = validateChildForm(childFormValues);
+
+    if (Object.keys(validationErrors).length > 0) {
+      setChildFormErrors(validationErrors);
+      return;
+    }
+
+    setChildFormErrors({});
 
     if (childFormMode === 'edit' && editingChildId) {
       try {
         const updatedChild = toChildProfile(await updateChild(Number(editingChildId), childFormValues));
 
         setChildProfiles((current) =>
-          current.map((profile) => (profile.id === editingChildId ? updatedChild : profile)),
+          sortChildProfilesByName(
+            current.map((profile) => (profile.id === editingChildId ? updatedChild : profile)),
+          ),
         );
         setSelectedChildId(updatedChild.id);
         setExpandedChildId(updatedChild.id);
         setIsChildModalOpen(false);
+        setChildFormErrors({});
       } catch (error) {
+        const apiFormErrors = getChildFormErrorsFromApiError(error);
+        setChildFormErrors(apiFormErrors);
         setChildListError(
-          error instanceof Error
+          Object.keys(apiFormErrors).length > 0
+            ? guardianPhoneErrorMessage
+            : error instanceof Error
             ? error.message
             : '?ê¾©ì” ç‘œ???ì„ì ™? ï§ì‚µë»½?ë“¬ë•²??',
         );
@@ -166,13 +300,18 @@ export function useChildManagement() {
     try {
       const nextChild = toChildProfile(await createChild(childFormValues));
 
-      setChildProfiles((current) => [...current, nextChild]);
+      setChildProfiles((current) => sortChildProfilesByName([...current, nextChild]));
       setSelectedChildId(nextChild.id);
       setExpandedChildId(nextChild.id);
       setIsChildModalOpen(false);
+      setChildFormErrors({});
     } catch (error) {
+      const apiFormErrors = getChildFormErrorsFromApiError(error);
+      setChildFormErrors(apiFormErrors);
       setChildListError(
-        error instanceof Error
+        Object.keys(apiFormErrors).length > 0
+          ? guardianPhoneErrorMessage
+          : error instanceof Error
           ? error.message
           : '아이를 생성하지 못했습니다.',
       );
@@ -235,9 +374,22 @@ export function useChildManagement() {
     }
   };
 
+  const requestDeleteSerial = (childId: string) => {
+    const targetChild = childProfiles.find((profile) => profile.id === childId);
+
+    if (!targetChild?.serialNumber) {
+      return;
+    }
+
+    if (!window.confirm('정말 삭제하시겠습니까?')) {
+      return;
+    }
+
+    void deleteSerial(childId);
+  };
+
   const deleteSerial = async (childId: string) => {
     setChildListError('');
-
     try {
       await deleteTemporarySerial(Number(childId));
       setChildProfiles((current) =>
@@ -251,7 +403,20 @@ export function useChildManagement() {
             : profile,
         ),
       );
+      showToast({
+        description: '임시 시리얼 번호가 폐기되었습니다.',
+        title: '임시 시리얼이 폐기되었습니다',
+        tone: 'success',
+      });
     } catch (error) {
+      showToast({
+        description:
+          error instanceof Error
+            ? error.message
+            : '임시 시리얼 번호를 폐기하지 못했습니다.',
+        title: '임시 시리얼 폐기에 실패했습니다',
+        tone: 'error',
+      });
       setChildListError(
         error instanceof Error
           ? error.message
@@ -260,9 +425,52 @@ export function useChildManagement() {
     }
   };
 
+  const deleteChildLocally = (childId: string) => {
+    const targetChild = childProfiles.find((profile) => profile.id === childId);
+
+    if (!targetChild) {
+      return;
+    }
+
+    if (!window.confirm('정말 삭제하시겠습니까?')) {
+      return;
+    }
+
+    const remainingProfiles = childProfiles.filter((profile) => profile.id !== childId);
+
+    setChildProfiles(remainingProfiles);
+    setSelectedChildId((current) => {
+      if (current !== childId) {
+        return current;
+      }
+
+      return remainingProfiles[0]?.id ?? '';
+    });
+    setExpandedChildId((current) => {
+      if (current === childId) {
+        return null;
+      }
+
+      return current;
+    });
+    setSerialEditingChildId((current) => (current === childId ? null : current));
+    setChildListError('');
+    showToast({
+      description: `${targetChild.name} 아동이 목록에서 삭제되었습니다.`,
+      title: '아동이 삭제되었습니다',
+      tone: 'success',
+    });
+  };
+
   const openChildDashboard = (childId: string) => {
     setSelectedChildId(childId);
     setIsChildListOpen(false);
+    options.onOpenDashboard?.(childId);
+  };
+
+  const openChildList = () => {
+    setIsChildListOpen(true);
+    options.onOpenChildList?.();
   };
 
   const toggleChildDetail = (childId: string) => {
@@ -281,10 +489,11 @@ export function useChildManagement() {
       onCloseModal: closeChildModal,
       onCloseSerialModal: closeSerialModal,
       onCreateChild: openChildCreateModal,
+      onDeleteChild: deleteChildLocally,
       onEditChild: openChildEditModal,
       onOpenDashboard: openChildDashboard,
       onOpenSerialModal: openSerialModal,
-      onDeleteSerial: deleteSerial,
+      onDeleteSerial: requestDeleteSerial,
       onSearchChange: setChildSearchTerm,
       onSelectChild: toggleChildDetail,
       onSubmitSerial: submitSerialForm,
@@ -293,19 +502,23 @@ export function useChildManagement() {
       searchTerm: childSearchTerm,
       serialFormChildName: serialEditingChild?.name ?? '',
       serialFormValues,
+      toast,
+      onDismissToast: dismissToast,
       errorMessage: childListError,
+      formErrors: childFormErrors,
       isLoading: isChildListLoading,
     },
     isChildListOpen,
-    openChildList: () => setIsChildListOpen(true),
+    openChildList,
     selectedChildApiId,
     selectedChildName,
+    selectedChildProfile: selectedChild ?? null,
   };
 }
 
 type ChildSummary = Awaited<ReturnType<typeof getChildren>>['content'][number];
 type ChildDetail = Awaited<ReturnType<typeof getChild>>;
-type TemporarySerial = Awaited<ReturnType<typeof getTemporarySerial>>;
+type TemporarySerial = NonNullable<Awaited<ReturnType<typeof getTemporarySerial>>>;
 
 async function loadChildProfile(child: ChildSummary) {
   let profile: ChildProfile;
@@ -317,7 +530,9 @@ async function loadChildProfile(child: ChildSummary) {
   }
 
   try {
-    return withTemporarySerial(profile, await getTemporarySerial(child.childId));
+    const temporarySerial = await getTemporarySerial(child.childId);
+
+    return temporarySerial ? withTemporarySerial(profile, temporarySerial) : profile;
   } catch {
     return profile;
   }

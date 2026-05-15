@@ -1,8 +1,10 @@
 export {
   createDifficultySettings,
+  clampDifficultyForGame,
   difficultyGameOptions,
   difficultyLevelOptions,
   findPlannerGame,
+  getDifficultyOptionsForGame,
   getDifficultyMeterWidth,
   getGameDifficulty,
   toDifficultyOption,

@@ -5,10 +5,12 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import hanoiBackgroundImage from '@/assets/images/hanoi/hanoi-background.png';
 import hanoiBigToTargetAudio from '@/assets/sounds/practice/tower-of-hanoi/big-to-target.mp3';
 import hanoiRuleGuideAudio from '@/assets/sounds/practice/tower-of-hanoi/rule-guide.mp3';
 import hanoiSmallToMiddleAudio from '@/assets/sounds/practice/tower-of-hanoi/small-to-middle.mp3';
@@ -17,6 +19,7 @@ import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { TowerOfHanoiPlay } from './TowerOfHanoiPlay';
+import { styles } from './TowerOfHanoiPlay.styles';
 import type { HanoiPuzzleConfig } from '../model/types';
 import { useTowerOfHanoiPlay } from '../model/useTowerOfHanoiPlay';
 
@@ -206,6 +209,18 @@ export function TowerOfHanoiPracticeScreen() {
       remainingQuestionCount={hanoiState.phase === 'timed-out' ? 1 : hanoiState.remainingCount}
       showTimer={false}
       softenChrome
+      immersivePlayArea
+      stageBackground={
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          contentPosition="bottom center"
+          priority="high"
+          source={hanoiBackgroundImage}
+          style={styles.backgroundImage}
+          transition={0}
+        />
+      }
       totalTimer={hanoiState.layoutTimer.total}
     >
       <TowerOfHanoiPlay

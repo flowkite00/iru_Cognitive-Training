@@ -44,7 +44,9 @@ export {
   buildMonthlyTrainingMarks,
   createPendingTrainingCalendarMark,
   createTrainingCalendarMark,
+  createTrainingStatusCalendarMark,
   findCalendarMark,
+  findCalendarMarkByPlannedStatus,
   isSameCalendarDay,
   mergeTrainingCalendarMarks,
 } from './model/trainingCalendar';

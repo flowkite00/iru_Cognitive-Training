@@ -1,13 +1,20 @@
+import { Image } from 'expo-image';
+import { useMemo } from 'react';
 import {
   Animated,
-  Pressable,  Text,
+  Pressable,
+  Text,
   View,
 } from 'react-native';
 
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import okImage from '@/assets/images/mainpage/ok.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './NBackPlay.styles';
-import type { NBackDifficultyLevel } from '../model/types';
 import type { UseNBackPlayResult } from '../model/useNBackPlay';
 
 type NBackPlayProps = UseNBackPlayResult & {
@@ -15,49 +22,29 @@ type NBackPlayProps = UseNBackPlayResult & {
 };
 
 const KOREAN_TEXT = {
-  area: '기억력',
-  description:
-    '바로 전 간식과 같으면 눌러요. 다르면 기다려요.',
+  description: '바로 전 간식과 같으면 눌러요. 다르면 기다려요.',
   currentSnackLabel: '지금',
-  previousSnackLabel: '바로 전',
+  previousSnackLabel: '1칸 전',
   oneBackTitle: '1-BACK',
   twoBackTitle: '2-BACK',
   twoBackDescription: '2칸 전 간식과 같으면 눌러요',
   twoStepsBackLabel: '2칸 전',
   oneStepBackLabel: '1칸 전',
-  oneBackDescription: '같으면 톡!',
-  instructionFallback: '번 전 간식과 같으면 클릭!',
+  oneBackDescription: '1칸 전 간식과 같으면 눌러요',
   start: '시작하기',
   tapHint: '같으면 탭하기',
-  title: 'N-BACK - 간식 맞추기',
+  title: '간식 맞추기',
 } as const;
-
-function getBackLevelInstruction(backLevel: number) {
-  if (backLevel === 1) {
-    return '한번 전 간식과 같으면 클릭!';
-  }
-
-  if (backLevel === 2) {
-    return '두번 전 간식과 같으면 클릭!';
-  }
-
-  return `${backLevel}${KOREAN_TEXT.instructionFallback}`;
-}
 
 export function NBackPlay({
   backgroundImage,
-  currentBackLevel,
+  canRecordResponse,
   currentSnack,
-  debugDifficultyLevel,
   hasSubmittedResponse,
   introBackLevel,
-  introDifficultyLevel,
-  isPaused,
   introSnackImages,
   phase,
   recordResponse,
-  resumeGame,
-  selectDebugDifficultyLevel,
   snackScale,
   startGame,
   startPractice,
@@ -69,13 +56,10 @@ export function NBackPlay({
   if (phase === 'intro') {
     return (
       <View style={styles.simpleIntroScreen}>
-        <HiddenMountedImages sources={[backgroundImage]} />
+        <HiddenMountedImages sources={[backgroundImage, ...introSnackImages]} />
         <NBackIntroSection
-          debugDifficultyLevel={debugDifficultyLevel}
           introBackLevel={introBackLevel}
-          introDifficultyLevel={introDifficultyLevel}
           introSnackImages={introSnackImages}
-          onDebugDifficultyChange={selectDebugDifficultyLevel}
           onPractice={startPractice}
           onStart={startGame}
         />
@@ -86,24 +70,17 @@ export function NBackPlay({
   return (
     <View style={styles.playAreaContent}>
       <View style={styles.overlay}>
-        <View style={styles.instructionWrap}>
-          <Text style={styles.backLevelText}>{currentBackLevel}-BACK</Text>
-          <Animated.Text style={styles.instructionText}>
-            {getBackLevelInstruction(currentBackLevel)}
-          </Animated.Text>
-        </View>
-
         <View style={styles.snackStage}>
           {phase === 'show' && currentSnack ? (
             <Pressable
               accessibilityHint={KOREAN_TEXT.tapHint}
               accessibilityLabel="current snack"
               accessibilityRole="button"
-              disabled={isPaused}
+              disabled={!canRecordResponse}
               onPress={recordResponse}
               style={({ pressed }) => [
                 styles.snackPressable,
-                pressed && !isPaused && styles.snackTouchPressed,
+                pressed && canRecordResponse && styles.snackTouchPressed,
                 hasSubmittedResponse && styles.snackPressed,
               ]}
             >
@@ -120,140 +97,93 @@ export function NBackPlay({
           )}
         </View>
       </View>
-
-      {isPaused ? (
-        <View style={styles.pauseOverlay}>
-          <View style={styles.pausePanel}>
-            <Text style={styles.pauseTitle}>일시정지</Text>
-            <Pressable
-              accessibilityLabel="게임 계속 하기"
-              accessibilityRole="button"
-              onPress={resumeGame}
-              style={({ pressed }) => [styles.resumeButton, pressed && styles.startButtonPressed]}
-            >
-              <Text style={styles.resumeButtonText}>게임 계속 하기</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }
 
 type NBackIntroSectionProps = {
-  debugDifficultyLevel: UseNBackPlayResult['debugDifficultyLevel'];
   introBackLevel: UseNBackPlayResult['introBackLevel'];
-  introDifficultyLevel: UseNBackPlayResult['introDifficultyLevel'];
   introSnackImages: UseNBackPlayResult['introSnackImages'];
-  onDebugDifficultyChange: (difficultyLevel: NBackDifficultyLevel) => void;
   onPractice?: () => void;
   onStart: () => void;
 };
 
 function NBackIntroSection({
-  debugDifficultyLevel,
   introBackLevel,
-  introDifficultyLevel,
   introSnackImages,
-  onDebugDifficultyChange,
   onPractice,
   onStart,
 }: NBackIntroSectionProps) {
-  const ruleCard = getIntroRuleCard(introBackLevel, introSnackImages);
-
-  return (
-    <View style={styles.introContainer}>
-      <Text style={styles.introAreaText}>{KOREAN_TEXT.area}</Text>
-      <Text style={styles.introTitle}>{KOREAN_TEXT.title}</Text>
-      <Text style={styles.introDescription}>{KOREAN_TEXT.description}</Text>
-
-      {__DEV__ ? (
-        <DebugDifficultySelector
-          selectedDifficultyLevel={introDifficultyLevel}
-          sourceDifficultyLevel={debugDifficultyLevel}
-          onSelect={onDebugDifficultyChange}
-        />
-      ) : null}
-
-      <View style={styles.ruleCardRow}>
-        <NBackRuleCard
-          description={ruleCard.description}
-          items={ruleCard.items}
-          title={ruleCard.title}
-        />
-      </View>
-
-      <View style={styles.introButtonRow}>
-        {onPractice ? (
-          <Pressable
-            accessibilityLabel="practice n-back game"
-            accessibilityRole="button"
-            onPress={onPractice}
-            style={({ pressed }) => [styles.practiceButton, pressed && styles.startButtonPressed]}
-          >
-            <Text style={styles.practiceButtonText}>연습문제</Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityLabel="start n-back game"
-          accessibilityRole="button"
-          onPress={onStart}
-          style={({ pressed }) => [styles.startButton, pressed && styles.startButtonPressed]}
-        >
-          <Text style={styles.startButtonText}>{KOREAN_TEXT.start}</Text>
-        </Pressable>
-      </View>
-    </View>
+  const hasPractice = Boolean(onPractice);
+  const ruleCard = useMemo(
+    () => getIntroRuleCard(introBackLevel, introSnackImages),
+    [introBackLevel, introSnackImages],
   );
-}
+  const introImageSources = useMemo(
+    () => [
+      introIvoryPaperTextureImage,
+      rightArrowImage,
+      ...(hasPractice ? [leftArrowImage] : []),
+      ...(ruleCard.items.some((item) => item.isCurrent) ? [okImage] : []),
+      ...ruleCard.items.map((item) => item.image),
+    ],
+    [hasPractice, ruleCard.items],
+  );
 
-function DebugDifficultySelector({
-  selectedDifficultyLevel,
-  sourceDifficultyLevel,
-  onSelect,
-}: {
-  selectedDifficultyLevel: NBackDifficultyLevel;
-  sourceDifficultyLevel: NBackDifficultyLevel | null;
-  onSelect: (difficultyLevel: NBackDifficultyLevel) => void;
-}) {
   return (
-    <View style={styles.debugDifficultyRow}>
-      {[
-        { label: 'Lv 1-2: 1BACK', value: 1 },
-        { label: 'Lv 3: 2BACK', value: 3 },
-      ].map((option) => {
-        const isSelected =
-          option.value === 3
-            ? selectedDifficultyLevel === 3
-            : selectedDifficultyLevel === 1 || selectedDifficultyLevel === 2;
+    <ImageMountGate sources={introImageSources} style={styles.introMountGate}>
+      <View style={styles.introContainer}>
+        <Text style={styles.introTitle}>{KOREAN_TEXT.title}</Text>
+        <Text style={styles.introDescription}>{KOREAN_TEXT.description}</Text>
 
-        return (
-          <Pressable
-            accessibilityLabel={`debug n-back difficulty ${option.value}`}
-            accessibilityRole="button"
-            key={option.value}
-            onPress={() => onSelect(option.value as NBackDifficultyLevel)}
-            style={({ pressed }) => [
-              styles.debugDifficultyButton,
-              isSelected && styles.debugDifficultyButtonSelected,
-              pressed && styles.startButtonPressed,
-            ]}
-          >
-            <Text
-              style={[
-                styles.debugDifficultyButtonText,
-                isSelected && styles.debugDifficultyButtonTextSelected,
-              ]}
+        <View style={styles.ruleCardRow}>
+          <NBackRuleCard
+            description={ruleCard.description}
+            items={ruleCard.items}
+            title={ruleCard.title}
+          />
+        </View>
+
+        <View style={styles.introButtonRow}>
+          {onPractice ? (
+            <Pressable
+              accessibilityLabel="practice n-back game"
+              accessibilityRole="button"
+              onPress={onPractice}
+              style={({ pressed }) => [styles.arrowButton, pressed && styles.startButtonPressed]}
             >
-              {option.label}
-            </Text>
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                pointerEvents="none"
+                priority="high"
+                source={leftArrowImage}
+                style={styles.arrowButtonImage}
+                transition={0}
+              />
+              <Text style={styles.arrowButtonLabel}>연습문제</Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityLabel="start n-back game"
+            accessibilityRole="button"
+            onPress={onStart}
+            style={({ pressed }) => [styles.arrowButton, pressed && styles.startButtonPressed]}
+          >
+            <Image
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              pointerEvents="none"
+              priority="high"
+              source={rightArrowImage}
+              style={styles.arrowButtonImage}
+              transition={0}
+            />
+            <Text style={styles.arrowButtonLabel}>{KOREAN_TEXT.start}</Text>
           </Pressable>
-        );
-      })}
-      <Text style={styles.debugDifficultyHint}>
-        {sourceDifficultyLevel == null ? 'backend' : 'debug'} difficulty {selectedDifficultyLevel}
-      </Text>
-    </View>
+        </View>
+      </View>
+    </ImageMountGate>
   );
 }
 
@@ -299,7 +229,15 @@ function NBackRuleCard({ description, items, title }: NBackRuleCardProps) {
 
   return (
     <View style={styles.ruleCard}>
-      <Text style={styles.ruleCardTitle}>{title}</Text>
+      <Image
+        cachePolicy="memory-disk"
+        contentFit="cover"
+        pointerEvents="none"
+        priority="high"
+        source={introIvoryPaperTextureImage}
+        style={styles.ruleCardBackground}
+        transition={0}
+      />
       <Text style={styles.ruleCardDescription}>{description}</Text>
       <View style={[styles.ruleSnackRow, isCompact && styles.ruleSnackRowCompact]}>
         {items.map((item, index) => (
@@ -312,10 +250,33 @@ function NBackRuleCard({ description, items, title }: NBackRuleCardProps) {
               item.isCurrent && styles.ruleSnackCurrent,
             ]}
           >
-            <Animated.Image
-              source={item.image}
-              style={[styles.ruleSnackImage, isCompact && styles.ruleSnackImageCompact]}
-            />
+            <View
+              style={[
+                styles.ruleSnackImageWrap,
+                isCompact && styles.ruleSnackImageWrapCompact,
+              ]}
+            >
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                pointerEvents="none"
+                priority="high"
+                source={item.image}
+                style={[styles.ruleSnackImage, isCompact && styles.ruleSnackImageCompact]}
+                transition={0}
+              />
+              {item.isCurrent ? (
+                <Image
+                  cachePolicy="memory-disk"
+                  contentFit="contain"
+                  pointerEvents="none"
+                  priority="high"
+                  source={okImage}
+                  style={[styles.ruleSnackOkMark, isCompact && styles.ruleSnackOkMarkCompact]}
+                  transition={0}
+                />
+              ) : null}
+            </View>
             <Text
               adjustsFontSizeToFit
               numberOfLines={2}

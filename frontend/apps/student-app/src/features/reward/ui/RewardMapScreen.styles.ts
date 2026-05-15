@@ -18,6 +18,9 @@ export const styles = StyleSheet.create({
     position: 'relative',
     width: '100%',
   },
+  stageHidden: {
+    opacity: 0,
+  },
   backgroundImage: {
     bottom: 0,
     left: 0,
@@ -66,7 +69,7 @@ export const styles = StyleSheet.create({
     zIndex: 2,
   },
   characterImage: {
-    bottom: -54,
+    bottom: -24,
     height: 330,
     left: 26,
     position: 'absolute',
@@ -95,6 +98,9 @@ export const styles = StyleSheet.create({
     opacity: 0.86,
     transform: [{ scale: 0.98 }],
   },
+  startButtonDisabled: {
+    opacity: 0.68,
+  },
   startButtonText: {
     color: '#ffffff',
     fontSize: 22,
@@ -105,5 +111,46 @@ export const styles = StyleSheet.create({
     textShadowColor: 'rgba(22, 62, 85, 0.28)',
     textShadowOffset: { height: 2, width: 0 },
     textShadowRadius: 2,
+  },
+  feedbackText: {
+    bottom: 10,
+    color: '#a33d2f',
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0,
+    lineHeight: 22,
+    position: 'absolute',
+    textAlign: 'center',
+    zIndex: 9,
+  },
+  feedbackTextHidden: {
+    opacity: 0,
+  },
+  homeButton: {
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderColor: '#a33d2f',
+    borderRadius: 999,
+    borderWidth: 2,
+    bottom: 82,
+    height: 48,
+    justifyContent: 'center',
+    minWidth: 160,
+    paddingHorizontal: 24,
+    position: 'absolute',
+    right: 36,
+    zIndex: 10,
+  },
+  homeButtonPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.98 }],
+  },
+  homeButtonText: {
+    color: '#a33d2f',
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 24,
+    textAlign: 'center',
   },
 });

@@ -1,12 +1,15 @@
 package com.ssafy.s201.lru.app.domain.game.vocabulary;
 
+import com.ssafy.s201.lru.app.application.GameAssetUrlService;
 import com.ssafy.s201.lru.app.application.port.GamePayloadGenerator;
 import com.ssafy.s201.lru.app.domain.GameType;
+import com.ssafy.s201.lru.app.infrastructure.repository.GameAssetRepository;
 import com.ssafy.s201.lru.app.infrastructure.repository.VocabularyProblemRepository;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,14 +22,24 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
     private static final int TOTAL_SESSION_TIME = 180;
     private static final String DEFAULT_QUESTION = "문장을 읽고 밑줄 친 단어의 뜻을 골라보세요.";
     private final VocabularyProblemRepository vocabularyProblemRepository;
+    private final GameAssetRepository gameAssetRepository;
+    private final GameAssetUrlService gameAssetUrlService;
 
     public VocabularyGameService() {
         this.vocabularyProblemRepository = null;
+        this.gameAssetRepository = null;
+        this.gameAssetUrlService = null;
     }
 
     @Autowired
-    public VocabularyGameService(VocabularyProblemRepository vocabularyProblemRepository) {
+    public VocabularyGameService(
+            VocabularyProblemRepository vocabularyProblemRepository,
+            GameAssetRepository gameAssetRepository,
+            GameAssetUrlService gameAssetUrlService
+    ) {
         this.vocabularyProblemRepository = vocabularyProblemRepository;
+        this.gameAssetRepository = gameAssetRepository;
+        this.gameAssetUrlService = gameAssetUrlService;
     }
 
     @Override
@@ -63,18 +76,30 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
                                         .toList()
                         ).stream()
                         .collect(Collectors.groupingBy(VocabularyProblemRepository.VocabularyChoiceRecord::problemId));
+        Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> problemAssetsByRole =
+                findProblemAssetsByRole(selectedProblems, List.of("source", "audio"));
+        Map<Long, GameAssetRepository.ProblemAssetRecord> sourceAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("source", Map.of());
+        Map<Long, GameAssetRepository.ProblemAssetRecord> audioAssetsByProblemId =
+                problemAssetsByRole.getOrDefault("audio", Map.of());
+        int choiceCount = readDatabaseChoiceCount(selectedProblems, choicesByProblemId);
 
         List<VocabularyProblem> questions = new ArrayList<>(config.problemCount());
         for (int order = 0; order < selectedProblems.size(); order++) {
             VocabularyProblemRepository.VocabularyProblemRecord problem = selectedProblems.get(order);
-            questions.add(toProblem(problem, choicesByProblemId.get(problem.problemId()), order, config));
+            questions.add(toProblem(
+                    problem,
+                    choicesByProblemId.get(problem.problemId()),
+                    sourceAssetsByProblemId.get(problem.problemId()),
+                    audioAssetsByProblemId.get(problem.problemId())
+            ));
         }
 
         return new VocabularyGameData(
                 config.sessionId(),
                 config.difficultyLevel(),
                 config.problemCount(),
-                CHOICE_COUNT,
+                choiceCount,
                 TOTAL_SESSION_TIME,
                 config.solvingTimeLimitSeconds() * 1000,
                 config.sttTimeLimitSeconds() * 1000,
@@ -93,6 +118,8 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
 
             questions.add(new VocabularyProblem(
                     String.valueOf(source.wordId()),
+                    "",
+                    "",
                     DEFAULT_QUESTION,
                     source.contextSentence(),
                     source.targetWord(),
@@ -181,10 +208,10 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
     private VocabularyProblem toProblem(
             VocabularyProblemRepository.VocabularyProblemRecord problem,
             List<VocabularyProblemRepository.VocabularyChoiceRecord> choiceRecords,
-            int order,
-            VocabularyGameConfig config
+            GameAssetRepository.ProblemAssetRecord sourceAsset,
+            GameAssetRepository.ProblemAssetRecord audioAsset
     ) {
-        if (choiceRecords == null || choiceRecords.size() != CHOICE_COUNT) {
+        if (choiceRecords == null || choiceRecords.size() < 2) {
             throw new IllegalArgumentException("Vocabulary problem choices do not match the expected choice count");
         }
 
@@ -213,6 +240,8 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
 
         return new VocabularyProblem(
                 String.valueOf(problem.problemId()),
+                assetUrl(sourceAsset).orElse(""),
+                assetUrl(audioAsset).orElse(""),
                 readQuestion(problem),
                 problem.stemText(),
                 readTargetWord(problem),
@@ -225,6 +254,58 @@ public class VocabularyGameService implements GamePayloadGenerator<VocabularyGam
             return problem.questionText();
         }
         return DEFAULT_QUESTION;
+    }
+
+    private int readDatabaseChoiceCount(
+            List<VocabularyProblemRepository.VocabularyProblemRecord> selectedProblems,
+            Map<Long, List<VocabularyProblemRepository.VocabularyChoiceRecord>> choicesByProblemId
+    ) {
+        Integer choiceCount = null;
+        for (VocabularyProblemRepository.VocabularyProblemRecord problem : selectedProblems) {
+            List<VocabularyProblemRepository.VocabularyChoiceRecord> choiceRecords =
+                    choicesByProblemId.get(problem.problemId());
+            if (choiceRecords == null || choiceRecords.size() < 2) {
+                throw new IllegalArgumentException("Vocabulary problem choices do not match the expected choice count");
+            }
+            if (choiceCount == null) {
+                choiceCount = choiceRecords.size();
+                continue;
+            }
+            if (choiceCount != choiceRecords.size()) {
+                throw new IllegalArgumentException("Vocabulary problem choices do not have a consistent choice count");
+            }
+        }
+        return choiceCount == null ? CHOICE_COUNT : choiceCount;
+    }
+
+    private Map<String, Map<Long, GameAssetRepository.ProblemAssetRecord>> findProblemAssetsByRole(
+            List<VocabularyProblemRepository.VocabularyProblemRecord> problems,
+            List<String> roles
+    ) {
+        if (gameAssetRepository == null) {
+            return Map.of();
+        }
+        return gameAssetRepository.findProblemAssets(
+                        problems.stream()
+                                .map(VocabularyProblemRepository.VocabularyProblemRecord::problemId)
+                                .toList(),
+                        roles
+                ).stream()
+                .collect(Collectors.groupingBy(
+                        GameAssetRepository.ProblemAssetRecord::assetRole,
+                        Collectors.toMap(
+                                GameAssetRepository.ProblemAssetRecord::problemId,
+                                asset -> asset,
+                                (left, right) -> left
+                        )
+                ));
+    }
+
+    private Optional<String> assetUrl(GameAssetRepository.ProblemAssetRecord asset) {
+        if (asset == null || gameAssetUrlService == null) {
+            return Optional.empty();
+        }
+        return Optional.of(gameAssetUrlService.getImageUrl(asset.bucketName(), asset.objectKey()));
     }
 
     private List<VocabularyOption> toFallbackOptions(

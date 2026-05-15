@@ -1,4 +1,3 @@
-import { ArrowLeft } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Area,
@@ -29,8 +28,8 @@ import {
   type AreaGameFilterId,
   type AreaId,
 } from '@/entities/statistics';
-import { Button } from '@/shared/ui';
 import { Typography } from '@/shared/ui';
+import { Button } from '@/shared/ui';
 import { Card, CardContent } from '@/shared/ui/primitives/card';
 import {
   ChartContainer,
@@ -176,10 +175,9 @@ function hasSameGames(previousGames: DomainGame[], nextGames: DomainGame[]) {
 type AreaDetailChartsProps = {
   areaId: AreaId;
   childId: number | null;
-  onBack: () => void;
 };
 
-export function AreaDetailCharts({ areaId, childId, onBack }: AreaDetailChartsProps) {
+export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
   const [activeGame, setActiveGame] = useState<AreaGameFilterId>('all');
   const [availableGames, setAvailableGames] = useState<DomainGame[]>([]);
   const [statistics, setStatistics] = useState<DomainGameStatisticsResponse | null>(null);
@@ -249,7 +247,7 @@ export function AreaDetailCharts({ areaId, childId, onBack }: AreaDetailChartsPr
 
         console.error('Failed to load domain game statistics', error);
         setStatistics(null);
-        setStatisticsError('누적 통계를 불러오지 못해 임시 그래프를 표시하고 있어요.');
+        setStatisticsError('누적 데이터를 불러오지 못해 임시 그래프를 표시하고 있어요.');
       });
 
     return () => {
@@ -277,11 +275,6 @@ export function AreaDetailCharts({ areaId, childId, onBack }: AreaDetailChartsPr
             </Button>
           ))}
         </div>
-
-        <Button className="area-detail__back-button" onClick={onBack} variant="outline">
-          <ArrowLeft aria-hidden="true" />
-          back
-        </Button>
       </header>
 
       <Typography as="p" className="area-detail__summary" variant="muted">

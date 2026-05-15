@@ -13,11 +13,17 @@ import { Pressable, Text, View } from 'react-native';
 
 import nightImage from '@/assets/images/star-position/night.png';
 import yellowStarImage from '@/assets/images/star-position/yellow-star.png';
-import starPositionCorrectAudio from '@/assets/sounds/practice/star-position/correct.mp3';
 import starPositionMemorizeGuideAudio from '@/assets/sounds/practice/star-position/memorize-guide.mp3';
 import starPositionRecallGuideAudio from '@/assets/sounds/practice/star-position/recall-guide.mp3';
-import starPositionWrongAudio from '@/assets/sounds/practice/star-position/wrong.mp3';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
+import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './StarPositionMemoryShared.styles';
@@ -40,8 +46,6 @@ const CUE_GAP_MS = 260;
 
 const STAR_POSITION_MEMORIZE_AUDIO: AudioSource = starPositionMemorizeGuideAudio;
 const STAR_POSITION_RECALL_AUDIO: AudioSource = starPositionRecallGuideAudio;
-const STAR_POSITION_CORRECT_AUDIO: AudioSource = starPositionCorrectAudio;
-const STAR_POSITION_WRONG_AUDIO: AudioSource = starPositionWrongAudio;
 
 const KOREAN_TEXT = {
   area: '기억력',
@@ -67,6 +71,7 @@ export function StarPositionMemoryPracticeScreen() {
   >({});
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
   const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
 
@@ -125,6 +130,9 @@ export function StarPositionMemoryPracticeScreen() {
     feedbackAudioPlayerRef.current = null;
     router.replace(STAR_POSITION_GAME_ROUTE);
   }, []);
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
+  }, []);
 
   const restartPractice = useCallback(() => {
     setPhase('memorize');
@@ -151,6 +159,8 @@ export function StarPositionMemoryPracticeScreen() {
 
   const retryCurrentSlot = useCallback(() => {
     setFeedback(null);
+    setCorrectionSlotIndex(null);
+    setIsFeedbackAudioComplete(true);
     setPhase('recall');
   }, []);
 
@@ -163,9 +173,9 @@ export function StarPositionMemoryPracticeScreen() {
       if (slotIndex !== expectedSlotIndex) {
         setCorrectionSlotIndex(expectedSlotIndex);
         showFeedback({
-          audio: STAR_POSITION_WRONG_AUDIO,
+          audio: PRACTICE_WRONG_FEEDBACK_AUDIO,
           isCorrect: false,
-          message: KOREAN_TEXT.wrongMessage,
+          message: PRACTICE_WRONG_FEEDBACK_TEXT,
         });
         return;
       }
@@ -176,9 +186,9 @@ export function StarPositionMemoryPracticeScreen() {
 
       if (nextSelectedSlotIndices.length >= PRACTICE_TARGET_SLOT_INDICES.length) {
         showFeedback({
-          audio: STAR_POSITION_CORRECT_AUDIO,
+          audio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
           isCorrect: true,
-          message: KOREAN_TEXT.correctMessage,
+          message: PRACTICE_CORRECT_FEEDBACK_TEXT,
         });
       }
     },
@@ -279,69 +289,89 @@ export function StarPositionMemoryPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
+    const { cleanup, player } = playAudioSourceWithCompletion(feedback.audio, {
+      onComplete: () => setIsFeedbackAudioComplete(true),
+      warnLabel: 'star position practice feedback audio',
     });
-
-    const player = createAudioPlayer(feedback.audio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedFeedback = false;
-    const completeFeedbackAudio = () => {
-      if (hasCompletedFeedback) {
-        return;
-      }
-
-      hasCompletedFeedback = true;
-      setIsFeedbackAudioComplete(true);
-    };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeFeedbackAudio();
-        }
-      },
-    );
-
     feedbackAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
-      subscription.remove();
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [feedback?.audio, phase]);
 
-  return (
-    <GameLayout
-      activeGameId="star-position"
-      areaId="memory"
-      isAttentionMonitoringActive={false}
-      isAreaComplete={false}
-      onPracticeExit={phase === 'complete' ? undefined : returnToGame}
-      practiceExitLabel={KOREAN_TEXT.goToGame}
-      questionTimer={undefined}
-      remainingQuestionCount={remainingCount}
-      showTimer={false}
-      skin="attention"
-      softenChrome
-      totalTimer={undefined}
-    >
-      <View style={styles.gameShell}>
-        <View style={styles.boardFrame}>
-          {shouldShowPlayBackground ? (
-            <Image contentFit="cover" source={nightImage} style={styles.nightBackground} />
-          ) : null}
+  if (shouldShowPlayBackground && !isPlayBackgroundReady) {
+    return (
+      <View style={styles.playBackgroundLoadingScreen}>
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
+          priority="high"
+          source={nightImage}
+          style={styles.preloadBackgroundImage}
+          transition={0}
+        />
+        <AssetLoadingOverlay />
+      </View>
+    );
+  }
 
+  return (
+    <View
+      style={[
+        styles.screenBackground,
+        !shouldShowPlayBackground && styles.screenBackgroundPlain,
+      ]}
+    >
+      {shouldShowPlayBackground ? (
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
+          pointerEvents="none"
+          priority="high"
+          source={nightImage}
+          style={styles.screenBackgroundImage}
+          transition={0}
+        />
+      ) : null}
+      <GameLayout
+        activeGameId="star-position"
+        areaId="memory"
+        immersivePlayArea={shouldShowPlayBackground}
+        isAttentionMonitoringActive={false}
+        isAreaComplete={false}
+        onPracticeExit={phase === 'complete' ? undefined : returnToGame}
+        practiceExitLabel={KOREAN_TEXT.goToGame}
+        questionTimer={undefined}
+        remainingQuestionCount={remainingCount}
+        showTimer={false}
+        skin="attention"
+        softenChrome
+        stageBackground={
+          shouldShowPlayBackground ? (
+            <Image
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              onError={handlePlayBackgroundReady}
+              onLoad={handlePlayBackgroundReady}
+              priority="high"
+              source={nightImage}
+              style={styles.nightBackground}
+              transition={0}
+            />
+          ) : undefined
+        }
+        totalTimer={undefined}
+      >
+        <View style={styles.gameShell}>
+        <View style={styles.boardFrame}>
           {shouldShowPlayBackground ? (
             <>
               <Text style={styles.guideText}>
@@ -419,7 +449,9 @@ export function StarPositionMemoryPracticeScreen() {
                   feedback.isCorrect ? styles.correctText : styles.wrongText,
                 ]}
               >
-                {feedback.isCorrect ? KOREAN_TEXT.correctTitle : KOREAN_TEXT.wrongTitle}
+                {feedback.isCorrect
+                  ? PRACTICE_CORRECT_FEEDBACK_TEXT
+                  : PRACTICE_WRONG_FEEDBACK_TEXT}
               </Text>
               <Text style={styles.feedbackMessage}>{feedback.message}</Text>
               <Pressable
@@ -462,7 +494,8 @@ export function StarPositionMemoryPracticeScreen() {
             </View>
           ) : null}
         </View>
-      </View>
-    </GameLayout>
+        </View>
+      </GameLayout>
+    </View>
   );
 }

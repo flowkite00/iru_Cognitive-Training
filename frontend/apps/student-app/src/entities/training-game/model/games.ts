@@ -14,14 +14,14 @@ export const TRAINING_AREAS: TrainingArea[] = [
         route: '/games/attention/go-no-go',
       },
       {
-        guideText: '소리가 나면 빠르게 탭하고, 조용할 때는 기다려요.',
+        guideText: '소리가 나면 누르고, 조용할 때는 기다려요.',
         id: 'sound-tap',
         order: 2,
         title: '소리 나면 탭하기',
         route: '/games/attention/sound-tap',
       },
       {
-          guideText: '접은 그림을 펼쳤을 때 빈칸에 맞는 조각을 골라요.',
+        guideText: '접은 그림을 펼쳤을 때 빈칸에 맞는 조각을 골라요.',
         id: 'shadow-match',
         order: 3,
         title: '패턴 찾기',
@@ -42,14 +42,14 @@ export const TRAINING_AREAS: TrainingArea[] = [
         route: '/games/memory/n-back',
       },
       {
-        guideText: '별이 있던 위치를 기억했다가 같은 자리를 눌러요.',
+        guideText: '별의 위치를 기억했다가 같은 자리를 눌러요.',
         id: 'star-position',
         order: 2,
         title: '별 위치 기억하기',
         route: '/games/memory/star-position',
       },
       {
-        guideText: '들려준 숫자를 잘 기억해서 순서에 맞게 눌러요.',
+        guideText: '숫자를 잘 기억해서 순서에 맞게 눌러요.',
         id: 'digit-span',
         order: 3,
         title: '숫자 기억 순방향/역방향',
@@ -77,7 +77,7 @@ export const TRAINING_AREAS: TrainingArea[] = [
         route: '/games/language/inference-speaking',
       },
       {
-        guideText: '상황에 어울리는 말을 골라 말풍선으로 옮겨요.',
+        guideText: '상황에 어울리는 말을 골라 눌러봐요.',
         id: 'situational-speaking',
         order: 3,
         title: '상황에 맞는 말하기',

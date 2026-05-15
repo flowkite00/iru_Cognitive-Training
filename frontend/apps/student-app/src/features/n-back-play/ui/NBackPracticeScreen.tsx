@@ -1,16 +1,10 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
+import { Image } from 'expo-image';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  ImageBackground,
   Pressable,
   Text,
   View,
@@ -23,17 +17,28 @@ import snackBoothBackgroundImage from '@/assets/images/n-back/snack-booth-backgr
 import oneBackRememberAudio from '@/assets/sounds/practice/n-back/one-back-remember.mp3';
 import oneBackTargetAudio from '@/assets/sounds/practice/n-back/one-back-target.mp3';
 import twoBackCompareAudio from '@/assets/sounds/practice/n-back/two-back-compare.mp3';
+import twoBackSecondRememberAudio from '@/assets/sounds/practice/n-back/two-back-second-remember.mp3';
 import twoBackTargetAudio from '@/assets/sounds/practice/n-back/two-back-target.mp3';
 import { getBackendTrainingGameLevels } from '@/src/features/session-flow/model/store';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
-import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './NBackPracticeScreen.styles';
-import { getNBackGuideBackLevel, toNBackDifficultyLevel } from '../model/difficulty';
+import {
+  getNBackGuideBackLevel,
+  getNBackGuideBackLevelFromBackLevel,
+  toNBackDifficultyLevel,
+} from '../model/difficulty';
 import type { NBackDifficultyLevel } from '../model/types';
 
-type PracticePhase = 'show' | 'feedback' | 'complete';
+type PracticePhase = 'show' | 'blank' | 'feedback' | 'complete';
 
 type PracticeFeedback = {
   isCorrect: boolean;
@@ -47,6 +52,7 @@ type PracticeTrial = {
   isTarget: boolean;
   label: string;
   prompt: string;
+  scored: boolean;
   sectionTitle: string;
   successMessage: string;
   wrongEarlyMessage: string;
@@ -54,10 +60,14 @@ type PracticeTrial = {
 };
 
 const N_BACK_GAME_ROUTE = '/games/memory/n-back' as Href;
-const AUTO_ADVANCE_MS = 1300;
+const PRACTICE_SHOW_MS = 1700;
+const PRACTICE_BLANK_MS = 650;
+const PRACTICE_ANSWER_TIME_MS = 2800;
+const CORRECT_FEEDBACK_AUTO_ADVANCE_MS = 300;
 const FIRST_SNACK_REMEMBER_AUDIO: AudioSource = oneBackRememberAudio;
 const ONE_BACK_TARGET_AUDIO: AudioSource = oneBackTargetAudio;
 const TWO_BACK_COMPARE_AUDIO: AudioSource = twoBackCompareAudio;
+const TWO_BACK_SECOND_REMEMBER_AUDIO: AudioSource = twoBackSecondRememberAudio;
 const TWO_BACK_TARGET_AUDIO: AudioSource = twoBackTargetAudio;
 
 const PRACTICE_TRIALS: PracticeTrial[] = [
@@ -66,11 +76,12 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     image: churrosImage,
     instructionAudio: FIRST_SNACK_REMEMBER_AUDIO,
     isTarget: false,
-    label: '1-BACK 연습: 첫 번째 간식',
-    prompt: '첫 번째 간식은 기억만 해요.',
+    label: '1-BACK \uC5F0\uC2B5: \uCCAB \uBC88\uC9F8 \uAC04\uC2DD',
+    prompt: '\uCCAB \uBC88\uC9F8 \uAC04\uC2DD\uC744 \uAE30\uC5B5\uD574\uC694.',
+    scored: false,
     sectionTitle: '1-BACK',
     successMessage: '',
-    wrongEarlyMessage: '아직 비교할 바로 전 간식이 없어요. 기억하고 기다려요.',
+    wrongEarlyMessage: '\uC544\uC9C1 \uBE44\uAD50\uD560 \uAC04\uC2DD\uC774 \uC5C6\uC5B4\uC694. \uCCAB \uAC04\uC2DD\uC740 \uB204\uB974\uC9C0 \uB9D0\uACE0 \uAE30\uC5B5\uD574\uC694.',
     wrongMissMessage: '',
   },
   {
@@ -78,35 +89,38 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     image: churrosImage,
     instructionAudio: ONE_BACK_TARGET_AUDIO,
     isTarget: true,
-    label: '1-BACK 연습: 지금 간식',
-    prompt: '바로 전 간식과 같아요. 눌러보세요.',
+    label: '1-BACK \uC5F0\uC2B5: \uAC19\uC740 \uAC04\uC2DD',
+    prompt: '\uBC14\uB85C \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uB20C\uB7EC\uBCF4\uC138\uC694.',
+    scored: true,
     sectionTitle: '1-BACK',
-    successMessage: '맞았어요! 지금 간식은 바로 전 간식과 같아요.',
+    successMessage: '\uC798\uD588\uC5B4\uC694! \uAC19\uC740 \uAC04\uC2DD\uC774 \uBC14\uB85C \uC804 \uAC04\uC2DD\uACFC \uAC19\uC544\uC694.',
     wrongEarlyMessage: '',
-    wrongMissMessage: '바로 전 간식과 같으면 눌러요. 다시 해볼까요?',
+    wrongMissMessage: '\uBC14\uB85C \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uB20C\uB7EC\uC694. \uB2E4\uC2DC \uC0DD\uAC01\uD574\uBCFC\uAE4C\uC694?',
   },
   {
     backLevel: 2,
     image: churrosImage,
     instructionAudio: TWO_BACK_COMPARE_AUDIO,
     isTarget: false,
-    label: '2-BACK 연습: 첫 번째 간식',
-    prompt: '첫 번째 간식을 기억해요.',
+    label: '2-BACK \uC5F0\uC2B5: \uCCAB \uBC88\uC9F8 \uAC04\uC2DD',
+    prompt: '\uCCAB \uBC88\uC9F8 \uAC04\uC2DD\uC744 \uAE30\uC5B5\uD574\uC694.',
+    scored: false,
     sectionTitle: '2-BACK',
     successMessage: '',
-    wrongEarlyMessage: '아직 두 칸 전 간식과 비교할 차례가 아니에요.',
+    wrongEarlyMessage: '\uC544\uC9C1 \uB450 \uCE78 \uC804 \uAC04\uC2DD\uACFC \uBE44\uAD50\uD560 \uC218 \uC5C6\uC5B4\uC694. \uCCAB \uAC04\uC2DD\uC740 \uAE30\uC5B5\uD574\uC694.',
     wrongMissMessage: '',
   },
   {
     backLevel: 2,
     image: popcornImage,
-    instructionAudio: null,
+    instructionAudio: TWO_BACK_SECOND_REMEMBER_AUDIO,
     isTarget: false,
-    label: '2-BACK 연습: 두 번째 간식',
-    prompt: '두 번째 간식도 기억해요.',
+    label: '2-BACK \uC5F0\uC2B5: \uB450 \uBC88\uC9F8 \uAC04\uC2DD',
+    prompt: '\uB450 \uBC88\uC9F8 \uAC04\uC2DD\uC744 \uAE30\uC5B5\uD574\uC694.',
+    scored: false,
     sectionTitle: '2-BACK',
     successMessage: '',
-    wrongEarlyMessage: '아직은 누르지 않아요. 두 칸 전 간식을 기억해요.',
+    wrongEarlyMessage: '\uC544\uC9C1 \uB450 \uCE78 \uC804 \uAC04\uC2DD\uACFC \uBE44\uAD50\uD560 \uC218 \uC5C6\uC5B4\uC694. \uB450 \uBC88\uC9F8 \uAC04\uC2DD\uC740 \uAE30\uC5B5\uD574\uC694.',
     wrongMissMessage: '',
   },
   {
@@ -114,34 +128,29 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     image: churrosImage,
     instructionAudio: TWO_BACK_TARGET_AUDIO,
     isTarget: true,
-    label: '2-BACK 연습: 지금 간식',
-    prompt: '두 칸 전 간식과 같아요. 눌러보세요.',
+    label: '2-BACK \uC5F0\uC2B5: \uAC19\uC740 \uAC04\uC2DD',
+    prompt: '\uB450 \uCE78 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uB20C\uB7EC\uBCF4\uC138\uC694.',
+    scored: true,
     sectionTitle: '2-BACK',
-    successMessage: '맞았어요! 지금 간식은 두 칸 전 간식과 같아요.',
+    successMessage: '\uC798\uD588\uC5B4\uC694! \uAC19\uC740 \uAC04\uC2DD\uC774 \uB450 \uCE78 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC544\uC694.',
     wrongEarlyMessage: '',
-    wrongMissMessage: '두 칸 전 간식과 같으면 눌러요. 다시 해볼까요?',
+    wrongMissMessage: '\uB450 \uCE78 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uB20C\uB7EC\uC694. \uB2E4\uC2DC \uC0DD\uAC01\uD574\uBCFC\uAE4C\uC694?',
   },
 ];
 
 const KOREAN_TEXT = {
-  oneBackCompleteBody: '1-BACK 연습을 마쳤어요.',
-  twoBackCompleteBody: '2-BACK 연습을 마쳤어요.',
-  area: '기억력',
-  completeBody: '1-BACK과 2-BACK을 모두 연습했어요.',
-  completeTitle: '연습 끝!',
-  goToGame: '게임으로 돌아가기',
-  retry: '다시 해보기',
+  oneBackCompleteBody: '1-BACK \uC5F0\uC2B5\uC744 \uC644\uB8CC\uD588\uC5B4\uC694.',
+  twoBackCompleteBody: '2-BACK \uC5F0\uC2B5\uC744 \uC644\uB8CC\uD588\uC5B4\uC694.',
+  area: '\uAE30\uC5B5\uB825',
+  completeBody: 'N-Back \uC5F0\uC2B5\uC744 \uC644\uB8CC\uD588\uC5B4\uC694.',
+  completeTitle: '\uC5F0\uC2B5 \uC644\uB8CC',
+  goToGame: '\uC2E4\uC81C \uAC8C\uC784\uC73C\uB85C \uAC08\uAE4C\uC694?',
+  listenFeedback: '\uD53C\uB4DC\uBC31\uC744 \uB4E3\uACE0 \uC788\uC5B4\uC694',
+  next: '\uB2E4\uC74C \uC5F0\uC2B5\uC73C\uB85C \uAC08\uAC8C\uC694',
+  retry: '\uB2E4\uC2DC \uD574\uBCFC\uAC8C\uC694',
 } as const;
 
-function parseDebugDifficultyLevel(value: unknown): NBackDifficultyLevel | null {
-  const candidate = Array.isArray(value) ? value[0] : value;
-  const numericValue =
-    typeof candidate === 'string' && candidate.length > 0 ? Number(candidate) : candidate;
-
-  return toNBackDifficultyLevel(numericValue);
-}
-
-function readAssignedNBackDifficultyLevel(): NBackDifficultyLevel {
+function readAssignedNBackBackLevel(): 1 | 2 {
   const firstLevel = getBackendTrainingGameLevels('memory')[0];
 
   if (!firstLevel) {
@@ -149,29 +158,35 @@ function readAssignedNBackDifficultyLevel(): NBackDifficultyLevel {
   }
 
   const payload = isRecord(firstLevel.payload) ? firstLevel.payload : null;
+  const questions = Array.isArray(payload?.questions) ? payload.questions : [];
+  for (const question of questions) {
+    if (!isRecord(question)) {
+      continue;
+    }
 
-  return (
+    const guideBackLevel = getNBackGuideBackLevelFromBackLevel(question.backLevel);
+    if (guideBackLevel != null) {
+      return guideBackLevel;
+    }
+  }
+
+  const difficultyLevel: NBackDifficultyLevel =
     toNBackDifficultyLevel(payload?.difficultyLevel) ??
     toNBackDifficultyLevel(firstLevel.difficultyLevel) ??
-    1
-  );
-}
+    1;
 
+  return getNBackGuideBackLevel(difficultyLevel);
+}
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export function NBackPracticeScreen() {
-  const searchParams = useLocalSearchParams();
-  const backendDifficultyLevel = useMemo(() => readAssignedNBackDifficultyLevel(), []);
-  const [debugDifficultyLevel, setDebugDifficultyLevel] = useState<NBackDifficultyLevel | null>(
-    () => parseDebugDifficultyLevel(
-      searchParams.difficultyLevel ?? searchParams.debugDifficultyLevel,
-    ),
-  );
+  const practiceBackLevel = useMemo(() => readAssignedNBackBackLevel(), []);
   const [phase, setPhase] = useState<PracticePhase>('show');
   const [trialIndex, setTrialIndex] = useState(0);
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
+  const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
   const [completedInstructionTrialIndex, setCompletedInstructionTrialIndex] = useState<number | null>(
     null,
   );
@@ -179,9 +194,8 @@ export function NBackPracticeScreen() {
   const instructionAudioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(
     null,
   );
+  const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const [snackProgress] = useState(() => new Animated.Value(0));
-  const selectedDifficultyLevel = debugDifficultyLevel ?? backendDifficultyLevel;
-  const practiceBackLevel = getNBackGuideBackLevel(selectedDifficultyLevel);
   const practiceTrials = useMemo(
     () => PRACTICE_TRIALS.filter((trial) => trial.backLevel === practiceBackLevel),
     [practiceBackLevel],
@@ -194,6 +208,8 @@ export function NBackPracticeScreen() {
         instructionAudioSubscriptionRef.current = null;
         stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
         instructionAudioPlayerRef.current = null;
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+        feedbackAudioPlayerRef.current = null;
       };
     }, []),
   );
@@ -202,10 +218,12 @@ export function NBackPracticeScreen() {
   const isInstructionComplete =
     currentTrial?.instructionAudio == null || completedInstructionTrialIndex === trialIndex;
   const remainingQuestionCount =
-    phase === 'complete' ? 0 : Math.max(practiceTrials.length - trialIndex, 0);
+    phase === 'complete'
+      ? 0
+      : practiceTrials.slice(trialIndex).filter((trial) => trial.scored).length;
 
   useEffect(() => {
-    if (phase !== 'show' || !currentTrial || !isInstructionComplete) {
+    if (phase !== 'show' || !currentTrial) {
       snackProgress.setValue(0);
       return;
     }
@@ -218,7 +236,7 @@ export function NBackPracticeScreen() {
       toValue: 1,
       useNativeDriver: true,
     }).start();
-  }, [currentTrial, isInstructionComplete, phase, snackProgress, trialIndex]);
+  }, [currentTrial, phase, snackProgress, trialIndex]);
 
   const snackAnimatedScale = snackProgress.interpolate({
     inputRange: [0, 1],
@@ -234,12 +252,15 @@ export function NBackPracticeScreen() {
     instructionAudioSubscriptionRef.current = null;
     stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     router.replace(N_BACK_GAME_ROUTE);
   }, []);
 
   const restartPractice = useCallback(() => {
     setTrialIndex(0);
     setFeedback(null);
+    setIsFeedbackAudioComplete(true);
     setCompletedInstructionTrialIndex(null);
     setPhase('show');
   }, []);
@@ -252,20 +273,15 @@ export function NBackPracticeScreen() {
 
     setTrialIndex((prevIndex) => prevIndex + 1);
     setFeedback(null);
+    setIsFeedbackAudioComplete(true);
     setCompletedInstructionTrialIndex(null);
     setPhase('show');
   }, [practiceTrials.length, trialIndex]);
 
-  const retryCurrentTrial = useCallback(() => {
-    setFeedback(null);
-    setCompletedInstructionTrialIndex(null);
-    setPhase('show');
-  }, []);
-
-  const selectDebugDifficultyLevel = useCallback((difficultyLevel: NBackDifficultyLevel) => {
-    setDebugDifficultyLevel(difficultyLevel);
+  const retryPracticeSequence = useCallback(() => {
     setTrialIndex(0);
     setFeedback(null);
+    setIsFeedbackAudioComplete(true);
     setCompletedInstructionTrialIndex(null);
     setPhase('show');
   }, []);
@@ -275,39 +291,95 @@ export function NBackPracticeScreen() {
       return;
     }
 
-    if (currentTrial.isTarget) {
-      setFeedback({ isCorrect: true, message: currentTrial.successMessage });
+    if (currentTrial.scored && currentTrial.isTarget) {
+      setIsFeedbackAudioComplete(false);
+      setFeedback({ isCorrect: true, message: PRACTICE_CORRECT_FEEDBACK_TEXT });
       setPhase('feedback');
       return;
     }
 
-    setFeedback({ isCorrect: false, message: currentTrial.wrongEarlyMessage });
+    setIsFeedbackAudioComplete(false);
+    setFeedback({
+      isCorrect: false,
+      message: currentTrial.wrongEarlyMessage || PRACTICE_WRONG_FEEDBACK_TEXT,
+    });
     setPhase('feedback');
   }, [currentTrial, isInstructionComplete, phase]);
 
   useEffect(() => {
-    if (phase !== 'show' || !currentTrial || !isInstructionComplete || currentTrial.isTarget) {
+    if (phase !== 'show' || !currentTrial || !isInstructionComplete) {
       return undefined;
     }
 
     const timeout = setTimeout(() => {
-      moveToNextTrial();
-    }, AUTO_ADVANCE_MS);
+      if (!currentTrial.scored) {
+        setPhase('blank');
+        return;
+      }
+
+      setIsFeedbackAudioComplete(false);
+      setFeedback({
+        isCorrect: false,
+        message: currentTrial.wrongMissMessage || PRACTICE_WRONG_FEEDBACK_TEXT,
+      });
+      setPhase('feedback');
+    }, currentTrial.scored ? PRACTICE_ANSWER_TIME_MS : PRACTICE_SHOW_MS);
 
     return () => clearTimeout(timeout);
-  }, [currentTrial, isInstructionComplete, moveToNextTrial, phase]);
+  }, [currentTrial, isInstructionComplete, phase]);
 
   useEffect(() => {
-    if (phase !== 'feedback' || feedback?.isCorrect !== true) {
+    if (phase !== 'blank') {
       return undefined;
     }
 
     const timeout = setTimeout(() => {
       moveToNextTrial();
-    }, 1000);
+    }, PRACTICE_BLANK_MS);
 
     return () => clearTimeout(timeout);
-  }, [feedback?.isCorrect, moveToNextTrial, phase]);
+  }, [moveToNextTrial, phase]);
+
+  useEffect(() => {
+    if (
+      phase !== 'feedback' ||
+      feedback?.isCorrect !== true ||
+      !isFeedbackAudioComplete
+    ) {
+      return undefined;
+    }
+
+    const timeout = setTimeout(() => {
+      moveToNextTrial();
+    }, CORRECT_FEEDBACK_AUTO_ADVANCE_MS);
+
+    return () => clearTimeout(timeout);
+  }, [feedback?.isCorrect, isFeedbackAudioComplete, moveToNextTrial, phase]);
+
+  useEffect(() => {
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
+
+    if (phase !== 'feedback' || !feedback) {
+      return undefined;
+    }
+
+    const { cleanup, player } = playAudioSourceWithCompletion(
+      feedback.isCorrect ? PRACTICE_CORRECT_FEEDBACK_AUDIO : PRACTICE_WRONG_FEEDBACK_AUDIO,
+      {
+        onComplete: () => setIsFeedbackAudioComplete(true),
+        warnLabel: 'n-back practice feedback audio',
+      },
+    );
+    feedbackAudioPlayerRef.current = player;
+
+    return () => {
+      if (feedbackAudioPlayerRef.current === player) {
+        feedbackAudioPlayerRef.current = null;
+      }
+      cleanup();
+    };
+  }, [feedback, phase]);
 
   useEffect(() => {
     instructionAudioSubscriptionRef.current?.remove();
@@ -319,40 +391,13 @@ export function NBackPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(currentTrial.instructionAudio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedInstruction = false;
-    const completeInstruction = () => {
-      if (hasCompletedInstruction) {
-        return;
-      }
-
-      hasCompletedInstruction = true;
-      instructionAudioSubscriptionRef.current?.remove();
-      instructionAudioSubscriptionRef.current = null;
-      setCompletedInstructionTrialIndex(trialIndex);
-    };
-
-    instructionAudioSubscriptionRef.current = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
+    const { cleanup, player } = playAudioSourceWithCompletion(currentTrial.instructionAudio, {
+      onComplete: () => {
+        setCompletedInstructionTrialIndex(trialIndex);
       },
-    );
+      warnLabel: 'n-back practice instruction audio',
+    });
     instructionAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
       instructionAudioSubscriptionRef.current?.remove();
@@ -360,7 +405,7 @@ export function NBackPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [currentTrial, phase, trialIndex]);
 
@@ -368,169 +413,114 @@ export function NBackPracticeScreen() {
     <GameLayout
       activeGameId="n-back"
       areaId="memory"
+      guideTextOverride={currentTrial?.prompt}
+      immersivePlayArea
       isAttentionMonitoringActive={false}
+      isStageBackgroundReady
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
-      practiceExitLabel="게임으로 가기"
+      practiceExitLabel={KOREAN_TEXT.goToGame}
       questionTimer={undefined}
       remainingQuestionCount={remainingQuestionCount}
       showTimer={false}
       skin="attention"
       softenChrome
+      stageBackground={
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          priority="high"
+          source={snackBoothBackgroundImage}
+          style={styles.backgroundImage}
+          transition={0}
+        />
+      }
       totalTimer={undefined}
     >
-      <ImageBackground
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover"
-        source={snackBoothBackgroundImage}
-        style={styles.container}
-      >
-        {__DEV__ ? (
-          <DebugDifficultySelector
-            selectedDifficultyLevel={selectedDifficultyLevel}
-            sourceDifficultyLevel={debugDifficultyLevel}
-            onSelect={selectDebugDifficultyLevel}
-          />
-        ) : null}
-
-        {phase === 'show' && currentTrial ? (
-          <View style={styles.playContainer}>
-            <View style={styles.practiceInstructionBlock}>
-              <Text style={styles.backBadge}>
-                {keepKoreanWordsTogether(currentTrial.sectionTitle)}
-              </Text>
-              <Text style={styles.promptText}>{keepKoreanWordsTogether(currentTrial.prompt)}</Text>
-            </View>
-            <Pressable
-              disabled={!isInstructionComplete}
-              onPress={handleSnackPress}
-              style={({ pressed }) => [
-                styles.snackButton,
-                pressed && isInstructionComplete && styles.buttonPressed,
-              ]}
-            >
-              <Animated.Image
-                resizeMode="contain"
-                source={currentTrial.image}
-                style={[
-                  styles.snackImage,
-                  !isInstructionComplete && styles.snackButtonDisabled,
-                  {
-                    opacity: snackAnimatedOpacity,
-                    transform: [{ scale: snackAnimatedScale }],
-                  },
-                ]}
-              />
-            </Pressable>
-          </View>
-        ) : null}
-
-        {phase === 'feedback' && feedback ? (
-          <View style={styles.playContainer}>
-            <View
-              style={[
-                styles.feedbackPanel,
-                feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.feedbackTitle,
-                  feedback.isCorrect ? styles.correctText : styles.wrongText,
+      <View style={styles.playAreaContent}>
+        <View style={styles.snackStage}>
+          {phase === 'show' && currentTrial ? (
+            <>
+              <Pressable
+                disabled={!isInstructionComplete}
+                onPress={handleSnackPress}
+                style={({ pressed }) => [
+                  styles.snackButton,
+                  pressed && isInstructionComplete && styles.buttonPressed,
                 ]}
               >
-                {feedback.isCorrect ? '정답!' : '괜찮아요'}
-              </Text>
-              <Text style={styles.feedbackMessage}>{feedback.message}</Text>
-              {feedback.isCorrect ? (
-                <Text style={styles.autoAdvanceText}>다음으로</Text>
-              ) : (
+                <Animated.Image
+                  resizeMode="contain"
+                  source={currentTrial.image}
+                  style={[
+                    styles.snackImage,
+                    !isInstructionComplete && styles.snackButtonDisabled,
+                    {
+                      opacity: isInstructionComplete ? snackAnimatedOpacity : 1,
+                      transform: [{ scale: snackAnimatedScale }],
+                    },
+                  ]}
+                />
+              </Pressable>
+            </>
+          ) : null}
+
+          {phase === 'feedback' && feedback ? (
+            <View style={styles.feedbackOverlay}>
+              <View
+                style={[
+                  styles.feedbackPanel,
+                  feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.feedbackTitle,
+                    feedback.isCorrect ? styles.correctText : styles.wrongText,
+                    feedback.isCorrect && { marginBottom: 0 },
+                  ]}
+                >
+                  {feedback.isCorrect
+                    ? PRACTICE_CORRECT_FEEDBACK_TEXT
+                    : PRACTICE_WRONG_FEEDBACK_TEXT}
+                </Text>
+                {!feedback.isCorrect ? (
+                  <Pressable
+                    disabled={!isFeedbackAudioComplete}
+                    onPress={retryPracticeSequence}
+                    style={({ pressed }) => [
+                      styles.startButton,
+                      !isFeedbackAudioComplete && styles.startButtonDisabled,
+                      pressed && isFeedbackAudioComplete && styles.buttonPressed,
+                    ]}
+                  >
+                    <Text style={styles.startButtonText}>{KOREAN_TEXT.retry}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+
+          {phase === 'complete' ? (
+            <View style={styles.feedbackOverlay}>
+              <Text style={styles.introTitle}>{KOREAN_TEXT.completeTitle}</Text>
+              <View style={styles.introButtonRow}>
                 <Pressable
-                  onPress={retryCurrentTrial}
+                  onPress={restartPractice}
+                  style={({ pressed }) => [styles.practiceButton, pressed && styles.buttonPressed]}
+                >
+                  <Text style={styles.practiceButtonText}>{KOREAN_TEXT.retry}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={returnToGame}
                   style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
                 >
-                  <Text style={styles.startButtonText}>{KOREAN_TEXT.retry}</Text>
+                  <Text style={styles.startButtonText}>{KOREAN_TEXT.goToGame}</Text>
                 </Pressable>
-              )}
+              </View>
             </View>
-          </View>
-        ) : null}
-
-        {phase === 'complete' ? (
-          <View style={styles.playContainer}>
-            <Text style={styles.introAreaText}>{KOREAN_TEXT.area}</Text>
-            <Text style={styles.introTitle}>{KOREAN_TEXT.completeTitle}</Text>
-            <Text style={styles.introDescription}>
-              {practiceBackLevel === 2
-                ? KOREAN_TEXT.twoBackCompleteBody
-                : KOREAN_TEXT.oneBackCompleteBody}
-            </Text>
-            <View style={styles.introButtonRow}>
-              <Pressable
-                onPress={restartPractice}
-                style={({ pressed }) => [styles.practiceButton, pressed && styles.buttonPressed]}
-              >
-                <Text style={styles.practiceButtonText}>{KOREAN_TEXT.retry}</Text>
-              </Pressable>
-              <Pressable
-                onPress={returnToGame}
-                style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
-              >
-                <Text style={styles.startButtonText}>{KOREAN_TEXT.goToGame}</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
-      </ImageBackground>
+          ) : null}
+        </View>
+      </View>
     </GameLayout>
-  );
-}
-
-function DebugDifficultySelector({
-  selectedDifficultyLevel,
-  sourceDifficultyLevel,
-  onSelect,
-}: {
-  selectedDifficultyLevel: NBackDifficultyLevel;
-  sourceDifficultyLevel: NBackDifficultyLevel | null;
-  onSelect: (difficultyLevel: NBackDifficultyLevel) => void;
-}) {
-  return (
-    <View style={styles.debugDifficultyRow}>
-      {[
-        { label: 'Lv 1-2: 1BACK', value: 1 },
-        { label: 'Lv 3: 2BACK', value: 3 },
-      ].map((option) => {
-        const isSelected =
-          option.value === 3
-            ? selectedDifficultyLevel === 3
-            : selectedDifficultyLevel === 1 || selectedDifficultyLevel === 2;
-
-        return (
-          <Pressable
-            accessibilityLabel={`debug n-back practice difficulty ${option.value}`}
-            accessibilityRole="button"
-            key={option.value}
-            onPress={() => onSelect(option.value as NBackDifficultyLevel)}
-            style={({ pressed }) => [
-              styles.debugDifficultyButton,
-              isSelected && styles.debugDifficultyButtonSelected,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <Text
-              style={[
-                styles.debugDifficultyButtonText,
-                isSelected && styles.debugDifficultyButtonTextSelected,
-              ]}
-            >
-              {option.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-      <Text style={styles.debugDifficultyHint}>
-        {sourceDifficultyLevel == null ? 'backend' : 'debug'} difficulty {selectedDifficultyLevel}
-      </Text>
-    </View>
   );
 }

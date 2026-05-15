@@ -13,12 +13,18 @@ import { ImageBackground, LayoutChangeEvent, Pressable, Text, View } from 'react
 import digitSpanBackgroundImage from '@/assets/images/digit-span/digit-span-background.png';
 import backwardAudio from '@/assets/sounds/practice/digit-span/backward-5-3.m4a';
 import backwardGuideAudio from '@/assets/sounds/practice/digit-span/backward-guide.mp3';
-import correctFeedbackAudio from '@/assets/sounds/practice/digit-span/correct.mp3';
 import forwardAudio from '@/assets/sounds/practice/digit-span/forward-1-6.m4a';
 import forwardGuideAudio from '@/assets/sounds/practice/digit-span/forward-guide.mp3';
 import listenGuideAudio from '@/assets/sounds/practice/digit-span/listen-and-remember.mp3';
-import retryFeedbackAudio from '@/assets/sounds/practice/digit-span/retry.mp3';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
+import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './DigitSpanMemoryShared.styles';
@@ -55,8 +61,6 @@ const BACKWARD_AUDIO: AudioSource = backwardAudio;
 const LISTEN_GUIDE_AUDIO: AudioSource = listenGuideAudio;
 const FORWARD_GUIDE_AUDIO: AudioSource = forwardGuideAudio;
 const BACKWARD_GUIDE_AUDIO: AudioSource = backwardGuideAudio;
-const CORRECT_FEEDBACK_AUDIO: AudioSource = correctFeedbackAudio;
-const RETRY_FEEDBACK_AUDIO: AudioSource = retryFeedbackAudio;
 const DIGIT_ROWS = [
   [1, 2, 3],
   [4, 5, 6],
@@ -91,7 +95,7 @@ const KOREAN_TEXT = {
   correctTitle: '맞았어요!',
   delete: '지우기',
   goToNext: '다음 연습',
-  guide: '숫자를 잘 기억해서 순서대로 누르고, 다음에는 거꾸로 눌러요.',
+  guide: '숫자를 듣고 순서에 맞게 눌러요.',
   listenStatus: '숫자를 잘 들어보세요.',
   retry: '다시 해보기',
   returnToGame: '게임으로 돌아가기',
@@ -105,6 +109,7 @@ export function DigitSpanMemoryPracticeScreen() {
   const [trialIndex, setTrialIndex] = useState(0);
   const [enteredDigits, setEnteredDigits] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
+  const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
   const [gameSize, setGameSize] = useState({ height: 0, width: 0 });
   const audioPlayerRef = useRef<AudioPlayer | null>(null);
   const audioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
@@ -159,6 +164,7 @@ export function DigitSpanMemoryPracticeScreen() {
   const retryTrial = useCallback(() => {
     setEnteredDigits([]);
     setFeedback(null);
+    setIsFeedbackAudioComplete(true);
     setPhase('listen');
   }, []);
 
@@ -176,14 +182,16 @@ export function DigitSpanMemoryPracticeScreen() {
     setTrialIndex((currentIndex) => currentIndex + 1);
     setEnteredDigits([]);
     setFeedback(null);
+    setIsFeedbackAudioComplete(true);
     setPhase('listen');
   }, [completePractice, isLastTrial]);
 
   const showFeedback = useCallback((isCorrect: boolean) => {
+    setIsFeedbackAudioComplete(false);
     setFeedback({
       isCorrect,
-      message: isCorrect ? KOREAN_TEXT.correctMessage : KOREAN_TEXT.wrongMessage,
-      title: isCorrect ? KOREAN_TEXT.correctTitle : KOREAN_TEXT.wrongTitle,
+      message: isCorrect ? PRACTICE_CORRECT_FEEDBACK_TEXT : PRACTICE_WRONG_FEEDBACK_TEXT,
+      title: isCorrect ? PRACTICE_CORRECT_FEEDBACK_TEXT : PRACTICE_WRONG_FEEDBACK_TEXT,
     });
     setPhase('feedback');
   }, []);
@@ -315,27 +323,23 @@ export function DigitSpanMemoryPracticeScreen() {
     stopAndRemoveAudioPlayer(audioPlayerRef.current);
     audioPlayerRef.current = null;
 
-    const player = createAudioPlayer(
-      feedback.isCorrect ? CORRECT_FEEDBACK_AUDIO : RETRY_FEEDBACK_AUDIO,
+    const { cleanup, player } = playAudioSourceWithCompletion(
+      feedback.isCorrect ? PRACTICE_CORRECT_FEEDBACK_AUDIO : PRACTICE_WRONG_FEEDBACK_AUDIO,
       {
         downloadFirst: true,
-        keepAudioSessionActive: true,
+        onComplete: () => setIsFeedbackAudioComplete(true),
         updateInterval: 200,
+        warnLabel: 'digit span practice feedback audio',
       },
     );
 
     audioPlayerRef.current = player;
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-    player.play();
 
     return () => {
       if (audioPlayerRef.current === player) {
         audioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [feedback, phase]);
 
@@ -355,7 +359,11 @@ export function DigitSpanMemoryPracticeScreen() {
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
-        <View onLayout={handleGameLayout} style={[styles.gameShell, responsiveStyles.gameShell]}>
+        <ImageMountGate
+          onLayout={handleGameLayout}
+          source={digitSpanBackgroundImage}
+          style={[styles.gameShell, responsiveStyles.gameShell]}
+        >
           <ImageBackground
             imageStyle={styles.backgroundImage}
             resizeMode="cover"
@@ -445,11 +453,11 @@ export function DigitSpanMemoryPracticeScreen() {
                       styles.checkButton,
                       responsiveStyles.checkButton,
                       (inputLocked || enteredDigits.length !== expectedDigits.length) &&
-                        styles.digitButtonDisabled,
+                      styles.digitButtonDisabled,
                       pressed &&
-                        !inputLocked &&
-                        enteredDigits.length === expectedDigits.length &&
-                        styles.buttonPressed,
+                      !inputLocked &&
+                      enteredDigits.length === expectedDigits.length &&
+                      styles.buttonPressed,
                     ]}
                   >
                     <Text style={[styles.checkButtonText, responsiveStyles.checkButtonText]}>
@@ -479,8 +487,13 @@ export function DigitSpanMemoryPracticeScreen() {
                 </Text>
                 <Text style={styles.feedbackMessage}>{feedback.message}</Text>
                 <Pressable
+                  disabled={!isFeedbackAudioComplete}
                   onPress={feedback.isCorrect ? moveToNextTrial : retryTrial}
-                  style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+                  style={({ pressed }) => [
+                    styles.startButton,
+                    !isFeedbackAudioComplete && styles.startButtonDisabled,
+                    pressed && isFeedbackAudioComplete && styles.buttonPressed,
+                  ]}
                 >
                   <Text style={styles.startButtonText}>
                     {feedback.isCorrect
@@ -493,7 +506,7 @@ export function DigitSpanMemoryPracticeScreen() {
               </View>
             </View>
           ) : null}
-        </View>
+        </ImageMountGate>
       ) : null}
 
       {phase === 'complete' ? (

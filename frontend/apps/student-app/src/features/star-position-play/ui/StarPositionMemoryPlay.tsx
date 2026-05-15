@@ -2,6 +2,8 @@ import { Image } from 'expo-image';
 import { useCallback, useMemo, useState } from 'react';
 import { LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import nightImage from '@/assets/images/star-position/night.png';
 import xImage from '@/assets/images/star-position/x.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
@@ -40,8 +42,8 @@ const MIN_UI_SCALE = 0.54;
 const MAX_UI_SCALE = 1.18;
 
 const INTRO_TEXT = {
-  area: '기억력',
-  description: '반짝인 별의 자리를 기억해요.',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
+  description: '', // 아래 슬롯 데모가 설명 역할을 하이로 상단 설명은 비워둥니다.
   title: '별 위치 기억하기',
   start: '시작하기',
 } as const;
@@ -94,7 +96,7 @@ export function StarPositionMemoryPlay({
         onLayout={handleGameLayout}
         style={[styles.gameShell, responsiveStyles.gameShell]}
       >
-        <HiddenMountedImages sources={[nightImage]} />
+        <HiddenMountedImages sources={[nightImage, xImage, round.starImage]} />
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>
@@ -139,32 +141,50 @@ export function StarPositionMemoryPlay({
             ))}
           </View>
 
-          <View style={styles.actionRow}>
+          <View style={styles.introButtonRow}>
             {introMode === 'practice' && returnToGame ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={returnToGame}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
               >
-                <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.goToGame}</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>{PRACTICE_TEXT.goToGame}</Text>
               </Pressable>
             ) : null}
             {introMode === 'game' && startPractice ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={startPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
               >
-                <Text style={styles.secondaryButtonText}>연습문제</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>연습문제</Text>
               </Pressable>
             ) : null}
             <Pressable
               accessibilityLabel="start star position memory session"
               accessibilityRole="button"
               onPress={startGame}
-              style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+              style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
             >
-              <Text style={styles.startButtonText}>
+              <Image
+                contentFit="contain"
+                pointerEvents="none"
+                source={rightArrowImage}
+                style={styles.arrowButtonImage}
+              />
+              <Text style={styles.arrowButtonLabel}>
                 {introMode === 'practice' ? PRACTICE_TEXT.start : INTRO_TEXT.start}
               </Text>
             </Pressable>
@@ -180,8 +200,6 @@ export function StarPositionMemoryPlay({
       style={[styles.gameShell, responsiveStyles.gameShell, styles.playGameShell]}
     >
       <View style={[styles.boardFrame, responsiveStyles.boardFrame]}>
-        <Image contentFit="cover" source={nightImage} style={styles.nightBackground} />
-
         {DECORATIVE_SPARKLES.map((sparkle, index) => (
           <View
             key={`${sparkle.left}-${sparkle.top}-${index}`}

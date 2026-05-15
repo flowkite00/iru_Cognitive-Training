@@ -113,9 +113,18 @@ public class CounselorDashboardRepository {
                             WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME' AND UPPER(s.status) = 'COMPLETED'
                                 THEN 'HOME_COMPLETED'
                             WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
+                                AND a.due_at IS NOT NULL
+                                AND a.due_at < CURRENT_TIMESTAMP
+                                AND UPPER(COALESCE(a.status, s.status, '')) = 'PROGRESSING'
+                                THEN 'HOME_EXPIRED'
+                            WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
                                 THEN 'HOME_PROGRESSING'
                             WHEN UPPER(s.status) = 'COMPLETED'
                                 THEN 'CENTER_COMPLETED'
+                            WHEN a.due_at IS NOT NULL
+                                AND a.due_at < CURRENT_TIMESTAMP
+                                AND UPPER(COALESCE(a.status, s.status, '')) = 'PROGRESSING'
+                                THEN 'CENTER_EXPIRED'
                             ELSE 'CENTER_PROGRESSING'
                         END AS calendar_status,
                         a.training_assignment_id,
@@ -127,27 +136,30 @@ public class CounselorDashboardRepository {
                         s.started_at,
                         s.ended_at,
                         s.created_at,
-                        COALESCE(s.ended_at, s.started_at, s.created_at) AS display_at
+                        CASE
+                            WHEN UPPER(s.status) = 'COMPLETED'
+                                THEN COALESCE(s.ended_at, s.started_at, s.created_at)
+                            WHEN a.due_at IS NOT NULL
+                                AND a.due_at < CURRENT_TIMESTAMP
+                                AND UPPER(COALESCE(a.status, s.status, '')) = 'PROGRESSING'
+                                THEN a.due_at
+                            ELSE COALESCE(s.started_at, s.created_at)
+                        END AS display_at
                     FROM public.training_sessions s
                     LEFT JOIN public.training_assignments a
                         ON a.training_assignment_id = s.training_assignment_id
                     WHERE s.child_id = :childId
-                      AND (
-                          (
-                              UPPER(s.status) = 'COMPLETED'
-                              AND s.ended_at >= :monthStart
-                              AND s.ended_at < :nextMonthStart
-                          )
-                          OR (
-                              UPPER(s.status) <> 'COMPLETED'
-                              AND COALESCE(s.started_at, s.created_at) >= :monthStart
-                              AND COALESCE(s.started_at, s.created_at) < :nextMonthStart
-                          )
-                      )
                 ),
                 assignment_items AS (
                     SELECT
                         CASE
+                            WHEN a.due_at IS NOT NULL
+                                AND a.due_at < CURRENT_TIMESTAMP
+                                AND UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
+                                THEN 'HOME_EXPIRED'
+                            WHEN a.due_at IS NOT NULL
+                                AND a.due_at < CURRENT_TIMESTAMP
+                                THEN 'CENTER_EXPIRED'
                             WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
                                 THEN 'HOME_ASSIGNED'
                             ELSE 'CENTER_ASSIGNED'
@@ -171,10 +183,15 @@ public class CounselorDashboardRepository {
                       AND COALESCE(a.due_at, a.created_at) < :nextMonthStart
                 )
                 SELECT *
-                FROM session_items
-                UNION ALL
-                SELECT *
-                FROM assignment_items
+                FROM (
+                    SELECT *
+                    FROM session_items
+                    UNION ALL
+                    SELECT *
+                    FROM assignment_items
+                ) calendar_items
+                WHERE display_at >= :monthStart
+                  AND display_at < :nextMonthStart
                 ORDER BY display_at ASC, training_assignment_id ASC, training_session_id ASC
                 """;
 
@@ -628,7 +645,6 @@ public class CounselorDashboardRepository {
                 WHERE i.training_assignment_id IN (:assignmentIds)
                 ORDER BY
                     i.training_assignment_id ASC,
-                    i.game_order ASC,
                     i.assignment_item_id ASC
                 """;
 
@@ -659,9 +675,18 @@ public class CounselorDashboardRepository {
                             WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME' AND UPPER(s.status) = 'COMPLETED'
                                 THEN 'HOME_COMPLETED'
                             WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
+                                AND a.due_at IS NOT NULL
+                                AND a.due_at < CURRENT_TIMESTAMP
+                                AND UPPER(COALESCE(a.status, s.status, '')) = 'PROGRESSING'
+                                THEN 'HOME_EXPIRED'
+                            WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
                                 THEN 'HOME_PROGRESSING'
                             WHEN UPPER(s.status) = 'COMPLETED'
                                 THEN 'CENTER_COMPLETED'
+                            WHEN a.due_at IS NOT NULL
+                                AND a.due_at < CURRENT_TIMESTAMP
+                                AND UPPER(COALESCE(a.status, s.status, '')) = 'PROGRESSING'
+                                THEN 'CENTER_EXPIRED'
                             ELSE 'CENTER_PROGRESSING'
                         END AS calendar_status,
                         a.training_assignment_id,
@@ -673,7 +698,15 @@ public class CounselorDashboardRepository {
                         s.started_at,
                         s.ended_at,
                         s.created_at,
-                        COALESCE(s.ended_at, s.started_at, s.created_at) AS display_at
+                        CASE
+                            WHEN UPPER(s.status) = 'COMPLETED'
+                                THEN COALESCE(s.ended_at, s.started_at, s.created_at)
+                            WHEN a.due_at IS NOT NULL
+                                AND a.due_at < CURRENT_TIMESTAMP
+                                AND UPPER(COALESCE(a.status, s.status, '')) = 'PROGRESSING'
+                                THEN a.due_at
+                            ELSE COALESCE(s.started_at, s.created_at)
+                        END AS display_at
                     FROM public.training_sessions s
                     LEFT JOIN public.training_assignments a
                         ON a.training_assignment_id = s.training_assignment_id
@@ -682,6 +715,13 @@ public class CounselorDashboardRepository {
                 assignment_items AS (
                     SELECT
                         CASE
+                            WHEN a.due_at IS NOT NULL
+                                AND a.due_at < CURRENT_TIMESTAMP
+                                AND UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
+                                THEN 'HOME_EXPIRED'
+                            WHEN a.due_at IS NOT NULL
+                                AND a.due_at < CURRENT_TIMESTAMP
+                                THEN 'CENTER_EXPIRED'
                             WHEN UPPER(COALESCE(a.execution_mode, '')) = 'HOME'
                                 THEN 'HOME_ASSIGNED'
                             ELSE 'CENTER_ASSIGNED'
@@ -744,6 +784,8 @@ public class CounselorDashboardRepository {
                         END
                     ) AS trial(value)
                     WHERE ts.child_id = :childId
+                      AND (UPPER(ts.status) = 'COMPLETED' OR COALESCE(ts.is_completed, 0) = 1)
+                      AND UPPER(tsg.status) = 'COMPLETED'
                       AND pr.game_id IN (%s)
                       AND pr.result_type <> 'SPLIT_SOURCE'
                 %s
@@ -765,6 +807,8 @@ public class CounselorDashboardRepository {
                     LEFT JOIN public.game_domains gd
                         ON gd.domain_id = tsg.domain_id
                     WHERE ts.child_id = :childId
+                      AND (UPPER(ts.status) = 'COMPLETED' OR COALESCE(ts.is_completed, 0) = 1)
+                      AND UPPER(tsg.status) = 'COMPLETED'
                       AND pr.game_id IN (%s)
                       AND jsonb_typeof(pr.result_payload -> 'trials') IS DISTINCT FROM 'array'
                 %s
@@ -786,6 +830,8 @@ public class CounselorDashboardRepository {
                     LEFT JOIN public.game_domains gd
                         ON gd.domain_id = tsg.domain_id
                     WHERE ts.child_id = :childId
+                      AND (UPPER(ts.status) = 'COMPLETED' OR COALESCE(ts.is_completed, 0) = 1)
+                      AND UPPER(tsg.status) = 'COMPLETED'
                       AND pr.game_id IN (%s)
                 %s
                 )

@@ -20,7 +20,6 @@ import shadowLevel3Problem from '@/assets/images/shadow/level3/problem.png';
 import {
   getPayloadLevels,
   optionalNumber,
-  optionalString,
   requireArray,
   requireBoolean,
   requireNumber,
@@ -43,6 +42,7 @@ import type {
 } from '@/src/features/session-flow/types';
 
 import {
+  toShadowMatchIntroPracticeDifficultyLevel,
   toShadowMatchDifficultyLevel,
   type ShadowMatchDifficultyLevel,
 } from './difficulty';
@@ -55,16 +55,16 @@ const LOCAL_SHADOW_INTRO_LEVELS: ShadowMatchLevel[] = [
     answerIndex: 1,
     difficultyLevel: 1,
     id: 'intro-shadow-level-1',
-    options: [shadowLevel1OptionA, shadowLevel1OptionB, shadowLevel1OptionC, shadowLevel1OptionD],
-    problemImage: shadowLevel1Problem,
+    options: [shadowLevel2OptionA, shadowLevel2OptionB, shadowLevel2OptionC, shadowLevel2OptionD],
+    problemImage: shadowLevel2Problem,
     questionId: 'intro-1',
   }),
   createLocalShadowIntroLevel({
     answerIndex: 1,
     difficultyLevel: 2,
     id: 'intro-shadow-level-2',
-    options: [shadowLevel2OptionA, shadowLevel2OptionB, shadowLevel2OptionC, shadowLevel2OptionD],
-    problemImage: shadowLevel2Problem,
+    options: [shadowLevel1OptionA, shadowLevel1OptionB, shadowLevel1OptionC, shadowLevel1OptionD],
+    problemImage: shadowLevel1Problem,
     questionId: 'intro-2',
   }),
   createLocalShadowIntroLevel({
@@ -78,7 +78,7 @@ const LOCAL_SHADOW_INTRO_LEVELS: ShadowMatchLevel[] = [
 ];
 const LOCAL_SHADOW_SAME_SHAPE_INTRO_LEVEL = createLocalShadowIntroLevel({
   answerIndex: 0,
-  difficultyLevel: 2,
+  difficultyLevel: 1,
   id: 'intro-shadow-same-shape',
   options: [shadowLevel2Problem, shadowLevel2OptionB, shadowLevel2OptionC, shadowLevel2OptionD],
   problemImage: shadowLevel2Problem,
@@ -88,7 +88,6 @@ const LOCAL_SHADOW_SAME_SHAPE_INTRO_LEVEL = createLocalShadowIntroLevel({
 export type UseShadowMatchPlayResult = {
   currentLevel: ShadowMatchLevel;
   currentProblemNumber: number;
-  debugDifficultyLevel: ShadowMatchDifficultyLevel | null;
   handleOptionPress: (optionId: ShadowMatchOption['id']) => void;
   introDifficultyLevel: ShadowMatchDifficultyLevel;
   introGuideItems: ShadowIntroGuideItem[];
@@ -100,7 +99,6 @@ export type UseShadowMatchPlayResult = {
   remainingCount: number;
   restart: () => void;
   resumeGame: () => void;
-  selectDebugDifficultyLevel: (difficultyLevel: ShadowMatchDifficultyLevel) => void;
   selectedOptionId: ShadowMatchOption['id'] | null;
   startGame: () => void;
   totalProblemCount: number;
@@ -116,9 +114,7 @@ export type ShadowIntroGuideItem = {
 export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const sequence = useMemo<ShadowMatchLevel[]>(() => readBackendShadowLevels(), []);
   const sessionDifficultyLevel = toShadowMatchDifficultyLevel(sequence[0]?.difficultyLevel) ?? 1;
-  const [debugDifficultyLevel, setDebugDifficultyLevel] =
-    useState<ShadowMatchDifficultyLevel | null>(null);
-  const introDifficultyLevel = debugDifficultyLevel ?? sessionDifficultyLevel;
+  const introDifficultyLevel = toShadowMatchIntroPracticeDifficultyLevel(sessionDifficultyLevel);
   const totalProblemCount = sequence.length;
   const totalTimeLimitMs = useMemo(
     () => sequence.reduce((sum, level) => sum + level.answerTimeMs, 0),
@@ -141,6 +137,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   const pauseStartedAtRef = useRef<number | null>(null);
   const roundSettledRef = useRef(false);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
+  const preloadPromiseRef = useRef<Promise<void> | null>(null);
 
   const currentLevel = sequence[currentIndex];
   const remainingCount = phase === 'done' ? 0 : totalProblemCount - currentIndex;
@@ -154,13 +151,22 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     return () => setActiveAttentionResultOrderNo('attention', null);
   }, [currentIndex, isPaused, phase]);
 
+  // 인트로 화면 진입과 동시에 백그라운드 preload 시작
+  useEffect(() => {
+    if (preloadPromiseRef.current) return;
+    preloadPromiseRef.current = preloadShadowImages(sequence);
+  }, [sequence]);
+
   const startGame = async () => {
     if (isPreparingAssets) {
       return;
     }
 
     setIsPreparingAssets(true);
-    await preloadShadowImages(sequence);
+    if (!preloadPromiseRef.current) {
+      preloadPromiseRef.current = preloadShadowImages(sequence);
+    }
+    await preloadPromiseRef.current;
     setCurrentIndex(0);
     setSelectedOptionId(null);
     setIsPaused(false);
@@ -345,7 +351,6 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
   return {
     currentLevel,
     currentProblemNumber: currentIndex + 1,
-    debugDifficultyLevel,
     handleOptionPress,
     introDifficultyLevel,
     introGuideItems,
@@ -368,7 +373,6 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     remainingCount,
     restart,
     resumeGame,
-    selectDebugDifficultyLevel: setDebugDifficultyLevel,
     selectedOptionId,
     startGame,
     totalProblemCount,
@@ -414,13 +418,6 @@ function toShadowLevel(
 ): ShadowMatchLevel {
   const backendQuestion = requireRecord(question, context);
   const questionId = String(requireNumber(backendQuestion, 'questionId', context));
-  const angleImageUrl =
-    optionalString(backendQuestion, 'angleImageUrl') ??
-    optionalString(backendQuestion, 'angleUrl') ??
-    optionalString(backendQuestion, 'angleURL');
-  const angleImage = angleImageUrl
-    ? toImageSource(angleImageUrl, `${context}.angleImageUrl`)
-    : undefined;
   const options = requireArray(backendQuestion.options, `${context}.options`)
     .map((option, index) => toShadowOption(option, `${context}.options[${index}]`, index))
     .sort((first, second) => first.optionOrder - second.optionOrder);
@@ -434,9 +431,7 @@ function toShadowLevel(
     answerId: answer.id,
     answerTimeMs: Math.max(config.answerTimeMs, MIN_SHADOW_ANSWER_TIME_MS),
     difficultyLevel: config.difficultyLevel,
-    helperImage: angleImage,
-    helperImagePosition: angleImage ? 'side' : undefined,
-    guideText: getShadowGuideText(config.difficultyLevel, Boolean(angleImage)),
+    guideText: getShadowGuideText(config.difficultyLevel, false),
     id: `backend-shadow-${config.levelIndex}-${questionId}`,
     options,
     problemImage: toImageSource(
@@ -465,8 +460,8 @@ function createShadowIntroGuideItems(
   const guideItems: ShadowIntroGuideItem[] = [
     {
       description: '접은 그림을 펼쳤을 때 빈칸에 맞는 조각을 골라요.',
-      level: findByType('missing') ?? fallbackLevel,
-      title: '빠진 부분 채우기',
+      level: findByDifficulty(2) ?? fallbackLevel,
+      title: '빈 부분 채우기',
       type: 'missing',
     },
     {
@@ -484,18 +479,11 @@ function createShadowIntroGuideItems(
   ];
 
   if (difficultyLevel === 1) {
-    return guideItems.filter((item) => item.type === 'missing');
+    return guideItems.filter((item) => item.type === 'same');
   }
 
   if (difficultyLevel === 2) {
-    return [
-      {
-        description: '보기와 같은 모양의 그림을 골라요.',
-        level: findByDifficulty(2) ?? findByType('assemble') ?? fallbackLevel,
-        title: '같은 모양 찾기',
-        type: 'same',
-      },
-    ];
+    return guideItems.filter((item) => item.type === 'missing');
   }
 
   return guideItems.filter((item) => item.type === 'assemble');
@@ -566,18 +554,18 @@ function getShadowGuideType(level: ShadowMatchLevel): ShadowIntroGuideItem['type
 
 function getShadowGuideText(difficultyLevel: number, hasAngleImage: boolean) {
   if (hasAngleImage) {
-    return '그림을 화살표 방향으로 돌린 모양을 아래에서 찾아요.';
+    return '그림과 똑같은 모양을 찾아요.';
   }
 
   if (difficultyLevel <= 1) {
-    return '접힌 그림을 펼쳤을 때 빈칸에 들어갈 조각을 골라요.';
+    return '접힌 그림을 펼쳤을 때 맞는 조각을 골라요.';
   }
 
   if (difficultyLevel >= 2) {
-    return '조각들을 모아 만들 수 있는 그림을 아래에서 골라요.';
+    return '조각들을 모아 만든 그림을 아래에서 골라요.';
   }
 
-  return '접힌 그림을 펼쳤을 때 빈칸에 들어갈 조각을 골라요.';
+  return '접힌 그림을 펼쳤을 때 맞는 조각을 골라요.';
 }
 
 function toShadowOption(

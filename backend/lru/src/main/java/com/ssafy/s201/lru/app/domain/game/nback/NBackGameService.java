@@ -27,22 +27,25 @@ public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
 
         int clickRate = ThreadLocalRandom.current().nextInt(config.clickRateMin(), config.clickRateMax() + 1);
         int problemCount = config.problemCount();
-        int[] backLevels = createBackLevels(config.backLevelMin(), config.backLevelMax(), problemCount);
+        int seedCount = config.backLevelMax();
+        int questionCount = problemCount + seedCount;
+        int[] backLevels = createBackLevels(config.backLevelMin(), config.backLevelMax(), questionCount);
 
-        List<Integer> targetCandidates = collectTargetCandidates(backLevels);
+        List<Integer> targetCandidates = collectTargetCandidates(backLevels, seedCount);
         int requestedTargetCount = Math.round(problemCount * (clickRate / 100.0f));
         int targetCount = Math.min(requestedTargetCount, targetCandidates.size());
         Set<Integer> targetIndexes = chooseTargetIndexes(targetCandidates, targetCount);
 
         List<Integer> assets = createAssetSequence(config.assetIds(), backLevels, targetIndexes);
-        List<NBackProblem> problems = new ArrayList<>(problemCount);
+        List<NBackProblem> problems = new ArrayList<>(questionCount);
 
-        for (int index = 0; index < problemCount; index++) {
+        for (int index = 0; index < questionCount; index++) {
             problems.add(new NBackProblem(
                     backLevels[index],
                     assets.get(index),
                     config.assetIds().indexOf(assets.get(index)),
-                    targetIndexes.contains(index)
+                    targetIndexes.contains(index),
+                    index >= seedCount
             ));
         }
 
@@ -90,10 +93,10 @@ public class NBackGameService implements GamePayloadGenerator<NBackGameConfig> {
         return backLevels;
     }
 
-    private List<Integer> collectTargetCandidates(int[] backLevels) {
+    private List<Integer> collectTargetCandidates(int[] backLevels, int seedCount) {
         List<Integer> candidates = new ArrayList<>();
         for (int index = 0; index < backLevels.length; index++) {
-            if (index >= backLevels[index]) {
+            if (index >= seedCount && index >= backLevels[index]) {
                 candidates.add(index);
             }
         }

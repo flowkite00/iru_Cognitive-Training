@@ -5,20 +5,27 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import puzzleMatchBackgroundImage from '@/assets/images/puzzle/puzzle-match-background.png';
 import puzzleBoardImage from '@/assets/images/puzzle/퍼즐형 3단계 20번 문제.png';
 import puzzleOption1Image from '@/assets/images/puzzle/퍼즐형 3단계 20번 선택지1(정답).png';
 import puzzleOption2Image from '@/assets/images/puzzle/퍼즐형 3단계 20번 선택지2.png';
 import puzzleOption3Image from '@/assets/images/puzzle/퍼즐형 3단계 20번 선택지3.png';
 import puzzleOption4Image from '@/assets/images/puzzle/퍼즐형 3단계 20번 선택지4.png';
-import puzzleCorrectAudio from '@/assets/sounds/practice/puzzle-match/correct.mp3';
 import puzzleGuideAudio from '@/assets/sounds/practice/puzzle-match/guide.mp3';
-import puzzleWrongAudio from '@/assets/sounds/practice/puzzle-match/wrong.mp3';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { PuzzleMatchPlay } from './PuzzleMatchPlay';
@@ -35,10 +42,7 @@ type PracticeFeedback = {
 };
 
 const PUZZLE_MATCH_GAME_ROUTE = '/games/problem-solving/puzzle-match' as Href;
-const CORRECT_CHOICE_ID = 1;
 const INSTRUCTION_AUDIO_FALLBACK_MS = 6000;
-const FEEDBACK_AUDIO_FALLBACK_MS = 4000;
-
 const PRACTICE_PROBLEM: PuzzleMatchProblem = {
   answerTimeMs: 0,
   boardImage: puzzleBoardImage,
@@ -86,10 +90,6 @@ export function PuzzleMatchPracticeScreen() {
     }, []),
   );
 
-  const correctOption = useMemo(
-    () => PRACTICE_PROBLEM.options.find((option) => option.choiceId === CORRECT_CHOICE_ID),
-    [],
-  );
   const isInteractionLocked = phase !== 'question' || !isInstructionComplete;
 
   const returnToGame = useCallback(() => {
@@ -130,27 +130,27 @@ export function PuzzleMatchPracticeScreen() {
       if (option.isAnswer) {
         setSelectedChoiceId(option.choiceId);
         setFeedback({
-          audio: puzzleCorrectAudio,
+          audio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
           isCorrect: true,
-          message: KOREAN_TEXT.correctMessage,
-          title: KOREAN_TEXT.correctTitle,
+          message: PRACTICE_CORRECT_FEEDBACK_TEXT,
+          title: PRACTICE_CORRECT_FEEDBACK_TEXT,
         });
         setIsFeedbackAudioComplete(false);
         setPhase('feedback');
         return;
       }
 
-      setSelectedChoiceId(correctOption?.choiceId ?? null);
+      setSelectedChoiceId(option.choiceId);
       setFeedback({
-        audio: puzzleWrongAudio,
+        audio: PRACTICE_WRONG_FEEDBACK_AUDIO,
         isCorrect: false,
-        message: KOREAN_TEXT.wrongMessage,
-        title: KOREAN_TEXT.wrongTitle,
+        message: PRACTICE_WRONG_FEEDBACK_TEXT,
+        title: PRACTICE_WRONG_FEEDBACK_TEXT,
       });
       setIsFeedbackAudioComplete(false);
       setPhase('feedback');
     },
-    [correctOption?.choiceId, isInteractionLocked],
+    [isInteractionLocked],
   );
 
   useEffect(() => {
@@ -225,59 +225,17 @@ export function PuzzleMatchPracticeScreen() {
       return undefined;
     }
 
-    const player = createAudioPlayer(feedback.audio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
+    const { cleanup, player } = playAudioSourceWithCompletion(feedback.audio, {
+      onComplete: () => setIsFeedbackAudioComplete(true),
+      warnLabel: 'puzzle match practice feedback audio',
     });
-    let hasCompletedFeedback = false;
-    const completeFeedbackAudio = () => {
-      if (hasCompletedFeedback) {
-        return;
-      }
-
-      hasCompletedFeedback = true;
-      setIsFeedbackAudioComplete(true);
-    };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeFeedbackAudio();
-        }
-      },
-    );
-    const fallbackTimeout = setTimeout(completeFeedbackAudio, FEEDBACK_AUDIO_FALLBACK_MS);
-
     feedbackAudioPlayerRef.current = player;
-    let isCancelled = false;
-
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    })
-      .then(() => {
-        if (isCancelled || feedbackAudioPlayerRef.current !== player) {
-          return;
-        }
-
-        player.play();
-      })
-      .catch((error: unknown) => {
-        console.warn('[student-app] failed to prepare puzzle match feedback audio', error);
-        completeFeedbackAudio();
-      });
 
     return () => {
-      isCancelled = true;
-      clearTimeout(fallbackTimeout);
-      subscription.remove();
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [feedback, phase]);
 
@@ -286,6 +244,7 @@ export function PuzzleMatchPracticeScreen() {
       activeGameId="puzzle-match"
       areaId="problem-solving"
       guideTextOverride={KOREAN_TEXT.guide}
+      immersivePlayArea={phase !== 'complete'}
       isAttentionMonitoringActive={false}
       isAreaComplete={false}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
@@ -294,6 +253,18 @@ export function PuzzleMatchPracticeScreen() {
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
       softenChrome
+      stageBackground={
+        phase !== 'complete' ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            priority="high"
+            source={puzzleMatchBackgroundImage}
+            style={styles.backgroundImage}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
