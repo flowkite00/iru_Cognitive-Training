@@ -6,7 +6,7 @@ import com.ssafy.s201.lru.app.application.TrainingGameAssembler;
 import com.ssafy.s201.lru.app.domain.GameDefinition;
 import com.ssafy.s201.lru.app.domain.GameType;
 import com.ssafy.s201.lru.app.presentation.dto.SelectedGame;
-import com.ssafy.s201.lru.counselor.application.StoredAiSessionReportService;
+import com.ssafy.s201.lru.counselor.application.StoredAiSessionReportAsyncService;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1ChildRepository;
 import com.ssafy.s201.lru.v1_0_0.infrastructure.V1TrainingSessionRepository;
@@ -27,15 +27,13 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class V1TrainingSessionService {
-
-    private static final Logger log = LoggerFactory.getLogger(V1TrainingSessionService.class);
 
     private static final int TEMP_DISABLED_SHADOW_DIFFICULTY_LEVEL = 3;
     private static final int TEMP_HANOI_DIFFICULTY_LEVEL = 3;
@@ -67,7 +65,7 @@ public class V1TrainingSessionService {
     private final V1ChildRepository childRepository;
     private final TrainingGameAssembler trainingGameAssembler;
     private final V1TrainingSessionRepository v1TrainingSessionRepository;
-    private final StoredAiSessionReportService storedAiSessionReportService;
+    private final StoredAiSessionReportAsyncService storedAiSessionReportAsyncService;
 
     public V1TrainingSessionService(
             GameDefinitionService gameDefinitionService,
@@ -75,14 +73,14 @@ public class V1TrainingSessionService {
             V1ChildRepository childRepository,
             TrainingGameAssembler trainingGameAssembler,
             V1TrainingSessionRepository v1TrainingSessionRepository,
-            StoredAiSessionReportService storedAiSessionReportService
+            StoredAiSessionReportAsyncService storedAiSessionReportAsyncService
     ) {
         this.gameDefinitionService = gameDefinitionService;
         this.v1GameDefinitionConfigMapper = v1GameDefinitionConfigMapper;
         this.childRepository = childRepository;
         this.trainingGameAssembler = trainingGameAssembler;
         this.v1TrainingSessionRepository = v1TrainingSessionRepository;
-        this.storedAiSessionReportService = storedAiSessionReportService;
+        this.storedAiSessionReportAsyncService = storedAiSessionReportAsyncService;
     }
 
     public V1TrainingSessionResponse startSession(Integer sessionNo, V1StartTrainingSessionRequest request) {
@@ -164,15 +162,7 @@ public class V1TrainingSessionService {
             );
         }
 
-        try {
-            storedAiSessionReportService.getOrCreateReport(validTrainingSessionId);
-        } catch (RuntimeException exception) {
-            log.warn(
-                    "Failed to create stored v2 AI report. trainingSessionId={}",
-                    validTrainingSessionId,
-                    exception
-            );
-        }
+        scheduleStoredAiReportCreationAfterCommit(validTrainingSessionId);
 
         return new V1CompleteTrainingSessionResponse(
                 "completed",
@@ -191,6 +181,20 @@ public class V1TrainingSessionService {
             );
         }
         return trainingSessionId;
+    }
+
+    private void scheduleStoredAiReportCreationAfterCommit(long trainingSessionId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            storedAiSessionReportAsyncService.createReportAsync(trainingSessionId);
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                storedAiSessionReportAsyncService.createReportAsync(trainingSessionId);
+            }
+        });
     }
 
     private Integer validateTotalDurationSeconds(V1CompleteTrainingSessionRequest request) {

@@ -404,6 +404,17 @@ public class AppTrainingSessionService {
                     List.of(assignment.trainingAssignmentId())
             );
         }
+        String executionMode = assignment.executionMode() == null
+                ? ""
+                : assignment.executionMode().toUpperCase(Locale.ROOT);
+        if (repository.hasTrainingSessionToday(assignment.childId(), executionMode)) {
+            throw appException(
+                    HttpStatus.CONFLICT,
+                    AppErrorCode.TRAINING_SESSION_ALREADY_EXISTS,
+                    "Training session already exists for today",
+                    List.of(assignment.childId(), executionMode)
+            );
+        }
 
         repository.resetCompletedRewardCycleIfNeeded(assignment.childId());
 
