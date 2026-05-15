@@ -1,4 +1,5 @@
 import { type AudioPlayer, type AudioSource } from 'expo-audio';
+import { Image as ExpoImage } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import vocabularyContextQuestionGuideAudio from '@/assets/sounds/vocabulary-context/question-guide.mp3';
@@ -53,6 +54,7 @@ const STT_UNAVAILABLE_TEXT = '이 기기에서 음성 인식을 사용할 수 �
 const STT_ERROR_TEXT = '음성 인식을 실패했어요.';
 
 const VOCABULARY_CONTEXT_QUESTION_GUIDE_AUDIO: AudioSource = vocabularyContextQuestionGuideAudio;
+const QUESTION_IMAGE_PREFETCH_TIMEOUT_MS = 5000;
 const QUESTION_GUIDE_AUDIO_FALLBACK_MS = 8000;
 const QUESTION_AUDIO_FALLBACK_MS = 12000;
 
@@ -71,6 +73,7 @@ export type UseVocabularyContextPlayResult = {
   answerSecondsLeft: number;
   currentQuestion: VocabularyQuestion | null;
   isPaused: boolean;
+  isPreparingAssets: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   pauseGame: () => void;
   phase: VocabularyContextPhase;
@@ -96,6 +99,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const [sttStatusText, setSttStatusText] = useState(STT_LISTENING_TEXT);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [completedAudioQuestionId, setCompletedAudioQuestionId] = useState<string | null>(null);
+  const [isPreparingAssets, setIsPreparingAssets] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [, setResponses] = useState<VocabularyResponse[]>([]);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
@@ -111,6 +115,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const sttCompletionTargetRef = useRef<SttCompletionTarget | null>(null);
   const questionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const questionAudioCleanupRef = useRef<(() => void) | null>(null);
+  const imagePreloadPromiseRef = useRef<Promise<void> | null>(null);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
@@ -161,6 +166,22 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       gameStartedAtRef.current = startedAt;
     }
   }, [currentQuestion]);
+
+  const preloadQuestionImages = useCallback(() => {
+    if (imagePreloadPromiseRef.current) {
+      return imagePreloadPromiseRef.current;
+    }
+
+    imagePreloadPromiseRef.current = prefetchVocabularyQuestionImages(session.questions);
+
+    return imagePreloadPromiseRef.current;
+  }, [session.questions]);
+
+  useEffect(() => {
+    if (phase === 'intro') {
+      void preloadQuestionImages();
+    }
+  }, [phase, preloadQuestionImages]);
 
   const goToStt = useCallback(
     (optionId: string | null) => {
@@ -233,27 +254,35 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   }, [currentIndex, session.answerSeconds, totalCount]);
 
   const startGame = () => {
+    if (isPreparingAssets) {
+      return;
+    }
+
     clearTimer();
     stopQuestionAudio();
-    setCurrentIndex(0);
-    setResponses([]);
-    resultHistoryRef.current = [];
-    saveAssignedTrainingGameResults('language', []);
-    setSelectedOptionId(null);
-    setCompletedAudioQuestionId(null);
-    setAnswerSecondsLeft(session.answerSeconds);
-    setSttSecondsLeft(session.sttSeconds);
-    sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
-    sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
-    sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
-    sttCompletionTargetRef.current = null;
-    setSttTranscript(EMPTY_STT_TRANSCRIPT);
-    setSttStatusText(STT_LISTENING_TEXT);
-    isFinishingSttRef.current = false;
-    gameStartedAtRef.current = null;
-    questionStartedAtRef.current = null;
-    pauseStartedAtRef.current = null;
-    setPhase('question');
+    setIsPreparingAssets(true);
+    void preloadQuestionImages().finally(() => {
+      setCurrentIndex(0);
+      setResponses([]);
+      resultHistoryRef.current = [];
+      saveAssignedTrainingGameResults('language', []);
+      setSelectedOptionId(null);
+      setCompletedAudioQuestionId(null);
+      setAnswerSecondsLeft(session.answerSeconds);
+      setSttSecondsLeft(session.sttSeconds);
+      sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttCompletionTargetRef.current = null;
+      setSttTranscript(EMPTY_STT_TRANSCRIPT);
+      setSttStatusText(STT_LISTENING_TEXT);
+      isFinishingSttRef.current = false;
+      gameStartedAtRef.current = null;
+      questionStartedAtRef.current = null;
+      pauseStartedAtRef.current = null;
+      setIsPreparingAssets(false);
+      setPhase('question');
+    });
   };
 
   const selectOption = (optionId: string) => {
@@ -595,6 +624,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     answerSecondsLeft,
     currentQuestion,
     isPaused,
+    isPreparingAssets,
     layoutTimer: {
       question: {
         durationMs: session.answerTimeMs,
@@ -624,6 +654,25 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     selectOption,
     finishSttStep,
   };
+}
+
+function prefetchVocabularyQuestionImages(questions: readonly VocabularyQuestion[]) {
+  const imageUrls = Array.from(new Set(
+    questions.map((question) => question.contextImageUrl).filter(Boolean),
+  ));
+
+  if (imageUrls.length === 0) {
+    return Promise.resolve();
+  }
+
+  return Promise.race([
+    ExpoImage.prefetch(imageUrls, 'memory-disk').then(() => undefined),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, QUESTION_IMAGE_PREFETCH_TIMEOUT_MS);
+    }),
+  ]).catch((error: unknown) => {
+    console.warn('[student-app] failed to preload vocabulary context question images', error);
+  });
 }
 
 function toVocabularyProblemResult({

@@ -31,6 +31,7 @@ export function InferenceSpeakingPlay({
   currentQuestion,
   finishSttStep,
   isQuestionReady,
+  isPreparingAssets,
   phase,
   selectOption,
   startGame,
@@ -96,8 +97,14 @@ export function InferenceSpeakingPlay({
               </Pressable>
             ) : null}
             <Pressable
+              accessibilityState={{ disabled: isPreparingAssets }}
+              disabled={isPreparingAssets}
               onPress={startGame}
-              style={({ pressed }) => [styles.arrowButton, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.arrowButton,
+                isPreparingAssets && { opacity: 0.6 },
+                pressed && !isPreparingAssets && styles.pressed,
+              ]}
             >
               <Image
                 contentFit="contain"

@@ -1,4 +1,5 @@
 import { type AudioPlayer } from 'expo-audio';
+import { Image as ExpoImage } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -45,6 +46,7 @@ import type { InferenceQuestion, InferenceResponse, InferenceSpeakingPhase } fro
 
 const EMPTY_STT_TRANSCRIPT = '';
 const DEFAULT_STT_TIME_MS = 10000;
+const QUESTION_IMAGE_PREFETCH_TIMEOUT_MS = 5000;
 const QUESTION_AUDIO_FALLBACK_MS = 12000;
 const STT_LISTENING_TEXT = '음성을 듣는 중이에요...';
 const STT_DONE_TEXT = '생각을 저장했어요.';
@@ -67,6 +69,7 @@ type SttCompletionTarget = 'done' | 'next';
 export type UseInferenceSpeakingPlayResult = {
   currentQuestion: InferenceQuestion | null;
   isPaused: boolean;
+  isPreparingAssets: boolean;
   isQuestionReady: boolean;
   layoutTimer: GameLayoutTimerStatePair;
   pauseGame: () => void;
@@ -93,6 +96,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const [sttStatusText, setSttStatusText] = useState(STT_LISTENING_TEXT);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [completedAudioQuestionId, setCompletedAudioQuestionId] = useState<string | null>(null);
+  const [isPreparingAssets, setIsPreparingAssets] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [, setResponses] = useState<InferenceResponse[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -108,6 +112,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const sttCompletionTargetRef = useRef<SttCompletionTarget | null>(null);
   const questionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const questionAudioCleanupRef = useRef<(() => void) | null>(null);
+  const imagePreloadPromiseRef = useRef<Promise<void> | null>(null);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
@@ -158,6 +163,22 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       gameStartedAtRef.current = startedAt;
     }
   }, [currentQuestion]);
+
+  const preloadQuestionImages = useCallback(() => {
+    if (imagePreloadPromiseRef.current) {
+      return imagePreloadPromiseRef.current;
+    }
+
+    imagePreloadPromiseRef.current = prefetchInferenceQuestionImages(session.questions);
+
+    return imagePreloadPromiseRef.current;
+  }, [session.questions]);
+
+  useEffect(() => {
+    if (phase === 'intro') {
+      void preloadQuestionImages();
+    }
+  }, [phase, preloadQuestionImages]);
 
   const appendResponse = useCallback((sttText: string) => {
     const isCurrentQuestionRecorded = resultHistoryRef.current.some(
@@ -232,30 +253,38 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   );
 
   const startGame = () => {
+    if (isPreparingAssets) {
+      return;
+    }
+
     clearTimer();
     stopQuestionAudio();
-    setCurrentIndex(0);
-    setSecondsLeft(session.questionSeconds);
-    setSttSecondsLeft(session.sttSeconds);
-    setSelectedOptionId(null);
-    setCompletedAudioQuestionId(null);
-    setIsPaused(false);
-    setResponses([]);
-    resultHistoryRef.current = [];
-    saveAssignedTrainingGameResults('language', []);
-    sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
-    sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
-    sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
-    sttCompletionTargetRef.current = null;
-    isFinishingSttRef.current = false;
-    setSttTranscript(EMPTY_STT_TRANSCRIPT);
-    setSttStatusText(STT_LISTENING_TEXT);
-    const firstQuestion = session.questions[0];
-    const startedAt = Date.now();
-    gameStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
-    questionStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
-    pauseStartedAtRef.current = null;
-    setPhase('question');
+    setIsPreparingAssets(true);
+    void preloadQuestionImages().finally(() => {
+      setCurrentIndex(0);
+      setSecondsLeft(session.questionSeconds);
+      setSttSecondsLeft(session.sttSeconds);
+      setSelectedOptionId(null);
+      setCompletedAudioQuestionId(null);
+      setIsPaused(false);
+      setResponses([]);
+      resultHistoryRef.current = [];
+      saveAssignedTrainingGameResults('language', []);
+      sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
+      sttCompletionTargetRef.current = null;
+      isFinishingSttRef.current = false;
+      setSttTranscript(EMPTY_STT_TRANSCRIPT);
+      setSttStatusText(STT_LISTENING_TEXT);
+      const firstQuestion = session.questions[0];
+      const startedAt = Date.now();
+      gameStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
+      questionStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
+      pauseStartedAtRef.current = null;
+      setIsPreparingAssets(false);
+      setPhase('question');
+    });
   };
 
   const selectOption = (optionId: string) => {
@@ -553,6 +582,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   return {
     currentQuestion,
     isPaused,
+    isPreparingAssets,
     isQuestionReady,
     layoutTimer: {
       question: {
@@ -583,6 +613,25 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     selectOption,
     finishSttStep,
   };
+}
+
+function prefetchInferenceQuestionImages(questions: readonly InferenceQuestion[]) {
+  const imageUrls = Array.from(new Set(
+    questions.map((question) => question.contextImageUrl).filter(Boolean),
+  ));
+
+  if (imageUrls.length === 0) {
+    return Promise.resolve();
+  }
+
+  return Promise.race([
+    ExpoImage.prefetch(imageUrls, 'memory-disk').then(() => undefined),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, QUESTION_IMAGE_PREFETCH_TIMEOUT_MS);
+    }),
+  ]).catch((error: unknown) => {
+    console.warn('[student-app] failed to preload inference speaking question images', error);
+  });
 }
 
 function readBackendInferenceSession(): InferenceSession {

@@ -90,6 +90,7 @@ const GAME_LAYOUT_ASSETS: readonly StaticImageAsset[] = [
   guideBannerImage,
 ];
 const GAME_ASSET_PRELOAD_TIMEOUT_MS = 10000;
+const MAX_BACKEND_IMAGE_URLS_FOR_ROUTE_PRELOAD = 12;
 
 const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset[]> = {
   'digit-span': [
@@ -280,7 +281,10 @@ async function preloadTrainingGameAssetsOnce(
   gameId: TrainingGameId,
   backendGame = getAssignedBackendTrainingGame(areaId),
 ) {
-  const backendImageUrls = getBackendImageUrls(backendGame);
+  const backendImageUrls = getBackendImageUrls(backendGame).slice(
+    0,
+    MAX_BACKEND_IMAGE_URLS_FOR_ROUTE_PRELOAD,
+  );
   const assets: StaticImageAsset[] = [
     ...GAME_INTRO_ASSETS,
     ...GAME_LAYOUT_ASSETS,
