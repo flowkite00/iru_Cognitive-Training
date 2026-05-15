@@ -79,15 +79,23 @@ public class AiLlmReportClient {
         }
 
         try {
-            String requestBody = buildRequestBody(
+            LlmRequestPayload requestPayload = buildRequestPayload(
                     session,
                     gameMetrics,
                     attentionSummary,
                     attentionQuality,
                     fallbackFacts
             );
+            String requestBody = requestPayload.body();
             String url = chatCompletionsUrl();
-            log.info("LLM report request. url={}, bodyBytes={}", url, requestBody.getBytes(StandardCharsets.UTF_8).length);
+            log.info(
+                    "LLM report request. url={}, model={}, requestBodyBytes={}, systemPromptBytes={}, userPromptBytes={}",
+                    url,
+                    model,
+                    utf8Bytes(requestBody),
+                    utf8Bytes(requestPayload.systemPrompt()),
+                    utf8Bytes(requestPayload.userPrompt())
+            );
 
             HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
@@ -102,6 +110,12 @@ public class AiLlmReportClient {
             }
 
             HttpResponse<String> response = sendRequest(requestBuilder.build());
+            log.info(
+                    "LLM report response. status={}, responseBodyBytes={}, usage={}",
+                    response.statusCode(),
+                    utf8Bytes(response.body()),
+                    usageSummary(response.body())
+            );
 
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("LLM report request failed. status={}, body={}", response.statusCode(), truncate(response.body()));
@@ -109,6 +123,7 @@ public class AiLlmReportClient {
             }
 
             String content = extractMessageContent(response.body());
+            log.info("LLM report message content. contentBytes={}", utf8Bytes(content));
             return Optional.of(parseReportContent(content, fallbackFacts));
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
@@ -128,7 +143,7 @@ public class AiLlmReportClient {
         return model;
     }
 
-    private String buildRequestBody(
+    private LlmRequestPayload buildRequestPayload(
             SessionRecord session,
             List<GameMetricRecord> gameMetrics,
             Optional<AttentionSummaryRecord> attentionSummary,
@@ -142,16 +157,18 @@ public class AiLlmReportClient {
         payload.put("attentionQuality", attentionQuality);
         payload.put("facts", fallbackFacts);
 
+        String systemPrompt = strictReportSystemPrompt();
+        String userPrompt = strictReportUserPrompt(payload);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("temperature", temperature);
         body.put("max_tokens", maxTokens);
         body.put("response_format", Map.of("type", "json_object"));
         body.put("messages", List.of(
-                Map.of("role", "system", "content", strictReportSystemPrompt()),
-                Map.of("role", "user", "content", strictReportUserPrompt(payload))
+                Map.of("role", "system", "content", systemPrompt),
+                Map.of("role", "user", "content", userPrompt)
         ));
-        return objectMapper.writeValueAsString(body);
+        return new LlmRequestPayload(objectMapper.writeValueAsString(body), systemPrompt, userPrompt);
     }
 
     private String strictReportSystemPrompt() {
@@ -427,7 +444,42 @@ public class AiLlmReportClient {
         return value.substring(0, 500) + "...";
     }
 
+    private int utf8Bytes(String value) {
+        return value == null ? 0 : value.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private String usageSummary(String responseBody) {
+        if (!hasText(responseBody)) {
+            return "none";
+        }
+        try {
+            JsonNode usage = objectMapper.readTree(responseBody).path("usage");
+            if (usage.isMissingNode() || usage.isNull()) {
+                return "none";
+            }
+            return "promptTokens=%s, completionTokens=%s, totalTokens=%s".formatted(
+                    tokenValue(usage, "prompt_tokens"),
+                    tokenValue(usage, "completion_tokens"),
+                    tokenValue(usage, "total_tokens")
+            );
+        } catch (JsonProcessingException exception) {
+            return "unreadable";
+        }
+    }
+
+    private String tokenValue(JsonNode usage, String field) {
+        JsonNode value = usage.path(field);
+        return value.isNumber() ? value.asText() : "unknown";
+    }
+
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private record LlmRequestPayload(
+            String body,
+            String systemPrompt,
+            String userPrompt
+    ) {
     }
 }
