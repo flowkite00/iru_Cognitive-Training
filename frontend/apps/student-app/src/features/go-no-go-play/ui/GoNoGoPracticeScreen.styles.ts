@@ -137,22 +137,7 @@ const practiceStyles = StyleSheet.create({
     fontWeight: '800',
     textAlign: 'center',
   },
-  promptText: {
-    color: '#242424',
-    fontSize: 23,
-    fontWeight: '900',
-    lineHeight: 32,
-    marginBottom: -8,
-    textAlign: 'center',
-    zIndex: 5,
-  },
-  practiceStageContent: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingTop: 18,
-  },
+
   secondaryButton: {
     alignItems: 'center',
     backgroundColor: '#ffffff',
@@ -171,6 +156,10 @@ const practiceStyles = StyleSheet.create({
   },
   stimulusButtonDisabled: {
     opacity: 0.58,
+  },
+  stageBackgroundImage: {
+    height: '100%',
+    width: '100%',
   },
   title: {
     color: '#242424',
@@ -198,6 +187,7 @@ export const styles = {
   centerContent: gameIntroStyles.centerContent,
   container: gameIntroStyles.container,
   description: gameIntroStyles.description,
+  gameStageWrap: gameIntroStyles.gameStageWrap,
   hatBack: gameIntroStyles.hatBack,
   hatFrontClip: gameIntroStyles.hatFrontClip,
   hatFrontImage: gameIntroStyles.hatFrontImage,
@@ -214,4 +204,5 @@ export const styles = {
   secondaryButton: gameIntroStyles.practiceButton,
   secondaryButtonText: gameIntroStyles.practiceButtonText,
   skyBackground: gameIntroStyles.skyBackground,
+  stageBackgroundImage: practiceStyles.stageBackgroundImage,
 };

@@ -138,7 +138,6 @@ export function AssignedGameGate({
         error,
         gameId,
       });
-
       if (isMounted) {
         setReadyAssetKey(assetKey);
       }

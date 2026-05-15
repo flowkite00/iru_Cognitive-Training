@@ -20,7 +20,6 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
-import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -45,6 +44,7 @@ const GO_NO_GO_GAME_ROUTE = '/games/attention/go-no-go' as Href;
 const NOGO_WAIT_MS = 2200;
 const WOLF_GUIDE_AUDIO: AudioSource = wolfGuideAudio;
 const RABBIT_GUIDE_AUDIO: AudioSource = rabbitGuideAudio;
+const GO_NO_GO_PLAY_GUIDE_TEXT = '늑대는 눌러요! 토끼는 기다려요!';
 
 const PRACTICE_TRIALS: PracticeTrial[] = [
   {
@@ -75,6 +75,7 @@ export function GoNoGoPracticeScreen() {
   const [trialIndex, setTrialIndex] = useState(0);
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
   const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const [completedInstructionTrialIndex, setCompletedInstructionTrialIndex] = useState<number | null>(
     null,
   );
@@ -107,7 +108,6 @@ export function GoNoGoPracticeScreen() {
     currentGuideAudioSource == null || completedInstructionTrialIndex === trialIndex;
   const remainingCount =
     phase === 'complete' ? 0 : Math.max(PRACTICE_TRIALS.length - trialIndex, 0);
-  const showPracticeStage = phase !== 'complete';
 
   useEffect(() => {
     if (phase !== 'stimulus' || !currentTrial || !isInstructionComplete) {
@@ -171,6 +171,10 @@ export function GoNoGoPracticeScreen() {
     stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
     feedbackAudioPlayerRef.current = null;
     router.replace(GO_NO_GO_GAME_ROUTE);
+  }, []);
+
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
   }, []);
 
   const restartPractice = useCallback(() => {
@@ -290,20 +294,33 @@ export function GoNoGoPracticeScreen() {
     <GameLayout
       activeGameId="go-no-go"
       areaId="attention"
+      guideTextOverride={GO_NO_GO_PLAY_GUIDE_TEXT}
+      immersivePlayArea={phase !== 'complete'}
       isAttentionMonitoringActive={false}
+      isStageBackgroundReady={phase === 'complete' || isPlayBackgroundReady}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
       practiceExitLabel={KOREAN_TEXT.goToGame}
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
       softenChrome
+      stageBackground={
+        phase !== 'complete' ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            onError={handlePlayBackgroundReady}
+            onLoad={handlePlayBackgroundReady}
+            priority="high"
+            source={skyImage}
+            style={styles.stageBackgroundImage}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       <ImageMountGate source={skyImage} style={styles.container}>
-        {showPracticeStage ? (
-          <Image contentFit="cover" source={skyImage} style={styles.skyBackground} />
-        ) : null}
-
         {phase === 'complete' ? (
           <View style={styles.centerContent}>
             <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
@@ -327,8 +344,7 @@ export function GoNoGoPracticeScreen() {
         ) : null}
 
         {phase === 'stimulus' && currentTrial ? (
-          <View style={styles.practiceStageContent}>
-            <Text style={styles.promptText}>{keepKoreanWordsTogether(currentTrial.prompt)}</Text>
+          <View style={styles.gameStageWrap}>
             <Pressable
               disabled={!isInstructionComplete}
               onPress={handleStimulusPress}

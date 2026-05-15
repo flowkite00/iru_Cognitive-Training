@@ -14,6 +14,7 @@ import {
   Text,
   View,
   type ImageSourcePropType,
+  type LayoutChangeEvent,
 } from 'react-native';
 
 import practiceP01Image from '@/assets/images/situational-speaking/practice/p-01-rabbit-hurt-knee.png';
@@ -37,6 +38,13 @@ import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './SituationalSpeakingShared.styles';
+
+type GameSize = {
+  height: number;
+  width: number;
+};
+
+type ResponsiveStyles = ReturnType<typeof createResponsiveStyles>;
 
 type PracticePhase = 'listen' | 'input' | 'feedback' | 'complete';
 
@@ -69,6 +77,7 @@ type PracticeChoiceCardProps = {
   index: number;
   isSelected: boolean;
   onPress: (choice: PracticeChoice) => void;
+  responsiveStyles: ResponsiveStyles;
 };
 
 const SITUATIONAL_GAME_ROUTE = '/games/language/situational-speaking' as Href;
@@ -175,7 +184,7 @@ const KOREAN_TEXT = {
   completeTitle: '연습 완료',
   correctMessage: '잘했어요. 상황에 어울리는 따뜻한 말을 골랐어요.',
   correctTitle: '잘했어요!',
-  guide: '상황을 보고 어울리는 말을 골라봐요.',
+  guide: '상황에 어울리는 말을 골라 눌러봐요.',
   retry: '다시 해보기',
   returnToGame: '게임으로 돌아가기',
   wrongMessage: '다시 해볼게요. 친구의 마음에 어울리는 말을 골라봐요.',
@@ -238,6 +247,21 @@ export function SituationalSpeakingPracticeScreen() {
       };
     }, []),
   );
+
+    const [gameSize, setGameSize] = useState<GameSize>({ height: 0, width: 0 });
+  const responsiveStyles = useMemo(() => createResponsiveStyles(gameSize), [gameSize]);
+
+  const handleGameLayout = useCallback((event: LayoutChangeEvent) => {
+    const { height, width } = event.nativeEvent.layout;
+    const nextHeight = Math.round(height);
+    const nextWidth = Math.round(width);
+
+    setGameSize((current) =>
+      current.height === nextHeight && current.width === nextWidth
+        ? current
+        : { height: nextHeight, width: nextWidth },
+    );
+  }, []);
 
   const isInputLocked = phase !== 'input';
 
@@ -463,17 +487,18 @@ export function SituationalSpeakingPracticeScreen() {
       ) : (
         <ImageMountGate
           collapsable={false}
+          onLayout={handleGameLayout}
           source={situationalSpeakingBackgroundImage}
-          style={styles.gameShell}
+          style={[styles.gameShell, responsiveStyles.gameShell]}
         >
-          <View style={styles.board}>
-            <View style={styles.dialogGrid}>
-              <View style={styles.dialogColumn}>
-                <View style={styles.speechBubble}>
-                  <View style={styles.speechBadge}>
-                    <Text style={styles.speechBadgeText}>A</Text>
+          <View style={[styles.board, responsiveStyles.board]}>
+            <View style={[styles.dialogGrid, responsiveStyles.dialogGrid]}>
+              <View style={[styles.dialogColumn, responsiveStyles.dialogColumn]}>
+                <View style={[styles.speechBubble, responsiveStyles.speechBubble]}>
+                  <View style={[styles.speechBadge, responsiveStyles.speechBadge]}>
+                    <Text style={[styles.speechBadgeText, responsiveStyles.speechBadgeText]}>A</Text>
                   </View>
-                  <Text style={styles.speechText}>
+                  <Text style={[styles.speechText, responsiveStyles.speechText]}>
                     {keepKoreanWordsTogether(practiceProblem.speakerLine)}
                   </Text>
                 </View>
@@ -488,23 +513,29 @@ export function SituationalSpeakingPracticeScreen() {
                 </View>
               </View>
 
-              <View style={styles.dialogColumn}>
+              <View style={[styles.dialogColumn, responsiveStyles.dialogColumn]}>
                 <View
                   style={[
                     styles.speechBubble,
+                    responsiveStyles.speechBubble,
                     styles.dropBubble,
                     selectedChoice && styles.dropBubbleFilled,
                   ]}
                 >
-                  <View style={[styles.speechBadge, styles.bSpeechBadge]}>
-                    <Text style={styles.speechBadgeText}>B</Text>
+                  <View style={[styles.speechBadge, responsiveStyles.speechBadge, styles.bSpeechBadge]}>
+                    <Text style={[styles.speechBadgeText, responsiveStyles.speechBadgeText]}>B</Text>
                   </View>
-                  <Text style={selectedChoice ? styles.speechText : styles.dropPlaceholder}>
+                  <Text
+                    style={[
+                      selectedChoice ? styles.speechText : styles.dropPlaceholder,
+                      selectedChoice ? responsiveStyles.speechText : responsiveStyles.dropPlaceholder,
+                    ]}
+                  >
                     {selectedChoice ? keepKoreanWordsTogether(selectedChoice.text) : '?'}
                   </Text>
                 </View>
 
-                <View style={styles.choiceColumn}>
+                <View style={[styles.choiceColumn, responsiveStyles.choiceColumn]}>
                   {practiceProblem.choices.map((choice, index) => (
                     <PracticeChoiceCard
                       choice={choice}
@@ -513,6 +544,7 @@ export function SituationalSpeakingPracticeScreen() {
                       isSelected={selectedChoice?.id === choice.id}
                       key={choice.id}
                       onPress={handleChoicePress}
+                      responsiveStyles={responsiveStyles}
                     />
                   ))}
                 </View>
@@ -562,12 +594,14 @@ export function SituationalSpeakingPracticeScreen() {
 }
 
 function PracticeChoiceCard({
+
   choice,
   disabled,
   index,
   isSelected,
   onPress,
-}: PracticeChoiceCardProps) {
+  responsiveStyles,
+}: PracticeChoiceCardProps & { responsiveStyles: ResponsiveStyles }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -576,14 +610,93 @@ function PracticeChoiceCard({
       onPress={() => onPress(choice)}
       style={({ pressed }) => [
         styles.choiceCard,
+        responsiveStyles.choiceCard,
         isSelected && styles.choiceCardSelected,
         disabled && styles.choiceCardDisabled,
         pressed && !disabled && styles.choiceCardDragging,
       ]}
     >
-      <Text style={styles.choiceText}>
+      <Text style={[styles.choiceText, responsiveStyles.choiceText]}>
         {index + 1}. {keepKoreanWordsTogether(choice.text)}
       </Text>
     </Pressable>
   );
+}
+
+const RESPONSIVE_BASE_WIDTH = 960;
+const RESPONSIVE_BASE_HEIGHT = 460;
+const MIN_UI_SCALE = 0.68;
+const MAX_UI_SCALE = 1.16;
+
+function createResponsiveStyles(size: GameSize) {
+  const availableWidth = Math.max(size.width - 20, 1);
+  const availableHeight = Math.max(size.height - 20, 1);
+  const rawScale =
+    size.width > 0 && size.height > 0
+      ? Math.min(availableWidth / RESPONSIVE_BASE_WIDTH, availableHeight / RESPONSIVE_BASE_HEIGHT)
+      : 1;
+  const scale = clamp(rawScale, MIN_UI_SCALE, MAX_UI_SCALE);
+
+  return {
+    board: {
+      borderRadius: scaleValue(26, scale),
+      padding: scaleValue(18, scale),
+    },
+    choiceCard: {
+      borderRadius: scaleValue(22, scale),
+      borderWidth: Math.max(1, scaleValue(2, scale)),
+      minHeight: scaleValue(86, scale),
+      paddingHorizontal: scaleValue(22, scale),
+      paddingVertical: scaleValue(14, scale),
+      shadowRadius: scaleValue(8, scale),
+    },
+    choiceColumn: {
+      paddingVertical: scaleValue(2, scale),
+    },
+    choiceText: {
+      fontSize: scaleValue(22, scale),
+      lineHeight: scaleValue(31, scale),
+    },
+    dialogColumn: {
+      gap: scaleValue(14, scale),
+    },
+    dialogGrid: {
+      gap: scaleValue(18, scale),
+    },
+    dropPlaceholder: {
+      fontSize: scaleValue(40, scale),
+      lineHeight: scaleValue(46, scale),
+    },
+    gameShell: {
+      padding: scaleValue(10, scale),
+    },
+    speechBadge: {
+      height: scaleValue(42, scale),
+      marginRight: scaleValue(12, scale),
+      width: scaleValue(42, scale),
+    },
+    speechBadgeText: {
+      fontSize: scaleValue(22, scale),
+    },
+    speechBubble: {
+      borderRadius: scaleValue(20, scale),
+      borderWidth: Math.max(1, scaleValue(2, scale)),
+      minHeight: scaleValue(104, scale),
+      paddingHorizontal: scaleValue(20, scale),
+      paddingVertical: scaleValue(16, scale),
+      shadowRadius: scaleValue(8, scale),
+    },
+    speechText: {
+      fontSize: scaleValue(20, scale),
+      lineHeight: scaleValue(28, scale),
+    },
+  };
+}
+
+function scaleValue(value: number, scale: number) {
+  return Math.round(value * scale);
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(value, max));
 }
