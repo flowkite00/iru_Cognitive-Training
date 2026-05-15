@@ -120,9 +120,18 @@ export function AssignedGameGate({
     }
 
     preloadTrainingGameAssets(areaId, gameId).then((preloaded) => {
-      if (isMounted) {
-        setReadyAssetKey(assetKey);
+      if (!isMounted) {
+        return;
       }
+
+      if (!preloaded) {
+        console.warn('[student-app] continuing after assigned game asset preload failed', {
+          areaId,
+          gameId,
+        });
+      }
+
+      setReadyAssetKey(assetKey);
     }).catch((error: unknown) => {
       console.warn('[student-app] failed to preload assigned game assets before render', {
         areaId,

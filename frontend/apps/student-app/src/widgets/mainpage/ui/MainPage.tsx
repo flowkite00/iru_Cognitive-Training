@@ -137,6 +137,7 @@ export function MainPage() {
   );
   const selectedTrainingSessionId = flowState?.trainingSessionId ?? null;
   const selectedTrainingCompletedAt = flowState?.completedAt ?? null;
+  const shouldReturnToAgeEntry = flowState == null && selectedChildId == null;
 
   useFocusEffect(
     useCallback(() => {
@@ -267,7 +268,13 @@ export function MainPage() {
     let isMounted = true;
 
     preloadMainPageAssets().then((preloaded) => {
-      if (isMounted && preloaded) {
+      if (!preloaded) {
+        console.warn('[student-app] continuing after main page asset preload failed');
+      }
+    }).catch((error: unknown) => {
+      console.warn('[student-app] failed to preload main page assets', error);
+    }).finally(() => {
+      if (isMounted) {
         setAreMainPageAssetsReady(true);
       }
     });
@@ -328,13 +335,23 @@ export function MainPage() {
   }, [activeAreaFloat, guideEntrance, sunFloat]);
 
   useEffect(() => {
+    if (shouldReturnToAgeEntry) {
+      router.replace('/age');
+      return;
+    }
+
     if (flowState?.completedAt) {
       router.replace(REWARD_STAMP_ROUTE);
     }
-  }, [flowState?.completedAt]);
+  }, [flowState?.completedAt, shouldReturnToAgeEntry]);
 
   const handleAreaPress = async (area: MainArea) => {
     if (isStartingGameRef.current || isStartingGame) {
+      return;
+    }
+
+    if (shouldReturnToAgeEntry) {
+      router.replace('/age');
       return;
     }
 
@@ -417,7 +434,8 @@ export function MainPage() {
 
   const handleStartScreenPress = useCallback(() => {
     clearSessionFlow();
-    router.replace('/');
+    router.dismissAll();
+    router.replace('/age');
   }, []);
 
   const handleImageLoaded = useCallback((imageId: string) => {
@@ -434,6 +452,14 @@ export function MainPage() {
   }, []);
 
   if (!areMainPageAssetsReady) {
+    return (
+      <View style={styles.screen}>
+        <AssetLoadingOverlay />
+      </View>
+    );
+  }
+
+  if (shouldReturnToAgeEntry) {
     return (
       <View style={styles.screen}>
         <AssetLoadingOverlay />

@@ -90,12 +90,15 @@ function StarPositionMemoryGameContent() {
         onResumePress={starPositionState.resumeGame}
         questionTimer={starPositionState.layoutTimer.question}
         remainingQuestionCount={starPositionState.remainingCount}
+        isPauseButtonDisabled={
+          starPositionState.roundOutcome !== null ||
+          starPositionState.phase !== 'recall'
+        }
         skin="attention"
         showPauseButton={
           !starPositionState.isPaused &&
           !starPositionState.sessionEnded &&
-          starPositionState.roundOutcome === null &&
-          starPositionState.phase === 'recall'
+          starPositionState.phase !== 'intro'
         }
         showTimer={false}
         softenChrome

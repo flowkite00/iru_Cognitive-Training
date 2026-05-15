@@ -47,6 +47,7 @@ export default function RootLayout() {
 
   return (
     <View style={styles.root}>
+      <MainBgmController />
       {areAssetsReady ? (
         <ImageMountGate source={introIvoryPaperTextureImage} style={styles.content}>
           <Image
@@ -57,7 +58,6 @@ export default function RootLayout() {
             style={styles.background}
             transition={0}
           />
-          <MainBgmController />
           <Stack screenOptions={ROOT_STACK_SCREEN_OPTIONS} />
         </ImageMountGate>
       ) : (
