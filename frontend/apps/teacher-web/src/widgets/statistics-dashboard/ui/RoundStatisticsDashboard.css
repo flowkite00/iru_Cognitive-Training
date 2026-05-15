@@ -538,12 +538,15 @@
 .wrong-game-card {
   align-content: start;
   grid-template-rows: auto minmax(0, 1fr);
+  height: clamp(38rem, 78vh, 54rem);
 }
 
 .wrong-game-scroll {
   min-height: 0;
   height: 100%;
-  max-height: clamp(22rem, 32vw, 28rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .wrong-game-list {

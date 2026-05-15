@@ -18,6 +18,7 @@ import type { StatisticsTabId } from './navigation';
 import {
   createPendingTrainingCalendarMark,
   createTrainingCalendarMark,
+  createTrainingStatusCalendarMark,
   findCalendarMark,
   findCalendarMarkByPlannedStatus,
   isSameCalendarDay,
@@ -159,6 +160,9 @@ export function useStatisticsDashboard(childId: number | null) {
   const [activeArea, setActiveArea] = useState<AreaId>('problem-solving');
   const [calendarMonth, setCalendarMonth] = useState(getTodayCalendarDate);
   const [selectedDate, setSelectedDate] = useState(getTodayCalendarDate);
+  const [selectedTrainingSessionId, setSelectedTrainingSessionId] = useState<number | null>(
+    null,
+  );
   const [difficultySettings, setDifficultySettings] = useState(createDifficultySettings);
   const [, setDifficultySaveMessage] = useState('');
   const [plannedTrainingStatus, setPlannedTrainingStatus] =
@@ -441,6 +445,7 @@ export function useStatisticsDashboard(childId: number | null) {
     const calendarMark = findCalendarMark(date, calendarMarks);
 
     setSelectedDate(date);
+    setSelectedTrainingSessionId(calendarMark?.trainingSessionId ?? null);
 
     if (calendarMark?.plannedStatus) {
       setPlannedTrainingStatus(calendarMark.plannedStatus);
@@ -480,6 +485,26 @@ export function useStatisticsDashboard(childId: number | null) {
     handleCalendarSelect(date);
 
     return true;
+  };
+
+  const viewTrainingResult = (mark: TrainingCalendarMark) => {
+    if (mark.status !== 'center' && mark.status !== 'homework') {
+      return;
+    }
+
+    setSelectedDate(mark.date);
+    setPlannedTrainingStatus(mark.plannedStatus ?? mark.status);
+    setSelectedTrainingSessionId(mark.trainingSessionId ?? null);
+    setActiveStatisticsTab('latest-round');
+  };
+
+  const createScheduledTraining = (date: Date, status: PlannedTrainingStatus) => {
+    setSelectedDate(date);
+    setPlannedTrainingStatus(status);
+    setSelectedTrainingSessionId(null);
+    setEditingTrainingPlan(null);
+    setActiveStatisticsTab('next-difficulty');
+    setDifficultySaveMessage(`${plannedTrainingStatusLabel[status]} 훈련을 설정합니다.`);
   };
 
   const updateDifficultySetting = (
@@ -751,8 +776,10 @@ export function useStatisticsDashboard(childId: number | null) {
       month: calendarMonth,
       onDeleteScheduledTraining: deleteScheduledTraining,
       onEditScheduledTraining: editScheduledTraining,
+      onCreateScheduledTraining: createScheduledTraining,
       onMonthChange: setCalendarMonth,
       onSelect: handleCalendarSelect,
+      onViewTrainingResult: viewTrainingResult,
       selectedDate,
     },
     difficultyPlannerProps: {
@@ -785,7 +812,7 @@ export function useStatisticsDashboard(childId: number | null) {
       onCalendarSelect: handleLatestRoundCalendarSelect,
       onBack: moveToOverall,
       selectedDate,
-      trainingSessionId: selectedCalendarMark?.trainingSessionId ?? null,
+      trainingSessionId: selectedTrainingSessionId ?? selectedCalendarMark?.trainingSessionId ?? null,
     },
     learningOverviewProps: {
       data: dashboardData,
@@ -917,7 +944,9 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
     return null;
   }
 
-  if (item.calendarStatus === 'HOME_COMPLETED') {
+  const normalizedCalendarStatus = item.calendarStatus.toUpperCase();
+
+  if (normalizedCalendarStatus === 'HOME_COMPLETED') {
     return {
       ...createTrainingCalendarMark(markDate, 'homework'),
       trainingAssignmentId: item.trainingAssignmentId,
@@ -925,7 +954,7 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
     };
   }
 
-  if (item.calendarStatus === 'CENTER_COMPLETED') {
+  if (normalizedCalendarStatus === 'CENTER_COMPLETED') {
     return {
       ...createTrainingCalendarMark(markDate, 'center'),
       trainingAssignmentId: item.trainingAssignmentId,
@@ -933,7 +962,10 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
     };
   }
 
-  if (item.calendarStatus === 'HOME_ASSIGNED' || item.calendarStatus === 'CENTER_ASSIGNED') {
+  if (
+    normalizedCalendarStatus === 'HOME_ASSIGNED' ||
+    normalizedCalendarStatus === 'CENTER_ASSIGNED'
+  ) {
     return {
       ...createPendingTrainingCalendarMark(
         markDate,
@@ -946,14 +978,32 @@ function toTrainingCalendarMark(item: TrainingSessionCalendarItem): TrainingCale
   }
 
   if (
-    item.calendarStatus === 'HOME_PROGRESSING' ||
-    item.calendarStatus === 'CENTER_PROGRESSING'
+    normalizedCalendarStatus === 'HOME_PROGRESSING' ||
+    normalizedCalendarStatus === 'CENTER_PROGRESSING'
   ) {
     return {
       ...createPendingTrainingCalendarMark(
         markDate,
         isHomeTraining(item.executionMode) ? 'homework' : 'center',
         true,
+      ),
+      trainingAssignmentId: item.trainingAssignmentId,
+      trainingSessionId: item.trainingSessionId,
+    };
+  }
+
+  if (
+    normalizedCalendarStatus.includes('INCOMPLETE') ||
+    normalizedCalendarStatus.includes('UNCOMPLETED') ||
+    normalizedCalendarStatus.includes('MISSED') ||
+    item.assignmentStatus?.toUpperCase().includes('INCOMPLETE') ||
+    item.sessionStatus?.toUpperCase().includes('INCOMPLETE')
+  ) {
+    return {
+      ...createTrainingStatusCalendarMark(
+        markDate,
+        isHomeTraining(item.executionMode) ? 'homework' : 'center',
+        'incomplete',
       ),
       trainingAssignmentId: item.trainingAssignmentId,
       trainingSessionId: item.trainingSessionId,

@@ -1698,6 +1698,7 @@
   overflow: hidden auto;
   overscroll-behavior: contain;
   padding: clamp(1.5rem, 2.8vw, 2.5rem);
+  padding-bottom: calc(clamp(1.5rem, 2.8vw, 2.5rem) + 6.5rem);
   scrollbar-gutter: stable;
 }
 
@@ -2001,6 +2002,7 @@
 
   .statistics-panels {
     padding: 1rem;
+    padding-bottom: 7.5rem;
   }
 }
 
@@ -2062,7 +2064,9 @@
 
   .statistics-panels {
     padding: 0.875rem;
+    padding-bottom: 7.25rem;
   }
+
 }
 
 @media (prefers-reduced-motion: reduce) {
