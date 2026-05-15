@@ -1,6 +1,16 @@
 import type { ImageSourcePropType } from 'react-native';
 
-import digitSpanBackgroundImage from '@/assets/images/digit-span/digit-span-background.png';
+import digitBoardImage from '@/assets/images/digit-span/board.png';
+import digitSpanBackgroundImage from '@/assets/images/digit-span/ChatGPT Image 2026년 5월 15일 오후 04_34_12.png';
+import digitEightImage from '@/assets/images/digit-span/eight.png';
+import digitFiveImage from '@/assets/images/digit-span/five.png';
+import digitFourImage from '@/assets/images/digit-span/four.png';
+import digitNineImage from '@/assets/images/digit-span/nine.png';
+import digitOneImage from '@/assets/images/digit-span/one.png';
+import digitSevenImage from '@/assets/images/digit-span/seven.png';
+import digitSixImage from '@/assets/images/digit-span/six.png';
+import digitThreeImage from '@/assets/images/digit-span/three.png';
+import digitTwoImage from '@/assets/images/digit-span/two.png';
 import grassStageImage from '@/assets/images/go-nogo/grass_stage.png';
 import magicHatBackImage from '@/assets/images/go-nogo/magic_hat_back.png';
 import magicHatFrontImage from '@/assets/images/go-nogo/magic_hat_front.png';
@@ -95,6 +105,16 @@ const MAX_BACKEND_IMAGE_URLS_FOR_ROUTE_PRELOAD = 12;
 const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset[]> = {
   'digit-span': [
     digitSpanBackgroundImage,
+    digitBoardImage,
+    digitOneImage,
+    digitTwoImage,
+    digitThreeImage,
+    digitFourImage,
+    digitFiveImage,
+    digitSixImage,
+    digitSevenImage,
+    digitEightImage,
+    digitNineImage,
   ],
   'go-no-go': [
     grassStageImage,

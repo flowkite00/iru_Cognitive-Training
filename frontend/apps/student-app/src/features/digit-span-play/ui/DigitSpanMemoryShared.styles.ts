@@ -1,8 +1,8 @@
 import { StyleSheet } from 'react-native';
 
-const DIGIT_BUTTON_WIDTH = 134;
-const DIGIT_BUTTON_HEIGHT = 88;
-const KEYPAD_GAP = 16;
+const DIGIT_BUTTON_WIDTH = 184;
+const DIGIT_BUTTON_HEIGHT = 132;
+const KEYPAD_GAP = 0;
 const KEYPAD_GRID_WIDTH = DIGIT_BUTTON_WIDTH * 3 + KEYPAD_GAP * 2;
 const CONTROL_BUTTON_WIDTH = (KEYPAD_GRID_WIDTH - KEYPAD_GAP) / 2;
 
@@ -188,27 +188,29 @@ export const styles = StyleSheet.create({
   },
   digitButton: {
     alignItems: 'center',
-    backgroundColor: '#fff0d8',
-    borderColor: '#d3a15e',
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
     borderRadius: 12,
-    borderWidth: 2,
-    elevation: 5,
+    borderWidth: 0,
+    elevation: 0,
     height: DIGIT_BUTTON_HEIGHT,
     justifyContent: 'center',
-    shadowColor: '#9c6b33',
-    shadowOffset: { height: 5, width: 0 },
-    shadowOpacity: 0.24,
-    shadowRadius: 7,
+    overflow: 'hidden',
+    shadowColor: 'transparent',
+    shadowOffset: { height: 0, width: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
     width: DIGIT_BUTTON_WIDTH,
   },
   digitButtonActive: {
-    backgroundColor: '#ffe19d',
-    borderColor: '#9f6a22',
-    shadowColor: '#f1bd54',
-    shadowOpacity: 0.36,
+    transform: [{ scale: 1.03 }],
   },
   digitButtonDisabled: {
     opacity: 0.56,
+  },
+  digitButtonImage: {
+    height: '100%',
+    width: '100%',
   },
   digitText: {
     color: '#6f4117',
@@ -355,14 +357,21 @@ export const styles = StyleSheet.create({
     flexDirection: 'column',
     gap: KEYPAD_GAP,
     width: KEYPAD_GRID_WIDTH,
+    zIndex: 1,
+  },
+  keypadBoardImage: {
+    position: 'absolute',
+    zIndex: 0,
   },
   keypadFrame: {
     alignItems: 'center',
     borderRadius: 20,
     justifyContent: 'center',
     marginTop: 0,
+    overflow: 'visible',
     paddingHorizontal: 18,
     paddingVertical: 12,
+    position: 'relative',
   },
   keypadRow: {
     flexDirection: 'row',
