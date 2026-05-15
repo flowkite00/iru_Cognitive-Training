@@ -10,6 +10,8 @@ type SharedVocabularyContextStyles = {
   optionGrid: ViewStyle;
   optionText: TextStyle;
   pressed: ViewStyle;
+  playBackgroundLoadingScreen: ViewStyle;
+  preloadBackgroundImage: ImageStyle;
   primaryButton: ViewStyle;
   primaryButtonDisabled: ViewStyle;
   primaryButtonText: TextStyle;
@@ -25,6 +27,7 @@ type SharedVocabularyContextStyles = {
 export const sharedVocabularyContextStyles = {
   backgroundImage: {
     height: '100%',
+    opacity: 0.75,
     width: '100%',
   },
   centerContent: {
@@ -89,6 +92,19 @@ export const sharedVocabularyContextStyles = {
   pressed: {
     opacity: 0.9,
     transform: [{ scale: 0.98 }],
+  },
+  playBackgroundLoadingScreen: {
+    backgroundColor: '#fff6e6',
+    flex: 1,
+    position: 'relative',
+  },
+  preloadBackgroundImage: {
+    bottom: 0,
+    left: 0,
+    opacity: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
   },
   primaryButton: {
     alignItems: 'center',

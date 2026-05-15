@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { ImageBackground, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
 import leftArrowImage from '@/assets/images/left_arrow.png';
@@ -8,7 +8,6 @@ import vocabularyIntroCookiesImage from '@/assets/images/vocabulary-context/V1-0
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
-import { ImageMountGate } from '@/src/shared/ui';
 
 import { renderTextWithTargetWord } from './renderTextWithTargetWord';
 import { styles } from './VocabularyContextPlay.styles';
@@ -124,13 +123,7 @@ export function VocabularyContextPlay({
   }
 
   return (
-    <ImageMountGate source={vocabularyContextBackgroundImage} style={styles.container}>
-      <ImageBackground
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover"
-        source={vocabularyContextBackgroundImage}
-        style={styles.container}
-      >
+    <View style={styles.container}>
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
           {currentQuestion.contextImage ? (
@@ -237,7 +230,6 @@ export function VocabularyContextPlay({
           </Pressable>
         </View>
       ) : null}
-      </ImageBackground>
-    </ImageMountGate>
+    </View>
   );
 }
