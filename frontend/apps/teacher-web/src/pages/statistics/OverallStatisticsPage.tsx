@@ -269,11 +269,6 @@ export function OverallStatisticsPage({
     statisticsDashboard.onAreaChange(areaId);
   };
 
-  const handleCloseAreaDetail = () => {
-    onStatisticsTabChange?.('overall', childManagement.selectedChildProfile?.id ?? null);
-    statisticsDashboard.onCloseAreaDetail();
-  };
-
   return (
     <main className="overall-page-frame">
       <Tabs
@@ -534,13 +529,6 @@ export function OverallStatisticsPage({
                       <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
                     </div>
 
-                    {childManagement.selectedChildApiId !== null ? (
-                      <AiAssistantChat
-                        childId={childManagement.selectedChildApiId}
-                        childName={childManagement.selectedChildName}
-                      />
-                    ) : null}
-
                   </section>
                 </TabsContent>
 
@@ -577,22 +565,33 @@ export function OverallStatisticsPage({
                 </TabsContent>
 
                 <TabsContent className="statistics-panel" value="cumulative">
-                  <div className="cumulative-area-layout">
-                    <div className="cumulative-area-selector">
-                      <AreaNavigation
-                        activeArea={statisticsDashboard.activeArea}
-                        onAreaChange={handleAreaChange}
-                      />
-                    </div>
+                  <section className="overall-dashboard cumulative-dashboard" aria-labelledby="cumulative-title">
+                    <header className="dashboard-header cumulative-dashboard-header">
+                      <div className="dashboard-title-group">
+                        <Typography
+                          as="h1"
+                          className="dashboard-title"
+                          id="cumulative-title"
+                          variant="h1"
+                        >
+                          누적 데이터
+                        </Typography>
+                      </div>
+                      <div className="cumulative-dashboard-tabs cumulative-area-selector">
+                        <AreaNavigation
+                          activeArea={statisticsDashboard.activeArea}
+                          onAreaChange={handleAreaChange}
+                        />
+                      </div>
+                    </header>
 
                     <Suspense fallback={<StatisticsPanelFallback />}>
                       <AreaDetailCharts
                         areaId={statisticsDashboard.activeArea}
                         childId={childManagement.selectedChildApiId}
-                        onBack={handleCloseAreaDetail}
                       />
                     </Suspense>
-                  </div>
+                  </section>
                 </TabsContent>
               </>
             )}
@@ -606,6 +605,13 @@ export function OverallStatisticsPage({
             onClose={childManagement.childListProps.onCloseSerialModal}
             onSubmit={childManagement.childListProps.onSubmitSerial}
             values={childManagement.childListProps.serialFormValues}
+          />
+        ) : null}
+
+        {!childManagement.isChildListOpen && childManagement.selectedChildApiId !== null ? (
+          <AiAssistantChat
+            childId={childManagement.selectedChildApiId}
+            childName={childManagement.selectedChildName}
           />
         ) : null}
 
@@ -624,6 +630,28 @@ export function OverallStatisticsPage({
               aria-label="알림 닫기"
               className="statistics-toast__close"
               onClick={statisticsDashboard.dismissToast}
+              type="button"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
+        {childManagement.childListProps.toast ? (
+          <div
+            className="statistics-toast"
+            data-tone={childManagement.childListProps.toast.tone}
+            key={childManagement.childListProps.toast.id}
+            role={childManagement.childListProps.toast.tone === 'error' ? 'alert' : 'status'}
+          >
+            <div className="statistics-toast__body">
+              <strong>{childManagement.childListProps.toast.title}</strong>
+              <span>{childManagement.childListProps.toast.description}</span>
+            </div>
+            <button
+              aria-label="?뚮┝ ?リ린"
+              className="statistics-toast__close"
+              onClick={childManagement.childListProps.onDismissToast}
               type="button"
             >
               <X aria-hidden="true" />

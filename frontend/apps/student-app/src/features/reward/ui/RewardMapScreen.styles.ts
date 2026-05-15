@@ -18,6 +18,9 @@ export const styles = StyleSheet.create({
     position: 'relative',
     width: '100%',
   },
+  stageHidden: {
+    opacity: 0,
+  },
   backgroundImage: {
     bottom: 0,
     left: 0,
@@ -122,5 +125,32 @@ export const styles = StyleSheet.create({
   },
   feedbackTextHidden: {
     opacity: 0,
+  },
+  homeButton: {
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderColor: '#a33d2f',
+    borderRadius: 999,
+    borderWidth: 2,
+    bottom: 82,
+    height: 48,
+    justifyContent: 'center',
+    minWidth: 160,
+    paddingHorizontal: 24,
+    position: 'absolute',
+    right: 36,
+    zIndex: 10,
+  },
+  homeButtonPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.98 }],
+  },
+  homeButtonText: {
+    color: '#a33d2f',
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 24,
+    textAlign: 'center',
   },
 });

@@ -1,9 +1,10 @@
 import { Feather } from '@expo/vector-icons';
 import type { AudioSource } from 'expo-audio';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 
 import leftEarImage from '@/assets/images/ear_l.png';
@@ -13,6 +14,7 @@ import faceCheckMissingAudio from '@/assets/sounds/face-check/face-not-visible.m
 import faceCheckIntroAudio from '@/assets/sounds/face-check/intro.mp3';
 import faceCheckSuccessAudio from '@/assets/sounds/face-check/success.mp3';
 import { playAudioSourceWithCompletion } from '@/src/shared/audio';
+import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage/model/preloadMainPageAssets';
 
 import { styles } from './FaceRecognitionScreen.styles';
@@ -20,7 +22,9 @@ import {
   MediaPipeCameraPreview,
   type CameraPreviewRotationDegrees,
 } from './MediaPipeCameraPreview';
+import { reconcileActiveTrainingSession } from '../model/activeTrainingSessionGuard';
 import { preloadTrainingGameRouteAssets } from '../model/preloadTrainingGameAssets';
+import { useSessionFlowStore } from '../model/store';
 import { useFaceRecognitionGate } from '../model/useFaceRecognitionGate';
 
 const NEXT_ROUTE = '/main' as Href;
@@ -28,6 +32,7 @@ const GAME_ROUTE_PREFIX = '/games/';
 const DEFAULT_REMAINING_SECONDS = 4;
 const DEFAULT_STATUS_TEXT = '얼굴을 화면에 맞춰주세요.';
 const FACE_GUIDE_AUDIO_REPEAT_MS = 5200;
+const FACE_GUIDE_IMAGE_IDS = ['right-ear', 'left-ear', 'nose'] as const;
 
 type FaceGuideState = {
   centerX: number;
@@ -43,6 +48,10 @@ export function FaceRecognitionScreen() {
   const [cameraStatusText, setCameraStatusText] = useState(DEFAULT_STATUS_TEXT);
   const [isIntroAudioComplete, setIsIntroAudioComplete] = useState(false);
   const [isEnteringMainPage, setIsEnteringMainPage] = useState(false);
+  const [isCameraPreviewReady, setIsCameraPreviewReady] = useState(false);
+  const [loadedFaceGuideImageIds, setLoadedFaceGuideImageIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [previewRotationDegrees, setPreviewRotationDegrees] =
     useState<CameraPreviewRotationDegrees>(0);
   const [faceGuide, setFaceGuide] = useState<FaceGuideState>({
@@ -62,6 +71,27 @@ export function FaceRecognitionScreen() {
   const promptAudioCleanupRef = useRef<(() => void) | null>(null);
   const lastPromptAudioAtRef = useRef(0);
   const hasPlayedSuccessAudioRef = useRef(false);
+  const areFaceGuideImagesReady = FACE_GUIDE_IMAGE_IDS.every((imageId) =>
+    loadedFaceGuideImageIds.has(imageId),
+  );
+  const isFaceRecognitionViewReady = areFaceGuideImagesReady && isCameraPreviewReady;
+
+  const handleFaceGuideImageLoaded = useCallback((imageId: string) => {
+    setLoadedFaceGuideImageIds((currentImageIds) => {
+      if (currentImageIds.has(imageId)) {
+        return currentImageIds;
+      }
+
+      const nextImageIds = new Set(currentImageIds);
+      nextImageIds.add(imageId);
+
+      return nextImageIds;
+    });
+  }, []);
+
+  const handleCameraPreviewReady = useCallback(() => {
+    setIsCameraPreviewReady(true);
+  }, []);
 
   const stopPromptAudio = useCallback(() => {
     promptAudioCleanupRef.current?.();
@@ -87,6 +117,65 @@ export function FaceRecognitionScreen() {
     },
     [stopPrimaryAudio],
   );
+  const selectedChildId = useSessionFlowStore(state => state.ageSession?.childId ?? null);
+  const selectedTrainingAssignmentId = useSessionFlowStore(
+    state => state.ageSession?.trainingAssignmentId ?? null,
+  );
+  const trainingSessionId = useSessionFlowStore(state => state.trainingFlow?.trainingSessionId ?? null);
+  const trainingCompletedAt = useSessionFlowStore(state => state.trainingFlow?.completedAt ?? null);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const validateActiveSession = async () => {
+      if (nextRoute === NEXT_ROUTE) {
+        return;
+      }
+
+      if (!selectedChildId || !trainingSessionId || trainingCompletedAt) {
+        return;
+      }
+
+      try {
+        const result = await reconcileActiveTrainingSession({
+          childId: selectedChildId,
+          expectedTrainingAssignmentId: selectedTrainingAssignmentId,
+          expectedTrainingSessionId: trainingSessionId,
+        });
+
+        if (isCancelled) {
+          return;
+        }
+
+        if (result.status === 'missing') {
+          router.replace('/session');
+          return;
+        }
+
+        if (result.status === 'replaced') {
+          router.replace('/main');
+        }
+      } catch (error) {
+        console.warn('[student-app] failed to validate face-check training session', error);
+
+        if (!isCancelled) {
+          router.replace('/session');
+        }
+      }
+    };
+
+    void validateActiveSession();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [
+    nextRoute,
+    selectedChildId,
+    selectedTrainingAssignmentId,
+    trainingCompletedAt,
+    trainingSessionId,
+  ]);
 
   useEffect(() => {
     void preloadMainPageAssets();
@@ -156,13 +245,46 @@ export function FaceRecognitionScreen() {
       completeFaceRecognition();
     }
 
+    if (nextRoute !== NEXT_ROUTE && selectedChildId && trainingSessionId && !trainingCompletedAt) {
+      try {
+        const result = await reconcileActiveTrainingSession({
+          childId: selectedChildId,
+          expectedTrainingAssignmentId: selectedTrainingAssignmentId,
+          expectedTrainingSessionId: trainingSessionId,
+        });
+
+        if (result.status === 'missing') {
+          router.replace('/session');
+          return;
+        }
+
+        if (result.status === 'replaced') {
+          router.replace('/main');
+          return;
+        }
+      } catch (error) {
+        console.warn('[student-app] failed to validate face-check training session before navigation', error);
+        router.replace('/session');
+        return;
+      }
+    }
+
     if (nextRoute === NEXT_ROUTE) {
       await preloadMainPageAssets();
     } else {
       await preloadTrainingGameRouteAssets(String(nextRoute));
     }
     router.replace(nextRoute);
-  }, [completeFaceRecognition, isEnteringMainPage, isRecognized, nextRoute]);
+  }, [
+    completeFaceRecognition,
+    isEnteringMainPage,
+    isRecognized,
+    nextRoute,
+    selectedChildId,
+    selectedTrainingAssignmentId,
+    trainingCompletedAt,
+    trainingSessionId,
+  ]);
   const handleRotatePreview = useCallback(() => {
     setPreviewRotationDegrees((currentDegrees) => {
       switch (currentDegrees) {
@@ -236,6 +358,7 @@ export function FaceRecognitionScreen() {
           <MediaPipeCameraPreview
             isRecognized={isRecognized}
             onFaceGuideChange={setFaceGuide}
+            onPreviewReady={handleCameraPreviewReady}
             onRecognized={recognizeFace}
             onStatusTextChange={setCameraStatusText}
             previewRotationDegrees={previewRotationDegrees}
@@ -243,7 +366,10 @@ export function FaceRecognitionScreen() {
           />
         </View>
 
-        <View style={styles.overlay} pointerEvents="box-none">
+        <View
+          style={[styles.overlay, !isFaceRecognitionViewReady && styles.overlayHidden]}
+          pointerEvents={isFaceRecognitionViewReady ? 'box-none' : 'none'}
+        >
           <Pressable
             accessibilityLabel="카메라 화면 90도 회전"
             accessibilityRole="button"
@@ -291,22 +417,46 @@ export function FaceRecognitionScreen() {
             </View>
           </View>
 
-          <View style={[styles.faceGuide, guideLayout.guide as ViewStyle]}>
+          <View
+            style={[
+              styles.faceGuide,
+              guideLayout.guide as ViewStyle,
+              !isFaceRecognitionViewReady && styles.faceGuideHidden,
+            ]}
+          >
             <Image
               accessibilityIgnoresInvertColors
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              onError={() => handleFaceGuideImageLoaded('right-ear')}
+              onLoad={() => handleFaceGuideImageLoaded('right-ear')}
+              priority="high"
               source={rightEarImage}
               style={[styles.leftEar, guideLayout.leftEar]}
+              transition={0}
             />
             <Image
               accessibilityIgnoresInvertColors
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              onError={() => handleFaceGuideImageLoaded('left-ear')}
+              onLoad={() => handleFaceGuideImageLoaded('left-ear')}
+              priority="high"
               source={leftEarImage}
               style={[styles.rightEar, guideLayout.rightEar]}
+              transition={0}
             />
             <View style={[styles.faceCircle, guideLayout.circle]} />
             <Image
               accessibilityIgnoresInvertColors
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              onError={() => handleFaceGuideImageLoaded('nose')}
+              onLoad={() => handleFaceGuideImageLoaded('nose')}
+              priority="high"
               source={noseImage}
               style={[styles.trunkGuide, guideLayout.nose]}
+              transition={0}
             />
           </View>
 
@@ -323,6 +473,12 @@ export function FaceRecognitionScreen() {
           </View>
 
         </View>
+        {!isFaceRecognitionViewReady ? (
+          <>
+            <View style={styles.loadingBlocker} />
+            <AssetLoadingOverlay />
+          </>
+        ) : null}
 
         <Modal animationType="fade" transparent visible={isRecognized}>
           <View style={styles.modalBackdrop}>

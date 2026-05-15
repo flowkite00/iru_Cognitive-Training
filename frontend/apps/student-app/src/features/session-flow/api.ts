@@ -197,6 +197,7 @@ export async function getActiveTrainingSession(
   try {
     const data = await getAppJson<AppTrainingSessionStartResponse>(
       `/children/${childId}/training-sessions/active`,
+      { quietErrorCodes: ['NO_ACTIVE_TRAINING_ASSIGNMENT'] },
     );
     return toTrainingSessionStartResponse(data);
   } catch (error) {
@@ -355,13 +356,19 @@ async function postAppJson<T>(path: string, body: object): Promise<T> {
   return postJsonToUrl<T>(url, body);
 }
 
-async function getAppJson<T>(path: string): Promise<T> {
+type ApiRequestOptions = {
+  quietErrorCodes?: string[];
+};
+
+async function getAppJson<T>(path: string, options?: ApiRequestOptions): Promise<T> {
   const url = `${API_BASE_URL}/app${normalizeApiPath(path)}`;
-  return fetchJsonToUrl<T>(url);
+  return fetchJsonToUrl<T>(url, options);
 }
 
 async function postJsonToUrl<T>(url: string, body: object): Promise<T> {
   let response: Response;
+
+  logApiRequest('POST', url, body);
 
   try {
     response = await fetch(url, {
@@ -408,11 +415,15 @@ async function postJsonToUrl<T>(url: string, body: object): Promise<T> {
     );
   }
 
+  logApiResponse('POST', url, response.status);
+
   return payload.data;
 }
 
-async function fetchJsonToUrl<T>(url: string): Promise<T> {
+async function fetchJsonToUrl<T>(url: string, options?: ApiRequestOptions): Promise<T> {
   let response: Response;
+
+  logApiRequest('GET', url);
 
   try {
     response = await fetch(url, {
@@ -434,18 +445,20 @@ async function fetchJsonToUrl<T>(url: string): Promise<T> {
     const errorCode = payload && payload.success === false ? payload.error?.code ?? null : null;
     const errorMessage =
       payload && payload.success === false ? payload.error?.message || payload.error?.code : null;
-    console.error(
-      '[student-app api] request failed',
-      JSON.stringify(
-        {
-          responseBody: payload ?? responseText,
-          status: response.status,
-          url,
-        },
-        null,
-        2,
-      ),
-    );
+    if (!shouldSuppressApiErrorLog({ errorCode, options, url })) {
+      console.error(
+        '[student-app api] request failed',
+        JSON.stringify(
+          {
+            responseBody: payload ?? responseText,
+            status: response.status,
+            url,
+          },
+          null,
+          2,
+        ),
+      );
+    }
     throw new ApiRequestError(
       errorMessage || `API request failed: ${response.status}`,
       errorCode,
@@ -453,7 +466,59 @@ async function fetchJsonToUrl<T>(url: string): Promise<T> {
     );
   }
 
+  logApiResponse('GET', url, response.status);
+
   return payload.data;
+}
+
+function shouldSuppressApiErrorLog({
+  errorCode,
+  options,
+  url,
+}: {
+  errorCode: string | null;
+  options?: ApiRequestOptions;
+  url: string;
+}) {
+  if (errorCode && options?.quietErrorCodes?.includes(errorCode)) {
+    return true;
+  }
+
+  return (
+    errorCode === 'NO_ACTIVE_TRAINING_ASSIGNMENT' &&
+    url.includes('/children/') &&
+    url.includes('/training-sessions/active')
+  );
+}
+
+function logApiRequest(method: 'GET' | 'POST', url: string, requestBody?: object) {
+  console.warn(
+    '[student-app api] request',
+    JSON.stringify(
+      {
+        method,
+        requestBody,
+        url,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+function logApiResponse(method: 'GET' | 'POST', url: string, status: number) {
+  console.warn(
+    '[student-app api] response',
+    JSON.stringify(
+      {
+        method,
+        status,
+        url,
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 function parseApiResponse<T>(responseText: string): ApiResponse<T> | null {

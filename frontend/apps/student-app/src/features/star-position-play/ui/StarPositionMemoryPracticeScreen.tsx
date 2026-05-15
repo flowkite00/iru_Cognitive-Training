@@ -23,6 +23,7 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
+import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './StarPositionMemoryShared.styles';
@@ -70,6 +71,7 @@ export function StarPositionMemoryPracticeScreen() {
   >({});
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
   const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
 
@@ -127,6 +129,9 @@ export function StarPositionMemoryPracticeScreen() {
     stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
     feedbackAudioPlayerRef.current = null;
     router.replace(STAR_POSITION_GAME_ROUTE);
+  }, []);
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
   }, []);
 
   const restartPractice = useCallback(() => {
@@ -298,35 +303,74 @@ export function StarPositionMemoryPracticeScreen() {
     };
   }, [feedback?.audio, phase]);
 
+  if (shouldShowPlayBackground && !isPlayBackgroundReady) {
+    return (
+      <View style={styles.playBackgroundLoadingScreen}>
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
+          priority="high"
+          source={nightImage}
+          style={styles.preloadBackgroundImage}
+          transition={0}
+        />
+        <AssetLoadingOverlay />
+      </View>
+    );
+  }
+
   return (
-    <GameLayout
-      activeGameId="star-position"
-      areaId="memory"
-      immersivePlayArea={shouldShowPlayBackground}
-      isAttentionMonitoringActive={false}
-      isAreaComplete={false}
-      onPracticeExit={phase === 'complete' ? undefined : returnToGame}
-      practiceExitLabel={KOREAN_TEXT.goToGame}
-      questionTimer={undefined}
-      remainingQuestionCount={remainingCount}
-      showTimer={false}
-      skin="attention"
-      softenChrome
-      stageBackground={
-        shouldShowPlayBackground ? (
-          <Image
-            cachePolicy="memory-disk"
-            contentFit="cover"
-            priority="high"
-            source={nightImage}
-            style={styles.nightBackground}
-            transition={0}
-          />
-        ) : undefined
-      }
-      totalTimer={undefined}
+    <View
+      style={[
+        styles.screenBackground,
+        !shouldShowPlayBackground && styles.screenBackgroundPlain,
+      ]}
     >
-      <View style={styles.gameShell}>
+      {shouldShowPlayBackground ? (
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
+          pointerEvents="none"
+          priority="high"
+          source={nightImage}
+          style={styles.screenBackgroundImage}
+          transition={0}
+        />
+      ) : null}
+      <GameLayout
+        activeGameId="star-position"
+        areaId="memory"
+        immersivePlayArea={shouldShowPlayBackground}
+        isAttentionMonitoringActive={false}
+        isAreaComplete={false}
+        onPracticeExit={phase === 'complete' ? undefined : returnToGame}
+        practiceExitLabel={KOREAN_TEXT.goToGame}
+        questionTimer={undefined}
+        remainingQuestionCount={remainingCount}
+        showTimer={false}
+        skin="attention"
+        softenChrome
+        stageBackground={
+          shouldShowPlayBackground ? (
+            <Image
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              onError={handlePlayBackgroundReady}
+              onLoad={handlePlayBackgroundReady}
+              priority="high"
+              source={nightImage}
+              style={styles.nightBackground}
+              transition={0}
+            />
+          ) : undefined
+        }
+        totalTimer={undefined}
+      >
+        <View style={styles.gameShell}>
         <View style={styles.boardFrame}>
           {shouldShowPlayBackground ? (
             <>
@@ -450,7 +494,8 @@ export function StarPositionMemoryPracticeScreen() {
             </View>
           ) : null}
         </View>
-      </View>
-    </GameLayout>
+        </View>
+      </GameLayout>
+    </View>
   );
 }

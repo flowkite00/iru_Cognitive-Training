@@ -39,7 +39,7 @@ public class AiAssistantLlmClient {
             @Value("${ai.llm.enabled:false}") boolean enabled,
             @Value("${ai.llm.base-url:http://localhost:8000/v1}") String baseUrl,
             @Value("${ai.llm.api-key:}") String apiKey,
-            @Value("${ai.llm.model:Qwen/Qwen3-4B-AWQ}") String model,
+            @Value("${ai.llm.model:lru-qwen3-4b-lora}") String model,
             @Value("${ai.llm.timeout-seconds:8}") long timeoutSeconds,
             @Value("${ai.llm.temperature:0.2}") double temperature,
             @Value("${ai.llm.assistant.max-tokens:${ai.llm.max-tokens:512}}") int maxTokens

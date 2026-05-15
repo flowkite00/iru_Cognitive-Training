@@ -8,6 +8,7 @@ import vocabularyIntroCookiesImage from '@/assets/images/vocabulary-context/V1-0
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import { renderTextWithTargetWord } from './renderTextWithTargetWord';
 import { styles } from './VocabularyContextPlay.styles';
@@ -116,12 +117,13 @@ export function VocabularyContextPlay({
   }
 
   return (
-    <ImageBackground
-      imageStyle={styles.backgroundImage}
-      resizeMode="cover"
-      source={vocabularyContextBackgroundImage}
-      style={styles.container}
-    >
+    <ImageMountGate source={vocabularyContextBackgroundImage} style={styles.container}>
+      <ImageBackground
+        imageStyle={styles.backgroundImage}
+        resizeMode="cover"
+        source={vocabularyContextBackgroundImage}
+        style={styles.container}
+      >
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
           {currentQuestion.contextImage ? (
@@ -228,6 +230,7 @@ export function VocabularyContextPlay({
           </Pressable>
         </View>
       ) : null}
-    </ImageBackground>
+      </ImageBackground>
+    </ImageMountGate>
   );
 }

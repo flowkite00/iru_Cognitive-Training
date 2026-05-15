@@ -1,7 +1,6 @@
 import { Image } from 'expo-image';
 import { useCallback, useMemo, useState } from 'react';
 import {
-  ImageBackground,
   LayoutChangeEvent,
   Pressable,
   Text,
@@ -14,6 +13,7 @@ import rightArrowImage from '@/assets/images/right_arrow.png';
 import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { ImageMountGate } from '@/src/shared/ui';
 
 import { styles } from './SituationalSpeakingShared.styles';
 import type { SituationalSpeakingChoice } from '../model/types';
@@ -116,7 +116,6 @@ export function SituationalSpeakingPlay({
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>{INTRO_TEXT.area}</Text>
           <Text style={styles.title}>{INTRO_TEXT.title}</Text>
-          <Text style={styles.description}>{keepKoreanWordsTogether(INTRO_TEXT.description)}</Text>
 
           <SituationalIntroDemo />
 
@@ -165,18 +164,12 @@ export function SituationalSpeakingPlay({
   }
 
   return (
-    <View
+    <ImageMountGate
       collapsable={false}
       onLayout={handleGameLayout}
+      source={situationalSpeakingBackgroundImage}
       style={[styles.gameShell, responsiveStyles.gameShell]}
     >
-      <ImageBackground
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover"
-        source={situationalSpeakingBackgroundImage}
-        style={styles.backgroundLayer}
-      />
-
       <View style={[styles.board, responsiveStyles.board]}>
         <View style={[styles.dialogGrid, responsiveStyles.dialogGrid]}>
           <View style={[styles.dialogColumn, responsiveStyles.dialogColumn]}>
@@ -238,7 +231,7 @@ export function SituationalSpeakingPlay({
         </View>
 
       </View>
-    </View>
+    </ImageMountGate>
   );
 }
 

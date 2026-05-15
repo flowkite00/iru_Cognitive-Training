@@ -7,18 +7,21 @@ import leftArrowImage from '@/assets/images/left_arrow.png';
 import nightImage from '@/assets/images/night.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
 import starElephantImage from '@/assets/images/star-elephant.png';
+import { useImageLoadGate } from '@/src/shared/assets';
 import {
+  AssetLoadingOverlay,
   ONBOARDING_STAGE_HEIGHT,
   ONBOARDING_STAGE_WIDTH,
   ResponsiveStage,
 } from '@/src/shared/ui';
 
 import { styles } from './CompleteScreen.styles';
-import { uploadAttentionSession } from '../model/attentionUploadClient';
+import { flushPendingAttentionUploads } from '../model/attentionUploadQueue';
 import {
   clearLearningSessionSelection,
   clearSessionFlow,
-  getAttentionUploadPayload,
+  enqueueStoredAttentionUploadPayload,
+  useSessionFlowStore,
 } from '../model/store';
 
 const COMPLETE_TEXT = {
@@ -31,6 +34,7 @@ const COMPLETE_TEXT = {
   uploadRetryGuide: '네트워크를 확인한 뒤 다시 저장해 주세요.',
   uploadSaving: '결과를 저장하고 있어요.',
 } as const;
+const COMPLETE_IMAGE_IDS = ['background', 'elephant', 'left-arrow', 'right-arrow'] as const;
 
 const CONFETTI_COLORS = ['#f6bf4f', '#f29f8f', '#83b8d9', '#86c77a', '#d98abb'] as const;
 
@@ -70,6 +74,10 @@ function resetAnimation(animation: Animated.Value) {
 export function CompleteScreen() {
   const uploadStartedRef = useRef(false);
   const [attentionUploadState, setAttentionUploadState] = useState<'failed' | 'idle' | 'uploading'>('idle');
+  const { areImagesReady, markImageLoaded } = useImageLoadGate(COMPLETE_IMAGE_IDS);
+  const hasAttentionUploadsToRetry = useSessionFlowStore(state =>
+    state.attentionUploadPayload != null || state.pendingAttentionUploads.length > 0,
+  );
   const [shouldAnimate, setShouldAnimate] = useState(false);
   const confettiAnimations = useMemo(
     () => CONFETTI_PIECES.map(() => new Animated.Value(0)),
@@ -86,9 +94,7 @@ export function CompleteScreen() {
   const loopsRef = useRef<Animated.CompositeAnimation[]>([]);
 
   const submitAttentionUpload = useCallback(async () => {
-    const payload = getAttentionUploadPayload();
-
-    if (payload == null) {
+    if (!hasAttentionUploadsToRetry) {
       setAttentionUploadState('idle');
       return;
     }
@@ -96,21 +102,22 @@ export function CompleteScreen() {
     setAttentionUploadState('uploading');
 
     try {
-      const result = await uploadAttentionSession(payload);
-      setAttentionUploadState(result.ok ? 'idle' : 'failed');
+      enqueueStoredAttentionUploadPayload(null);
+      const queueResult = await flushPendingAttentionUploads({ force: true });
+      setAttentionUploadState(queueResult.failed > 0 ? 'failed' : 'idle');
     } catch {
       setAttentionUploadState('failed');
     }
-  }, []);
+  }, [hasAttentionUploadsToRetry]);
 
   useEffect(() => {
-    if (uploadStartedRef.current) {
+    if (!hasAttentionUploadsToRetry || uploadStartedRef.current) {
       return;
     }
 
     uploadStartedRef.current = true;
     void submitAttentionUpload();
-  }, [submitAttentionUpload]);
+  }, [hasAttentionUploadsToRetry, submitAttentionUpload]);
 
   useEffect(() => {
     let isMounted = true;
@@ -192,11 +199,13 @@ export function CompleteScreen() {
   }, [burstAnimations, confettiAnimations, shouldAnimate, sparkleAnimations]);
 
   const handleRestartPress = () => {
+    enqueueStoredAttentionUploadPayload(null);
     clearSessionFlow();
-    router.replace('/');
+    router.replace('/age');
   };
 
   const handleSessionSelectPress = () => {
+    enqueueStoredAttentionUploadPayload(null);
     clearLearningSessionSelection();
     router.replace('/reward');
   };
@@ -205,13 +214,15 @@ export function CompleteScreen() {
     <View style={styles.screen}>
       <Image
         contentFit="cover"
+        onError={() => markImageLoaded('background')}
+        onLoad={() => markImageLoaded('background')}
         pointerEvents="none"
         source={nightImage}
         style={styles.screenBackgroundImage}
       />
       <ResponsiveStage
         height={ONBOARDING_STAGE_HEIGHT}
-        stageStyle={styles.stage}
+        stageStyle={[styles.stage, !areImagesReady && styles.stageHidden]}
         width={ONBOARDING_STAGE_WIDTH}
       >
         <View style={styles.copyGroup}>
@@ -220,7 +231,13 @@ export function CompleteScreen() {
         </View>
 
         <View style={styles.scene}>
-          <Image contentFit="contain" source={starElephantImage} style={styles.elephantImage} />
+          <Image
+            contentFit="contain"
+            onError={() => markImageLoaded('elephant')}
+            onLoad={() => markImageLoaded('elephant')}
+            source={starElephantImage}
+            style={styles.elephantImage}
+          />
         </View>
 
         {shouldAnimate ? (
@@ -413,6 +430,8 @@ export function CompleteScreen() {
             >
               <Image
                 contentFit="contain"
+                onError={() => markImageLoaded('left-arrow')}
+                onLoad={() => markImageLoaded('left-arrow')}
                 source={leftArrowImage}
                 style={styles.arrowButtonImage}
               />
@@ -426,6 +445,8 @@ export function CompleteScreen() {
             >
               <Image
                 contentFit="contain"
+                onError={() => markImageLoaded('right-arrow')}
+                onLoad={() => markImageLoaded('right-arrow')}
                 source={rightArrowImage}
                 style={styles.arrowButtonImage}
               />
@@ -434,6 +455,7 @@ export function CompleteScreen() {
           </View>
         </View>
       </ResponsiveStage>
+      {!areImagesReady ? <AssetLoadingOverlay /> : null}
     </View>
   );
 }

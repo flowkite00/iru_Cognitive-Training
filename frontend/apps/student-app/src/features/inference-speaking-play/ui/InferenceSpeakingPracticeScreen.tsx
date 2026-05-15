@@ -10,7 +10,6 @@ import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ImageBackground,
   Pressable,
   Text,
   View,
@@ -317,6 +316,7 @@ export function InferenceSpeakingPracticeScreen() {
     <GameLayout
       activeGameId="inference-speaking"
       areaId="language"
+      immersivePlayArea={shouldShowPlayBackground}
       isAttentionMonitoringActive={false}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
       practiceExitLabel={KOREAN_TEXT.goToGame}
@@ -324,18 +324,22 @@ export function InferenceSpeakingPracticeScreen() {
       remainingQuestionCount={remainingCount}
       showTimer={false}
       softenChrome
+      stageBackground={
+        shouldShowPlayBackground ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            contentPosition="left center"
+            priority="high"
+            source={inferenceSpeakingBackgroundImage}
+            style={styles.backgroundImage}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       <View style={styles.container}>
-        {shouldShowPlayBackground ? (
-          <ImageBackground
-            imageStyle={styles.backgroundImage}
-            resizeMode="cover"
-            source={inferenceSpeakingBackgroundImage}
-            style={styles.backgroundLayer}
-          />
-        ) : null}
-
         {(phase === 'question' || phase === 'feedback') ? (
           <View style={styles.questionContent}>
             <View style={styles.contentColumn}>

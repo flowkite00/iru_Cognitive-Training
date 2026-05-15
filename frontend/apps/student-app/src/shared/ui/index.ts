@@ -1,4 +1,5 @@
 export { AssetLoadingOverlay } from './AssetLoadingOverlay';
+export { ImageMountGate } from './ImageMountGate';
 export {
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,

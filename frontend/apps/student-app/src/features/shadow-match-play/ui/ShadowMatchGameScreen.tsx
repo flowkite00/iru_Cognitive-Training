@@ -1,12 +1,16 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback } from 'react';
 
+import backgroundImage from '@/assets/images/background2.png';
+import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { ShadowMatchPlay } from './ShadowMatchPlay';
+import { styles } from './ShadowMatchShared.styles';
 import { useShadowMatchPlay } from '../model/useShadowMatchPlay';
 
 const SHADOW_MATCH_PRACTICE_ROUTE = '/games/attention/shadow-match-practice' as Href;
@@ -27,7 +31,12 @@ function ShadowMatchGameContent() {
 
   if (shadowMatchState.phase === 'intro') {
     return (
-      <GameIntroLayout activeGameId="shadow-match" areaId="attention">
+      <GameIntroLayout
+        activeGameId="shadow-match"
+        areaId="attention"
+        backgroundImage={backgroundImage}
+        frameless
+      >
         <ShadowMatchPlay {...shadowMatchState} startPractice={startPractice} />
       </GameIntroLayout>
     );
@@ -38,6 +47,7 @@ function ShadowMatchGameContent() {
       activeGameId="shadow-match"
       areaId="attention"
       guideTextOverride={shadowMatchState.currentLevel.guideText}
+      immersivePlayArea
       isAttentionMonitoringActive={!shadowMatchState.isPaused && shadowMatchState.phase !== 'done'}
       isAreaComplete={shadowMatchState.phase === 'done'}
       isPauseBackdropActive={shadowMatchState.isPaused}
@@ -52,6 +62,16 @@ function ShadowMatchGameContent() {
       }
       showTimer={false}
       softenChrome
+      stageBackground={
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          priority="high"
+          source={shadowMatchBackgroundImage}
+          style={styles.backgroundImage}
+          transition={0}
+        />
+      }
       totalTimer={shadowMatchState.layoutTimer.total}
     >
       <ShadowMatchPlay {...shadowMatchState} startPractice={startPractice} />

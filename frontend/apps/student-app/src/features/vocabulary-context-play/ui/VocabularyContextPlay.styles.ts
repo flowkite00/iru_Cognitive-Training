@@ -9,7 +9,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 18,
-    transform: [{ translateY: -36 }],
+    transform: [{ translateY: 12 }],
     width: '100%',
   },
   description: {
@@ -31,9 +31,9 @@ export const styles = StyleSheet.create({
   },
   introAssetBlock: {
     alignItems: 'center',
-    borderColor: '#242424',
+    borderColor: '#d9c27a',
     borderRadius: 24,
-    borderWidth: 3,
+    borderWidth: 2,
     height: 310,
     justifyContent: 'center',
     overflow: 'hidden',

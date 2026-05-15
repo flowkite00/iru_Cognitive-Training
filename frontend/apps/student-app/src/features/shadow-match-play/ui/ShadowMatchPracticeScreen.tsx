@@ -9,7 +9,7 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ImageBackground, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
+import { Pressable, Text, View, type ImageSourcePropType } from 'react-native';
 
 import optionWaterdropImage from '@/assets/images/shadow/level1/option_A_waterdrop.png';
 import optionHeartImage from '@/assets/images/shadow/level1/option_B_heart.png';
@@ -43,6 +43,7 @@ import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './ShadowMatchShared.styles';
 import {
+  toShadowMatchIntroPracticeDifficultyLevel,
   toShadowMatchDifficultyLevel,
   type ShadowMatchDifficultyLevel,
 } from '../model/difficulty';
@@ -155,7 +156,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function ShadowMatchPracticeScreen() {
-  const backendDifficultyLevel = useMemo(() => readAssignedShadowDifficultyLevel(), []);
+  const practiceDifficultyLevel = useMemo(
+    () => toShadowMatchIntroPracticeDifficultyLevel(readAssignedShadowDifficultyLevel()),
+    [],
+  );
   const [phase, setPhase] = useState<PracticePhase>('question');
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
   const [isInstructionComplete, setIsInstructionComplete] = useState(false);
@@ -174,7 +178,7 @@ export function ShadowMatchPracticeScreen() {
     }, []),
   );
 
-  const practiceLevel = PRACTICE_LEVELS[backendDifficultyLevel];
+  const practiceLevel = PRACTICE_LEVELS[practiceDifficultyLevel];
   const answerOption = useMemo(
     () => practiceLevel.options.find((option) => option.isAnswer) ?? practiceLevel.options[0],
     [practiceLevel],
@@ -319,6 +323,7 @@ export function ShadowMatchPracticeScreen() {
       activeGameId="shadow-match"
       areaId="attention"
       guideTextOverride={practiceLevel.guideText}
+      immersivePlayArea={phase !== 'complete'}
       isAttentionMonitoringActive={false}
       isAreaComplete={false}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
@@ -327,17 +332,22 @@ export function ShadowMatchPracticeScreen() {
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
       softenChrome
+      stageBackground={
+        phase !== 'complete' ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            priority="high"
+            source={shadowMatchBackgroundImage}
+            style={styles.backgroundImage}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
         <View style={styles.container}>
-          <ImageBackground
-            imageStyle={styles.backgroundImage}
-            resizeMode="cover"
-            source={shadowMatchBackgroundImage}
-            style={styles.backgroundLayer}
-          />
-
           <View style={styles.content}>
             <View style={styles.leftPanel}>
               <View style={styles.practiceTitleSpacer} />

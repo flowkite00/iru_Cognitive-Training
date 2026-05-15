@@ -1,7 +1,7 @@
 import { faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useState } from 'react';
-import type { CSSProperties, HTMLAttributes } from 'react';
+import type { CSSProperties, HTMLAttributes, MouseEvent } from 'react';
 
 import { Button } from './button';
 import { Typography } from './typography';
@@ -30,6 +30,11 @@ export type CalendarMark = {
 type CalendarProps = Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & {
   markedDates?: CalendarMark[];
   month: Date;
+  onDayContextMenu?: (
+    date: Date,
+    mark: CalendarMark | undefined,
+    event: MouseEvent<HTMLButtonElement>,
+  ) => void;
   onMonthChange: (month: Date) => void;
   onSelect?: (date: Date) => void;
   selected?: Date;
@@ -79,6 +84,7 @@ export function Calendar({
   className,
   markedDates = [],
   month,
+  onDayContextMenu,
   onMonthChange,
   onSelect,
   selected,
@@ -161,6 +167,9 @@ export function Calendar({
                 }
               }}
               onClick={() => selectDay(day)}
+              onContextMenu={(event) => {
+                onDayContextMenu?.(day, markedDate, event);
+              }}
               type="button"
             >
               <span className="ui-calendar__day-number">{day.getDate()}</span>

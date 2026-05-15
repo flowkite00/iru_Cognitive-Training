@@ -54,17 +54,25 @@ export const styles = StyleSheet.create({
     fontSize: 25,
     fontWeight: '900',
     lineHeight: 32,
-    marginBottom: 6,
+    marginBottom: 8,
     textAlign: 'center',
   },
   introContainer: {
     alignItems: 'center',
+    alignSelf: 'center',
     flex: 1,
     justifyContent: 'center',
     maxWidth: 920,
     paddingHorizontal: 18,
     paddingVertical: 10,
     width: '100%',
+  },
+  introMountGate: {
+    flex: 1,
+    width: '100%',
+  },
+  introContainerHidden: {
+    opacity: 0,
   },
   introDescription: {
     color: '#4d4d4d',
@@ -231,11 +239,11 @@ export const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   introTitle: {
-    color: '#1d1d1b',
-    fontSize: 42,
+    color: '#242424',
+    fontSize: 55,
     fontWeight: '900',
     lineHeight: 52,
-    marginBottom: 18,
+    marginBottom: 64,
     textAlign: 'center',
   },
   debugDifficultyButton: {
@@ -322,6 +330,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 18,
     paddingVertical: 10,
+    position: 'relative',
   },
   snackImage: {
     height: 560,

@@ -1,7 +1,6 @@
 ﻿import { Image } from 'expo-image';
 import { useCallback } from 'react';
 import {
-  ImageBackground,
   Pressable,
   Text,
   View,
@@ -84,13 +83,6 @@ export function PuzzleMatchPlay({
 
   return (
     <View style={styles.playContainer}>
-      <ImageBackground
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover"
-        source={puzzleMatchBackgroundImage}
-        style={styles.backgroundLayer}
-      />
-
       <View style={styles.content}>
         <PuzzleMatchBoardSection
           boardImage={currentProblem.boardImage}

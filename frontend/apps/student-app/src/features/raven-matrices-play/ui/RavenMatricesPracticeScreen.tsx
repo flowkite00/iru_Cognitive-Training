@@ -1,9 +1,11 @@
 import type { AudioPlayer, AudioSource } from 'expo-audio';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import ravenMatricesBackgroundImage from '@/assets/images/raven/raven-matrices-background.png';
 import ravenBoardImage from '@/assets/images/raven/raven_lv3_q20_board.png';
 import ravenOption1Image from '@/assets/images/raven/raven_lv3_q20_option_1.png';
 import ravenOption2Image from '@/assets/images/raven/raven_lv3_q20_option_2.png';
@@ -201,6 +203,7 @@ export function RavenMatricesPracticeScreen() {
     <GameLayout
       activeGameId="raven-matrices"
       areaId="problem-solving"
+      immersivePlayArea={phase !== 'complete'}
       isAttentionMonitoringActive={false}
       isAreaComplete={false}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
@@ -209,6 +212,18 @@ export function RavenMatricesPracticeScreen() {
       remainingQuestionCount={phase === 'complete' ? 0 : 1}
       showTimer={false}
       softenChrome
+      stageBackground={
+        phase !== 'complete' ? (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            priority="high"
+            source={ravenMatricesBackgroundImage}
+            style={styles.backgroundImage}
+            transition={0}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (

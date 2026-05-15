@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import backgroundImage from '@/assets/images/background2.png';
@@ -14,11 +14,13 @@ import {
 } from '@/src/features/session-flow/api';
 import { preloadAssignedTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
 import {
-  getAgeSession,
-  getTrainingFlowState,
+  clearSessionFlow,
   saveLearningSessionSelection,
+  useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
+import { useImageLoadGate } from '@/src/shared/assets';
 import {
+  AssetLoadingOverlay,
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,
   ResponsiveStage,
@@ -35,6 +37,7 @@ import {
 
 const NEXT_ROUTE = '/face-check' as Href;
 const COMPLETE_ROUTE = '/complete' as Href;
+const HOME_BUTTON_TEXT = '처음으로';
 const SCREEN_TEXT = {
   completeButton: '오늘의 수업 끝!',
   completeTitle: '15개를 다 모았어요!',
@@ -53,14 +56,33 @@ export function RewardMapScreen() {
   ));
   const [highlightedStampId, setHighlightedStampId] = useState<number | null>(null);
   const [isStartingTraining, setIsStartingTraining] = useState(false);
+  const [isGrantingRewardStamp, setIsGrantingRewardStamp] = useState(false);
+  const [hasGrantedRewardStamp, setHasGrantedRewardStamp] = useState(!isStampMode);
+  const [rewardRetryRevision, setRewardRetryRevision] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const ageSession = useSessionFlowStore(state => state.ageSession);
+  const trainingFlow = useSessionFlowStore(state => state.trainingFlow);
+  const requiredImageIds = useMemo(
+    () => [
+      'background',
+      'stand',
+      'map-base',
+      'main-map',
+      'map-left',
+      'map-right',
+      ...(stampCount > 0 ? ['stamp'] : []),
+      ...(stampCount >= MAX_REWARD_STAMP_COUNT ? ['stamp-complete'] : []),
+    ],
+    [stampCount],
+  );
+  const { areImagesReady, markImageLoaded } = useImageLoadGate(requiredImageIds);
 
   useEffect(() => {
     if (isStampMode) {
       return undefined;
     }
 
-    const childId = getAgeSession()?.childId;
+    const childId = ageSession?.childId;
 
     if (childId == null || !Number.isFinite(childId)) {
       return undefined;
@@ -83,17 +105,15 @@ export function RewardMapScreen() {
     return () => {
       isCancelled = true;
     };
-  }, [isStampMode]);
+  }, [ageSession?.childId, isStampMode]);
 
   useEffect(() => {
     if (!isStampMode || hasHandledStampRewardRef.current) {
       return undefined;
     }
 
-    hasHandledStampRewardRef.current = true;
-
-    const trainingSessionId = getTrainingFlowState()?.trainingSessionId;
-    const childId = getAgeSession()?.childId;
+    const trainingSessionId = trainingFlow?.trainingSessionId;
+    const childId = ageSession?.childId;
 
     if (
       trainingSessionId == null ||
@@ -104,9 +124,17 @@ export function RewardMapScreen() {
       return undefined;
     }
 
+    hasHandledStampRewardRef.current = true;
+
     let isCancelled = false;
     let stampTimer: ReturnType<typeof setTimeout> | null = null;
     let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+
+    void Promise.resolve().then(() => {
+      if (!isCancelled) {
+        setIsGrantingRewardStamp(true);
+      }
+    });
 
     rewardTrainingSession({ childId, trainingSessionId })
       .then((reward) => {
@@ -114,6 +142,7 @@ export function RewardMapScreen() {
           return;
         }
 
+        setHasGrantedRewardStamp(true);
         setStampCount(saveRewardStampCount(reward.stampCountBefore));
 
         if (!reward.earnedThisSession || reward.stampCountAfter <= reward.stampCountBefore) {
@@ -132,6 +161,16 @@ export function RewardMapScreen() {
       })
       .catch((error) => {
         console.warn('[student-app] failed to grant reward stamp', error);
+
+        if (!isCancelled) {
+          hasHandledStampRewardRef.current = false;
+          setErrorMessage('보상을 저장하지 못했어요. 다시 시도해 주세요.');
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setIsGrantingRewardStamp(false);
+        }
       });
 
     return () => {
@@ -143,7 +182,7 @@ export function RewardMapScreen() {
         clearTimeout(highlightTimer);
       }
     };
-  }, [isStampMode]);
+  }, [ageSession?.childId, isStampMode, rewardRetryRevision, trainingFlow?.trainingSessionId]);
 
   const isComplete = stampCount >= MAX_REWARD_STAMP_COUNT;
   const title = isComplete && isStampMode
@@ -159,6 +198,18 @@ export function RewardMapScreen() {
 
   const handleStartPress = async () => {
     if (isStampMode) {
+      if (isGrantingRewardStamp) {
+        return;
+      }
+
+      if (!hasGrantedRewardStamp) {
+        setErrorMessage(null);
+        setHasGrantedRewardStamp(false);
+        setIsGrantingRewardStamp(true);
+        setRewardRetryRevision((revision) => revision + 1);
+        return;
+      }
+
       router.replace(COMPLETE_ROUTE);
       return;
     }
@@ -167,14 +218,13 @@ export function RewardMapScreen() {
       return;
     }
 
-    const existingTrainingFlow = getTrainingFlowState();
+    const existingTrainingFlow = trainingFlow;
 
     if (existingTrainingFlow && !existingTrainingFlow.completedAt) {
+      await preloadAssignedTrainingGameAssets(existingTrainingFlow.games);
       router.replace(NEXT_ROUTE);
       return;
     }
-
-    const ageSession = getAgeSession();
 
     if (!ageSession?.childId || !ageSession.trainingAssignmentId) {
       setErrorMessage('훈련 정보를 다시 확인해 주세요.');
@@ -185,12 +235,16 @@ export function RewardMapScreen() {
     setIsStartingTraining(true);
     try {
       const activeSession = await getActiveTrainingSession(ageSession.childId);
-      const backendSession = activeSession ?? await createAssignedTrainingSession({
+      const matchingActiveSession =
+        activeSession?.trainingAssignmentId === ageSession.trainingAssignmentId
+          ? activeSession
+          : null;
+      const backendSession = matchingActiveSession ?? await createAssignedTrainingSession({
         childId: ageSession.childId,
         trainingAssignmentId: ageSession.trainingAssignmentId,
       });
       saveLearningSessionSelection('A', backendSession);
-      void preloadAssignedTrainingGameAssets(backendSession.games);
+      await preloadAssignedTrainingGameAssets(backendSession.games);
       router.replace(NEXT_ROUTE);
     } catch (error) {
       console.warn('[student-app] failed to create training session', error);
@@ -200,15 +254,24 @@ export function RewardMapScreen() {
     }
   };
 
+  const handleHomePress = () => {
+    clearSessionFlow();
+    router.replace('/');
+  };
+
+  const isStartButtonDisabled = isStartingTraining || (isStampMode && isGrantingRewardStamp);
+
   return (
     <View style={styles.screen}>
       <ResponsiveStage
         height={GAME_STAGE_HEIGHT}
-        stageStyle={styles.stage}
+        stageStyle={[styles.stage, !areImagesReady && styles.stageHidden]}
         width={GAME_STAGE_WIDTH}
       >
         <Image
           contentFit="cover"
+          onError={() => markImageLoaded('background')}
+          onLoad={() => markImageLoaded('background')}
           pointerEvents="none"
           source={backgroundImage}
           style={styles.backgroundImage}
@@ -227,12 +290,15 @@ export function RewardMapScreen() {
         <View style={styles.mapArea}>
           <TreasureMap
             highlightedStampId={highlightedStampId}
+            onImageLoaded={markImageLoaded}
             stampCount={stampCount}
           />
         </View>
 
         <Image
           contentFit="contain"
+          onError={() => markImageLoaded('stand')}
+          onLoad={() => markImageLoaded('stand')}
           pointerEvents="none"
           source={standImage}
           style={styles.characterImage}
@@ -241,23 +307,37 @@ export function RewardMapScreen() {
         <Pressable
           accessibilityLabel={buttonText}
           accessibilityRole="button"
-          accessibilityState={{ disabled: isStartingTraining }}
-          disabled={isStartingTraining}
+          accessibilityState={{ disabled: isStartButtonDisabled }}
+          disabled={isStartButtonDisabled}
           onPress={handleStartPress}
           style={({ pressed }) => [
             styles.startButton,
-            isStartingTraining && styles.startButtonDisabled,
-            pressed && !isStartingTraining && styles.startButtonPressed,
+            isStartButtonDisabled && styles.startButtonDisabled,
+            pressed && !isStartButtonDisabled && styles.startButtonPressed,
           ]}
         >
           <Text style={styles.startButtonText}>
-            {isStartingTraining ? '준비 중...' : buttonText}
+            {isStartButtonDisabled ? '준비 중...' : buttonText}
           </Text>
         </Pressable>
         <Text style={[styles.feedbackText, !errorMessage && styles.feedbackTextHidden]}>
           {errorMessage ?? ' '}
         </Text>
+        {errorMessage ? (
+          <Pressable
+            accessibilityLabel={HOME_BUTTON_TEXT}
+            accessibilityRole="button"
+            onPress={handleHomePress}
+            style={({ pressed }) => [
+              styles.homeButton,
+              pressed && styles.homeButtonPressed,
+            ]}
+          >
+            <Text style={styles.homeButtonText}>{HOME_BUTTON_TEXT}</Text>
+          </Pressable>
+        ) : null}
       </ResponsiveStage>
+      {!areImagesReady ? <AssetLoadingOverlay /> : null}
     </View>
   );
 }

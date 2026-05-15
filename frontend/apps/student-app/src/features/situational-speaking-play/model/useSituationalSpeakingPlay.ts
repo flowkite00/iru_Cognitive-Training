@@ -102,7 +102,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const completeRoundRef = useRef<(choice?: SituationalSpeakingChoice) => void>(() => undefined);
   const finishSessionDueToTimeRef = useRef<() => void>(() => undefined);
-  const preloadedRef = useRef(false);
+  const preloadPromiseRef = useRef<Promise<void> | null>(null);
   const isQuestionReadyRef = useRef(false);
   const sessionEndedRef = useRef(false);
   const isPausedRef = useRef(false);
@@ -128,20 +128,26 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     isPausedRef.current = isPaused;
   }, [isPaused]);
 
-  const preloadProblemAssets = useCallback(async () => {
-    if (preloadedRef.current) {
-      return;
+  const preloadProblemAssets = useCallback(() => {
+    if (preloadPromiseRef.current) {
+      return preloadPromiseRef.current;
     }
 
-    await Promise.race([
+    preloadPromiseRef.current = Promise.race([
       preloadSituationalImages(sessionProblems),
       new Promise<void>((resolve) => {
         setTimeout(resolve, SITUATIONAL_ASSET_PREFETCH_TIMEOUT_MS);
       }),
-    ]);
+    ]).then(() => undefined);
 
-    preloadedRef.current = true;
+    return preloadPromiseRef.current;
   }, [sessionProblems]);
+
+  // 인트로 화면 진입과 동시에 백그라운드 preload 시작
+  // → 시작하기 클릭 시 이미 완료되어 있어 즉시 게임 시작
+  useEffect(() => {
+    void preloadProblemAssets();
+  }, [preloadProblemAssets]);
 
   const updateQuestionReady = useCallback((nextValue: boolean) => {
     isQuestionReadyRef.current = nextValue;

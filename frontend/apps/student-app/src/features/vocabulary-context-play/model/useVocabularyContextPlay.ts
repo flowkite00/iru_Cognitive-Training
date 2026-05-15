@@ -1,6 +1,7 @@
-import { type AudioPlayer } from 'expo-audio';
+import { type AudioPlayer, type AudioSource } from 'expo-audio';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import vocabularyContextQuestionGuideAudio from '@/assets/sounds/vocabulary-context/question-guide.mp3';
 import {
   getPayloadLevels,
   optionalNumber,
@@ -51,6 +52,8 @@ const STT_PERMISSION_TEXT = '마이크 권한이 필요해요.';
 const STT_UNAVAILABLE_TEXT = '이 기기에서 음성 인식을 사용할 수 없어요.';
 const STT_ERROR_TEXT = '음성 인식을 실패했어요.';
 
+const VOCABULARY_CONTEXT_QUESTION_GUIDE_AUDIO: AudioSource = vocabularyContextQuestionGuideAudio;
+const QUESTION_GUIDE_AUDIO_FALLBACK_MS = 8000;
 const QUESTION_AUDIO_FALLBACK_MS = 12000;
 
 type VocabularySession = {
@@ -114,7 +117,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
   const isQuestionReady =
     phase !== 'question' ||
-    !currentQuestion?.audioUrl ||
+    !currentQuestion ||
     completedAudioQuestionId === currentQuestion.id;
 
   useEffect(() => {
@@ -219,17 +222,15 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       return;
     }
 
-    const nextQuestion = session.questions[nextIndex];
-    const now = Date.now();
     setSelectedOptionId(null);
     setIsPaused(false);
     setAnswerSecondsLeft(session.answerSeconds);
     setCompletedAudioQuestionId(null);
     sttCompletionTargetRef.current = null;
-    questionStartedAtRef.current = nextQuestion?.audioUrl ? null : now;
+    questionStartedAtRef.current = null;
     setCurrentIndex(nextIndex);
     setPhase('question');
-  }, [currentIndex, session.answerSeconds, session.questions, totalCount]);
+  }, [currentIndex, session.answerSeconds, totalCount]);
 
   const startGame = () => {
     clearTimer();
@@ -249,10 +250,8 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     setSttTranscript(EMPTY_STT_TRANSCRIPT);
     setSttStatusText(STT_LISTENING_TEXT);
     isFinishingSttRef.current = false;
-    const firstQuestion = session.questions[0];
-    const startedAt = Date.now();
-    gameStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
-    questionStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
+    gameStartedAtRef.current = null;
+    questionStartedAtRef.current = null;
     pauseStartedAtRef.current = null;
     setPhase('question');
   };
@@ -368,20 +367,65 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       return stopQuestionAudio;
     }
 
-    if (!currentQuestion.audioUrl || completedAudioQuestionId === currentQuestion.id) {
+    if (completedAudioQuestionId === currentQuestion.id) {
       return stopQuestionAudio;
     }
 
-    const { cleanup, player } = playAudioSourceWithCompletion(currentQuestion.audioUrl, {
-      fallbackMs: QUESTION_AUDIO_FALLBACK_MS,
-      onComplete: markQuestionReady,
-      updateInterval: 100,
-      warnLabel: 'vocabulary context question audio',
-    });
-    questionAudioCleanupRef.current = cleanup;
-    questionAudioPlayerRef.current = player;
+    let isCancelled = false;
+    let nextAudioTimeout: ReturnType<typeof setTimeout> | null = null;
+    const audioSources: AudioSource[] = [VOCABULARY_CONTEXT_QUESTION_GUIDE_AUDIO];
+    if (currentQuestion.audioUrl) {
+      audioSources.push(currentQuestion.audioUrl);
+    }
 
-    return stopQuestionAudio;
+    const playAudioAt = (sourceIndex: number) => {
+      if (isCancelled) {
+        return;
+      }
+
+      const audioSource = audioSources[sourceIndex];
+      if (audioSource === undefined) {
+        markQuestionReady();
+        return;
+      }
+
+      const isBackendAudio = typeof audioSource === 'string';
+      const { cleanup, player } = playAudioSourceWithCompletion(audioSource, {
+        downloadFirst: isBackendAudio,
+        fallbackMs: isBackendAudio ? QUESTION_AUDIO_FALLBACK_MS : QUESTION_GUIDE_AUDIO_FALLBACK_MS,
+        onComplete: () => {
+          if (isCancelled) {
+            return;
+          }
+
+          if (sourceIndex + 1 >= audioSources.length) {
+            markQuestionReady();
+            return;
+          }
+
+          nextAudioTimeout = setTimeout(() => {
+            nextAudioTimeout = null;
+            playAudioAt(sourceIndex + 1);
+          }, 0);
+        },
+        updateInterval: 100,
+        warnLabel: isBackendAudio
+          ? 'vocabulary context backend question audio'
+          : 'vocabulary context guide audio',
+      });
+      questionAudioCleanupRef.current = cleanup;
+      questionAudioPlayerRef.current = player;
+    };
+
+    playAudioAt(0);
+
+    return () => {
+      isCancelled = true;
+      if (nextAudioTimeout) {
+        clearTimeout(nextAudioTimeout);
+      }
+      stopQuestionAudio();
+    };
   }, [
     completedAudioQuestionId,
     currentIndex,

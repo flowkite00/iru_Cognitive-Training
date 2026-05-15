@@ -23,6 +23,13 @@ export function MainBgmController() {
   const shouldPlayBgm = pathname === '/main';
 
   useEffect(() => {
+    console.warn('[student-app bgm] route changed', {
+      pathname,
+      shouldPlayBgm,
+    });
+  }, [pathname, shouldPlayBgm]);
+
+  useEffect(() => {
     void setAudioModeAsync({
       interruptionMode: 'mixWithOthers',
       playsInSilentMode: true,
