@@ -537,14 +537,16 @@
 
 .wrong-game-card {
   align-content: start;
-  grid-template-rows: auto auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: clamp(38rem, 78vh, 54rem);
 }
 
 .wrong-game-scroll {
   min-height: 0;
-  height: auto;
-  max-height: none;
-  overflow: visible;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .wrong-game-list {
