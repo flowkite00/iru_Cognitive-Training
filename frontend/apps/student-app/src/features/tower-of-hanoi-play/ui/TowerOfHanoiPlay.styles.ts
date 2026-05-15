@@ -43,6 +43,19 @@ export const styles = StyleSheet.create({
     overflow: 'hidden',
     padding: 0,
   },
+  backgroundImage: {
+    height: '100%',
+    width: '100%',
+  },
+  playBackgroundLoadingScreen: {
+    backgroundColor: '#fff6e6',
+    flex: 1,
+    position: 'relative',
+  },
+  preloadBackgroundImage: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0,
+  },
   topRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -498,7 +511,7 @@ export const styles = StyleSheet.create({
   },
   poleAssetSlot: {
     alignItems: 'center',
-    bottom: '22%',
+    bottom: '15%',
     height: '55%',
     justifyContent: 'flex-end',
     position: 'absolute',
@@ -507,10 +520,10 @@ export const styles = StyleSheet.create({
   },
   poleLane: {
     alignItems: 'center',
-    bottom: '30%',
+    bottom: '23%',
     justifyContent: 'flex-end',
     position: 'absolute',
-    top: '31%',
+    top: '38%',
     width: '7%',
     zIndex: 10,
   },
@@ -526,7 +539,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     height: 34,
     position: 'absolute',
-    top: '29%',
+    top: '36%',
     width: '7%',
     zIndex: 22,
   },

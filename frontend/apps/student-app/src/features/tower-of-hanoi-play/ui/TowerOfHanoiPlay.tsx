@@ -305,14 +305,6 @@ export function TowerOfHanoiPlay({
           </View>
         ) : null}
 
-        <Image
-          contentFit="cover"
-          contentPosition="bottom center"
-          pointerEvents="none"
-          source={hanoiBackgroundImage}
-          style={styles.boardImage}
-        />
-
         {POLE_IDS.map((poleId) => (
           <View
             key={`${poleId}-pole-image`}

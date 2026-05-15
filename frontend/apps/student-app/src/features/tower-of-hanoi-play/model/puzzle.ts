@@ -24,24 +24,24 @@ export const POLE_IDS: PoleId[] = ['a', 'b', 'c'];
 const BOARD_LAYOUT = {
   poles: {
     a: {
-      laneLeft: '27%',
-      dropCenter: 0.305,
+      laneLeft: '22.5%',
+      dropCenter: 0.26,
     },
     b: {
       laneLeft: '48%',
       dropCenter: 0.515,
     },
     c: {
-      laneLeft: '68.5%',
-      dropCenter: 0.72,
+      laneLeft: '73%',
+      dropCenter: 0.765,
     },
   },
 } as const;
 
 const DROP_AREA = {
   bottom: 0.84,
-  left: 0.16,
-  right: 0.87,
+  left: 0.11,
+  right: 0.92,
   top: 0.31,
 } as const;
 

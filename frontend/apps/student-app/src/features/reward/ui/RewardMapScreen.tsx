@@ -329,19 +329,17 @@ export function RewardMapScreen() {
         <Text style={[styles.feedbackText, !errorMessage && styles.feedbackTextHidden]}>
           {errorMessage ?? ' '}
         </Text>
-        {errorMessage ? (
-          <Pressable
-            accessibilityLabel={HOME_BUTTON_TEXT}
-            accessibilityRole="button"
-            onPress={handleHomePress}
-            style={({ pressed }) => [
-              styles.homeButton,
-              pressed && styles.homeButtonPressed,
-            ]}
-          >
-            <Text style={styles.homeButtonText}>{HOME_BUTTON_TEXT}</Text>
-          </Pressable>
-        ) : null}
+        <Pressable
+          accessibilityLabel={HOME_BUTTON_TEXT}
+          accessibilityRole="button"
+          onPress={handleHomePress}
+          style={({ pressed }) => [
+            styles.homeButton,
+            pressed && styles.homeButtonPressed,
+          ]}
+        >
+          <Text style={styles.homeButtonText}>{HOME_BUTTON_TEXT}</Text>
+        </Pressable>
       </ResponsiveStage>
       {!areImagesReady ? <AssetLoadingOverlay /> : null}
     </View>
