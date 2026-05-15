@@ -21,10 +21,13 @@ LORA_PATH="${LRU_LORA_PATH:-$REPO_ROOT/ml/fine_tuning/artifacts/qwen3-4b-instruc
 LORA_MODEL_NAME="${LRU_LORA_MODEL_NAME:-lru-qwen3-4b-lora}"
 MAX_MODEL_LEN="${LRU_MAX_MODEL_LEN:-2048}"
 GPU_MEMORY_UTILIZATION="${LRU_GPU_MEMORY_UTILIZATION:-0.90}"
-ATTENTION_BACKEND="${LRU_VLLM_ATTENTION_BACKEND-TRITON_ATTN}"
+VLLM_HOST="${LRU_VLLM_HOST:-127.0.0.1}"
+MAX_LORA_RANK="${LRU_MAX_LORA_RANK:-16}"
+ATTENTION_BACKEND="${LRU_VLLM_ATTENTION_BACKEND:-}"
 INSTALL_DEPENDENCIES="${LRU_INSTALL_DEPENDENCIES:-true}"
 
 [[ -d "$BASE_MODEL" ]] || die "Base model directory not found: $BASE_MODEL"
+[[ -f "$LORA_PATH/adapter_config.json" ]] || die "LoRA config not found: $LORA_PATH/adapter_config.json"
 [[ -f "$LORA_PATH/adapter_model.safetensors" ]] || die "LoRA adapter not found: $LORA_PATH/adapter_model.safetensors"
 [[ -f ml/qwen3_awq_server/requirements-vllm.txt ]] || die "Missing requirements file: ml/qwen3_awq_server/requirements-vllm.txt"
 
@@ -48,23 +51,28 @@ echo "  repo: $REPO_ROOT"
 echo "  base model: $BASE_MODEL"
 echo "  lora path: $LORA_PATH"
 echo "  exposed model: $LORA_MODEL_NAME"
+echo "  host: $VLLM_HOST"
 echo "  port: 8001"
 
 VLLM_ARGS=(
   serve "$BASE_MODEL"
-  --host 0.0.0.0
+  --host "$VLLM_HOST"
   --port 8001
   --api-key "$VLLM_API_KEY"
   --max-model-len "$MAX_MODEL_LEN"
   --gpu-memory-utilization "$GPU_MEMORY_UTILIZATION"
   --enable-lora
   --max-loras 1
-  --max-lora-rank 16
+  --max-lora-rank "$MAX_LORA_RANK"
   --lora-modules "$LORA_MODEL_NAME=$LORA_PATH"
 )
 
 if [[ -n "$ATTENTION_BACKEND" ]]; then
-  VLLM_ARGS+=(--attention-backend "$ATTENTION_BACKEND")
+  if vllm serve --help 2>&1 | grep -q -- "--attention-backend"; then
+    VLLM_ARGS+=(--attention-backend "$ATTENTION_BACKEND")
+  else
+    echo "WARNING: this vLLM version does not support --attention-backend; ignoring LRU_VLLM_ATTENTION_BACKEND." >&2
+  fi
 fi
 
 exec vllm "${VLLM_ARGS[@]}"
