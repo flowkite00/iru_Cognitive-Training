@@ -308,16 +308,54 @@ public class AiLlmReportClient {
             throw new IllegalArgumentException("LLM report overallSummary is empty.");
         }
 
-        List<AiReportItemResponse> strengths = items(root.path("strengths"));
-        List<AiReportItemResponse> repeatedMistakes = items(root.path("repeatedMistakes"));
-        List<AiReportItemResponse> nextSessionSuggestion = items(root.path("nextSessionSuggestion"));
-        List<AiReportItemResponse> cautions = items(root.path("cautions"));
+        List<AiReportItemResponse> strengths = items(firstArray(
+                root,
+                "strengths",
+                "overallStrengths",
+                "strengthPoints"
+        ));
+        List<AiReportItemResponse> repeatedMistakes = items(firstArray(
+                root,
+                "repeatedMistakes",
+                "repeated_mistakes",
+                "weaknesses",
+                "overallWeaknesses",
+                "weaknessPoints"
+        ));
+        List<AiReportItemResponse> nextSessionSuggestion = items(firstArray(
+                root,
+                "nextSessionSuggestion",
+                "nextSessionSuggestions",
+                "next_session_suggestion",
+                "recommendations",
+                "recommendation",
+                "suggestions"
+        ));
+        List<AiReportItemResponse> cautions = items(firstArray(
+                root,
+                "cautions",
+                "caution",
+                "warnings",
+                "riskNotes"
+        ));
 
         if (strengths.isEmpty()
                 || repeatedMistakes.isEmpty()
                 || nextSessionSuggestion.isEmpty()
                 || cautions.isEmpty()) {
-            throw new IllegalArgumentException("LLM report is missing required item arrays.");
+            log.warn(
+                    "LLM report is missing required item arrays. strengths={}, repeatedMistakes={}, nextSessionSuggestion={}, cautions={}, fields={}, content={}",
+                    strengths.size(),
+                    repeatedMistakes.size(),
+                    nextSessionSuggestion.size(),
+                    cautions.size(),
+                    fieldNames(root),
+                    truncate(jsonContent)
+            );
+            throw new IllegalArgumentException(
+                    "LLM report is missing required item arrays. strengths=%d, repeatedMistakes=%d, nextSessionSuggestion=%d, cautions=%d"
+                            .formatted(strengths.size(), repeatedMistakes.size(), nextSessionSuggestion.size(), cautions.size())
+            );
         }
 
         return new AiSessionReportResponse(
@@ -339,6 +377,14 @@ public class AiLlmReportClient {
 
         List<AiReportItemResponse> items = new ArrayList<>();
         for (JsonNode item : node) {
+            if (item.isTextual() && hasText(item.asText())) {
+                items.add(new AiReportItemResponse(
+                        item.asText(),
+                        item.asText(),
+                        "LLM generated from provided facts"
+                ));
+                continue;
+            }
             String title = text(item, "title");
             String detail = text(item, "detail");
             String evidence = text(item, "evidence");
@@ -351,6 +397,22 @@ public class AiLlmReportClient {
             }
         }
         return List.copyOf(items);
+    }
+
+    private JsonNode firstArray(JsonNode root, String... fields) {
+        for (String field : fields) {
+            JsonNode value = root.path(field);
+            if (value.isArray()) {
+                return value;
+            }
+        }
+        return objectMapper.createArrayNode();
+    }
+
+    private List<String> fieldNames(JsonNode root) {
+        List<String> names = new ArrayList<>();
+        root.fieldNames().forEachRemaining(names::add);
+        return names;
     }
 
     private List<String> strings(JsonNode node, List<String> fallback) {
