@@ -3,6 +3,7 @@ package com.ssafy.s201.lru.counselor.infrastructure;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationTrace;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -10,6 +11,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +25,8 @@ import org.springframework.stereotype.Component;
 public class AiAssistantLlmClient {
 
     private static final Logger log = LoggerFactory.getLogger(AiAssistantLlmClient.class);
+    private static final int MIN_MAX_TOKENS = 256;
+    private static final int CONTEXT_RETRY_MAX_TOKENS = 256;
 
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
@@ -33,9 +37,11 @@ public class AiAssistantLlmClient {
     private final Duration timeout;
     private final double temperature;
     private final int maxTokens;
+    private final LangfuseTraceClient langfuseTraceClient;
 
     public AiAssistantLlmClient(
             ObjectMapper objectMapper,
+            LangfuseTraceClient langfuseTraceClient,
             @Value("${ai.llm.enabled:false}") boolean enabled,
             @Value("${ai.llm.base-url:http://localhost:8000/v1}") String baseUrl,
             @Value("${ai.llm.api-key:}") String apiKey,
@@ -45,13 +51,14 @@ public class AiAssistantLlmClient {
             @Value("${ai.llm.assistant.max-tokens:${ai.llm.max-tokens:512}}") int maxTokens
     ) {
         this.objectMapper = objectMapper;
+        this.langfuseTraceClient = langfuseTraceClient;
         this.enabled = enabled;
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
         this.model = model;
         this.timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
         this.temperature = temperature;
-        this.maxTokens = Math.max(256, maxTokens);
+        this.maxTokens = Math.max(MIN_MAX_TOKENS, maxTokens);
         this.httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(this.timeout)
@@ -64,63 +71,27 @@ public class AiAssistantLlmClient {
         }
 
         try {
-            String systemPrompt = systemPrompt();
-            String userPrompt = userPrompt(question, context);
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("model", model);
-            body.put("temperature", temperature);
-            body.put("max_tokens", maxTokens);
-            body.put("messages", List.of(
-                    Map.of("role", "system", "content", systemPrompt),
-                    Map.of("role", "user", "content", userPrompt)
-            ));
-            String requestBody = objectMapper.writeValueAsString(body);
-            String url = chatCompletionsUrl();
-            log.info(
-                    "AI assistant request. url={}, model={}, requestBodyBytes={}, systemPromptBytes={}, userPromptBytes={}",
-                    url,
-                    model,
-                    utf8Bytes(requestBody),
-                    utf8Bytes(systemPrompt),
-                    utf8Bytes(userPrompt)
-            );
+            int retryTokens = Math.min(maxTokens, CONTEXT_RETRY_MAX_TOKENS);
+            List<Integer> tokenAttempts = maxTokens > retryTokens
+                    ? List.of(maxTokens, retryTokens)
+                    : List.of(maxTokens);
 
-            HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .version(HttpClient.Version.HTTP_1_1)
-                    .timeout(timeout)
-                    .header("Accept", "application/json")
-                    .header("Content-Type", "application/json; charset=utf-8")
-                    .POST(HttpRequest.BodyPublishers.ofByteArray(requestBody.getBytes(StandardCharsets.UTF_8)));
-
-            if (hasText(apiKey)) {
-                requestBuilder.header("Authorization", "Bearer " + apiKey);
+            for (int index = 0; index < tokenAttempts.size(); index++) {
+                LlmRequestResult result = requestAnswer(
+                        question,
+                        context,
+                        tokenAttempts.get(index),
+                        index + 1,
+                        tokenAttempts.size()
+                );
+                if (result.answer().isPresent()) {
+                    return result.answer();
+                }
+                if (!result.retryableContextLengthError()) {
+                    return Optional.empty();
+                }
             }
-
-            HttpResponse<String> response = httpClient.send(
-                    requestBuilder.build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
-            log.info(
-                    "AI assistant response. status={}, responseBodyBytes={}, usage={}",
-                    response.statusCode(),
-                    utf8Bytes(response.body()),
-                    usageSummary(response.body())
-            );
-
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                log.warn("AI assistant request failed. status={}, body={}", response.statusCode(), truncate(response.body()));
-                return Optional.empty();
-            }
-
-            String content = extractMessageContent(response.body());
-            log.info("AI assistant message content. contentBytes={}", utf8Bytes(content));
-            JsonNode root = parseAnswerContent(content);
-            String answer = text(root, "answer");
-            if (!hasText(answer)) {
-                return Optional.empty();
-            }
-            return Optional.of(new AssistantLlmAnswer(answer, strings(root.path("evidence"))));
+            return Optional.empty();
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             log.warn("AI assistant request interrupted.", exception);
@@ -129,6 +100,189 @@ public class AiAssistantLlmClient {
             log.warn("AI assistant request failed.", exception);
             return Optional.empty();
         }
+    }
+
+    private LlmRequestResult requestAnswer(
+            String question,
+            Map<String, Object> context,
+            int tokenBudget,
+            int attempt,
+            int totalAttempts
+    ) throws IOException, InterruptedException {
+        Instant startedAt = Instant.now();
+        String systemPrompt = systemPrompt();
+        String userPrompt = userPrompt(question, context);
+        int systemPromptBytes = systemPrompt.getBytes(StandardCharsets.UTF_8).length;
+        int userPromptBytes = userPrompt.getBytes(StandardCharsets.UTF_8).length;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", model);
+        body.put("temperature", temperature);
+        body.put("max_tokens", tokenBudget);
+        body.put("messages", List.of(
+                Map.of("role", "system", "content", systemPrompt),
+                Map.of("role", "user", "content", userPrompt)
+        ));
+        String requestBody = objectMapper.writeValueAsString(body);
+        int requestBodyBytes = requestBody.getBytes(StandardCharsets.UTF_8).length;
+        String url = chatCompletionsUrl();
+        log.info(
+                "AI assistant request. url={}, model={}, maxTokens={}, attempt={}/{}, requestBodyBytes={}, systemPromptBytes={}, userPromptBytes={}",
+                url,
+                model,
+                tokenBudget,
+                attempt,
+                totalAttempts,
+                requestBodyBytes,
+                systemPromptBytes,
+                userPromptBytes
+        );
+
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .version(HttpClient.Version.HTTP_1_1)
+                .timeout(timeout)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json; charset=utf-8")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(requestBody.getBytes(StandardCharsets.UTF_8)));
+
+        if (hasText(apiKey)) {
+            requestBuilder.header("Authorization", "Bearer " + apiKey);
+        }
+
+        HttpResponse<String> response = httpClient.send(
+                requestBuilder.build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            boolean retryable = isContextLengthError(response.body()) && tokenBudget > CONTEXT_RETRY_MAX_TOKENS;
+            Instant endedAt = Instant.now();
+            log.warn(
+                    "AI assistant request failed. status={}, maxTokens={}, retryableContextLengthError={}, body={}",
+                    response.statusCode(),
+                    tokenBudget,
+                    retryable,
+                    truncate(response.body())
+            );
+            traceLangfuse(
+                    question,
+                    context,
+                    tokenBudget,
+                    attempt,
+                    totalAttempts,
+                    requestBodyBytes,
+                    systemPromptBytes,
+                    userPromptBytes,
+                    null,
+                    List.of(),
+                    usage(response.body()),
+                    startedAt,
+                    endedAt,
+                    false,
+                    statusKind(response.statusCode(), response.body())
+            );
+            return new LlmRequestResult(Optional.empty(), retryable);
+        }
+
+        String content = extractMessageContent(response.body());
+        JsonNode root = parseAnswerContent(content);
+        String answer = text(root, "answer");
+        if (!hasText(answer)) {
+            return new LlmRequestResult(Optional.empty(), false);
+        }
+        List<String> evidence = strings(root.path("evidence"));
+        traceLangfuse(
+                question,
+                context,
+                tokenBudget,
+                attempt,
+                totalAttempts,
+                requestBodyBytes,
+                systemPromptBytes,
+                userPromptBytes,
+                answer,
+                evidence,
+                usage(response.body()),
+                startedAt,
+                Instant.now(),
+                true,
+                null
+        );
+        return new LlmRequestResult(
+                Optional.of(new AssistantLlmAnswer(answer, evidence)),
+                false
+        );
+    }
+
+    private void traceLangfuse(
+            String question,
+            Map<String, Object> context,
+            int tokenBudget,
+            int attempt,
+            int totalAttempts,
+            int requestBodyBytes,
+            int systemPromptBytes,
+            int userPromptBytes,
+            String answer,
+            List<String> evidence,
+            Map<String, Object> usage,
+            Instant startedAt,
+            Instant endedAt,
+            boolean success,
+            String statusMessage
+    ) {
+        Map<String, Object> modelParameters = new LinkedHashMap<>();
+        modelParameters.put("temperature", temperature);
+        modelParameters.put("max_tokens", tokenBudget);
+
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("question", question);
+        input.put("context", context);
+
+        Map<String, Object> inputSummary = new LinkedHashMap<>();
+        inputSummary.put("questionChars", question == null ? 0 : question.length());
+        inputSummary.put("contextType", context.get("contextType"));
+        inputSummary.put("childId", childId(context));
+        inputSummary.put("sessionCount", sessionCount(context));
+        inputSummary.put("requestBodyBytes", requestBodyBytes);
+        inputSummary.put("systemPromptBytes", systemPromptBytes);
+        inputSummary.put("userPromptBytes", userPromptBytes);
+
+        Map<String, Object> outputSummary = new LinkedHashMap<>();
+        outputSummary.put("answerChars", answer == null ? 0 : answer.length());
+        outputSummary.put("evidenceCount", evidence == null ? 0 : evidence.size());
+        outputSummary.put("success", success);
+
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("contextType", context.get("contextType"));
+        metadata.put("attempt", attempt);
+        metadata.put("totalAttempts", totalAttempts);
+        metadata.put("maxTokens", tokenBudget);
+        metadata.put("requestBodyBytes", requestBodyBytes);
+        metadata.put("systemPromptBytes", systemPromptBytes);
+        metadata.put("userPromptBytes", userPromptBytes);
+
+        langfuseTraceClient.traceGeneration(new GenerationTrace(
+                null,
+                null,
+                "counselor-assistant",
+                "COUNSELOR_ASSISTANT",
+                "spring-backend",
+                childId(context),
+                sessionId(context),
+                model,
+                modelParameters,
+                input,
+                inputSummary,
+                answer == null ? null : Map.of("answer", answer, "evidence", evidence == null ? List.of() : evidence),
+                outputSummary,
+                usage,
+                metadata,
+                startedAt,
+                endedAt,
+                success,
+                statusMessage
+        ));
     }
 
     private String systemPrompt() {
@@ -233,6 +387,64 @@ public class AiAssistantLlmClient {
                 .toList();
     }
 
+    private Map<String, Object> usage(String responseBody) {
+        if (!hasText(responseBody)) {
+            return Map.of();
+        }
+        try {
+            JsonNode usage = objectMapper.readTree(responseBody).path("usage");
+            if (!usage.isObject()) {
+                return Map.of();
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            usage.fields().forEachRemaining(entry -> {
+                JsonNode value = entry.getValue();
+                if (value.isNumber()) {
+                    payload.put(entry.getKey(), value.numberValue());
+                }
+            });
+            return payload;
+        } catch (JsonProcessingException exception) {
+            return Map.of();
+        }
+    }
+
+    private String childId(Map<String, Object> context) {
+        Object child = context.get("child");
+        if (child instanceof Map<?, ?> childMap) {
+            Object childId = childMap.get("childId");
+            return childId == null ? null : String.valueOf(childId);
+        }
+        return null;
+    }
+
+    private String sessionId(Map<String, Object> context) {
+        Object sessions = context.get("sessions");
+        if (sessions instanceof List<?> sessionList && !sessionList.isEmpty()) {
+            Object session = sessionList.get(0);
+            if (session instanceof Map<?, ?> sessionMap) {
+                Object trainingSessionId = sessionMap.get("trainingSessionId");
+                return trainingSessionId == null ? null : String.valueOf(trainingSessionId);
+            }
+        }
+        return null;
+    }
+
+    private int sessionCount(Map<String, Object> context) {
+        Object scope = context.get("scope");
+        if (scope instanceof Map<?, ?> scopeMap) {
+            Object count = scopeMap.get("sessionCount");
+            if (count instanceof Number number) {
+                return number.intValue();
+            }
+        }
+        Object sessions = context.get("sessions");
+        if (sessions instanceof List<?> sessionList) {
+            return sessionList.size();
+        }
+        return 0;
+    }
+
     private String text(JsonNode node, String field) {
         JsonNode value = node.path(field);
         return value.isTextual() ? value.asText() : "";
@@ -250,32 +462,21 @@ public class AiAssistantLlmClient {
         return value.substring(0, 500) + "...";
     }
 
-    private int utf8Bytes(String value) {
-        return value == null ? 0 : value.getBytes(StandardCharsets.UTF_8).length;
+    private boolean isContextLengthError(String value) {
+        if (value == null) {
+            return false;
+        }
+        String normalized = value.toLowerCase();
+        return normalized.contains("maximum context length")
+                || normalized.contains("context length")
+                || normalized.contains("input_tokens");
     }
 
-    private String usageSummary(String responseBody) {
-        if (!hasText(responseBody)) {
-            return "none";
+    private String statusKind(int statusCode, String responseBody) {
+        if (isContextLengthError(responseBody)) {
+            return "http_" + statusCode + "_context_length";
         }
-        try {
-            JsonNode usage = objectMapper.readTree(responseBody).path("usage");
-            if (usage.isMissingNode() || usage.isNull()) {
-                return "none";
-            }
-            return "promptTokens=%s, completionTokens=%s, totalTokens=%s".formatted(
-                    tokenValue(usage, "prompt_tokens"),
-                    tokenValue(usage, "completion_tokens"),
-                    tokenValue(usage, "total_tokens")
-            );
-        } catch (JsonProcessingException exception) {
-            return "unreadable";
-        }
-    }
-
-    private String tokenValue(JsonNode usage, String field) {
-        JsonNode value = usage.path(field);
-        return value.isNumber() ? value.asText() : "unknown";
+        return "http_" + statusCode;
     }
 
     private boolean hasText(String value) {
@@ -287,4 +488,11 @@ public class AiAssistantLlmClient {
             List<String> evidence
     ) {
     }
+
+    private record LlmRequestResult(
+            Optional<AssistantLlmAnswer> answer,
+            boolean retryableContextLengthError
+    ) {
+    }
 }
+

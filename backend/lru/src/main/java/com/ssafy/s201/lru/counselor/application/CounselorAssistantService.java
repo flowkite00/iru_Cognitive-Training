@@ -43,13 +43,7 @@ public class CounselorAssistantService {
 
     private static final int DEFAULT_RECENT_SESSION_LIMIT = 3;
     private static final int PERIOD_SESSION_LIMIT = 90;
-    private static final int WRONG_PROBLEM_LIMIT = 10;
     private static final int RECOMMENDATION_RECENT_SESSION_LIMIT = 5;
-    private static final int MAX_QUESTION_LENGTH = 500;
-    private static final int LLM_PERIOD_SESSION_LIMIT = 8;
-    private static final int LLM_EVIDENCE_LIMIT = 10;
-    private static final int LLM_TEXT_FIELD_LIMIT = 300;
-    private static final int LLM_CHOICE_LIMIT = 6;
     private static final Pattern FULL_DATE_PATTERN = Pattern.compile("(20\\d{2})[-./](\\d{1,2})[-./](\\d{1,2})");
     private static final Pattern MONTH_DAY_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:월|[-./])\\s*(\\d{1,2})\\s*(?:일)?");
 
@@ -58,6 +52,7 @@ public class CounselorAssistantService {
     private final AttentionQualityService attentionQualityService;
     private final TrainingRecommendationService recommendationService;
     private final AiAssistantLlmClient llmClient;
+    private final AiAssistantContextProperties llmContextProperties;
     private final AssistantIntentClassifier intentClassifier;
     private final ObjectMapper objectMapper;
 
@@ -67,6 +62,7 @@ public class CounselorAssistantService {
             AttentionQualityService attentionQualityService,
             TrainingRecommendationService recommendationService,
             AiAssistantLlmClient llmClient,
+            AiAssistantContextProperties llmContextProperties,
             AssistantIntentClassifier intentClassifier,
             ObjectMapper objectMapper
     ) {
@@ -75,6 +71,7 @@ public class CounselorAssistantService {
         this.attentionQualityService = attentionQualityService;
         this.recommendationService = recommendationService;
         this.llmClient = llmClient;
+        this.llmContextProperties = llmContextProperties;
         this.intentClassifier = intentClassifier;
         this.objectMapper = objectMapper;
     }
@@ -135,7 +132,7 @@ public class CounselorAssistantService {
         if (!hasText(request.question())) {
             throw validationError("question", "required");
         }
-        if (request.question().trim().length() > MAX_QUESTION_LENGTH) {
+        if (request.question().trim().length() > llmContextProperties.maxQuestionLength()) {
             throw validationError("question", "too_long");
         }
         if ((request.fromDate() == null) != (request.toDate() == null)) {
@@ -325,16 +322,16 @@ public class CounselorAssistantService {
         context.put("contextType", contextType.name());
         context.put("child", childPayload);
         context.put("scope", scopePayload(requestedDate, contextType, periodScope, contexts));
-        context.put("evidence", evidence.stream().limit(LLM_EVIDENCE_LIMIT).toList());
+        context.put("evidence", evidence.stream().limit(llmContextProperties.evidenceLimit()).toList());
         List<SessionContext> sessionRefs = contextType == AssistantContextType.PERIOD_TREND
-                ? sampledContexts(contexts, LLM_PERIOD_SESSION_LIMIT)
+                ? sampledContexts(contexts, llmContextProperties.periodSessionLimit())
                 : contexts;
         context.put("sessions", sessionRefs.stream()
                 .map(contextItem -> sessionRefPayload(contextItem.session()))
                 .toList());
-        context.put("compression", compressionPolicy());
+        context.put("compression", compressionPolicy(contextType, contexts.size(), sessionRefs.size()));
         context.put("data", contextData(child, requestedDate, contextType, periodScope, contexts));
-        context.put("answerRules", answerRules());
+        context.put("answerRules", answerRules(contextType));
         return context;
     }
 
@@ -352,6 +349,10 @@ public class CounselorAssistantService {
             scope.put("from", periodScope.fromDate());
             scope.put("to", periodScope.toDate());
             scope.put("bucket", periodScope.bucket());
+            int includedSessionCount = Math.min(contexts.size(), llmContextProperties.periodSessionLimit());
+            scope.put("includedSessionCount", includedSessionCount);
+            scope.put("omittedSessionCount", Math.max(0, contexts.size() - includedSessionCount));
+            scope.put("detailPolicy", "Use bucketTrend and firstVsSecondHalf for long-period explanation. Use sampleSessions only as examples, not as every session.");
         }
         scope.put("sessionCount", contexts.size());
         return scope;
@@ -395,7 +396,7 @@ public class CounselorAssistantService {
         List<WrongProblemRecord> wrongProblems = assistantRepository.findWrongProblems(
                 child.childId(),
                 sessionIds,
-                WRONG_PROBLEM_LIMIT
+                llmContextProperties.wrongProblemLimit()
         );
 
         Map<String, Object> data = new LinkedHashMap<>();
@@ -414,7 +415,7 @@ public class CounselorAssistantService {
     }
 
     private Map<String, Object> periodTrendData(PeriodScope periodScope, List<SessionContext> contexts) {
-        List<SessionContext> trendContexts = sampledContexts(contexts, LLM_PERIOD_SESSION_LIMIT);
+        List<SessionContext> trendContexts = sampledContexts(contexts, llmContextProperties.periodSessionLimit());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("period", Map.of(
                 "from", periodScope.fromDate(),
@@ -474,14 +475,19 @@ public class CounselorAssistantService {
         return data;
     }
 
-    private List<String> answerRules() {
-        return List.of(
+    private List<String> answerRules(AssistantContextType contextType) {
+        List<String> rules = new ArrayList<>(List.of(
                 "Use only the provided context data.",
                 "Do not make diagnoses or medical labels.",
                 "If data is insufficient, clearly say what is not confirmed.",
                 "Include concrete evidence values when possible.",
                 "Recommendations are counselor decision support, not automatic decisions."
-        );
+        ));
+        if (contextType == AssistantContextType.PERIOD_TREND) {
+            rules.add("For long-period questions, summarize by bucketTrend and firstVsSecondHalf. Do not claim that every session was individually reviewed.");
+            rules.add("If detailed per-session explanation is requested, state that the answer is based on summarized trend data and representative sample sessions.");
+        }
+        return List.copyOf(rules);
     }
 
     private Map<String, Object> compactSessionPayload(SessionContext context) {
@@ -536,10 +542,25 @@ public class CounselorAssistantService {
         return payload;
     }
 
-    private Map<String, Object> compressionPolicy() {
+    private Map<String, Object> compressionPolicy(
+            AssistantContextType contextType,
+            int totalSessionCount,
+            int includedSessionCount
+    ) {
         Map<String, Object> compression = new LinkedHashMap<>();
         compression.put("rawAssetsIncluded", false);
         compression.put("rawResultPayloadIncluded", false);
+        compression.put("totalSessionCount", totalSessionCount);
+        compression.put("includedSessionCount", includedSessionCount);
+        compression.put("omittedSessionCount", Math.max(0, totalSessionCount - includedSessionCount));
+        compression.put("evidenceLimit", llmContextProperties.evidenceLimit());
+        compression.put("textFieldLimit", llmContextProperties.textFieldLimit());
+        compression.put("choiceLimit", llmContextProperties.choiceLimit());
+        compression.put("wrongProblemLimit", llmContextProperties.wrongProblemLimit());
+        if (contextType == AssistantContextType.PERIOD_TREND) {
+            compression.put("periodSessionSampling", "evenly_sampled_representative_sessions");
+            compression.put("periodSummarySource", "bucketTrend, domainTrends, firstVsSecondHalf");
+        }
         compression.put("note", "Large raw assets and result JSON are omitted. Use only provided metrics, summaries, and truncated problem text.");
         return compression;
     }
@@ -627,7 +648,7 @@ public class CounselorAssistantService {
             }
             List<Map<String, Object>> choices = new ArrayList<>();
             for (JsonNode choice : node) {
-                if (choices.size() >= LLM_CHOICE_LIMIT) {
+                if (choices.size() >= llmContextProperties.choiceLimit()) {
                     break;
                 }
                 Map<String, Object> item = new LinkedHashMap<>();
@@ -649,10 +670,10 @@ public class CounselorAssistantService {
             return null;
         }
         String normalized = value.replaceAll("\\s+", " ").trim();
-        if (normalized.length() <= LLM_TEXT_FIELD_LIMIT) {
+        if (normalized.length() <= llmContextProperties.textFieldLimit()) {
             return normalized;
         }
-        return normalized.substring(0, LLM_TEXT_FIELD_LIMIT) + "...";
+        return normalized.substring(0, llmContextProperties.textFieldLimit()) + "...";
     }
 
     private List<Map<String, Object>> periodBucketTrend(PeriodScope periodScope, List<SessionContext> contexts) {
@@ -819,9 +840,9 @@ public class CounselorAssistantService {
         for (SessionContext context : contexts) {
             SessionRecord session = context.session();
             context.attentionSummary().ifPresent(summary -> {
-                evidence.add(evidence("average engagement", rounded(summary.avgEngagementScore()), session));
-                evidence.add(evidence("focused ratio", percentRatio(summary.focusedRatio()), session));
-                evidence.add(evidence("away ratio", percentRatio(summary.awayRatio()), session));
+                evidence.add(evidence("평균 참여도", rounded(summary.avgEngagementScore()), session));
+                evidence.add(evidence("집중 유지 비율", percentRatio(summary.focusedRatio()), session));
+                evidence.add(evidence("화면 이탈 비율", percentRatio(summary.awayRatio()), session));
             });
 
             context.gameMetrics().stream()
@@ -829,14 +850,15 @@ public class CounselorAssistantService {
                     .sorted(Comparator.comparingDouble(GameMetricRecord::accuracy))
                     .limit(3)
                     .forEach(metric -> evidence.add(evidence(
-                            label(metric.domainName(), metric.gameName()) + " accuracy",
+                            label(metric.domainName(), metric.gameName()) + " 정답률",
                             percent(metric.accuracy()),
                             session
                     )));
 
             evidence.add(evidence(
-                    "attention quality",
-                    context.attentionQuality().qualityLevel() + " (" + context.attentionQuality().qualityScore() + ")",
+                    "주의집중 신뢰도",
+                    qualityLevelLabel(context.attentionQuality().qualityLevel())
+                            + " (" + context.attentionQuality().qualityScore() + ")",
                     session
             ));
         }
@@ -885,13 +907,13 @@ public class CounselorAssistantService {
                 .min(Comparator.comparingDouble(GameMetricRecord::accuracy));
         String target = responseTarget(requestedDate, contextType, periodScope) + " sessions";
         String attentionText = primary.attentionSummary()
-                .map(summary -> "average engagement " + rounded(summary.avgEngagementScore())
-                        + ", away ratio " + percentRatio(summary.awayRatio()))
-                .orElse("attention summary is not available");
+                .map(summary -> "평균 참여도 " + rounded(summary.avgEngagementScore())
+                        + ", 화면 이탈 비율 " + percentRatio(summary.awayRatio()))
+                .orElse("주의집중 요약 데이터가 없습니다");
         String weakText = weakest
-                .map(metric -> "lowest observed area is " + label(metric.domainName(), metric.gameName())
-                        + " with accuracy " + percent(metric.accuracy()))
-                .orElse("area-level accuracy is not available");
+                .map(metric -> "가장 낮게 관찰된 영역은 " + label(metric.domainName(), metric.gameName())
+                        + "이며 정답률은 " + percent(metric.accuracy()) + "입니다")
+                .orElse("영역별 정답률 데이터가 없습니다");
 
         return child.name() + "'s " + target + " summary: " + attentionText + ". "
                 + weakText + ". LLM is unavailable, so this answer is based on stored metrics.";
@@ -968,6 +990,15 @@ public class CounselorAssistantService {
 
     private String rounded(Double value) {
         return value == null || !Double.isFinite(value) ? "N/A" : String.format("%.1f", value);
+    }
+
+    private String qualityLevelLabel(String qualityLevel) {
+        return switch (qualityLevel) {
+            case "reliable" -> "신뢰 가능";
+            case "caution" -> "해석 주의";
+            case "low_confidence" -> "신뢰 낮음";
+            default -> "분석 대기";
+        };
     }
 
     private Double overallAccuracy(SessionContext context) {
