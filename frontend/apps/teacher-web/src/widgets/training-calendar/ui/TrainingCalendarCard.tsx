@@ -1,5 +1,5 @@
-import { Pencil, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Eye, Info, Pencil, PlusCircle, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 
 import {
@@ -11,20 +11,35 @@ import { Calendar, Card as AppCard } from '@/shared/ui';
 
 import './TrainingCalendarCard.css';
 
+type TrainingMenuState =
+  | 'completed'
+  | 'empty'
+  | 'inProgress'
+  | 'incomplete'
+  | 'untrained';
+
+type TrainingMenuItem = {
+  mark?: TrainingCalendarMark;
+  plannedStatus: PlannedTrainingStatus;
+  state: TrainingMenuState;
+};
+
 type TrainingCalendarCardProps = {
   calendarActionMarks?: TrainingCalendarMark[];
   calendarMarks: TrainingCalendarMark[];
   month: Date;
+  onCreateScheduledTraining?: (date: Date, status: PlannedTrainingStatus) => void;
   onDeleteScheduledTraining?: (date: Date, status: PlannedTrainingStatus) => void;
   onEditScheduledTraining?: (date: Date, status: PlannedTrainingStatus) => void;
   onMonthChange: (month: Date) => void;
   onSelect: (date: Date) => void;
+  onViewTrainingResult?: (mark: TrainingCalendarMark) => void;
   selectedDate: Date;
 };
 
 type CalendarContextMenu = {
   date: Date;
-  items: TrainingCalendarMark[];
+  items: TrainingMenuItem[];
   x: number;
   y: number;
 };
@@ -45,32 +60,31 @@ const plannedStatusLabel: Record<PlannedTrainingStatus, string> = {
   homework: '숙제 훈련',
 };
 
-const plannedStatusOrder: Record<PlannedTrainingStatus, number> = {
-  center: 0,
-  homework: 1,
+const plannedStatusOrder: PlannedTrainingStatus[] = ['center', 'homework'];
+
+const trainingStatusPriority: Record<TrainingMenuState, number> = {
+  completed: 0,
+  inProgress: 1,
+  incomplete: 2,
+  untrained: 3,
+  empty: 4,
 };
 
 export function TrainingCalendarCard({
   calendarActionMarks,
   calendarMarks,
   month,
+  onCreateScheduledTraining,
   onDeleteScheduledTraining,
   onEditScheduledTraining,
   onMonthChange,
   onSelect,
+  onViewTrainingResult,
   selectedDate,
 }: TrainingCalendarCardProps) {
   const actionMarks = calendarActionMarks ?? calendarMarks;
   const menuRef = useRef<HTMLDivElement>(null);
   const [contextMenu, setContextMenu] = useState<CalendarContextMenu | null>(null);
-  const scheduledActionMarks = useMemo(
-    () =>
-      actionMarks.filter(
-        (mark): mark is TrainingCalendarMark & { plannedStatus: PlannedTrainingStatus } =>
-          mark.status === 'untrained' && Boolean(mark.plannedStatus),
-      ),
-    [actionMarks],
-  );
 
   useEffect(() => {
     if (!contextMenu) {
@@ -99,22 +113,12 @@ export function TrainingCalendarCard({
     };
   }, [contextMenu]);
 
-  const openScheduledContextMenu = (
+  const openCalendarContextMenu = (
     date: Date,
     event: MouseEvent<HTMLButtonElement>,
   ) => {
-    const items = scheduledActionMarks
-      .filter((mark) => isSameCalendarDay(mark.date, date))
-      .sort(
-        (left, right) =>
-          plannedStatusOrder[left.plannedStatus] - plannedStatusOrder[right.plannedStatus],
-      );
-
-    if (items.length === 0) {
-      return;
-    }
-
     event.preventDefault();
+
     const cardRect = event.currentTarget
       .closest('.calendar-card')
       ?.getBoundingClientRect();
@@ -123,10 +127,19 @@ export function TrainingCalendarCard({
 
     setContextMenu({
       date,
-      items,
+      items: createTrainingMenuItems(date, actionMarks),
       x: Math.max(12, Math.min(menuX, (cardRect?.width ?? window.innerWidth) - 220)),
-      y: Math.max(12, Math.min(menuY, (cardRect?.height ?? window.innerHeight) - 180)),
+      y: Math.max(12, Math.min(menuY, (cardRect?.height ?? window.innerHeight) - 220)),
     });
+  };
+
+  const handleCreate = (status: PlannedTrainingStatus) => {
+    if (!contextMenu) {
+      return;
+    }
+
+    onCreateScheduledTraining?.(contextMenu.date, status);
+    setContextMenu(null);
   };
 
   const handleEdit = (status: PlannedTrainingStatus) => {
@@ -147,12 +160,21 @@ export function TrainingCalendarCard({
     setContextMenu(null);
   };
 
+  const handleViewResult = (item: TrainingMenuItem) => {
+    if (!item.mark) {
+      return;
+    }
+
+    onViewTrainingResult?.(item.mark);
+    setContextMenu(null);
+  };
+
   return (
     <AppCard aria-label="학습 캘린더" className="calendar-card">
       <Calendar
         markedDates={calendarMarks}
         month={month}
-        onDayContextMenu={(date, _mark, event) => openScheduledContextMenu(date, event)}
+        onDayContextMenu={(date, _mark, event) => openCalendarContextMenu(date, event)}
         onMonthChange={onMonthChange}
         onSelect={onSelect}
         selected={selectedDate}
@@ -173,34 +195,110 @@ export function TrainingCalendarCard({
           role="menu"
           style={{ left: contextMenu.x, top: contextMenu.y }}
         >
-          {contextMenu.items.map((item) => {
-            const status = item.plannedStatus;
-
-            if (!status) {
-              return null;
-            }
-
-            return (
-              <div className="calendar-context-menu__group" key={status}>
-                <span>{plannedStatusLabel[status]}</span>
-                <button onClick={() => handleEdit(status)} role="menuitem" type="button">
-                  <Pencil aria-hidden="true" size={16} />
-                  수정
-                </button>
+          {contextMenu.items.map((item) => (
+            <div className="calendar-context-menu__group" key={item.plannedStatus}>
+              <span>{plannedStatusLabel[item.plannedStatus]}</span>
+              {item.state === 'empty' ? (
                 <button
-                  className="calendar-context-menu__danger"
-                  onClick={() => handleDelete(status)}
+                  onClick={() => handleCreate(item.plannedStatus)}
                   role="menuitem"
                   type="button"
                 >
-                  <Trash2 aria-hidden="true" size={16} />
-                  삭제
+                  <PlusCircle aria-hidden="true" size={16} />
+                  훈련 설정
                 </button>
-              </div>
-            );
-          })}
+              ) : null}
+              {item.state === 'untrained' ? (
+                <>
+                  <button
+                    onClick={() => handleEdit(item.plannedStatus)}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <Pencil aria-hidden="true" size={16} />
+                    수정
+                  </button>
+                  <button
+                    className="calendar-context-menu__danger"
+                    onClick={() => handleDelete(item.plannedStatus)}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <Trash2 aria-hidden="true" size={16} />
+                    삭제
+                  </button>
+                </>
+              ) : null}
+              {item.state === 'completed' ? (
+                <button onClick={() => handleViewResult(item)} role="menuitem" type="button">
+                  <Eye aria-hidden="true" size={16} />
+                  결과 보러가기
+                </button>
+              ) : null}
+              {item.state === 'inProgress' ? (
+                <p className="calendar-context-menu__message">
+                  <Info aria-hidden="true" size={16} />
+                  아동이 열심히 훈련중이에요
+                </p>
+              ) : null}
+              {item.state === 'incomplete' ? (
+                <p className="calendar-context-menu__message">
+                  <Info aria-hidden="true" size={16} />
+                  아동이 훈련을 마치지 못했어요
+                </p>
+              ) : null}
+            </div>
+          ))}
         </div>
       ) : null}
     </AppCard>
   );
+}
+
+function createTrainingMenuItems(
+  date: Date,
+  marks: TrainingCalendarMark[],
+): TrainingMenuItem[] {
+  return plannedStatusOrder.map((plannedStatus) => {
+    const mark = marks
+      .filter((candidate) => isMenuMarkForStatus(candidate, date, plannedStatus))
+      .map((candidate) => ({
+        mark: candidate,
+        state: getMenuState(candidate),
+      }))
+      .sort(
+        (left, right) =>
+          trainingStatusPriority[left.state] - trainingStatusPriority[right.state],
+      )[0];
+
+    return {
+      mark: mark?.mark,
+      plannedStatus,
+      state: mark?.state ?? 'empty',
+    };
+  });
+}
+
+function isMenuMarkForStatus(
+  mark: TrainingCalendarMark,
+  date: Date,
+  plannedStatus: PlannedTrainingStatus,
+) {
+  if (!isSameCalendarDay(mark.date, date)) {
+    return false;
+  }
+
+  if (mark.plannedStatus) {
+    return mark.plannedStatus === plannedStatus;
+  }
+
+  return mark.status === plannedStatus;
+}
+
+function getMenuState(mark: TrainingCalendarMark): TrainingMenuState {
+  if (mark.status === 'center' || mark.status === 'homework') {
+    return 'completed';
+  }
+
+  return mark.status;
 }

@@ -374,9 +374,22 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
     }
   };
 
+  const requestDeleteSerial = (childId: string) => {
+    const targetChild = childProfiles.find((profile) => profile.id === childId);
+
+    if (!targetChild?.serialNumber) {
+      return;
+    }
+
+    if (!window.confirm('정말 삭제하시겠습니까?')) {
+      return;
+    }
+
+    void deleteSerial(childId);
+  };
+
   const deleteSerial = async (childId: string) => {
     setChildListError('');
-
     try {
       await deleteTemporarySerial(Number(childId));
       setChildProfiles((current) =>
@@ -390,7 +403,20 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
             : profile,
         ),
       );
+      showToast({
+        description: '임시 시리얼 번호가 폐기되었습니다.',
+        title: '임시 시리얼이 폐기되었습니다',
+        tone: 'success',
+      });
     } catch (error) {
+      showToast({
+        description:
+          error instanceof Error
+            ? error.message
+            : '임시 시리얼 번호를 폐기하지 못했습니다.',
+        title: '임시 시리얼 폐기에 실패했습니다',
+        tone: 'error',
+      });
       setChildListError(
         error instanceof Error
           ? error.message
@@ -467,7 +493,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
       onEditChild: openChildEditModal,
       onOpenDashboard: openChildDashboard,
       onOpenSerialModal: openSerialModal,
-      onDeleteSerial: deleteSerial,
+      onDeleteSerial: requestDeleteSerial,
       onSearchChange: setChildSearchTerm,
       onSelectChild: toggleChildDetail,
       onSubmitSerial: submitSerialForm,

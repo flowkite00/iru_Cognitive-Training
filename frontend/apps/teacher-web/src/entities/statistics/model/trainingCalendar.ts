@@ -1,8 +1,16 @@
 const centerAccent = 'var(--calendar-center-completed)';
 
-export type TrainingDateStatus = 'center' | 'homework' | 'inProgress' | 'untrained';
+export type TrainingDateStatus =
+  | 'center'
+  | 'homework'
+  | 'inProgress'
+  | 'incomplete'
+  | 'untrained';
 export type PlannedTrainingStatus = Extract<TrainingDateStatus, 'center' | 'homework'>;
-export type PendingTrainingStatus = Extract<TrainingDateStatus, 'inProgress' | 'untrained'>;
+export type PendingTrainingStatus = Extract<
+  TrainingDateStatus,
+  'inProgress' | 'incomplete' | 'untrained'
+>;
 export type CalendarMarkVariant = 'solid' | 'ring' | 'soft';
 export type CalendarMarker = {
   color: string;
@@ -25,6 +33,11 @@ const pendingTrainingMarkMeta = {
     color: centerAccent,
     label: '훈련 진행중',
   },
+  incomplete: {
+    color: centerAccent,
+    label: '미완료',
+    variant: 'ring',
+  },
   untrained: {
     color: centerAccent,
     label: '훈련예정',
@@ -39,11 +52,13 @@ const completedTrainingMarkerMeta = {
 const markerColorByTrainingStatus = {
   center: {
     completed: 'var(--calendar-center-completed)',
+    incomplete: 'var(--calendar-center-incomplete)',
     inProgress: 'var(--calendar-center-progress)',
     untrained: 'var(--calendar-center-scheduled)',
   },
   homework: {
     completed: 'var(--calendar-homework-completed)',
+    incomplete: 'var(--calendar-homework-incomplete)',
     inProgress: 'var(--calendar-homework-progress)',
     untrained: 'var(--calendar-homework-scheduled)',
   },
@@ -86,6 +101,14 @@ export function createPendingTrainingCalendarMark(
   isTrainingInProgress: boolean,
 ): TrainingCalendarMark {
   const status: PendingTrainingStatus = isTrainingInProgress ? 'inProgress' : 'untrained';
+  return createTrainingStatusCalendarMark(date, plannedStatus, status);
+}
+
+export function createTrainingStatusCalendarMark(
+  date: Date,
+  plannedStatus: PlannedTrainingStatus,
+  status: PendingTrainingStatus,
+): TrainingCalendarMark {
   const pendingMeta = pendingTrainingMarkMeta[status];
   const statusMarker = createStatusMarker(plannedStatus, pendingMeta);
 
@@ -108,6 +131,8 @@ function createStatusMarker(
       ? 'completed'
       : statusMeta === pendingTrainingMarkMeta.inProgress
         ? 'inProgress'
+        : statusMeta === pendingTrainingMarkMeta.incomplete
+          ? 'incomplete'
         : 'untrained';
   const statusLabel =
     statusMeta === completedTrainingMarkerMeta
@@ -116,9 +141,12 @@ function createStatusMarker(
         ? '훈련중'
         : '훈련예정';
 
+  const visibleStatusLabel =
+    statusMeta === pendingTrainingMarkMeta.incomplete ? '미완료' : statusLabel;
+
   return {
     color: markerColorByTrainingStatus[plannedStatus][statusKey],
-    label: `${modeLabel} ${statusLabel}`,
+    label: `${modeLabel} ${visibleStatusLabel}`,
     variant:
       statusMeta === pendingTrainingMarkMeta.inProgress ? 'soft' : statusMeta.variant,
   };
@@ -206,6 +234,10 @@ function getMergedTrainingStatus(
 ): TrainingDateStatus {
   if (previous === 'inProgress' || next === 'inProgress') {
     return 'inProgress';
+  }
+
+  if (previous === 'incomplete' || next === 'incomplete') {
+    return 'incomplete';
   }
 
   if (previous === 'untrained' || next === 'untrained') {

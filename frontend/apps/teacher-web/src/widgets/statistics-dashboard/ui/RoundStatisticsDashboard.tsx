@@ -35,7 +35,6 @@ import {
   CardTitle,
 } from '@/shared/ui/primitives/card';
 import type { ChartConfig } from '@/shared/ui/primitives/chart';
-import { ScrollArea } from '@/shared/ui/primitives/scroll-area';
 import {
   ToggleGroup,
   ToggleGroupItem,
@@ -363,13 +362,13 @@ function WrongGameCard({ items }: { items: readonly WrongGameItem[] }) {
         </Badge>
       </div>
 
-      <ScrollArea className="wrong-game-scroll">
+      <div className="wrong-game-scroll">
         <div className="wrong-game-list" aria-label={`${title} 문제별 풀이`}>
           {items.map((item, index) => (
             <WrongGameEntry item={item} key={`${item.areaId}-${item.game}-${index}`} />
           ))}
         </div>
-      </ScrollArea>
+      </div>
     </AppCard>
   );
 }
