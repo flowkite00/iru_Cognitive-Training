@@ -8,6 +8,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.AttentionSummaryRecord;
 import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.GameMetricRecord;
 import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.SessionRecord;
+import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationTrace;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiReportItemResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiSessionReportResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AttentionQualityResponse;
@@ -18,6 +19,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,9 +44,11 @@ public class AiLlmReportClient {
     private final Duration timeout;
     private final double temperature;
     private final int maxTokens;
+    private final LangfuseTraceClient langfuseTraceClient;
 
     public AiLlmReportClient(
             ObjectMapper objectMapper,
+            LangfuseTraceClient langfuseTraceClient,
             @Value("${ai.llm.enabled:false}") boolean enabled,
             @Value("${ai.llm.base-url:http://54.180.105.199:8000/v1}") String baseUrl,
             @Value("${ai.llm.api-key:}") String apiKey,
@@ -54,6 +58,7 @@ public class AiLlmReportClient {
             @Value("${ai.llm.max-tokens:900}") int maxTokens
     ) {
         this.objectMapper = llmObjectMapper(objectMapper);
+        this.langfuseTraceClient = langfuseTraceClient;
         this.enabled = enabled;
         this.baseUrl = normalizeBaseUrl(baseUrl);
         this.apiKey = apiKey;
@@ -78,6 +83,14 @@ public class AiLlmReportClient {
             return Optional.empty();
         }
 
+        Instant startedAt = Instant.now();
+        Map<String, Object> payload = reportPayload(
+                session,
+                gameMetrics,
+                attentionSummary,
+                attentionQuality,
+                fallbackFacts
+        );
         try {
             LlmRequestPayload requestPayload = buildRequestPayload(
                     session,
@@ -87,12 +100,13 @@ public class AiLlmReportClient {
                     fallbackFacts
             );
             String requestBody = requestPayload.body();
+            int requestBodyBytes = utf8Bytes(requestBody);
             String url = chatCompletionsUrl();
             log.info(
                     "LLM report request. url={}, model={}, requestBodyBytes={}, systemPromptBytes={}, userPromptBytes={}",
                     url,
                     model,
-                    utf8Bytes(requestBody),
+                    requestBodyBytes,
                     utf8Bytes(requestPayload.systemPrompt()),
                     utf8Bytes(requestPayload.userPrompt())
             );
@@ -119,18 +133,63 @@ public class AiLlmReportClient {
 
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("LLM report request failed. status={}, body={}", response.statusCode(), truncate(response.body()));
+                traceLangfuse(
+                        session,
+                        payload,
+                        null,
+                        usage(response.body()),
+                        requestBodyBytes,
+                        startedAt,
+                        Instant.now(),
+                        false,
+                        statusKind(response.statusCode(), response.body())
+                );
                 return Optional.empty();
             }
 
             String content = extractMessageContent(response.body());
             log.info("LLM report message content. contentBytes={}", utf8Bytes(content));
-            return Optional.of(parseReportContent(content, fallbackFacts));
+            AiSessionReportResponse report = parseReportContent(content, fallbackFacts);
+            traceLangfuse(
+                    session,
+                    payload,
+                    report,
+                    usage(response.body()),
+                    requestBodyBytes,
+                    startedAt,
+                    Instant.now(),
+                    true,
+                    null
+            );
+            return Optional.of(report);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             log.warn("LLM report request interrupted.", exception);
+            traceLangfuse(
+                    session,
+                    payload,
+                    null,
+                    Map.of(),
+                    0,
+                    startedAt,
+                    Instant.now(),
+                    false,
+                    "interrupted"
+            );
             return Optional.empty();
         } catch (IllegalArgumentException | IOException exception) {
             log.warn("LLM report request failed.", exception);
+            traceLangfuse(
+                    session,
+                    payload,
+                    null,
+                    Map.of(),
+                    0,
+                    startedAt,
+                    Instant.now(),
+                    false,
+                    exception.getClass().getSimpleName()
+            );
             return Optional.empty();
         }
     }
@@ -143,6 +202,22 @@ public class AiLlmReportClient {
         return model;
     }
 
+    private Map<String, Object> reportPayload(
+            SessionRecord session,
+            List<GameMetricRecord> gameMetrics,
+            Optional<AttentionSummaryRecord> attentionSummary,
+            AttentionQualityResponse attentionQuality,
+            List<String> fallbackFacts
+    ) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("session", session);
+        payload.put("gameMetrics", gameMetrics);
+        payload.put("attentionSummary", attentionSummary.orElse(null));
+        payload.put("attentionQuality", attentionQuality);
+        payload.put("facts", fallbackFacts);
+        return payload;
+    }
+
     private LlmRequestPayload buildRequestPayload(
             SessionRecord session,
             List<GameMetricRecord> gameMetrics,
@@ -150,13 +225,13 @@ public class AiLlmReportClient {
             AttentionQualityResponse attentionQuality,
             List<String> fallbackFacts
     ) throws JsonProcessingException {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("session", session);
-        payload.put("gameMetrics", gameMetrics);
-        payload.put("attentionSummary", attentionSummary.orElse(null));
-        payload.put("attentionQuality", attentionQuality);
-        payload.put("facts", fallbackFacts);
-
+        Map<String, Object> payload = reportPayload(
+                session,
+                gameMetrics,
+                attentionSummary,
+                attentionQuality,
+                fallbackFacts
+        );
         String systemPrompt = strictReportSystemPrompt();
         String userPrompt = strictReportUserPrompt(payload);
         Map<String, Object> body = new LinkedHashMap<>();
@@ -204,66 +279,65 @@ public class AiLlmReportClient {
                 """.formatted(objectMapper.writeValueAsString(payload));
     }
 
-    private String reportSystemPrompt() {
-        return """
-                당신은 아동 훈련 결과를 상담사가 이해하기 쉽게 요약하는 보조 AI입니다.
-                의료적 진단, 장애 추정, 확정적 평가는 하지 않습니다.
-                입력으로 제공된 수치와 관찰 근거만 사용하고, 없는 사실을 만들지 않습니다.
-                한국어로 짧고 구체적으로 작성합니다.
-                반드시 JSON 객체 하나만 반환합니다.
-                반환 스키마:
-                {
-                  "overallSummary": "한 문단 요약",
-                  "strengths": [{"title": "...", "detail": "...", "evidence": "..."}],
-                  "repeatedMistakes": [{"title": "...", "detail": "...", "evidence": "..."}],
-                  "nextSessionSuggestion": [{"title": "...", "detail": "...", "evidence": "..."}],
-                  "cautions": [{"title": "...", "detail": "...", "evidence": "..."}],
-                  "facts": ["입력에서 확인한 근거"]
-                }
-                """;
-    }
+    private void traceLangfuse(
+            SessionRecord session,
+            Map<String, Object> payload,
+            AiSessionReportResponse report,
+            Map<String, Object> usage,
+            int requestBodyBytes,
+            Instant startedAt,
+            Instant endedAt,
+            boolean success,
+            String statusMessage
+    ) {
+        Map<String, Object> modelParameters = new LinkedHashMap<>();
+        modelParameters.put("temperature", temperature);
+        modelParameters.put("max_tokens", maxTokens);
 
-    private String reportUserPrompt(Map<String, Object> payload) throws JsonProcessingException {
-        return """
-                아래 JSON 데이터를 보고 상담 보조 리포트를 만드세요.
-                각 배열은 1~2개 항목만 작성하세요.
-                evidence에는 실제 수치나 관찰 근거를 짧게 넣으세요.
-                주의집중 신뢰도가 낮으면 해석 주의 문구를 cautions에 포함하세요.
+        Map<String, Object> inputSummary = new LinkedHashMap<>();
+        inputSummary.put("trainingSessionId", session.trainingSessionId());
+        inputSummary.put("childId", session.childId());
+        inputSummary.put("gameMetricCount", ((List<?>) payload.getOrDefault("gameMetrics", List.of())).size());
+        inputSummary.put("attentionSummaryIncluded", payload.get("attentionSummary") != null);
+        inputSummary.put("requestBodyBytes", requestBodyBytes);
 
-                입력 데이터:
-                %s
-                """.formatted(objectMapper.writeValueAsString(payload));
-    }
+        Map<String, Object> outputSummary = new LinkedHashMap<>();
+        outputSummary.put("success", success);
+        outputSummary.put("overallSummaryChars", report == null || report.overallSummary() == null
+                ? 0
+                : report.overallSummary().length());
+        outputSummary.put("strengthCount", report == null ? 0 : report.strengths().size());
+        outputSummary.put("mistakeCount", report == null ? 0 : report.repeatedMistakes().size());
+        outputSummary.put("suggestionCount", report == null ? 0 : report.nextSessionSuggestion().size());
+        outputSummary.put("cautionCount", report == null ? 0 : report.cautions().size());
 
-    private String systemPrompt() {
-        return """
-                너는 아동 인지 훈련 결과를 상담사가 이해하기 쉽게 요약하는 보조 AI다.
-                의료적 진단, 장애 판정, 확정적 평가를 하지 않는다.
-                입력으로 제공된 수치와 사실만 근거로 사용하고 없는 사실을 만들지 않는다.
-                한국어로 짧고 구체적으로 작성한다.
-                반드시 JSON 객체 하나만 반환한다.
-                반환 스키마:
-                {
-                  "overallSummary": "한 문단 요약",
-                  "strengths": [{"title": "...", "detail": "...", "evidence": "..."}],
-                  "repeatedMistakes": [{"title": "...", "detail": "...", "evidence": "..."}],
-                  "nextSessionSuggestion": [{"title": "...", "detail": "...", "evidence": "..."}],
-                  "cautions": [{"title": "...", "detail": "...", "evidence": "..."}],
-                  "facts": ["입력에서 확인한 근거"]
-                }
-                """;
-    }
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("trainingSessionId", session.trainingSessionId());
+        metadata.put("childId", session.childId());
+        metadata.put("maxTokens", maxTokens);
+        metadata.put("requestBodyBytes", requestBodyBytes);
 
-    private String userPrompt(Map<String, Object> payload) throws JsonProcessingException {
-        return """
-                아래 JSON 데이터를 보고 상담 보조 리포트를 만들어라.
-                각 배열은 1~2개 항목만 작성한다.
-                evidence에는 실제 수치나 관찰 근거를 짧게 넣는다.
-                주의집중 신뢰도가 낮으면 해석 주의 문구를 cautions에 포함한다.
-
-                입력 데이터:
-                %s
-                """.formatted(objectMapper.writeValueAsString(payload));
+        langfuseTraceClient.traceGeneration(new GenerationTrace(
+                null,
+                null,
+                "session-ai-report",
+                "SESSION_REPORT",
+                "spring-backend",
+                session.childId() == null ? null : String.valueOf(session.childId()),
+                session.trainingSessionId() == null ? null : String.valueOf(session.trainingSessionId()),
+                model,
+                modelParameters,
+                payload,
+                inputSummary,
+                report,
+                outputSummary,
+                usage,
+                metadata,
+                startedAt,
+                endedAt,
+                success,
+                statusMessage
+        ));
     }
 
     private ObjectMapper llmObjectMapper(ObjectMapper objectMapper) {
@@ -390,8 +464,8 @@ public class AiLlmReportClient {
             String evidence = text(item, "evidence");
             if (hasText(title) || hasText(detail)) {
                 items.add(new AiReportItemResponse(
-                        hasText(title) ? title : "분석 항목",
-                        hasText(detail) ? detail : "추가 설명이 없습니다.",
+                        hasText(title) ? title : "analysis item",
+                        hasText(detail) ? detail : "No additional detail was generated.",
                         hasText(evidence) ? evidence : "LLM generated from provided facts"
                 ));
             }
@@ -427,6 +501,28 @@ public class AiLlmReportClient {
             }
         }
         return values.isEmpty() ? fallback : List.copyOf(values);
+    }
+
+    private Map<String, Object> usage(String responseBody) {
+        if (!hasText(responseBody)) {
+            return Map.of();
+        }
+        try {
+            JsonNode usage = objectMapper.readTree(responseBody).path("usage");
+            if (!usage.isObject()) {
+                return Map.of();
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            usage.fields().forEachRemaining(entry -> {
+                JsonNode value = entry.getValue();
+                if (value.isNumber()) {
+                    payload.put(entry.getKey(), value.numberValue());
+                }
+            });
+            return payload;
+        } catch (JsonProcessingException exception) {
+            return Map.of();
+        }
     }
 
     private String text(JsonNode node, String field) {
@@ -532,6 +628,23 @@ public class AiLlmReportClient {
     private String tokenValue(JsonNode usage, String field) {
         JsonNode value = usage.path(field);
         return value.isNumber() ? value.asText() : "unknown";
+    }
+
+    private String statusKind(int statusCode, String responseBody) {
+        if (isContextLengthError(responseBody)) {
+            return "http_" + statusCode + "_context_length";
+        }
+        return "http_" + statusCode;
+    }
+
+    private boolean isContextLengthError(String value) {
+        if (value == null) {
+            return false;
+        }
+        String normalized = value.toLowerCase();
+        return normalized.contains("maximum context length")
+                || normalized.contains("context length")
+                || normalized.contains("input_tokens");
     }
 
     private boolean hasText(String value) {
