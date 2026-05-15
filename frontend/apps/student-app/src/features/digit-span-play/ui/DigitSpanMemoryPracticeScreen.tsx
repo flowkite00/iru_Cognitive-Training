@@ -95,7 +95,7 @@ const KOREAN_TEXT = {
   correctTitle: '맞았어요!',
   delete: '지우기',
   goToNext: '다음 연습',
-  guide: '숫자를 잘 기억해서 순서대로 누르고, 다음에는 거꾸로 눌러요.',
+  guide: '숫자를 듣고 순서에 맞게 눌러요.',
   listenStatus: '숫자를 잘 들어보세요.',
   retry: '다시 해보기',
   returnToGame: '게임으로 돌아가기',
@@ -453,11 +453,11 @@ export function DigitSpanMemoryPracticeScreen() {
                       styles.checkButton,
                       responsiveStyles.checkButton,
                       (inputLocked || enteredDigits.length !== expectedDigits.length) &&
-                        styles.digitButtonDisabled,
+                      styles.digitButtonDisabled,
                       pressed &&
-                        !inputLocked &&
-                        enteredDigits.length === expectedDigits.length &&
-                        styles.buttonPressed,
+                      !inputLocked &&
+                      enteredDigits.length === expectedDigits.length &&
+                      styles.buttonPressed,
                     ]}
                   >
                     <Text style={[styles.checkButtonText, responsiveStyles.checkButtonText]}>

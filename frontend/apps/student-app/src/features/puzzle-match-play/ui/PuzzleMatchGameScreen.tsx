@@ -57,10 +57,10 @@ function PuzzleMatchGameContent() {
       onResumePress={puzzleMatchState.resumeGame}
       questionTimer={puzzleMatchState.layoutTimer.question}
       remainingQuestionCount={puzzleMatchState.remainingQuestionCount}
+      isPauseButtonDisabled={puzzleMatchState.isInteractionLocked}
       showPauseButton={
         puzzleMatchState.phase === 'play' &&
         !puzzleMatchState.isPaused &&
-        !puzzleMatchState.isInteractionLocked &&
         !puzzleMatchState.isSessionComplete
       }
       showTimer={false}

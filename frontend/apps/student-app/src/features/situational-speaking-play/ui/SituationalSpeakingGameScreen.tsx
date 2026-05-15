@@ -52,11 +52,14 @@ function SituationalSpeakingGameContent() {
       onResumePress={situationalSpeakingState.resumeGame}
       questionTimer={situationalSpeakingState.layoutTimer.question}
       remainingQuestionCount={situationalSpeakingState.remainingCount}
+      isPauseButtonDisabled={
+        !situationalSpeakingState.isQuestionReady ||
+        situationalSpeakingState.selectedChoiceId !== null
+      }
       showPauseButton={
         !situationalSpeakingState.isPaused &&
         situationalSpeakingState.phase === 'playing' &&
-        situationalSpeakingState.isQuestionReady &&
-        situationalSpeakingState.selectedChoiceId === null
+        !situationalSpeakingState.sessionEnded
       }
       showTimer={false}
       softenChrome

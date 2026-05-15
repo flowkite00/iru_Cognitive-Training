@@ -55,16 +55,16 @@ const LOCAL_SHADOW_INTRO_LEVELS: ShadowMatchLevel[] = [
     answerIndex: 1,
     difficultyLevel: 1,
     id: 'intro-shadow-level-1',
-    options: [shadowLevel1OptionA, shadowLevel1OptionB, shadowLevel1OptionC, shadowLevel1OptionD],
-    problemImage: shadowLevel1Problem,
+    options: [shadowLevel2OptionA, shadowLevel2OptionB, shadowLevel2OptionC, shadowLevel2OptionD],
+    problemImage: shadowLevel2Problem,
     questionId: 'intro-1',
   }),
   createLocalShadowIntroLevel({
     answerIndex: 1,
     difficultyLevel: 2,
     id: 'intro-shadow-level-2',
-    options: [shadowLevel2OptionA, shadowLevel2OptionB, shadowLevel2OptionC, shadowLevel2OptionD],
-    problemImage: shadowLevel2Problem,
+    options: [shadowLevel1OptionA, shadowLevel1OptionB, shadowLevel1OptionC, shadowLevel1OptionD],
+    problemImage: shadowLevel1Problem,
     questionId: 'intro-2',
   }),
   createLocalShadowIntroLevel({
@@ -78,7 +78,7 @@ const LOCAL_SHADOW_INTRO_LEVELS: ShadowMatchLevel[] = [
 ];
 const LOCAL_SHADOW_SAME_SHAPE_INTRO_LEVEL = createLocalShadowIntroLevel({
   answerIndex: 0,
-  difficultyLevel: 2,
+  difficultyLevel: 1,
   id: 'intro-shadow-same-shape',
   options: [shadowLevel2Problem, shadowLevel2OptionB, shadowLevel2OptionC, shadowLevel2OptionD],
   problemImage: shadowLevel2Problem,
@@ -460,8 +460,8 @@ function createShadowIntroGuideItems(
   const guideItems: ShadowIntroGuideItem[] = [
     {
       description: '접은 그림을 펼쳤을 때 빈칸에 맞는 조각을 골라요.',
-      level: findByType('missing') ?? fallbackLevel,
-      title: '빠진 부분 채우기',
+      level: findByDifficulty(2) ?? fallbackLevel,
+      title: '빈 부분 채우기',
       type: 'missing',
     },
     {
@@ -479,18 +479,11 @@ function createShadowIntroGuideItems(
   ];
 
   if (difficultyLevel === 1) {
-    return guideItems.filter((item) => item.type === 'missing');
+    return guideItems.filter((item) => item.type === 'same');
   }
 
   if (difficultyLevel === 2) {
-    return [
-      {
-        description: '보기와 같은 모양의 그림을 골라요.',
-        level: findByDifficulty(2) ?? findByType('assemble') ?? fallbackLevel,
-        title: '같은 모양 찾기',
-        type: 'same',
-      },
-    ];
+    return guideItems.filter((item) => item.type === 'missing');
   }
 
   return guideItems.filter((item) => item.type === 'assemble');

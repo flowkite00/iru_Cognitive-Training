@@ -1,10 +1,10 @@
 import type { AudioPlayer, AudioSource } from 'expo-audio';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  ImageBackground,
   Pressable,
   Text,
   View,
@@ -27,8 +27,6 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
-import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
-import { ImageMountGate } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './NBackPracticeScreen.styles';
@@ -384,7 +382,10 @@ export function NBackPracticeScreen() {
     <GameLayout
       activeGameId="n-back"
       areaId="memory"
+      guideTextOverride={currentTrial?.prompt}
+      immersivePlayArea
       isAttentionMonitoringActive={false}
+      isStageBackgroundReady
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
       practiceExitLabel={KOREAN_TEXT.goToGame}
       questionTimer={undefined}
@@ -392,116 +393,103 @@ export function NBackPracticeScreen() {
       showTimer={false}
       skin="attention"
       softenChrome
+      stageBackground={
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          priority="high"
+          source={snackBoothBackgroundImage}
+          style={styles.backgroundImage}
+          transition={0}
+        />
+      }
       totalTimer={undefined}
     >
-      <ImageMountGate source={snackBoothBackgroundImage} style={styles.container}>
-        <ImageBackground
-          imageStyle={styles.backgroundImage}
-          resizeMode="cover"
-          source={snackBoothBackgroundImage}
-          style={styles.container}
-        >
-        {phase === 'show' && currentTrial ? (
-          <View style={styles.playContainer}>
-            <View style={styles.practiceInstructionBlock}>
-              <Text style={styles.backBadge}>
-                {keepKoreanWordsTogether(currentTrial.sectionTitle)}
-              </Text>
-              <Text style={styles.promptText}>{keepKoreanWordsTogether(currentTrial.prompt)}</Text>
-            </View>
-            <Pressable
-              disabled={!isInstructionComplete}
-              onPress={handleSnackPress}
-              style={({ pressed }) => [
-                styles.snackButton,
-                pressed && isInstructionComplete && styles.buttonPressed,
-              ]}
-            >
-              <Animated.Image
-                resizeMode="contain"
-                source={currentTrial.image}
-                style={[
-                  styles.snackImage,
-                  !isInstructionComplete && styles.snackButtonDisabled,
-                  {
-                    opacity: isInstructionComplete ? snackAnimatedOpacity : 1,
-                    transform: [{ scale: snackAnimatedScale }],
-                  },
-                ]}
-              />
-            </Pressable>
-          </View>
-        ) : null}
-
-        {phase === 'feedback' && feedback ? (
-          <View style={styles.playContainer}>
-            <View
-              style={[
-                styles.feedbackPanel,
-                feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.feedbackTitle,
-                  feedback.isCorrect ? styles.correctText : styles.wrongText,
+      <View style={styles.playAreaContent}>
+        <View style={styles.snackStage}>
+          {phase === 'show' && currentTrial ? (
+            <>
+              <Pressable
+                disabled={!isInstructionComplete}
+                onPress={handleSnackPress}
+                style={({ pressed }) => [
+                  styles.snackButton,
+                  pressed && isInstructionComplete && styles.buttonPressed,
                 ]}
               >
-                {feedback.isCorrect
-                  ? PRACTICE_CORRECT_FEEDBACK_TEXT
-                  : PRACTICE_WRONG_FEEDBACK_TEXT}
-              </Text>
-              <Text style={styles.feedbackMessage}>{feedback.message}</Text>
-              {feedback.isCorrect ? (
-                <Text style={styles.autoAdvanceText}>
-                  {isFeedbackAudioComplete
-                    ? KOREAN_TEXT.next
-                    : KOREAN_TEXT.listenFeedback}
-                </Text>
-              ) : (
-                <Pressable
-                  disabled={!isFeedbackAudioComplete}
-                  onPress={retryCurrentTrial}
-                  style={({ pressed }) => [
-                    styles.startButton,
-                    !isFeedbackAudioComplete && styles.startButtonDisabled,
-                    pressed && isFeedbackAudioComplete && styles.buttonPressed,
+                <Animated.Image
+                  resizeMode="contain"
+                  source={currentTrial.image}
+                  style={[
+                    styles.snackImage,
+                    !isInstructionComplete && styles.snackButtonDisabled,
+                    {
+                      opacity: isInstructionComplete ? snackAnimatedOpacity : 1,
+                      transform: [{ scale: snackAnimatedScale }],
+                    },
+                  ]}
+                />
+              </Pressable>
+            </>
+          ) : null}
+
+          {phase === 'feedback' && feedback ? (
+            <View style={styles.feedbackOverlay}>
+              <View
+                style={[
+                  styles.feedbackPanel,
+                  feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.feedbackTitle,
+                    feedback.isCorrect ? styles.correctText : styles.wrongText,
+                    feedback.isCorrect && { marginBottom: 0 },
                   ]}
                 >
-                  <Text style={styles.startButtonText}>{KOREAN_TEXT.retry}</Text>
-                </Pressable>
-              )}
+                  {feedback.isCorrect
+                    ? PRACTICE_CORRECT_FEEDBACK_TEXT
+                    : PRACTICE_WRONG_FEEDBACK_TEXT}
+                </Text>
+                {!feedback.isCorrect ? (
+                  <Pressable
+                    disabled={!isFeedbackAudioComplete}
+                    onPress={retryCurrentTrial}
+                    style={({ pressed }) => [
+                      styles.startButton,
+                      !isFeedbackAudioComplete && styles.startButtonDisabled,
+                      pressed && isFeedbackAudioComplete && styles.buttonPressed,
+                    ]}
+                  >
+                    <Text style={styles.startButtonText}>{KOREAN_TEXT.retry}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
-          </View>
-        ) : null}
+          ) : null}
 
-        {phase === 'complete' ? (
-          <View style={styles.playContainer}>
-            <Text style={styles.introAreaText}>{KOREAN_TEXT.area}</Text>
-            <Text style={styles.introTitle}>{KOREAN_TEXT.completeTitle}</Text>
-            <Text style={styles.introDescription}>
-              {practiceBackLevel === 2
-                ? KOREAN_TEXT.twoBackCompleteBody
-                : KOREAN_TEXT.oneBackCompleteBody}
-            </Text>
-            <View style={styles.introButtonRow}>
-              <Pressable
-                onPress={restartPractice}
-                style={({ pressed }) => [styles.practiceButton, pressed && styles.buttonPressed]}
-              >
-                <Text style={styles.practiceButtonText}>{KOREAN_TEXT.retry}</Text>
-              </Pressable>
-              <Pressable
-                onPress={returnToGame}
-                style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
-              >
-                <Text style={styles.startButtonText}>{KOREAN_TEXT.goToGame}</Text>
-              </Pressable>
+          {phase === 'complete' ? (
+            <View style={styles.feedbackOverlay}>
+              <Text style={styles.introTitle}>{KOREAN_TEXT.completeTitle}</Text>
+              <View style={styles.introButtonRow}>
+                <Pressable
+                  onPress={restartPractice}
+                  style={({ pressed }) => [styles.practiceButton, pressed && styles.buttonPressed]}
+                >
+                  <Text style={styles.practiceButtonText}>{KOREAN_TEXT.retry}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={returnToGame}
+                  style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+                >
+                  <Text style={styles.startButtonText}>{KOREAN_TEXT.goToGame}</Text>
+                </Pressable>
+              </View>
             </View>
-          </View>
-        ) : null}
-        </ImageBackground>
-      </ImageMountGate>
+          ) : null}
+        </View>
+      </View>
     </GameLayout>
   );
 }

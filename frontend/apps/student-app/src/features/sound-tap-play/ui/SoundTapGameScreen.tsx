@@ -80,8 +80,7 @@ function SoundTapGameContent() {
       remainingQuestionCount={soundTapState.remainingCount}
       showPauseButton={
         !soundTapState.isPaused &&
-        soundTapState.phase !== 'done' &&
-        soundTapState.phase !== 'transition'
+        soundTapState.phase !== 'done'
       }
       showTimer={false}
       softenChrome
