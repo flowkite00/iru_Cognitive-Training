@@ -50,7 +50,7 @@ const gameMaxDifficulty = {
   '어휘 맥락 이해 게임': 3,
   '추론 말하기': 3,
   '퍼즐 맞추기': 3,
-  '패턴 찾기': 4,
+  '패턴 찾기': 3,
   '하노이탑': 3,
 } satisfies Record<DifficultyGameName, number>;
 
