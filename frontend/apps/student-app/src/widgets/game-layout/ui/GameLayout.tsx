@@ -30,6 +30,7 @@ import {
   useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
 import type { GameLayoutTimerState } from '@/src/features/session-flow/types';
+import { useMainBgmPlaybackModeRequest } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import {
   AssetLoadingOverlay,
@@ -53,6 +54,7 @@ type GameLayoutProps = PropsWithChildren<{
   questionTimer?: GameLayoutTimerConfig;
   showTimer?: boolean;
   showPauseButton?: boolean;
+  isPauseButtonDisabled?: boolean;
   skin?: TrainingLayoutSkin;
   softenChrome?: boolean;
   totalTimer?: GameLayoutTimerConfig;
@@ -102,6 +104,7 @@ export function GameLayout({
   questionTimer,
   showTimer = true,
   showPauseButton = false,
+  isPauseButtonDisabled = false,
   skin,
   softenChrome = false,
   totalTimer,
@@ -111,6 +114,8 @@ export function GameLayout({
   immersivePlayArea = false,
   isPauseBackdropActive = false,
 }: GameLayoutProps) {
+  useMainBgmPlaybackModeRequest('game-play');
+
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
   const assignedGame = getAssignedTrainingGame(areaId);
@@ -430,10 +435,12 @@ export function GameLayout({
           <Pressable
             accessibilityLabel={pauseAccessibilityLabel}
             accessibilityRole="button"
+            accessibilityState={{ disabled: isPauseButtonDisabled }}
+            disabled={isPauseButtonDisabled}
             onPress={onPausePress}
             style={({ pressed }) => [
               styles.pauseButton,
-              !isStageBackgroundReady && styles.hiddenUntilReady,
+              isPauseButtonDisabled && styles.pauseButtonDisabled,
               pressed && styles.buttonPressed,
             ]}
           >
@@ -712,6 +719,9 @@ const styles = StyleSheet.create({
     top: '48%',
     width: 58,
     zIndex: 80,
+  },
+  pauseButtonDisabled: {
+    opacity: 0.45,
   },
   pauseOverlay: {
     ...StyleSheet.absoluteFillObject,

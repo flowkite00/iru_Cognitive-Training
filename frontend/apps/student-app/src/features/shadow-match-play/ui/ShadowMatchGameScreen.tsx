@@ -55,10 +55,10 @@ function ShadowMatchGameContent() {
       onResumePress={shadowMatchState.resumeGame}
       questionTimer={shadowMatchState.layoutTimer.question}
       remainingQuestionCount={shadowMatchState.remainingCount}
+      isPauseButtonDisabled={shadowMatchState.selectedOptionId !== null}
       showPauseButton={
         !shadowMatchState.isPaused &&
-        shadowMatchState.phase === 'playing' &&
-        shadowMatchState.selectedOptionId === null
+        shadowMatchState.phase === 'playing'
       }
       showTimer={false}
       softenChrome

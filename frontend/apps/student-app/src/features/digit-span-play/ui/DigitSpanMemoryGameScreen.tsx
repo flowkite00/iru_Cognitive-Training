@@ -50,11 +50,12 @@ function DigitSpanMemoryGameContent() {
       onResumePress={digitSpanState.resumeGame}
       questionTimer={digitSpanState.layoutTimer.question}
       remainingQuestionCount={digitSpanState.remainingCount}
+      isPauseButtonDisabled={
+        !digitSpanState.isInputReady || digitSpanState.outcome !== null
+      }
       showPauseButton={
         !digitSpanState.isPaused &&
-        digitSpanState.stage === 'playing' &&
-        digitSpanState.isInputReady &&
-        digitSpanState.outcome === null
+        digitSpanState.stage === 'playing'
       }
       showTimer={false}
       softenChrome

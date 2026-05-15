@@ -4,11 +4,14 @@ import { useEffect, useMemo } from 'react';
 
 import mainBgmSource from '@/assets/sounds/bgm/paper-moon-garden.mp3';
 
+import { useMainBgmPlaybackMode } from '../model/mainBgmPlaybackMode';
+
 const MAIN_BGM_VOLUME = 0.35;
 const PLAYBACK_START_DELAY_MS = 150;
 
 export function MainBgmController() {
   const pathname = usePathname();
+  const playbackMode = useMainBgmPlaybackMode();
   const player = useMemo(() => {
     const audioPlayer = createAudioPlayer(mainBgmSource, {
       downloadFirst: true,
@@ -20,14 +23,15 @@ export function MainBgmController() {
 
     return audioPlayer;
   }, []);
-  const shouldPlayBgm = pathname === '/main';
+  const shouldPlayBgm = playbackMode !== 'game-play';
 
   useEffect(() => {
     console.warn('[student-app bgm] route changed', {
       pathname,
+      playbackMode,
       shouldPlayBgm,
     });
-  }, [pathname, shouldPlayBgm]);
+  }, [pathname, playbackMode, shouldPlayBgm]);
 
   useEffect(() => {
     void setAudioModeAsync({

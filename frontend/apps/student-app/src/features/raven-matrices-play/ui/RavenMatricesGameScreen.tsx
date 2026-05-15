@@ -57,10 +57,10 @@ function RavenMatricesGameContent() {
       onResumePress={ravenMatricesState.resumeGame}
       questionTimer={ravenMatricesState.layoutTimer.question}
       remainingQuestionCount={ravenMatricesState.remainingQuestionCount}
+      isPauseButtonDisabled={ravenMatricesState.isInteractionLocked}
       showPauseButton={
         ravenMatricesState.phase === 'play' &&
         !ravenMatricesState.isPaused &&
-        !ravenMatricesState.isInteractionLocked &&
         !ravenMatricesState.isSessionComplete
       }
       showTimer={false}

@@ -1,4 +1,8 @@
 export { playAudioSourceWithCompletion } from './model/playAudioSourceWithCompletion';
+export {
+  useMainBgmPlaybackMode,
+  useMainBgmPlaybackModeRequest,
+} from './model/mainBgmPlaybackMode';
 export { stopAndRemoveAudioPlayer } from './model/stopAndRemoveAudioPlayer';
 export {
   PRACTICE_CORRECT_FEEDBACK_AUDIO,

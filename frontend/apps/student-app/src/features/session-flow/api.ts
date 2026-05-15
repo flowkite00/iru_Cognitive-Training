@@ -22,6 +22,7 @@ const API_BASE_URL = normalizeApiBaseUrl(
 const API_VERSION_PATH = normalizeApiPath(
   requirePublicEnv('EXPO_PUBLIC_API_VERSION_PATH', process.env.EXPO_PUBLIC_API_VERSION_PATH),
 );
+const API_REQUEST_TIMEOUT_MS = 15000;
 const BACKEND_GAME_TYPES = new Set<BackendGameType>([
   'DIGIT_SPAN',
   'GO_NOGO',
@@ -371,7 +372,7 @@ async function postJsonToUrl<T>(url: string, body: object): Promise<T> {
   logApiRequest('POST', url, body);
 
   try {
-    response = await fetch(url, {
+    response = await fetchWithTimeout(url, {
       body: JSON.stringify(body),
       headers: {
         'Content-Type': 'application/json',
@@ -426,7 +427,7 @@ async function fetchJsonToUrl<T>(url: string, options?: ApiRequestOptions): Prom
   logApiRequest('GET', url);
 
   try {
-    response = await fetch(url, {
+    response = await fetchWithTimeout(url, {
       method: 'GET',
     });
   } catch (error) {
@@ -519,6 +520,22 @@ function logApiResponse(method: 'GET' | 'POST', url: string, status: number) {
       2,
     ),
   );
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, API_REQUEST_TIMEOUT_MS);
+
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function parseApiResponse<T>(responseText: string): ApiResponse<T> | null {
