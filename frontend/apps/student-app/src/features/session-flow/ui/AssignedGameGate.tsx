@@ -120,7 +120,7 @@ export function AssignedGameGate({
     }
 
     preloadTrainingGameAssets(areaId, gameId).then((preloaded) => {
-      if (isMounted && preloaded) {
+      if (isMounted) {
         setReadyAssetKey(assetKey);
       }
     }).catch((error: unknown) => {
@@ -129,6 +129,9 @@ export function AssignedGameGate({
         error,
         gameId,
       });
+      if (isMounted) {
+        setReadyAssetKey(assetKey);
+      }
     });
 
     return () => {

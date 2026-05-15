@@ -22,8 +22,7 @@ export const styles = StyleSheet.create({
     transform: [{ scale: 0.98 }],
   },
   backgroundImage: {
-    height: '100%',
-    width: '100%',
+    ...StyleSheet.absoluteFillObject,
   },
   container: {
     alignItems: 'center',
@@ -31,8 +30,34 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     width: '100%',
   },
+  // 실제 게임(NBackPlay)의 playAreaContent 구조 동일
+  playAreaContent: {
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'flex-start',
+    width: '100%',
+  },
+  // 실제 게임(NBackPlay)의 snackStage 구조 동일
+  snackStage: {
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'flex-start',
+    position: 'relative',
+    width: '100%',
+  },
+  // feedback/complete 화면을 중앙에 오버레이
+  feedbackOverlay: {
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'center',
+    width: '100%',
+  },
+  stageBackgroundFill: {
+    height: '100%',
+    width: '100%',
+  },
   correctPanel: {
-    borderColor: '#5e9f35',
+    borderColor: '#d9c27a',
   },
   correctText: {
     color: '#5e9f35',
@@ -141,20 +166,27 @@ export const styles = StyleSheet.create({
     marginBottom: 8,
     textAlign: 'center',
   },
+  // 실제 게임처럼 배경 위에 콘텐츠를 절대 위치로 배치
   playContainer: {
     alignItems: 'center',
     flex: 1,
-    paddingHorizontal: 24,
     position: 'relative',
     width: '100%',
   },
+  // 화면 상단 중앙에 안내 텍스트 (실제 게임의 헤더 텍스트 위치와 유사하게)
   practiceInstructionBlock: {
     alignItems: 'center',
-    left: 24,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderColor: '#d9c27a',
+    borderRadius: 18,
+    borderWidth: 2,
+    left: 18,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
     position: 'absolute',
-    right: 24,
-    top: 104,
-    width: '100%',
+    right: 18,
+    top: 16,
     zIndex: 2,
   },
   practiceButton: {
@@ -256,22 +288,24 @@ export const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderColor: '#242424',
   },
+  // 실제 게임과 동일한 크기/위치로 간식 버튼 배치
   snackButton: {
     alignItems: 'center',
     justifyContent: 'center',
     left: '50%',
-    marginLeft: -240,
-    minHeight: 480,
-    minWidth: 540,
+    marginLeft: -280,
+    minHeight: 560,
+    minWidth: 620,
     position: 'absolute',
-    top: 56,
+    top: 45,
   },
   snackButtonDisabled: {
     opacity: 0.58,
   },
   snackImage: {
-    height: 480,
-    width: 480,
+    height: 560,
+    resizeMode: 'contain',
+    width: 560,
   },
   stepList: {
     alignItems: 'stretch',
