@@ -83,30 +83,30 @@ const LEVEL3_GUIDE_AUDIO: AudioSource = level3GuideAudio;
 const INSTRUCTION_AUDIO_FALLBACK_MS = 5000;
 const PRACTICE_LEVELS: Record<ShadowMatchDifficultyLevel, PracticeLevel> = {
   1: {
-    completeBody: '기본 그림 조각 찾기 연습을 마쳤어요.',
-    difficultyLevel: 1,
-    guideAudio: LEVEL1_GUIDE_AUDIO,
-    guideText: '빈 곳에 맞는 그림 조각을 골라요.',
-    options: [
-      { id: 'level1-waterdrop', image: optionWaterdropImage, isAnswer: false, label: '1' },
-      { id: 'level1-heart', image: optionHeartImage, isAnswer: true, label: '2' },
-      { id: 'level1-spade', image: optionSpadeImage, isAnswer: false, label: '3' },
-      { id: 'level1-shield', image: optionShieldImage, isAnswer: false, label: '4' },
-    ],
-    problemImage,
-  },
-  2: {
     completeBody: '같은 모양 찾기 연습을 마쳤어요.',
-    difficultyLevel: 2,
+    difficultyLevel: 1,
     guideAudio: LEVEL2_GUIDE_AUDIO,
     guideText: '보기와 같은 모양의 그림을 골라요.',
     options: [
-      { id: 'level2-a', image: shadowLevel2OptionAImage, isAnswer: false, label: '1' },
-      { id: 'level2-b', image: shadowLevel2OptionBImage, isAnswer: true, label: '2' },
-      { id: 'level2-c', image: shadowLevel2OptionCImage, isAnswer: false, label: '3' },
-      { id: 'level2-d', image: shadowLevel2OptionDImage, isAnswer: false, label: '4' },
+      { id: 'level1-a', image: shadowLevel2OptionAImage, isAnswer: false, label: '1' },
+      { id: 'level1-b', image: shadowLevel2OptionBImage, isAnswer: true, label: '2' },
+      { id: 'level1-c', image: shadowLevel2OptionCImage, isAnswer: false, label: '3' },
+      { id: 'level1-d', image: shadowLevel2OptionDImage, isAnswer: false, label: '4' },
     ],
     problemImage: shadowLevel2ProblemImage,
+  },
+  2: {
+    completeBody: '빈 곳에 맞는 그림 조각 찾기 연습을 마쳤어요.',
+    difficultyLevel: 2,
+    guideAudio: LEVEL1_GUIDE_AUDIO,
+    guideText: '빈 곳에 맞는 그림 조각을 골라요.',
+    options: [
+      { id: 'level2-waterdrop', image: optionWaterdropImage, isAnswer: false, label: '1' },
+      { id: 'level2-heart', image: optionHeartImage, isAnswer: true, label: '2' },
+      { id: 'level2-spade', image: optionSpadeImage, isAnswer: false, label: '3' },
+      { id: 'level2-shield', image: optionShieldImage, isAnswer: false, label: '4' },
+    ],
+    problemImage,
   },
   3: {
     completeBody: '복잡한 그림 조립 연습을 마쳤어요.',

@@ -266,9 +266,18 @@ export function saveLearningSessionSelection(
     backendSession.games,
     completedSessionGameIds,
   );
+  const areaOrder = deriveAreaOrderFromSessionGames(backendSession.games);
   const startedAt = Number.isFinite(options.startedAt)
     ? Number(options.startedAt)
     : Date.now();
+
+  if (areaOrder.length === 0) {
+    console.warn('[student-app] refusing to save training session without playable games', {
+      trainingSessionId: backendSession.trainingSessionId,
+    });
+    clearLearningSessionSelection();
+    return;
+  }
 
   updateSessionFlowStore(() => ({
     faceRecognitionResult: null,
@@ -278,7 +287,7 @@ export function saveLearningSessionSelection(
       sessionId,
     },
     trainingFlow: {
-      areaOrder: [...TRAINING_FLOW_AREA_ORDER],
+      areaOrder,
       attentionSubmittedAreaIds: [],
       backendCompletedAt: null,
       completedAreaIds,
@@ -315,10 +324,20 @@ export function refreshLearningSessionSelectionFromBackend(
     backendSession.games,
     sessionGameResultSubmittedIds,
   );
+  const areaOrder = deriveAreaOrderFromSessionGames(backendSession.games);
+
+  if (areaOrder.length === 0) {
+    console.warn('[student-app] refusing to refresh training session without playable games', {
+      trainingSessionId: backendSession.trainingSessionId,
+    });
+    clearLearningSessionSelection();
+    return;
+  }
 
   if (
     isSameTrainingSession &&
     currentTrainingFlow.sessionNo === backendSession.sessionNo &&
+    areArraysEqual(currentTrainingFlow.areaOrder, areaOrder) &&
     areArraysEqual(currentTrainingFlow.completedAreaIds, completedAreaIds) &&
     areArraysEqual(
       currentTrainingFlow.sessionGameResultSubmittedIds,
@@ -343,6 +362,14 @@ export function refreshLearningSessionSelectionFromBackend(
       backendSession.games,
       sessionGameResultSubmittedIds,
     );
+    const areaOrder = deriveAreaOrderFromSessionGames(backendSession.games);
+
+    if (areaOrder.length === 0) {
+      return {
+        learningSessionSelection: null,
+        trainingFlow: null,
+      };
+    }
 
     return {
       learningSessionSelection: {
@@ -351,7 +378,7 @@ export function refreshLearningSessionSelectionFromBackend(
         sessionId,
       },
       trainingFlow: {
-        areaOrder: [...TRAINING_FLOW_AREA_ORDER],
+        areaOrder,
         attentionSubmittedAreaIds: isSameTrainingSession
           ? existingTrainingFlow.attentionSubmittedAreaIds
           : [],
@@ -395,6 +422,12 @@ export function hasCompletedAllBackendSessionGames(
   return sessionGameIds.every((sessionGameId) =>
     completedSessionGameIds.has(sessionGameId),
   );
+}
+
+export function hasPlayableBackendSessionGames(
+  backendSession: TrainingSessionStartResponse,
+) {
+  return deriveAreaOrderFromSessionGames(backendSession.games).length > 0;
 }
 
 function areArraysEqual<T extends number | string>(left: T[], right: T[]) {
@@ -1030,6 +1063,18 @@ function deriveCompletedAreaIdsFromSessionGames(
       );
 
       return backendGame != null && completedSessionGameIdSet.has(backendGame.sessionGameId);
+    });
+  });
+}
+
+function deriveAreaOrderFromSessionGames(backendGames: BackendTrainingGame[]) {
+  return TRAINING_FLOW_AREA_ORDER.filter((areaId) => {
+    const area = getTrainingArea(areaId);
+
+    return area.games.some((game) => {
+      const backendGameType = BACKEND_GAME_TYPE_BY_TRAINING_GAME_ID[game.id];
+
+      return backendGames.some((backendGame) => backendGame.gameType === backendGameType);
     });
   });
 }

@@ -27,6 +27,8 @@ import squirrelImage from '@/assets/images/start/squirrel.png';
 
 export type StaticImageAsset = ImageSourcePropType;
 
+const IMAGE_ASSET_PRELOAD_TIMEOUT_MS = 8000;
+
 const COMMON_APP_IMAGE_ASSETS: readonly StaticImageAsset[] = [
   backgroundImage,
   introIvoryPaperTextureImage,
@@ -57,6 +59,24 @@ export function preloadAppImageAssets() {
 }
 
 export async function preloadImageAssets(assets: readonly StaticImageAsset[]) {
+  let timeout: ReturnType<typeof setTimeout> | null = null;
+
+  return Promise.race([
+    preloadImageAssetsWithoutTimeout(assets),
+    new Promise<boolean>((resolve) => {
+      timeout = setTimeout(() => {
+        console.warn('[student-app] image asset preload timed out');
+        resolve(false);
+      }, IMAGE_ASSET_PRELOAD_TIMEOUT_MS);
+    }),
+  ]).finally(() => {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+  });
+}
+
+async function preloadImageAssetsWithoutTimeout(assets: readonly StaticImageAsset[]) {
   const uniqueAssets = Array.from(new Set(assets));
 
   if (uniqueAssets.length === 0) {

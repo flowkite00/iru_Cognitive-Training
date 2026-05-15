@@ -1,6 +1,7 @@
 import { getActiveTrainingSession } from '../api';
 import {
   clearLearningSessionSelection,
+  hasPlayableBackendSessionGames,
   refreshLearningSessionSelectionFromBackend,
   saveLearningSessionSelection,
 } from './store';
@@ -49,6 +50,15 @@ export async function reconcileActiveTrainingSession({
   const activeSession = await getActiveTrainingSession(childId);
 
   if (!activeSession) {
+    latestSuccessfulValidation = null;
+    clearLearningSessionSelection();
+    return {
+      activeSession: null,
+      status: 'missing',
+    };
+  }
+
+  if (!hasPlayableBackendSessionGames(activeSession)) {
     latestSuccessfulValidation = null;
     clearLearningSessionSelection();
     return {

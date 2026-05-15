@@ -15,6 +15,7 @@ import {
 import { preloadAssignedTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
 import {
   clearSessionFlow,
+  hasPlayableBackendSessionGames,
   saveLearningSessionSelection,
   useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
@@ -243,6 +244,10 @@ export function RewardMapScreen() {
         childId: ageSession.childId,
         trainingAssignmentId: ageSession.trainingAssignmentId,
       });
+      if (!hasPlayableBackendSessionGames(backendSession)) {
+        throw new Error('Training session has no playable games.');
+      }
+
       saveLearningSessionSelection('A', backendSession);
       await preloadAssignedTrainingGameAssets(backendSession.games);
       router.replace(NEXT_ROUTE);
@@ -256,7 +261,8 @@ export function RewardMapScreen() {
 
   const handleHomePress = () => {
     clearSessionFlow();
-    router.replace('/');
+    router.dismissAll();
+    router.replace('/age');
   };
 
   const isStartButtonDisabled = isStartingTraining || (isStampMode && isGrantingRewardStamp);
