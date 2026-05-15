@@ -64,17 +64,26 @@ public class AiAssistantLlmClient {
         }
 
         try {
+            String systemPrompt = systemPrompt();
+            String userPrompt = userPrompt(question, context);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("model", model);
             body.put("temperature", temperature);
             body.put("max_tokens", maxTokens);
             body.put("messages", List.of(
-                    Map.of("role", "system", "content", systemPrompt()),
-                    Map.of("role", "user", "content", userPrompt(question, context))
+                    Map.of("role", "system", "content", systemPrompt),
+                    Map.of("role", "user", "content", userPrompt)
             ));
             String requestBody = objectMapper.writeValueAsString(body);
             String url = chatCompletionsUrl();
-            log.info("AI assistant request. url={}, bodyBytes={}", url, requestBody.getBytes(StandardCharsets.UTF_8).length);
+            log.info(
+                    "AI assistant request. url={}, model={}, requestBodyBytes={}, systemPromptBytes={}, userPromptBytes={}",
+                    url,
+                    model,
+                    utf8Bytes(requestBody),
+                    utf8Bytes(systemPrompt),
+                    utf8Bytes(userPrompt)
+            );
 
             HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
@@ -92,6 +101,12 @@ public class AiAssistantLlmClient {
                     requestBuilder.build(),
                     HttpResponse.BodyHandlers.ofString()
             );
+            log.info(
+                    "AI assistant response. status={}, responseBodyBytes={}, usage={}",
+                    response.statusCode(),
+                    utf8Bytes(response.body()),
+                    usageSummary(response.body())
+            );
 
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("AI assistant request failed. status={}, body={}", response.statusCode(), truncate(response.body()));
@@ -99,6 +114,7 @@ public class AiAssistantLlmClient {
             }
 
             String content = extractMessageContent(response.body());
+            log.info("AI assistant message content. contentBytes={}", utf8Bytes(content));
             JsonNode root = parseAnswerContent(content);
             String answer = text(root, "answer");
             if (!hasText(answer)) {
@@ -232,6 +248,34 @@ public class AiAssistantLlmClient {
             return value;
         }
         return value.substring(0, 500) + "...";
+    }
+
+    private int utf8Bytes(String value) {
+        return value == null ? 0 : value.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private String usageSummary(String responseBody) {
+        if (!hasText(responseBody)) {
+            return "none";
+        }
+        try {
+            JsonNode usage = objectMapper.readTree(responseBody).path("usage");
+            if (usage.isMissingNode() || usage.isNull()) {
+                return "none";
+            }
+            return "promptTokens=%s, completionTokens=%s, totalTokens=%s".formatted(
+                    tokenValue(usage, "prompt_tokens"),
+                    tokenValue(usage, "completion_tokens"),
+                    tokenValue(usage, "total_tokens")
+            );
+        } catch (JsonProcessingException exception) {
+            return "unreadable";
+        }
+    }
+
+    private String tokenValue(JsonNode usage, String field) {
+        JsonNode value = usage.path(field);
+        return value.isNumber() ? value.asText() : "unknown";
     }
 
     private boolean hasText(String value) {
