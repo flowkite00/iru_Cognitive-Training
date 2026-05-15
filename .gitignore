@@ -29,6 +29,12 @@ ml/qwen3_awq_server/__pycache__/
 ml/qwen3_awq_server/cache/
 ml/qwen3_awq_server/models/
 ml/qwen3_awq_server/logs/
+!ml/fine_tuning/
+ml/fine_tuning/models/
+ml/fine_tuning/data/
+ml/fine_tuning/artifacts/
+ml/fine_tuning/**/__pycache__/
+ml/fine_tuning/**/*.pyc
 awesome-codex-subagents
 *.log
 .codex*
