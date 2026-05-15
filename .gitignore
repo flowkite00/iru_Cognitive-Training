@@ -25,6 +25,7 @@ ml/qwen3_awq_server/*
 !ml/qwen3_awq_server/requirements.txt
 !ml/qwen3_awq_server/requirements-transformers.txt
 !ml/qwen3_awq_server/requirements-vllm.txt
+!ml/qwen3_awq_server/start_llm_wrapper_vllm_proxy.sh
 ml/qwen3_awq_server/__pycache__/
 ml/qwen3_awq_server/cache/
 ml/qwen3_awq_server/models/
