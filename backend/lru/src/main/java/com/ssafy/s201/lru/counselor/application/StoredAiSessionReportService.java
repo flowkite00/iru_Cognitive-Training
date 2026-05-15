@@ -57,7 +57,6 @@ public class StoredAiSessionReportService {
         this.objectMapper = objectMapper;
     }
 
-    @Transactional
     public AiSessionReportResponse getOrCreateReport(long trainingSessionId) {
         Optional<AiSessionReportResponse> existing = findCompletedReport(trainingSessionId);
         if (existing.isPresent()) {

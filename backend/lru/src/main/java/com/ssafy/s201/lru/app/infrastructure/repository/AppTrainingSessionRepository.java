@@ -157,6 +157,33 @@ public class AppTrainingSessionRepository {
         return Boolean.TRUE.equals(exists);
     }
 
+    public boolean hasTrainingSessionToday(long childId, String executionMode) {
+        String sql = """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM public.training_sessions ts
+                    JOIN public.training_assignments ta
+                      ON ta.training_assignment_id = ts.training_assignment_id
+                    WHERE ts.child_id = :childId
+                      AND UPPER(ta.execution_mode) = :executionMode
+                      AND ts.started_at::date = CURRENT_DATE
+                      AND (
+                          UPPER(ts.status) IN ('STARTED', 'PROGRESSING', 'COMPLETED')
+                          OR COALESCE(ts.is_completed, 0) = 1
+                      )
+                )
+                """;
+
+        Boolean exists = jdbcTemplate.queryForObject(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("childId", childId)
+                        .addValue("executionMode", executionMode),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
     public Optional<ActiveTrainingSessionRecord> findActiveTrainingSession(long childId) {
         String sql = """
                 SELECT
