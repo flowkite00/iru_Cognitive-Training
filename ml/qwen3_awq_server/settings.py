@@ -12,12 +12,12 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    service_name: str = "LRU Qwen3 AWQ LLM Service"
+    service_name: str = "LRU Qwen3 LoRA LLM Service"
     service_version: str = "0.1.0"
     backend: str = Field(default="mock", description="mock, vllm_proxy, or transformers")
-    model: str = "Qwen/Qwen3-4B-AWQ"
+    model: str = "lru-qwen3-4b-lora"
     api_key: str = ""
-    vllm_base_url: str = "http://127.0.0.1:8000/v1"
+    vllm_base_url: str = "http://127.0.0.1:8001/v1"
     vllm_api_key: str = ""
     request_timeout_seconds: float = 120.0
     max_model_len: int = 8192
