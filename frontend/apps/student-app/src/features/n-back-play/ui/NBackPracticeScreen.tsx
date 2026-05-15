@@ -17,6 +17,7 @@ import snackBoothBackgroundImage from '@/assets/images/n-back/snack-booth-backgr
 import oneBackRememberAudio from '@/assets/sounds/practice/n-back/one-back-remember.mp3';
 import oneBackTargetAudio from '@/assets/sounds/practice/n-back/one-back-target.mp3';
 import twoBackCompareAudio from '@/assets/sounds/practice/n-back/two-back-compare.mp3';
+import twoBackSecondRememberAudio from '@/assets/sounds/practice/n-back/two-back-second-remember.mp3';
 import twoBackTargetAudio from '@/assets/sounds/practice/n-back/two-back-target.mp3';
 import { getBackendTrainingGameLevels } from '@/src/features/session-flow/model/store';
 import {
@@ -37,7 +38,7 @@ import {
 } from '../model/difficulty';
 import type { NBackDifficultyLevel } from '../model/types';
 
-type PracticePhase = 'show' | 'feedback' | 'complete';
+type PracticePhase = 'show' | 'blank' | 'feedback' | 'complete';
 
 type PracticeFeedback = {
   isCorrect: boolean;
@@ -51,6 +52,7 @@ type PracticeTrial = {
   isTarget: boolean;
   label: string;
   prompt: string;
+  scored: boolean;
   sectionTitle: string;
   successMessage: string;
   wrongEarlyMessage: string;
@@ -58,10 +60,14 @@ type PracticeTrial = {
 };
 
 const N_BACK_GAME_ROUTE = '/games/memory/n-back' as Href;
-const AUTO_ADVANCE_MS = 1300;
+const PRACTICE_SHOW_MS = 1700;
+const PRACTICE_BLANK_MS = 650;
+const PRACTICE_ANSWER_TIME_MS = 2800;
+const CORRECT_FEEDBACK_AUTO_ADVANCE_MS = 300;
 const FIRST_SNACK_REMEMBER_AUDIO: AudioSource = oneBackRememberAudio;
 const ONE_BACK_TARGET_AUDIO: AudioSource = oneBackTargetAudio;
 const TWO_BACK_COMPARE_AUDIO: AudioSource = twoBackCompareAudio;
+const TWO_BACK_SECOND_REMEMBER_AUDIO: AudioSource = twoBackSecondRememberAudio;
 const TWO_BACK_TARGET_AUDIO: AudioSource = twoBackTargetAudio;
 
 const PRACTICE_TRIALS: PracticeTrial[] = [
@@ -72,6 +78,7 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     isTarget: false,
     label: '1-BACK \uC5F0\uC2B5: \uCCAB \uBC88\uC9F8 \uAC04\uC2DD',
     prompt: '\uCCAB \uBC88\uC9F8 \uAC04\uC2DD\uC744 \uAE30\uC5B5\uD574\uC694.',
+    scored: false,
     sectionTitle: '1-BACK',
     successMessage: '',
     wrongEarlyMessage: '\uC544\uC9C1 \uBE44\uAD50\uD560 \uAC04\uC2DD\uC774 \uC5C6\uC5B4\uC694. \uCCAB \uAC04\uC2DD\uC740 \uB204\uB974\uC9C0 \uB9D0\uACE0 \uAE30\uC5B5\uD574\uC694.',
@@ -84,6 +91,7 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     isTarget: true,
     label: '1-BACK \uC5F0\uC2B5: \uAC19\uC740 \uAC04\uC2DD',
     prompt: '\uBC14\uB85C \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uB20C\uB7EC\uBCF4\uC138\uC694.',
+    scored: true,
     sectionTitle: '1-BACK',
     successMessage: '\uC798\uD588\uC5B4\uC694! \uAC19\uC740 \uAC04\uC2DD\uC774 \uBC14\uB85C \uC804 \uAC04\uC2DD\uACFC \uAC19\uC544\uC694.',
     wrongEarlyMessage: '',
@@ -96,6 +104,7 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     isTarget: false,
     label: '2-BACK \uC5F0\uC2B5: \uCCAB \uBC88\uC9F8 \uAC04\uC2DD',
     prompt: '\uCCAB \uBC88\uC9F8 \uAC04\uC2DD\uC744 \uAE30\uC5B5\uD574\uC694.',
+    scored: false,
     sectionTitle: '2-BACK',
     successMessage: '',
     wrongEarlyMessage: '\uC544\uC9C1 \uB450 \uCE78 \uC804 \uAC04\uC2DD\uACFC \uBE44\uAD50\uD560 \uC218 \uC5C6\uC5B4\uC694. \uCCAB \uAC04\uC2DD\uC740 \uAE30\uC5B5\uD574\uC694.',
@@ -104,10 +113,11 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
   {
     backLevel: 2,
     image: popcornImage,
-    instructionAudio: null,
+    instructionAudio: TWO_BACK_SECOND_REMEMBER_AUDIO,
     isTarget: false,
     label: '2-BACK \uC5F0\uC2B5: \uB450 \uBC88\uC9F8 \uAC04\uC2DD',
     prompt: '\uB450 \uBC88\uC9F8 \uAC04\uC2DD\uC744 \uAE30\uC5B5\uD574\uC694.',
+    scored: false,
     sectionTitle: '2-BACK',
     successMessage: '',
     wrongEarlyMessage: '\uC544\uC9C1 \uB450 \uCE78 \uC804 \uAC04\uC2DD\uACFC \uBE44\uAD50\uD560 \uC218 \uC5C6\uC5B4\uC694. \uB450 \uBC88\uC9F8 \uAC04\uC2DD\uC740 \uAE30\uC5B5\uD574\uC694.',
@@ -120,6 +130,7 @@ const PRACTICE_TRIALS: PracticeTrial[] = [
     isTarget: true,
     label: '2-BACK \uC5F0\uC2B5: \uAC19\uC740 \uAC04\uC2DD',
     prompt: '\uB450 \uCE78 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC73C\uBA74 \uB20C\uB7EC\uBCF4\uC138\uC694.',
+    scored: true,
     sectionTitle: '2-BACK',
     successMessage: '\uC798\uD588\uC5B4\uC694! \uAC19\uC740 \uAC04\uC2DD\uC774 \uB450 \uCE78 \uC804 \uAC04\uC2DD\uACFC \uAC19\uC544\uC694.',
     wrongEarlyMessage: '',
@@ -207,10 +218,12 @@ export function NBackPracticeScreen() {
   const isInstructionComplete =
     currentTrial?.instructionAudio == null || completedInstructionTrialIndex === trialIndex;
   const remainingQuestionCount =
-    phase === 'complete' ? 0 : Math.max(practiceTrials.length - trialIndex, 0);
+    phase === 'complete'
+      ? 0
+      : practiceTrials.slice(trialIndex).filter((trial) => trial.scored).length;
 
   useEffect(() => {
-    if (phase !== 'show' || !currentTrial || !isInstructionComplete) {
+    if (phase !== 'show' || !currentTrial) {
       snackProgress.setValue(0);
       return;
     }
@@ -223,7 +236,7 @@ export function NBackPracticeScreen() {
       toValue: 1,
       useNativeDriver: true,
     }).start();
-  }, [currentTrial, isInstructionComplete, phase, snackProgress, trialIndex]);
+  }, [currentTrial, phase, snackProgress, trialIndex]);
 
   const snackAnimatedScale = snackProgress.interpolate({
     inputRange: [0, 1],
@@ -265,7 +278,8 @@ export function NBackPracticeScreen() {
     setPhase('show');
   }, [practiceTrials.length, trialIndex]);
 
-  const retryCurrentTrial = useCallback(() => {
+  const retryPracticeSequence = useCallback(() => {
+    setTrialIndex(0);
     setFeedback(null);
     setIsFeedbackAudioComplete(true);
     setCompletedInstructionTrialIndex(null);
@@ -277,7 +291,7 @@ export function NBackPracticeScreen() {
       return;
     }
 
-    if (currentTrial.isTarget) {
+    if (currentTrial.scored && currentTrial.isTarget) {
       setIsFeedbackAudioComplete(false);
       setFeedback({ isCorrect: true, message: PRACTICE_CORRECT_FEEDBACK_TEXT });
       setPhase('feedback');
@@ -285,29 +299,46 @@ export function NBackPracticeScreen() {
     }
 
     setIsFeedbackAudioComplete(false);
-    setFeedback({ isCorrect: false, message: PRACTICE_WRONG_FEEDBACK_TEXT });
+    setFeedback({
+      isCorrect: false,
+      message: currentTrial.wrongEarlyMessage || PRACTICE_WRONG_FEEDBACK_TEXT,
+    });
     setPhase('feedback');
   }, [currentTrial, isInstructionComplete, phase]);
 
   useEffect(() => {
-    if (phase !== 'show' || !currentTrial || !isInstructionComplete || currentTrial.isTarget) {
+    if (phase !== 'show' || !currentTrial || !isInstructionComplete) {
+      return undefined;
+    }
+
+    const timeout = setTimeout(() => {
+      if (!currentTrial.scored) {
+        setPhase('blank');
+        return;
+      }
+
+      setIsFeedbackAudioComplete(false);
+      setFeedback({
+        isCorrect: false,
+        message: currentTrial.wrongMissMessage || PRACTICE_WRONG_FEEDBACK_TEXT,
+      });
+      setPhase('feedback');
+    }, currentTrial.scored ? PRACTICE_ANSWER_TIME_MS : PRACTICE_SHOW_MS);
+
+    return () => clearTimeout(timeout);
+  }, [currentTrial, isInstructionComplete, phase]);
+
+  useEffect(() => {
+    if (phase !== 'blank') {
       return undefined;
     }
 
     const timeout = setTimeout(() => {
       moveToNextTrial();
-    }, AUTO_ADVANCE_MS);
+    }, PRACTICE_BLANK_MS);
 
     return () => clearTimeout(timeout);
-  }, [currentTrial, isInstructionComplete, moveToNextTrial, phase]);
-
-  useEffect(() => {
-    if (phase !== 'show' || !currentTrial || !isInstructionComplete || !currentTrial.isTarget) {
-      return undefined;
-    }
-
-    return undefined;
-  }, [currentTrial, isInstructionComplete, phase]);
+  }, [moveToNextTrial, phase]);
 
   useEffect(() => {
     if (
@@ -320,7 +351,7 @@ export function NBackPracticeScreen() {
 
     const timeout = setTimeout(() => {
       moveToNextTrial();
-    }, 200);
+    }, CORRECT_FEEDBACK_AUTO_ADVANCE_MS);
 
     return () => clearTimeout(timeout);
   }, [feedback?.isCorrect, isFeedbackAudioComplete, moveToNextTrial, phase]);
@@ -455,7 +486,7 @@ export function NBackPracticeScreen() {
                 {!feedback.isCorrect ? (
                   <Pressable
                     disabled={!isFeedbackAudioComplete}
-                    onPress={retryCurrentTrial}
+                    onPress={retryPracticeSequence}
                     style={({ pressed }) => [
                       styles.startButton,
                       !isFeedbackAudioComplete && styles.startButtonDisabled,
