@@ -5,12 +5,23 @@ import {
   type AudioSource,
   type AudioStatus,
 } from 'expo-audio';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImageBackground, LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 
-import digitSpanBackgroundImage from '@/assets/images/digit-span/digit-span-background.png';
+import digitBoardImage from '@/assets/images/digit-span/board.png';
+import digitSpanBackgroundImage from '@/assets/images/digit-span/ChatGPT Image 2026년 5월 15일 오후 04_34_12.png';
+import digitEightImage from '@/assets/images/digit-span/eight.png';
+import digitFiveImage from '@/assets/images/digit-span/five.png';
+import digitFourImage from '@/assets/images/digit-span/four.png';
+import digitNineImage from '@/assets/images/digit-span/nine.png';
+import digitOneImage from '@/assets/images/digit-span/one.png';
+import digitSevenImage from '@/assets/images/digit-span/seven.png';
+import digitSixImage from '@/assets/images/digit-span/six.png';
+import digitThreeImage from '@/assets/images/digit-span/three.png';
+import digitTwoImage from '@/assets/images/digit-span/two.png';
 import backwardAudio from '@/assets/sounds/practice/digit-span/backward-5-3.m4a';
 import backwardGuideAudio from '@/assets/sounds/practice/digit-span/backward-guide.mp3';
 import forwardAudio from '@/assets/sounds/practice/digit-span/forward-1-6.m4a';
@@ -49,9 +60,9 @@ type PracticeFeedback = {
 
 const DIGIT_SPAN_GAME_ROUTE = '/games/memory/digit-span' as Href;
 const AUDIO_FALLBACK_MS = 4200;
-const DIGIT_BUTTON_WIDTH = 134;
-const DIGIT_BUTTON_HEIGHT = 88;
-const KEYPAD_GAP = 16;
+const DIGIT_BUTTON_WIDTH = 184;
+const DIGIT_BUTTON_HEIGHT = 132;
+const KEYPAD_GAP = 0;
 const RESPONSIVE_BASE_WIDTH = 560;
 const RESPONSIVE_BASE_HEIGHT = 620;
 const MIN_UI_SCALE = 0.66;
@@ -66,6 +77,17 @@ const DIGIT_ROWS = [
   [4, 5, 6],
   [7, 8, 9],
 ] as const;
+const DIGIT_IMAGES = {
+  1: digitOneImage,
+  2: digitTwoImage,
+  3: digitThreeImage,
+  4: digitFourImage,
+  5: digitFiveImage,
+  6: digitSixImage,
+  7: digitSevenImage,
+  8: digitEightImage,
+  9: digitNineImage,
+} as const;
 
 const PRACTICE_TRIALS: PracticeTrial[] = [
   {
@@ -91,7 +113,7 @@ const KOREAN_TEXT = {
   completeBody:
     '숫자를 순서대로 누르는 방법과 거꾸로 누르는 방법을 모두 연습했어요. 이제 진짜 게임으로 돌아가볼게요.',
   completeTitle: '연습 완료',
-  correctMessage: '잘했어요. 들은 숫자를 알맞은 순서로 눌렀어요.',
+  correctMessage: '잘했어요. 다음 숫자를 들을 때도 순서대로 기억해요.',
   correctTitle: '맞았어요!',
   delete: '지우기',
   goToNext: '다음 연습',
@@ -403,6 +425,12 @@ export function DigitSpanMemoryPracticeScreen() {
             </View>
 
             <View style={[styles.keypadFrame, responsiveStyles.keypadFrame]}>
+              <Image
+                contentFit="fill"
+                pointerEvents="none"
+                source={digitBoardImage}
+                style={[styles.keypadBoardImage, responsiveStyles.keypadBoardImage]}
+              />
               <View style={[styles.keypad, responsiveStyles.keypad]}>
                 {DIGIT_ROWS.map((row) => (
                   <View key={row.join('-')} style={[styles.keypadRow, responsiveStyles.keypadRow]}>
@@ -420,9 +448,12 @@ export function DigitSpanMemoryPracticeScreen() {
                           pressed && !inputLocked && styles.buttonPressed,
                         ]}
                       >
-                        <Text style={[styles.digitText, responsiveStyles.digitText]}>
-                          {digit}
-                        </Text>
+                        <Image
+                          contentFit="contain"
+                          pointerEvents="none"
+                          source={DIGIT_IMAGES[digit]}
+                          style={styles.digitButtonImage}
+                        />
                       </Pressable>
                     ))}
                   </View>
@@ -550,8 +581,16 @@ function createResponsiveStyles(size: { height: number; width: number }) {
   const digitButtonHeight = scaleValue(DIGIT_BUTTON_HEIGHT, scale);
   const keypadGap = scaleValue(KEYPAD_GAP, scale);
   const digitGridWidth = digitButtonWidth * 3 + keypadGap * 2;
+  const controlButtonHeight = scaleValue(62, scale);
   const controlButtonWidth = Math.floor((digitGridWidth - keypadGap) / 2);
+  const controlRowTopMargin = scaleValue(22, scale);
+  const digitGridHeight = digitButtonHeight * 3 + keypadGap * 2;
+  const keypadGridHeight = digitGridHeight + keypadGap + controlRowTopMargin + controlButtonHeight;
   const keypadGridWidth = digitGridWidth;
+  const keypadFramePaddingX = scaleValue(12, scale);
+  const keypadFramePaddingY = scaleValue(8, scale);
+  const boardBleedX = scaleValue(82, scale);
+  const boardBleedY = scaleValue(46, scale);
 
   return {
     answerSlot: {
@@ -603,16 +642,25 @@ function createResponsiveStyles(size: { height: number; width: number }) {
       gap: keypadGap,
       width: digitGridWidth,
     },
+    keypadBoardImage: {
+      height: digitGridHeight + keypadFramePaddingY * 2 + boardBleedY,
+      left: -boardBleedX / 2,
+      top: -boardBleedY / 2,
+      width: keypadGridWidth + keypadFramePaddingX * 2 + boardBleedX,
+    },
     keypadFrame: {
       borderRadius: scaleValue(20, scale),
+      height: keypadGridHeight + keypadFramePaddingY * 2,
       paddingHorizontal: scaleValue(12, scale),
       paddingVertical: scaleValue(8, scale),
+      width: keypadGridWidth + keypadFramePaddingX * 2,
     },
     keypadRow: {
       gap: keypadGap,
     },
     practiceControlRow: {
       gap: keypadGap,
+      marginTop: controlRowTopMargin,
       width: digitGridWidth,
     },
     practiceGuideCard: {

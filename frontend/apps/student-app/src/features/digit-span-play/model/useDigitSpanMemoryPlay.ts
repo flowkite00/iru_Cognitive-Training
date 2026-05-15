@@ -78,6 +78,7 @@ export type UseDigitSpanMemoryPlayResult = {
   resetSession: () => void;
   resumeGame: () => void;
   startGame: () => void;
+  startTransitionRound: () => void;
   stage: Stage;
   transitionRemainingSeconds: number;
 };
@@ -366,7 +367,14 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
         return;
       }
 
-      setProblemIndex(completedProblemIndex + 1);
+      const nextProblemIndex = completedProblemIndex + 1;
+      const completedProblem = sessionProblems[completedProblemIndex];
+      const nextProblem = sessionProblems[nextProblemIndex];
+
+      setProblemIndex(nextProblemIndex);
+      if (completedProblem && nextProblem && completedProblem.mode !== nextProblem.mode) {
+        setStage('transition');
+      }
     },
     [clearAdvanceTimer, clearPressedTimer, pauseTotalTimer, sessionProblems, stopSpeechPlayback],
   );
@@ -555,6 +563,14 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     settleRound(enteredDigits);
   };
 
+  const startTransitionRound = useCallback(() => {
+    if (stage !== 'transition') {
+      return;
+    }
+
+    setStage('playing');
+  }, [stage]);
+
   useEffect(() => {
     return () => {
       clearAdvanceTimer();
@@ -664,6 +680,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     resetSession,
     resumeGame,
     startGame: resetSession,
+    startTransitionRound,
     stage,
     transitionRemainingSeconds,
   };
