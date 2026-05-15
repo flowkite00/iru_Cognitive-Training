@@ -43,13 +43,7 @@ public class CounselorAssistantService {
 
     private static final int DEFAULT_RECENT_SESSION_LIMIT = 3;
     private static final int PERIOD_SESSION_LIMIT = 90;
-    private static final int WRONG_PROBLEM_LIMIT = 5;
     private static final int RECOMMENDATION_RECENT_SESSION_LIMIT = 5;
-    private static final int MAX_QUESTION_LENGTH = 500;
-    private static final int LLM_PERIOD_SESSION_LIMIT = 4;
-    private static final int LLM_EVIDENCE_LIMIT = 5;
-    private static final int LLM_TEXT_FIELD_LIMIT = 200;
-    private static final int LLM_CHOICE_LIMIT = 4;
     private static final Pattern FULL_DATE_PATTERN = Pattern.compile("(20\\d{2})[-./](\\d{1,2})[-./](\\d{1,2})");
     private static final Pattern MONTH_DAY_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:월|[-./])\\s*(\\d{1,2})\\s*(?:일)?");
 
@@ -58,6 +52,7 @@ public class CounselorAssistantService {
     private final AttentionQualityService attentionQualityService;
     private final TrainingRecommendationService recommendationService;
     private final AiAssistantLlmClient llmClient;
+    private final AiAssistantContextProperties llmContextProperties;
     private final AssistantIntentClassifier intentClassifier;
     private final ObjectMapper objectMapper;
 
@@ -67,6 +62,7 @@ public class CounselorAssistantService {
             AttentionQualityService attentionQualityService,
             TrainingRecommendationService recommendationService,
             AiAssistantLlmClient llmClient,
+            AiAssistantContextProperties llmContextProperties,
             AssistantIntentClassifier intentClassifier,
             ObjectMapper objectMapper
     ) {
@@ -75,6 +71,7 @@ public class CounselorAssistantService {
         this.attentionQualityService = attentionQualityService;
         this.recommendationService = recommendationService;
         this.llmClient = llmClient;
+        this.llmContextProperties = llmContextProperties;
         this.intentClassifier = intentClassifier;
         this.objectMapper = objectMapper;
     }
@@ -135,7 +132,7 @@ public class CounselorAssistantService {
         if (!hasText(request.question())) {
             throw validationError("question", "required");
         }
-        if (request.question().trim().length() > MAX_QUESTION_LENGTH) {
+        if (request.question().trim().length() > llmContextProperties.maxQuestionLength()) {
             throw validationError("question", "too_long");
         }
         if ((request.fromDate() == null) != (request.toDate() == null)) {
@@ -325,9 +322,9 @@ public class CounselorAssistantService {
         context.put("contextType", contextType.name());
         context.put("child", childPayload);
         context.put("scope", scopePayload(requestedDate, contextType, periodScope, contexts));
-        context.put("evidence", evidence.stream().limit(LLM_EVIDENCE_LIMIT).toList());
+        context.put("evidence", evidence.stream().limit(llmContextProperties.evidenceLimit()).toList());
         List<SessionContext> sessionRefs = contextType == AssistantContextType.PERIOD_TREND
-                ? sampledContexts(contexts, LLM_PERIOD_SESSION_LIMIT)
+                ? sampledContexts(contexts, llmContextProperties.periodSessionLimit())
                 : contexts;
         context.put("sessions", sessionRefs.stream()
                 .map(contextItem -> sessionRefPayload(contextItem.session()))
@@ -352,7 +349,7 @@ public class CounselorAssistantService {
             scope.put("from", periodScope.fromDate());
             scope.put("to", periodScope.toDate());
             scope.put("bucket", periodScope.bucket());
-            int includedSessionCount = Math.min(contexts.size(), LLM_PERIOD_SESSION_LIMIT);
+            int includedSessionCount = Math.min(contexts.size(), llmContextProperties.periodSessionLimit());
             scope.put("includedSessionCount", includedSessionCount);
             scope.put("omittedSessionCount", Math.max(0, contexts.size() - includedSessionCount));
             scope.put("detailPolicy", "Use bucketTrend and firstVsSecondHalf for long-period explanation. Use sampleSessions only as examples, not as every session.");
@@ -399,7 +396,7 @@ public class CounselorAssistantService {
         List<WrongProblemRecord> wrongProblems = assistantRepository.findWrongProblems(
                 child.childId(),
                 sessionIds,
-                WRONG_PROBLEM_LIMIT
+                llmContextProperties.wrongProblemLimit()
         );
 
         Map<String, Object> data = new LinkedHashMap<>();
@@ -418,7 +415,7 @@ public class CounselorAssistantService {
     }
 
     private Map<String, Object> periodTrendData(PeriodScope periodScope, List<SessionContext> contexts) {
-        List<SessionContext> trendContexts = sampledContexts(contexts, LLM_PERIOD_SESSION_LIMIT);
+        List<SessionContext> trendContexts = sampledContexts(contexts, llmContextProperties.periodSessionLimit());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("period", Map.of(
                 "from", periodScope.fromDate(),
@@ -556,10 +553,10 @@ public class CounselorAssistantService {
         compression.put("totalSessionCount", totalSessionCount);
         compression.put("includedSessionCount", includedSessionCount);
         compression.put("omittedSessionCount", Math.max(0, totalSessionCount - includedSessionCount));
-        compression.put("evidenceLimit", LLM_EVIDENCE_LIMIT);
-        compression.put("textFieldLimit", LLM_TEXT_FIELD_LIMIT);
-        compression.put("choiceLimit", LLM_CHOICE_LIMIT);
-        compression.put("wrongProblemLimit", WRONG_PROBLEM_LIMIT);
+        compression.put("evidenceLimit", llmContextProperties.evidenceLimit());
+        compression.put("textFieldLimit", llmContextProperties.textFieldLimit());
+        compression.put("choiceLimit", llmContextProperties.choiceLimit());
+        compression.put("wrongProblemLimit", llmContextProperties.wrongProblemLimit());
         if (contextType == AssistantContextType.PERIOD_TREND) {
             compression.put("periodSessionSampling", "evenly_sampled_representative_sessions");
             compression.put("periodSummarySource", "bucketTrend, domainTrends, firstVsSecondHalf");
@@ -651,7 +648,7 @@ public class CounselorAssistantService {
             }
             List<Map<String, Object>> choices = new ArrayList<>();
             for (JsonNode choice : node) {
-                if (choices.size() >= LLM_CHOICE_LIMIT) {
+                if (choices.size() >= llmContextProperties.choiceLimit()) {
                     break;
                 }
                 Map<String, Object> item = new LinkedHashMap<>();
@@ -673,10 +670,10 @@ public class CounselorAssistantService {
             return null;
         }
         String normalized = value.replaceAll("\\s+", " ").trim();
-        if (normalized.length() <= LLM_TEXT_FIELD_LIMIT) {
+        if (normalized.length() <= llmContextProperties.textFieldLimit()) {
             return normalized;
         }
-        return normalized.substring(0, LLM_TEXT_FIELD_LIMIT) + "...";
+        return normalized.substring(0, llmContextProperties.textFieldLimit()) + "...";
     }
 
     private List<Map<String, Object>> periodBucketTrend(PeriodScope periodScope, List<SessionContext> contexts) {

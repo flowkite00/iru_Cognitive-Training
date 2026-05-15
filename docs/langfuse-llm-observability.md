@@ -86,3 +86,29 @@ If LLM output is still `fallback`, inspect the trace metadata:
 - `maxTokens`
 - `statusMessage`
 - `contextType`
+
+## Review Follow-ups
+
+The review feedback is accepted with the following scope:
+
+- Langfuse trace correlation with internal `llm_call_logs.llm_call_id` is a valid follow-up. The current tracing layer sends Langfuse traces, but the runtime path does not yet persist every assistant/report call into `llm_call_logs`. The next safe step is to add the call-log write/update path first, then store either `llm_call_id` in Langfuse metadata or Langfuse trace/generation IDs in the internal log row.
+- Context compression can affect answer richness. After changing token/context limits, validate at least these samples: recent summary, date summary, long-period trend, wrong-problem explanation, growth comparison, and level recommendation. Compare fallback rate, context-length errors, evidence count, and whether the answer cites the provided numbers correctly.
+- Only operational LLM context knobs are externalized. Service invariants stay in code; deployment-tunable prompt size limits live under `ai.llm.assistant.context.*`.
+
+## Assistant Context Tuning
+
+```properties
+ai.llm.assistant.context.max-question-length=500
+ai.llm.assistant.context.period-session-limit=4
+ai.llm.assistant.context.evidence-limit=5
+ai.llm.assistant.context.text-field-limit=200
+ai.llm.assistant.context.choice-limit=4
+ai.llm.assistant.context.wrong-problem-limit=5
+```
+
+Recommended acceptance check after changing these values:
+
+1. Ask a short recent-summary question and confirm the trace status is success.
+2. Ask a long-period trend question and confirm the answer says it used summarized trend data when sessions were omitted.
+3. Ask a wrong-problem question and confirm no raw oversized problem JSON is included.
+4. Check Langfuse metadata for `requestBodyBytes`, `userPromptBytes`, `maxTokens`, and `statusMessage`.
