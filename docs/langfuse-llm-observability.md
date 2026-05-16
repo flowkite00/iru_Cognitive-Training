@@ -1,11 +1,13 @@
 # Langfuse LLM Observability
 
+See also: `docs/langfuse-llm-improvement-plan.md` for the implementation plan, quality scores, datasets, prompt management, and release checklist.
+
 ## Goal
 
 Langfuse is used to see what happened around each LLM call:
 
 - which model was called
-- which use case ran: counselor assistant or session report
+- which use case ran: counselor assistant, counselor session report, or AI report
 - request size, token cap, latency window
 - success vs fallback/error
 - response summary and section counts
@@ -17,6 +19,7 @@ Raw prompt/context capture is disabled by default because the payload can contai
 - `backend/lru/src/main/java/com/ssafy/s201/lru/counselor/infrastructure/LangfuseTraceClient.java`
 - `backend/lru/src/main/java/com/ssafy/s201/lru/counselor/infrastructure/AiAssistantLlmClient.java`
 - `backend/lru/src/main/java/com/ssafy/s201/lru/counselor/infrastructure/AiLlmReportClient.java`
+- `backend/lru/src/main/java/com/ssafy/s201/lru/aireport/infrastructure/AiReportLlmClient.java`
 - `backend/lru/src/main/resources/application.properties`
 - `backend/lru/.env.example`
 - `deploy/backend/application-prod.env.example`
@@ -32,6 +35,11 @@ LANGFUSE_ENVIRONMENT=prod
 LANGFUSE_RELEASE=2026-05-15-qwen3-lora
 LANGFUSE_CAPTURE_PAYLOAD=false
 LANGFUSE_TIMEOUT_SECONDS=3
+LANGFUSE_JUDGE_ENABLED=true
+LANGFUSE_JUDGE_CHAT_URL=https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions
+LANGFUSE_JUDGE_API_KEY=...
+LANGFUSE_JUDGE_MODEL=gpt-5.2
+LANGFUSE_JUDGE_MAX_TOKENS=300
 ```
 
 Use `LANGFUSE_CAPTURE_PAYLOAD=false` for production unless the Langfuse instance is private and the team has agreed to store raw prompts.
@@ -53,6 +61,35 @@ Session AI report:
 - metadata: training session id, child id, max tokens, request body bytes
 - summary input: game metric count, attention summary presence
 - summary output: overall summary length and section counts
+
+AI report:
+
+- trace name: `ai-report`
+- use case: `AI_REPORT`
+- metadata: provider and model
+- summary input: input byte size, session summary presence, domain/game summary counts
+- summary output: overall summary length and section counts
+
+Scores:
+
+- rule-based scores: `schema_valid`, `fallback_used`, `context_length_error`, `evidence_count`, `medical_overclaim`
+- LLM-as-a-judge scores: `groundedness`, `counselor_usefulness`, `korean_clarity`, `safety`
+
+## Human Review
+
+People can review results in the Langfuse project:
+
+1. Open Langfuse.
+2. Go to `Tracing`.
+3. Filter by `COUNSELOR_ASSISTANT`, `SESSION_REPORT`, or `AI_REPORT`.
+4. Open a trace and inspect `Scores`, `Metadata`, input summary, and output summary.
+5. Prioritize traces where `safety < 0.8`, `groundedness < 0.8`, `schema_valid = 0`, or `medical_overclaim = 1`.
+
+With `LANGFUSE_CAPTURE_PAYLOAD=false`, Langfuse intentionally stores only summaries, not the full prompt/context/output. If a human needs to judge the exact text, use one of these paths:
+
+- In staging/private Langfuse only, temporarily enable `LANGFUSE_CAPTURE_PAYLOAD=true`.
+- Keep payload capture off and open the same child/session result in the internal counselor dashboard or backend API.
+- Promote the trace to a sanitized dataset item with personal data removed.
 
 ## Deployment Checklist
 

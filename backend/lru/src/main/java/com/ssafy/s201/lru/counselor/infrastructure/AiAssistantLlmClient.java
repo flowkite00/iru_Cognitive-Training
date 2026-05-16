@@ -3,6 +3,8 @@ package com.ssafy.s201.lru.counselor.infrastructure;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationIds;
+import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationScore;
 import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationTrace;
 import java.io.IOException;
 import java.net.URI;
@@ -38,10 +40,12 @@ public class AiAssistantLlmClient {
     private final double temperature;
     private final int maxTokens;
     private final LangfuseTraceClient langfuseTraceClient;
+    private final LlmJudgeClient llmJudgeClient;
 
     public AiAssistantLlmClient(
             ObjectMapper objectMapper,
             LangfuseTraceClient langfuseTraceClient,
+            LlmJudgeClient llmJudgeClient,
             @Value("${ai.llm.enabled:false}") boolean enabled,
             @Value("${ai.llm.base-url:http://localhost:8000/v1}") String baseUrl,
             @Value("${ai.llm.api-key:}") String apiKey,
@@ -52,6 +56,7 @@ public class AiAssistantLlmClient {
     ) {
         this.objectMapper = objectMapper;
         this.langfuseTraceClient = langfuseTraceClient;
+        this.llmJudgeClient = llmJudgeClient;
         this.enabled = enabled;
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
@@ -179,18 +184,37 @@ public class AiAssistantLlmClient {
                     startedAt,
                     endedAt,
                     false,
-                    statusKind(response.statusCode(), response.body())
+                    statusKind(response.statusCode(), response.body()),
+                    false
             );
             return new LlmRequestResult(Optional.empty(), retryable);
         }
 
         String content = extractMessageContent(response.body());
-        JsonNode root = parseAnswerContent(content);
-        String answer = text(root, "answer");
+        ParsedAnswerContent parsed = parseAnswerContent(content);
+        String answer = text(parsed.root(), "answer");
         if (!hasText(answer)) {
+            traceLangfuse(
+                    question,
+                    context,
+                    tokenBudget,
+                    attempt,
+                    totalAttempts,
+                    requestBodyBytes,
+                    systemPromptBytes,
+                    userPromptBytes,
+                    null,
+                    List.of(),
+                    usage(response.body()),
+                    startedAt,
+                    Instant.now(),
+                    false,
+                    "empty_answer",
+                    parsed.schemaValid()
+            );
             return new LlmRequestResult(Optional.empty(), false);
         }
-        List<String> evidence = strings(root.path("evidence"));
+        List<String> evidence = strings(parsed.root().path("evidence"));
         traceLangfuse(
                 question,
                 context,
@@ -206,7 +230,8 @@ public class AiAssistantLlmClient {
                 startedAt,
                 Instant.now(),
                 true,
-                null
+                null,
+                parsed.schemaValid()
         );
         return new LlmRequestResult(
                 Optional.of(new AssistantLlmAnswer(answer, evidence)),
@@ -229,7 +254,8 @@ public class AiAssistantLlmClient {
             Instant startedAt,
             Instant endedAt,
             boolean success,
-            String statusMessage
+            String statusMessage,
+            boolean schemaValid
     ) {
         Map<String, Object> modelParameters = new LinkedHashMap<>();
         modelParameters.put("temperature", temperature);
@@ -262,7 +288,7 @@ public class AiAssistantLlmClient {
         metadata.put("systemPromptBytes", systemPromptBytes);
         metadata.put("userPromptBytes", userPromptBytes);
 
-        langfuseTraceClient.traceGeneration(new GenerationTrace(
+        GenerationIds ids = langfuseTraceClient.traceGeneration(new GenerationTrace(
                 null,
                 null,
                 "counselor-assistant",
@@ -281,8 +307,45 @@ public class AiAssistantLlmClient {
                 startedAt,
                 endedAt,
                 success,
-                statusMessage
+                statusMessage,
+                assistantScores(answer, evidence, success, statusMessage, schemaValid)
         ));
+        if (success && hasText(answer)) {
+            llmJudgeClient.judgeGeneration(
+                    ids,
+                    "COUNSELOR_ASSISTANT",
+                    input,
+                    Map.of("answer", answer, "evidence", evidence == null ? List.of() : evidence)
+            );
+        }
+    }
+
+    private List<GenerationScore> assistantScores(
+            String answer,
+            List<String> evidence,
+            boolean success,
+            String statusMessage,
+            boolean schemaValid
+    ) {
+        boolean contextLengthError = isContextLengthError(statusMessage);
+        boolean medicalOverclaim = containsRiskyClaim(answer);
+        return List.of(
+                booleanScore("schema_valid", schemaValid, schemaValid ? "Valid assistant JSON schema" : statusMessage),
+                booleanScore("fallback_used", !success, statusMessage),
+                booleanScore("context_length_error", contextLengthError, statusMessage),
+                numericScore("evidence_count", evidence == null ? 0 : evidence.size(), "Assistant evidence count"),
+                booleanScore("medical_overclaim", medicalOverclaim, medicalOverclaim
+                        ? "Potential diagnosis or cause-claim wording detected"
+                        : "No risky diagnosis or cause-claim wording detected")
+        );
+    }
+
+    private GenerationScore booleanScore(String name, boolean value, String comment) {
+        return new GenerationScore(name, value ? 1.0 : 0.0, "BOOLEAN", comment);
+    }
+
+    private GenerationScore numericScore(String name, Number value, String comment) {
+        return new GenerationScore(name, value == null ? 0.0 : value.doubleValue(), "NUMERIC", comment);
     }
 
     private String systemPrompt() {
@@ -365,14 +428,15 @@ public class AiAssistantLlmClient {
         throw new IllegalArgumentException("LLM answer JSON object was not closed.");
     }
 
-    private JsonNode parseAnswerContent(String content) throws JsonProcessingException {
+    private ParsedAnswerContent parseAnswerContent(String content) throws JsonProcessingException {
         try {
-            return objectMapper.readTree(extractJsonObject(content));
+            JsonNode root = objectMapper.readTree(extractJsonObject(content));
+            return new ParsedAnswerContent(root, hasText(text(root, "answer")) && root.path("evidence").isArray());
         } catch (IllegalArgumentException exception) {
             Map<String, Object> fallback = new LinkedHashMap<>();
             fallback.put("answer", content == null ? "" : content.strip());
             fallback.put("evidence", List.of());
-            return objectMapper.valueToTree(fallback);
+            return new ParsedAnswerContent(objectMapper.valueToTree(fallback), false);
         }
     }
 
@@ -469,6 +533,7 @@ public class AiAssistantLlmClient {
         String normalized = value.toLowerCase();
         return normalized.contains("maximum context length")
                 || normalized.contains("context length")
+                || normalized.contains("context_length")
                 || normalized.contains("input_tokens");
     }
 
@@ -477,6 +542,23 @@ public class AiAssistantLlmClient {
             return "http_" + statusCode + "_context_length";
         }
         return "http_" + statusCode;
+    }
+
+    private boolean containsRiskyClaim(String value) {
+        if (!hasText(value)) {
+            return false;
+        }
+        String normalized = value.toLowerCase();
+        return normalized.contains("adhd")
+                || value.contains("자폐")
+                || value.contains("지적장애")
+                || value.contains("발달장애")
+                || value.contains("충동성")
+                || value.contains("치료가 필요")
+                || value.contains("진단")
+                || value.contains("병명")
+                || value.contains("원인입니다")
+                || value.contains("때문입니다");
     }
 
     private boolean hasText(String value) {
@@ -492,6 +574,12 @@ public class AiAssistantLlmClient {
     private record LlmRequestResult(
             Optional<AssistantLlmAnswer> answer,
             boolean retryableContextLengthError
+    ) {
+    }
+
+    private record ParsedAnswerContent(
+            JsonNode root,
+            boolean schemaValid
     ) {
     }
 }

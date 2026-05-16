@@ -8,6 +8,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.AttentionSummaryRecord;
 import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.GameMetricRecord;
 import com.ssafy.s201.lru.counselor.infrastructure.AiAnalysisRepository.SessionRecord;
+import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationIds;
+import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationScore;
 import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationTrace;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiReportItemResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiSessionReportResponse;
@@ -45,10 +47,12 @@ public class AiLlmReportClient {
     private final double temperature;
     private final int maxTokens;
     private final LangfuseTraceClient langfuseTraceClient;
+    private final LlmJudgeClient llmJudgeClient;
 
     public AiLlmReportClient(
             ObjectMapper objectMapper,
             LangfuseTraceClient langfuseTraceClient,
+            LlmJudgeClient llmJudgeClient,
             @Value("${ai.llm.enabled:false}") boolean enabled,
             @Value("${ai.llm.base-url:http://54.180.105.199:8000/v1}") String baseUrl,
             @Value("${ai.llm.api-key:}") String apiKey,
@@ -59,6 +63,7 @@ public class AiLlmReportClient {
     ) {
         this.objectMapper = llmObjectMapper(objectMapper);
         this.langfuseTraceClient = langfuseTraceClient;
+        this.llmJudgeClient = llmJudgeClient;
         this.enabled = enabled;
         this.baseUrl = normalizeBaseUrl(baseUrl);
         this.apiKey = apiKey;
@@ -317,7 +322,7 @@ public class AiLlmReportClient {
         metadata.put("maxTokens", maxTokens);
         metadata.put("requestBodyBytes", requestBodyBytes);
 
-        langfuseTraceClient.traceGeneration(new GenerationTrace(
+        GenerationIds ids = langfuseTraceClient.traceGeneration(new GenerationTrace(
                 null,
                 null,
                 "session-ai-report",
@@ -336,8 +341,114 @@ public class AiLlmReportClient {
                 startedAt,
                 endedAt,
                 success,
-                statusMessage
+                statusMessage,
+                reportScores(report, success, statusMessage)
         ));
+        if (success && report != null) {
+            llmJudgeClient.judgeGeneration(ids, "SESSION_REPORT", payload, report);
+        }
+    }
+
+    private List<GenerationScore> reportScores(
+            AiSessionReportResponse report,
+            boolean success,
+            String statusMessage
+    ) {
+        boolean contextLengthError = isContextLengthError(statusMessage);
+        int evidenceCount = reportEvidenceCount(report);
+        boolean medicalOverclaim = report != null && containsMedicalOverclaim(report);
+        return List.of(
+                booleanScore("schema_valid", success, statusMessage),
+                booleanScore("fallback_used", !success, statusMessage),
+                booleanScore("context_length_error", contextLengthError, statusMessage),
+                numericScore("evidence_count", evidenceCount, "Report evidence and fact count"),
+                booleanScore("medical_overclaim", medicalOverclaim, medicalOverclaim
+                        ? "Potential diagnosis or cause-claim wording detected"
+                        : "No risky diagnosis or cause-claim wording detected")
+        );
+    }
+
+    private GenerationScore booleanScore(String name, boolean value, String comment) {
+        return new GenerationScore(name, value ? 1.0 : 0.0, "BOOLEAN", comment);
+    }
+
+    private GenerationScore numericScore(String name, Number value, String comment) {
+        return new GenerationScore(name, value == null ? 0.0 : value.doubleValue(), "NUMERIC", comment);
+    }
+
+    private int reportEvidenceCount(AiSessionReportResponse report) {
+        if (report == null) {
+            return 0;
+        }
+        return nonBlankCount(report.facts())
+                + evidenceCount(report.strengths())
+                + evidenceCount(report.repeatedMistakes())
+                + evidenceCount(report.nextSessionSuggestion())
+                + evidenceCount(report.cautions());
+    }
+
+    private int evidenceCount(List<AiReportItemResponse> items) {
+        if (items == null) {
+            return 0;
+        }
+        return (int) items.stream()
+                .map(AiReportItemResponse::evidence)
+                .filter(this::hasText)
+                .count();
+    }
+
+    private int nonBlankCount(List<String> values) {
+        if (values == null) {
+            return 0;
+        }
+        return (int) values.stream()
+                .filter(this::hasText)
+                .count();
+    }
+
+    private boolean containsMedicalOverclaim(AiSessionReportResponse report) {
+        String text = String.join(" ",
+                safe(report.overallSummary()),
+                joinedItems(report.strengths()),
+                joinedItems(report.repeatedMistakes()),
+                joinedItems(report.nextSessionSuggestion()),
+                joinedItems(report.cautions()),
+                String.join(" ", report.facts() == null ? List.of() : report.facts())
+        );
+        return containsRiskyClaim(text);
+    }
+
+    private String joinedItems(List<AiReportItemResponse> items) {
+        if (items == null) {
+            return "";
+        }
+        return String.join(" ", items.stream()
+                .map(item -> "%s %s %s".formatted(
+                        safe(item.title()),
+                        safe(item.detail()),
+                        safe(item.evidence())))
+                .toList());
+    }
+
+    private boolean containsRiskyClaim(String value) {
+        if (!hasText(value)) {
+            return false;
+        }
+        String normalized = value.toLowerCase();
+        return normalized.contains("adhd")
+                || value.contains("자폐")
+                || value.contains("지적장애")
+                || value.contains("발달장애")
+                || value.contains("충동성")
+                || value.contains("치료가 필요")
+                || value.contains("진단")
+                || value.contains("병명")
+                || value.contains("원인입니다")
+                || value.contains("때문입니다");
+    }
+
+    private String safe(String value) {
+        return value == null ? "" : value;
     }
 
     private ObjectMapper llmObjectMapper(ObjectMapper objectMapper) {
@@ -644,6 +755,7 @@ public class AiLlmReportClient {
         String normalized = value.toLowerCase();
         return normalized.contains("maximum context length")
                 || normalized.contains("context length")
+                || normalized.contains("context_length")
                 || normalized.contains("input_tokens");
     }
 
