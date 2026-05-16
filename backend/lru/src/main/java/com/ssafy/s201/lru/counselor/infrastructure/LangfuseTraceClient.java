@@ -62,14 +62,14 @@ public class LangfuseTraceClient {
                 .build();
     }
 
-    public void traceGeneration(GenerationTrace trace) {
+    public GenerationIds traceGeneration(GenerationTrace trace) {
+        String traceId = hasText(trace.traceId()) ? trace.traceId() : randomHexId(32);
+        String generationId = hasText(trace.generationId()) ? trace.generationId() : randomHexId(16);
         if (!enabled || !hasText(baseUrl) || !hasText(publicKey) || !hasText(secretKey)) {
-            return;
+            return null;
         }
 
         try {
-            String traceId = hasText(trace.traceId()) ? trace.traceId() : randomHexId(32);
-            String generationId = hasText(trace.generationId()) ? trace.generationId() : randomHexId(16);
             Instant timestamp = trace.startedAt() == null ? Instant.now() : trace.startedAt();
             Map<String, Object> requestBody = Map.of(
                     "batch",
@@ -79,9 +79,21 @@ public class LangfuseTraceClient {
                     )
             );
             sendAsync(objectMapper.writeValueAsString(requestBody));
+            sendScoresAsync(traceId, generationId, trace.scores());
         } catch (RuntimeException | JsonProcessingException exception) {
             log.debug("Langfuse trace skipped.", exception);
         }
+        return new GenerationIds(traceId, generationId);
+    }
+
+    public void scoreGeneration(GenerationIds ids, List<GenerationScore> scores) {
+        if (ids == null) {
+            return;
+        }
+        if (!enabled || !hasText(baseUrl) || !hasText(publicKey) || !hasText(secretKey)) {
+            return;
+        }
+        sendScoresAsync(ids.traceId(), ids.generationId(), scores);
     }
 
     private Map<String, Object> traceBody(String traceId, GenerationTrace trace) {
@@ -172,6 +184,57 @@ public class LangfuseTraceClient {
                 });
     }
 
+    private void sendScoresAsync(String traceId, String generationId, List<GenerationScore> scores) {
+        if (scores == null || scores.isEmpty()) {
+            return;
+        }
+        scores.stream()
+                .filter(score -> score != null && hasText(score.name()))
+                .forEach(score -> {
+                    try {
+                        sendScoreAsync(objectMapper.writeValueAsString(scoreBody(traceId, generationId, score)));
+                    } catch (JsonProcessingException exception) {
+                        log.debug("Langfuse score skipped. name={}", score.name(), exception);
+                    }
+                });
+    }
+
+    private Map<String, Object> scoreBody(String traceId, String generationId, GenerationScore score) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("id", "%s-%s-%s".formatted(traceId, generationId, score.name()));
+        body.put("traceId", traceId);
+        body.put("observationId", generationId);
+        body.put("name", score.name());
+        body.put("value", score.value());
+        putIfPresent(body, "dataType", score.dataType());
+        putIfPresent(body, "comment", truncateScoreComment(score.comment()));
+        return body;
+    }
+
+    private void sendScoreAsync(String requestBody) {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + "/api/public/scores"))
+                .timeout(timeout)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json; charset=utf-8")
+                .header("Authorization", "Basic " + basicAuth())
+                .POST(HttpRequest.BodyPublishers.ofByteArray(requestBody.getBytes(StandardCharsets.UTF_8)))
+                .build();
+
+        httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .thenAccept(response -> {
+                    if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                        log.debug("Langfuse score ingestion failed. status={}, body={}",
+                                response.statusCode(),
+                                truncate(response.body()));
+                    }
+                })
+                .exceptionally(exception -> {
+                    log.debug("Langfuse score ingestion failed.", exception);
+                    return null;
+                });
+    }
+
     private String basicAuth() {
         String value = publicKey + ":" + secretKey;
         return Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));
@@ -194,6 +257,13 @@ public class LangfuseTraceClient {
             return value;
         }
         return value.substring(0, 500) + "...";
+    }
+
+    private String truncateScoreComment(String value) {
+        if (value == null || value.length() <= 500) {
+            return value;
+        }
+        return value.substring(0, 497) + "...";
     }
 
     private boolean hasText(String value) {
@@ -231,7 +301,22 @@ public class LangfuseTraceClient {
             Instant startedAt,
             Instant endedAt,
             boolean success,
-            String statusMessage
+            String statusMessage,
+            List<GenerationScore> scores
+    ) {
+    }
+
+    public record GenerationScore(
+            String name,
+            Object value,
+            String dataType,
+            String comment
+    ) {
+    }
+
+    public record GenerationIds(
+            String traceId,
+            String generationId
     ) {
     }
 }
