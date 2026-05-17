@@ -213,6 +213,22 @@ public class CounselorTrainingAssignmentRepository {
         jdbcTemplate.update(sql, new MapSqlParameterSource("assignmentId", assignmentId));
     }
 
+    public boolean deleteTrainingAssignment(long assignmentId, long counselorId) {
+        String sql = """
+                DELETE FROM public.training_assignments
+                WHERE training_assignment_id = :assignmentId
+                  AND counselor_id = :counselorId
+                """;
+
+        int deletedCount = jdbcTemplate.update(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("assignmentId", assignmentId)
+                        .addValue("counselorId", counselorId)
+        );
+        return deletedCount > 0;
+    }
+
     public Optional<TrainingAssignmentDetailResponse> findDetailById(long assignmentId) {
         String assignmentSql = """
                 SELECT

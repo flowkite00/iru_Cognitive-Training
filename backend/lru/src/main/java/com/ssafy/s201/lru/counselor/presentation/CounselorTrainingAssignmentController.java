@@ -2,10 +2,12 @@ package com.ssafy.s201.lru.counselor.presentation;
 
 import com.ssafy.s201.lru.counselor.application.CounselorTrainingAssignmentService;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.CreateTrainingAssignmentRequest;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.DeleteTrainingAssignmentResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentDetailResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentListResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -49,5 +51,13 @@ public class CounselorTrainingAssignmentController {
             @PathVariable Long assignmentId
     ) {
         return service.getTrainingAssignment(assignmentId);
+    }
+
+    @DeleteMapping("/training-assignments/{assignmentId}")
+    public DeleteTrainingAssignmentResponse deleteTrainingAssignment(
+            @PathVariable Long assignmentId,
+            HttpServletRequest httpServletRequest
+    ) {
+        return service.deleteTrainingAssignment(assignmentId, httpServletRequest);
     }
 }

@@ -40,6 +40,13 @@ public class CounselorChildService {
     private static final int MAX_GUARDIAN_NAME_LENGTH = 100;
     private static final int MAX_GUARDIAN_PHONE_LENGTH = 50;
     private static final String ACTIVE_STATUS = "ACTIVE";
+    private static final String INACTIVE_STATUS = "INACTIVE";
+    private static final String ALL_STATUS = "ALL";
+    private static final Set<String> ALLOWED_CHILD_LIST_STATUSES = Set.of(
+            ACTIVE_STATUS,
+            INACTIVE_STATUS,
+            ALL_STATUS
+    );
     private static final Set<String> ALLOWED_GENDERS = Set.of("MALE", "FEMALE", "OTHER");
     private static final Set<Integer> ALLOWED_TEMP_SERIAL_VALID_DAYS = Set.of(1, 2, 3);
     private static final Pattern GUARDIAN_PHONE_PATTERN = Pattern.compile(
@@ -157,6 +164,59 @@ public class CounselorChildService {
     }
 
     @Transactional
+    public ChildDetailResponse deactivateChild(Long childId, HttpServletRequest httpServletRequest) {
+        if (childId == null) {
+            throw validationError("childId", "required");
+        }
+
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        ChildDetailResponse currentChild = repository.findChildById(childId, authenticatedCounselor.counselorId())
+                .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
+
+        if (INACTIVE_STATUS.equalsIgnoreCase(currentChild.status())) {
+            return currentChild;
+        }
+
+        if (repository.hasActiveTrainingSession(childId, authenticatedCounselor.counselorId())) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "CHILD_HAS_ACTIVE_TRAINING_SESSION",
+                    "Child has an active training session.",
+                    List.of(Map.of("field", "childId", "reason", "active_training_session", "value", childId))
+            );
+        }
+
+        return repository.updateChildStatus(
+                        childId,
+                        authenticatedCounselor.counselorId(),
+                        INACTIVE_STATUS
+                )
+                .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
+    }
+
+    @Transactional
+    public ChildDetailResponse activateChild(Long childId, HttpServletRequest httpServletRequest) {
+        if (childId == null) {
+            throw validationError("childId", "required");
+        }
+
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        ChildDetailResponse currentChild = repository.findChildById(childId, authenticatedCounselor.counselorId())
+                .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
+
+        if (ACTIVE_STATUS.equalsIgnoreCase(currentChild.status())) {
+            return currentChild;
+        }
+
+        return repository.updateChildStatus(
+                        childId,
+                        authenticatedCounselor.counselorId(),
+                        ACTIVE_STATUS
+                )
+                .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
+    }
+
+    @Transactional
     public ChildDetailResponse updateChild(
             Long childId,
             UpdateChildRequest request,
@@ -212,6 +272,7 @@ public class CounselorChildService {
     @Transactional(readOnly = true)
     public ChildListResponse getChildren(
             String keyword,
+            String status,
             int page,
             int size,
             HttpServletRequest httpServletRequest
@@ -220,11 +281,17 @@ public class CounselorChildService {
         int normalizedPage = Math.max(page, 0);
         int normalizedSize = normalizePageSize(size);
         String normalizedKeyword = normalizeBlankToNull(keyword);
+        String normalizedStatus = normalizeChildListStatus(status);
 
-        long totalElements = repository.countChildren(authenticatedCounselor.counselorId(), normalizedKeyword);
+        long totalElements = repository.countChildren(
+                authenticatedCounselor.counselorId(),
+                normalizedKeyword,
+                normalizedStatus
+        );
         List<ChildSummaryResponse> content = repository.findChildren(
                 authenticatedCounselor.counselorId(),
                 normalizedKeyword,
+                normalizedStatus,
                 normalizedPage,
                 normalizedSize
         );
@@ -384,6 +451,26 @@ public class CounselorChildService {
             return DEFAULT_PAGE_SIZE;
         }
         return Math.min(size, MAX_PAGE_SIZE);
+    }
+
+    private String normalizeChildListStatus(String status) {
+        String normalizedStatus = status == null || status.isBlank()
+                ? ACTIVE_STATUS
+                : status.trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_CHILD_LIST_STATUSES.contains(normalizedStatus)) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "VALIDATION_ERROR",
+                    "Invalid request value.",
+                    List.of(Map.of(
+                            "field", "status",
+                            "reason", "invalid_enum",
+                            "allowed", ALLOWED_CHILD_LIST_STATUSES,
+                            "value", status
+                    ))
+            );
+        }
+        return normalizedStatus;
     }
 
     private String normalizeBlankToNull(String value) {

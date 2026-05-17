@@ -3,6 +3,7 @@ package com.ssafy.s201.lru.counselor.application;
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorTrainingAssignmentRepository;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.CreateTrainingAssignmentItemRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.CreateTrainingAssignmentRequest;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.DeleteTrainingAssignmentResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.PageResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentDetailResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentListResponse;
@@ -111,6 +112,59 @@ public class CounselorTrainingAssignmentService {
                         "assignmentId",
                         assignmentId
                 ));
+    }
+
+    @Transactional
+    public DeleteTrainingAssignmentResponse deleteTrainingAssignment(
+            Long assignmentId,
+            HttpServletRequest httpServletRequest
+    ) {
+        if (assignmentId == null) {
+            throw validationError("assignmentId", "required");
+        }
+
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        TrainingAssignmentDetailResponse assignment = repository.findDetailById(assignmentId)
+                .orElseThrow(() -> notFound(
+                        "TRAINING_ASSIGNMENT_NOT_FOUND",
+                        "훈련 배정을 찾을 수 없습니다.",
+                        "assignmentId",
+                        assignmentId
+                ));
+
+        if (!assignment.counselorId().equals(authenticatedCounselor.counselorId())) {
+            throw notFound(
+                    "TRAINING_ASSIGNMENT_NOT_FOUND",
+                    "훈련 배정을 찾을 수 없습니다.",
+                    "assignmentId",
+                    assignmentId
+            );
+        }
+
+        if (repository.hasAnySession(assignmentId)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "TRAINING_ASSIGNMENT_NOT_DELETABLE",
+                    "이미 세션이 생성된 훈련 배정입니다.",
+                    List.of(Map.of("field", "assignmentId", "reason", "session_exists", "value", assignmentId))
+            );
+        }
+
+        repository.deleteTrainingAssignmentItems(assignmentId);
+        boolean deleted = repository.deleteTrainingAssignment(
+                assignmentId,
+                authenticatedCounselor.counselorId()
+        );
+        if (!deleted) {
+            throw notFound(
+                    "TRAINING_ASSIGNMENT_NOT_FOUND",
+                    "훈련 배정을 찾을 수 없습니다.",
+                    "assignmentId",
+                    assignmentId
+            );
+        }
+
+        return new DeleteTrainingAssignmentResponse(assignmentId, true);
     }
 
     private long upsertTrainingAssignment(

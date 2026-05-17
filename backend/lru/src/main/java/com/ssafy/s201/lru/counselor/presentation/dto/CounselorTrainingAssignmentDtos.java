@@ -53,6 +53,12 @@ public final class CounselorTrainingAssignmentDtos {
     ) {
     }
 
+    public record DeleteTrainingAssignmentResponse(
+            Long trainingAssignmentId,
+            Boolean deleted
+    ) {
+    }
+
     public record TrainingAssignmentSummaryResponse(
             Long trainingAssignmentId,
             Long childId,
