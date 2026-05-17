@@ -75,47 +75,19 @@ const roundChartModeOptions: { label: string; value: RoundChartMode }[] = [
   { label: '반응속도', value: 'reaction' },
 ];
 
-function getQualityLabel(level?: string) {
-  switch (level) {
-    case 'reliable':
-      return '신뢰 가능';
-    case 'caution':
-      return '해석 주의';
-    case 'low_confidence':
-      return '신뢰 낮음';
-    default:
-      return '분석 대기';
-  }
-}
-
-function getQualityBadgeClass(level?: string) {
-  switch (level) {
-    case 'reliable':
-      return 'ai-quality-badge ai-quality-badge--reliable';
-    case 'caution':
-      return 'ai-quality-badge ai-quality-badge--caution';
-    case 'low_confidence':
-      return 'ai-quality-badge ai-quality-badge--low';
-    default:
-      return 'ai-quality-badge';
-  }
-}
-
-function getReportCards(analysis: AiAnalysisDashboard | null): AiReportItem[] {
+function getOverallReport(analysis: AiAnalysisDashboard | null): AiReportItem {
   if (!analysis?.report) {
-    return aiReportFallbackItems;
+    return {
+      ...aiReportFallbackItems[0],
+      title: '회차 총평',
+    };
   }
 
-  return [
-    {
-      detail: analysis.report.overallSummary,
-      evidence: analysis.report.facts[0] ?? 'AI report',
-      title: '하루 총평',
-    },
-    analysis.report.strengths[0] ?? aiReportFallbackItems[1],
-    analysis.report.repeatedMistakes[0] ?? aiReportFallbackItems[2],
-    analysis.report.nextSessionSuggestion[0] ?? aiReportFallbackItems[3],
-  ];
+  return {
+    detail: analysis.report.overallSummary,
+    evidence: analysis.report.facts[0] ?? 'AI report',
+    title: '회차 총평',
+  };
 }
 
 function getAverageScore(roundStats: RoundGameStats, dataKey: ChartLineDataKey) {
@@ -126,6 +98,155 @@ function getAverageScore(roundStats: RoundGameStats, dataKey: ChartLineDataKey) 
   const total = roundStats.trend.reduce((sum, item) => sum + (item[dataKey] ?? 0), 0);
 
   return Math.round(total / roundStats.trend.length);
+}
+
+function getAverageCorrectRate(roundStats: RoundGameStats) {
+  if (roundStats.trend.length === 0) {
+    return 0;
+  }
+
+  const total = roundStats.trend.reduce((sum, item) => sum + item.correctRate, 0);
+
+  return Math.round(total / roundStats.trend.length);
+}
+
+type RoundProblemGraphPair = {
+  attention: TrainingSessionProblemGraphResponse;
+  reaction: TrainingSessionProblemGraphResponse;
+};
+
+type RoundAnalysisAreaCard = {
+  emphasis: string;
+  metrics: {
+    label: string;
+    value: string;
+  }[];
+  summary: string;
+  suggestion: string;
+  title: string;
+};
+
+function buildAnalysisAreaCards(
+  analysis: AiAnalysisDashboard | null,
+  roundStatsByArea: Record<AreaId, RoundGameStats>,
+  difficultySettings: DifficultySettingState,
+): RoundAnalysisAreaCard[] {
+  return areaTabs.map((area) => {
+    const stats = roundStatsByArea[area.id];
+    const metricSummary = getRoundAnalysisMetricSummary(stats);
+    const reportItem = getAreaReportItem(analysis, area.id);
+    const difficulty = difficultySettings[area.id].difficulty;
+
+    return {
+      emphasis: reportItem?.title ?? buildMetricEmphasis(metricSummary),
+      metrics: [
+        { label: '정답률', value: `${formatPercent(metricSummary.accuracyPercent)}` },
+        { label: '문항', value: metricSummary.correctText },
+        { label: '평균 반응', value: formatReactionMs(metricSummary.averageReactionMs) },
+        { label: '집중 비율', value: `${formatPercent(metricSummary.focusPercent)}` },
+      ],
+      summary: reportItem?.detail ?? buildAreaSummary(area.label, metricSummary),
+      suggestion: buildAreaSuggestion(metricSummary),
+      title: `${area.label} / ${stats.game} · ${difficulty}`,
+    };
+  });
+}
+
+function getAreaReportItem(
+  analysis: AiAnalysisDashboard | null,
+  areaId: AreaId,
+): AiReportItem | null {
+  const report = analysis?.report;
+
+  if (!report) {
+    return null;
+  }
+
+  switch (areaId) {
+    case 'attention':
+      return report.cautions[0] ?? report.repeatedMistakes[0] ?? report.strengths[0] ?? null;
+    case 'memory':
+      return report.strengths[1] ?? report.strengths[0] ?? report.cautions[0] ?? null;
+    case 'language':
+      return report.strengths[0] ?? report.nextSessionSuggestion[0] ?? null;
+    case 'problem-solving':
+      return report.repeatedMistakes[0] ?? report.nextSessionSuggestion[0] ?? null;
+  }
+}
+
+function getRoundAnalysisMetricSummary(roundStats: RoundGameStats) {
+  const answers = roundStats.wrongItems.flatMap((item) =>
+    item.type === 'answer' ? item.answers : [],
+  );
+  const scoredAnswers = answers.filter((answer) => typeof answer.isCorrect === 'boolean');
+  const correctCount = scoredAnswers.filter((answer) => answer.isCorrect).length;
+  const totalCount = scoredAnswers.length > 0 ? scoredAnswers.length : Math.max(answers.length, roundStats.trend.length);
+  const accuracyPercent =
+    scoredAnswers.length > 0
+      ? (correctCount / scoredAnswers.length) * 100
+      : getAverageCorrectRate(roundStats);
+  const reactionValues = answers
+    .map((answer) => answer.reactionMs ?? answer.durationMs)
+    .filter(isNumber);
+  const averageReactionMs = average(reactionValues);
+
+  return {
+    accuracyPercent,
+    averageReactionMs,
+    correctCount,
+    correctText: scoredAnswers.length > 0 ? `${correctCount}/${scoredAnswers.length}` : `${totalCount}개`,
+    focusPercent: roundStats.focusScore,
+    totalCount,
+  };
+}
+
+function buildMetricEmphasis(metricSummary: ReturnType<typeof getRoundAnalysisMetricSummary>) {
+  if (metricSummary.accuracyPercent < 70) {
+    return '정답률이 낮아 선택 과정의 확신도를 함께 확인해야 합니다.';
+  }
+
+  if (metricSummary.focusPercent < 70) {
+    return '주의집중 지표가 흔들려 풀이 중 이탈 여부를 확인해야 합니다.';
+  }
+
+  return '두드러진 충동 반응 지표는 크지 않습니다.';
+}
+
+function buildAreaSummary(
+  areaLabel: string,
+  metricSummary: ReturnType<typeof getRoundAnalysisMetricSummary>,
+) {
+  if (metricSummary.accuracyPercent >= 85) {
+    return `${areaLabel} 영역은 정답률이 안정적이며 같은 유형의 과제를 비교적 잘 처리했습니다.`;
+  }
+
+  if (metricSummary.accuracyPercent >= 70) {
+    return `${areaLabel} 영역은 중간 수준의 수행을 보였고, 같은 유형을 한 번 더 확인하면 좋습니다.`;
+  }
+
+  return `${areaLabel} 영역은 과제 이해, 선택 확신도, 주의 상태를 함께 확인해야 합니다.`;
+}
+
+function buildAreaSuggestion(metricSummary: ReturnType<typeof getRoundAnalysisMetricSummary>) {
+  if (metricSummary.accuracyPercent < 70 || metricSummary.focusPercent < 70) {
+    return '다음 회차에서 같은 유형을 다시 제시해 정확도와 반응 안정성을 확인하는 것이 좋습니다.';
+  }
+
+  return '다음 회차에서 같은 영역은 유지하거나 난이도 상향을 검토할 수 있습니다.';
+}
+
+function formatPercent(value: number | null | undefined) {
+  return `${Math.round(value ?? 0)}.0%`;
+}
+
+function hasProblemGraphPoints(graphs: RoundProblemGraphPair | null | undefined) {
+  return (graphs?.attention.games ?? []).some((game) => game.points.length > 0);
+}
+
+function hasEveryAreaProblemGraphPoints(
+  graphsByArea: Partial<Record<AreaId, RoundProblemGraphPair>> | null,
+) {
+  return areaTabs.every((area) => hasProblemGraphPoints(graphsByArea?.[area.id]));
 }
 
 type RoundScoreChartCardProps = {
@@ -401,59 +522,84 @@ export function RoundStatisticsDashboard({
   trainingSessionId,
 }: RoundStatisticsDashboardProps) {
   const [activeRoundArea, setActiveRoundArea] = useState<AreaId>(areaTabs[0].id);
-  const [problemGraphs, setProblemGraphs] = useState<{
-    attention: TrainingSessionProblemGraphResponse;
-    reaction: TrainingSessionProblemGraphResponse;
-  } | null>(null);
+  const [problemGraphsByArea, setProblemGraphsByArea] = useState<
+    Partial<Record<AreaId, RoundProblemGraphPair>> | null
+  >(null);
   const [problemGraphError, setProblemGraphError] = useState('');
-  const attentionQuality = aiAnalysis?.attentionQuality;
-  const reportCards = getReportCards(aiAnalysis);
-  const activeGame = difficultySettings[activeRoundArea].game;
+  const overallReport = getOverallReport(aiAnalysis);
   const activeDifficulty = difficultySettings[activeRoundArea].difficulty;
-  const activeProblemGraphs =
-    childId !== null && trainingSessionId !== null ? problemGraphs : null;
+  const isProblemGraphLoading =
+    childId !== null && trainingSessionId !== null && problemGraphsByArea === null && !problemGraphError;
+  const hasActiveRoundData = hasProblemGraphPoints(problemGraphsByArea?.[activeRoundArea]);
+  const hasAllAnalysisData = hasEveryAreaProblemGraphPoints(problemGraphsByArea);
+  const canShowRoundData =
+    trainingSessionId !== null && problemGraphsByArea !== null && !problemGraphError && hasActiveRoundData;
+  const canShowAnalysisReport =
+    canShowRoundData && hasAllAnalysisData && aiAnalysis !== null && !aiError;
+  const hasLoadedProblemGraphs = trainingSessionId !== null && problemGraphsByArea !== null && !problemGraphError;
+  const isAiReportMissing =
+    hasLoadedProblemGraphs && hasAllAnalysisData && aiAnalysis === null && !aiError;
+  const isAnalysisDataIncomplete =
+    hasLoadedProblemGraphs && !hasAllAnalysisData && !aiError;
   const visibleProblemGraphError =
     childId === null
       ? ''
       : trainingSessionId === null
         ? '선택한 날짜의 훈련 세션을 찾지 못했습니다.'
         : problemGraphError;
-  const roundStats = useMemo(
+  const roundStatsByArea = useMemo(
     () =>
-      activeProblemGraphs
-        ? toRoundGameStats(
-            activeProblemGraphs.attention,
-            activeProblemGraphs.reaction,
-            activeRoundArea,
-          )
-        : buildRoundGameStats(activeRoundArea, activeGame, activeDifficulty),
-    [activeDifficulty, activeGame, activeProblemGraphs, activeRoundArea],
+      Object.fromEntries(
+        areaTabs.map((area) => {
+          const graphs = problemGraphsByArea?.[area.id];
+          const setting = difficultySettings[area.id];
+          const stats = graphs
+            ? toRoundGameStats(graphs.attention, graphs.reaction, area.id)
+            : buildRoundGameStats(area.id, setting.game, setting.difficulty);
+
+          return [area.id, stats];
+        }),
+      ) as Record<AreaId, RoundGameStats>,
+    [difficultySettings, problemGraphsByArea],
+  );
+  const roundStats = roundStatsByArea[activeRoundArea];
+  const analysisAreaCards = useMemo(
+    () => buildAnalysisAreaCards(aiAnalysis, roundStatsByArea, difficultySettings),
+    [aiAnalysis, difficultySettings, roundStatsByArea],
   );
   const latestDifficulty = activeDifficulty;
 
   useEffect(() => {
     if (childId === null || trainingSessionId === null) {
+      setProblemGraphsByArea(null);
+      setProblemGraphError('');
       return;
     }
 
     let isMounted = true;
 
-    Promise.all([
-      getTrainingSessionProblemGraph(trainingSessionId, domainIdByAreaId[activeRoundArea], undefined, 1),
-      getTrainingSessionProblemGraph(trainingSessionId, domainIdByAreaId[activeRoundArea], undefined, 2),
-    ])
-      .then(([attentionGraph, reactionGraph]) => {
+    setProblemGraphsByArea(null);
+    setProblemGraphError('');
+
+    Promise.all(
+      areaTabs.map(async (area) => {
+        const [attentionGraph, reactionGraph] = await Promise.all([
+          getTrainingSessionProblemGraph(trainingSessionId, domainIdByAreaId[area.id], undefined, 1),
+          getTrainingSessionProblemGraph(trainingSessionId, domainIdByAreaId[area.id], undefined, 2),
+        ]);
+
+        return [area.id, { attention: attentionGraph, reaction: reactionGraph }] as const;
+      }),
+    )
+      .then((areaGraphEntries) => {
         if (isMounted) {
-          setProblemGraphs({
-            attention: attentionGraph,
-            reaction: reactionGraph,
-          });
+          setProblemGraphsByArea(Object.fromEntries(areaGraphEntries));
           setProblemGraphError('');
         }
       })
       .catch((error: unknown) => {
         if (isMounted) {
-          setProblemGraphs(null);
+          setProblemGraphsByArea(null);
           setProblemGraphError(
             error instanceof Error ? error.message : '회차 통계를 불러오지 못했습니다.',
           );
@@ -463,7 +609,7 @@ export function RoundStatisticsDashboard({
     return () => {
       isMounted = false;
     };
-  }, [activeRoundArea, childId, trainingSessionId]);
+  }, [childId, trainingSessionId]);
 
   return (
     <section className="overall-dashboard round-dashboard" aria-labelledby="latest-round-title">
@@ -507,14 +653,40 @@ export function RoundStatisticsDashboard({
       </header>
 
       <div className="round-dashboard-body">
-        <div className="dashboard-content dashboard-content--round">
-          <RoundScoreChartCard
-            difficulty={latestDifficulty}
-            roundStats={roundStats}
-            selectedDate={selectedDate}
-          />
-          <WrongGameCard items={roundStats.wrongItems} />
-        </div>
+        {isProblemGraphLoading ? (
+          <AppCard className="round-data-empty">
+            선택한 날짜의 회차 통계를 불러오고 있습니다.
+          </AppCard>
+        ) : null}
+
+        {trainingSessionId === null && !isProblemGraphLoading ? (
+          <AppCard className="round-data-empty">
+            완료된 훈련 회차가 있는 날짜를 선택하면 회차 통계를 확인할 수 있습니다.
+          </AppCard>
+        ) : null}
+
+        {hasLoadedProblemGraphs && !hasActiveRoundData ? (
+          <AppCard className="round-data-empty">
+            선택한 영역의 회차 통계 데이터가 부족합니다.
+          </AppCard>
+        ) : null}
+
+        {problemGraphError ? (
+          <AppCard className="round-data-empty">
+            회차 통계를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
+          </AppCard>
+        ) : null}
+
+        {canShowRoundData ? (
+          <div className="dashboard-content dashboard-content--round">
+            <RoundScoreChartCard
+              difficulty={latestDifficulty}
+              roundStats={roundStats}
+              selectedDate={selectedDate}
+            />
+            <WrongGameCard items={roundStats.wrongItems} />
+          </div>
+        ) : null}
       </div>
 
       <section className="round-analysis-section" aria-labelledby="round-analysis-title">
@@ -527,26 +699,72 @@ export function RoundStatisticsDashboard({
               회차 결과, 반응 시간, 오답 패턴, 주의집중 신뢰도를 바탕으로 상담 보조 리포트를 생성합니다.
             </Typography>
 
-            <div className="round-analysis-status">
-              <span className={getQualityBadgeClass(attentionQuality?.qualityLevel)}>
-                {isAiLoading ? 'AI 분석 불러오는 중' : getQualityLabel(attentionQuality?.qualityLevel)}
-              </span>
-              {attentionQuality ? <span>측정 신뢰도 {attentionQuality.qualityScore}점</span> : null}
-              {aiError ? <span className="round-analysis-error">{aiError}</span> : null}
-              {visibleProblemGraphError ? (
-                <span className="round-analysis-error">{visibleProblemGraphError}</span>
-              ) : null}
-            </div>
+            {isAiLoading || aiError || visibleProblemGraphError ? (
+              <div className="round-analysis-notice">
+                {isAiLoading ? <span>AI 분석 불러오는 중</span> : null}
+                {aiError ? <span>{aiError}</span> : null}
+                {visibleProblemGraphError ? <span>{visibleProblemGraphError}</span> : null}
+              </div>
+            ) : null}
 
-            <div className="round-analysis-grid" aria-label="AI 분석 결과 규격">
-              {reportCards.map((item) => (
-                <div className="round-analysis-slot round-analysis-slot--filled" key={item.title}>
-                  <span>{item.title}</span>
-                  <p>{item.detail}</p>
-                  <small>{item.evidence}</small>
+            {isProblemGraphLoading ? (
+              <div className="round-analysis-empty">
+                선택한 날짜의 회차 통계를 불러오고 있습니다.
+              </div>
+            ) : null}
+
+            {trainingSessionId === null && !isProblemGraphLoading ? (
+              <div className="round-analysis-empty">
+                완료된 훈련 회차가 있는 날짜를 선택하면 AI 분석 결과를 확인할 수 있습니다.
+              </div>
+            ) : null}
+
+            {isAnalysisDataIncomplete ? (
+              <div className="round-analysis-empty">
+                선택한 회차의 영역별 통계가 부족해 AI 분석 결과를 표시할 수 없습니다.
+              </div>
+            ) : null}
+
+            {isAiReportMissing ? (
+              <div className="round-analysis-empty">
+                선택한 회차의 AI 분석 결과가 아직 생성되지 않았습니다.
+              </div>
+            ) : null}
+
+            {aiError || problemGraphError ? (
+              <div className="round-analysis-empty">
+                AI 분석 결과를 표시할 수 없습니다. 데이터를 다시 불러온 뒤 확인해 주세요.
+              </div>
+            ) : null}
+
+            {canShowAnalysisReport ? (
+              <>
+                <div className="round-analysis-overview">
+                  <h3>{overallReport.title}</h3>
+                  <p>{overallReport.detail}</p>
+                  <strong>{overallReport.evidence}</strong>
                 </div>
-              ))}
-            </div>
+
+                <div className="round-analysis-grid" aria-label="AI 영역별 분석 결과">
+                  {analysisAreaCards.map((item) => (
+                    <div className="round-analysis-slot" key={item.title}>
+                      <h3>{item.title}</h3>
+                      <dl className="round-analysis-metrics">
+                        {item.metrics.map((metric) => (
+                          <div key={metric.label}>
+                            <dt>{metric.label}</dt>
+                            <dd>{metric.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p>{item.summary}</p>
+                      <strong>{item.emphasis}</strong>
+                      <small>{item.suggestion}</small>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : null}
           </div>
         </AppCard>
       </section>
@@ -667,7 +885,11 @@ function toRoundGameStats(
     summarySecondaryValue: `${pointCount}개`,
     trend: allPoints.map((point) => ({
       attentionScore: Math.round(point.attentionScore ?? 0),
-      correctRate: Math.round(point.attentionScore ?? 0),
+      correctRate: typeof point.isCorrect === 'boolean'
+        ? point.isCorrect
+          ? 100
+          : 0
+        : Math.round(point.attentionScore ?? 0),
       problem: String(point.orderNo),
       reactionSpeed:
         point.reactionMs === null ? 0 : normalizeReactionMs(point.reactionMs),
@@ -700,6 +922,7 @@ function buildWrongItems(
     answers: game.points.map((point) => ({
       attentionScore: point.attentionScore,
       durationMs: point.durationMs,
+      isCorrect: point.isCorrect ?? undefined,
       problem: point.problemId === null ? undefined : `문제 ID ${point.problemId}`,
       problemId: point.problemId,
       problemNumber: point.orderNo,
@@ -729,6 +952,7 @@ function mergeProblemGraphGames(
       points: attentionGame.points.map((attentionPoint) => ({
         attentionScore: attentionPoint.score,
         durationMs: attentionPoint.durationMs,
+        isCorrect: attentionPoint.isCorrect,
         orderNo: attentionPoint.orderNo ?? 0,
         problemId: attentionPoint.problemId,
         problemResultId: attentionPoint.problemResultId,

@@ -203,6 +203,7 @@ public class LangfuseTraceClient {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("id", "%s-%s-%s".formatted(traceId, generationId, score.name()));
         body.put("traceId", traceId);
+        body.put("observationId", generationId);
         body.put("name", score.name());
         body.put("value", score.value());
         putIfPresent(body, "dataType", score.dataType());

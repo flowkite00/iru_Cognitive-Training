@@ -112,6 +112,7 @@ public final class CounselorDashboardDtos {
             LocalDateTime startedAt,
             LocalDateTime submittedAt,
             Integer durationMs,
+            Boolean isCorrect,
             Double score,
             Integer overlapWindowCount,
             Object presentedPayload,

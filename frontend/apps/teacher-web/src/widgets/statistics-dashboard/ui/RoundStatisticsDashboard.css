@@ -60,6 +60,23 @@
   overflow-x: clip;
 }
 
+.round-data-empty {
+  display: flex;
+  min-height: clamp(18rem, 42vh, 28rem);
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1.5rem, 3vw, 2rem);
+  border-color: var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1.5;
+  text-align: center;
+  box-shadow: 0 14px 36px rgb(25 25 25 / 0.045);
+}
+
 .round-domain-tabs {
   display: flex;
   min-width: 0;
@@ -748,7 +765,7 @@
 .round-analysis-card {
   width: 100%;
   margin: 0;
-  padding: clamp(1.5rem, 3.5vw, 2.25rem);
+  padding: clamp(1.75rem, 3.8vw, 2.75rem);
   border-color: var(--border-strong);
   border-radius: 12px;
   background: var(--surface);
@@ -758,57 +775,73 @@
 .round-analysis-inner {
   display: grid;
   min-width: 0;
-  gap: 1rem;
+  gap: clamp(1.375rem, 2vw, 2rem);
 }
 
 .round-analysis-description {
-  max-width: 42rem;
+  max-width: 58rem;
 }
 
-.round-analysis-status {
+.round-analysis-notice {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  color: #793333;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.round-analysis-overview {
+  display: grid;
+  min-width: 0;
+  gap: 1.25rem;
+  padding: clamp(1.25rem, 2vw, 1.5rem);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.round-analysis-overview h3,
+.round-analysis-slot h3 {
+  margin: 0;
+  color: var(--text-h);
+  font-family: var(--plex-sans);
+  font-size: 1.125rem;
+  font-weight: 900;
+  line-height: 1.35;
+}
+
+.round-analysis-overview p {
+  margin: 0;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.round-analysis-overview strong {
   color: var(--muted);
   font-size: 0.875rem;
-  font-weight: 700;
-}
-
-.ai-quality-badge {
-  display: inline-flex;
-  min-height: 1.875rem;
-  align-items: center;
-  padding: 0 0.625rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--muted-surface);
-  color: var(--text-h);
-  font-size: 0.8125rem;
   font-weight: 900;
+  line-height: 1.45;
 }
 
-.ai-quality-badge--reliable {
-  border-color: rgb(85 120 62 / 0.35);
-  background: rgb(85 120 62 / 0.12);
-  color: #355226;
-}
-
-.ai-quality-badge--caution {
-  border-color: rgb(210 170 85 / 0.42);
-  background: rgb(210 170 85 / 0.14);
-  color: #6d5520;
-}
-
-.ai-quality-badge--low {
-  border-color: rgb(196 82 82 / 0.35);
-  background: rgb(196 82 82 / 0.12);
-  color: #793333;
-}
-
-.round-analysis-error {
-  color: #793333;
+.round-analysis-empty {
+  display: flex;
+  min-height: 9rem;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--muted-surface);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 900;
+  line-height: 1.5;
+  text-align: center;
 }
 
 .round-analysis-grid {
@@ -822,38 +855,67 @@
 .round-analysis-slot {
   display: grid;
   min-width: 0;
-  min-height: 7rem;
+  min-height: 18rem;
   align-content: start;
-  gap: 0.875rem;
-  padding: 1rem;
-  border: 1px dashed var(--border-strong);
+  gap: 1.125rem;
+  padding: clamp(1.125rem, 1.8vw, 1.375rem);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.round-analysis-metrics {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin: 0;
+}
+
+.round-analysis-metrics div {
+  display: grid;
+  min-width: 0;
+  gap: 0.35rem;
+  padding: 0.75rem;
   border-radius: 8px;
   background: var(--muted-surface);
 }
 
-.round-analysis-slot span {
+.round-analysis-metrics dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.round-analysis-metrics dd {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.round-analysis-slot p {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.65;
+}
+
+.round-analysis-slot strong {
   color: var(--text-h);
   font-size: 0.9375rem;
   font-weight: 900;
-}
-
-.round-analysis-slot--filled {
-  border-style: solid;
-  background: var(--surface);
-}
-
-.round-analysis-slot--filled p {
-  margin: 0;
-  color: var(--text);
-  font-size: 0.875rem;
   line-height: 1.55;
 }
 
-.round-analysis-slot--filled small {
+.round-analysis-slot small {
   color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1.4;
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.55;
 }
 
 .round-analysis-lines {
