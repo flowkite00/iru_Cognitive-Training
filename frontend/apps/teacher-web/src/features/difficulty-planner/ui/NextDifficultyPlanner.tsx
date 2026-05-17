@@ -124,13 +124,23 @@ export function NextDifficultyPlanner({
         ) : null}
 
         {aiAnalysis?.trainingRecommendation.recommendations.length ? (
-          <div className="difficulty-ai-summary">
+          <section className="difficulty-ai-recommendation" aria-labelledby="difficulty-ai-title">
+            <Typography
+              as="h2"
+              className="difficulty-ai-recommendation__title"
+              id="difficulty-ai-title"
+              variant="h3"
+            >
+              AI 추천 단계
+            </Typography>
+            <div className="difficulty-ai-summary">
             {aiAnalysis.trainingRecommendation.recommendations.slice(0, 4).map((item) => (
               <span key={`${item.domainId}-${item.gameId}`}>
                 {item.domainName} · {item.gameName} · {item.recommendedDifficulty}단계
               </span>
             ))}
-          </div>
+            </div>
+          </section>
         ) : null}
 
         {aiError ? (

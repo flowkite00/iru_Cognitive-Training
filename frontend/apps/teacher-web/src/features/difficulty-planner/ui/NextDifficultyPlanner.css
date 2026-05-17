@@ -69,6 +69,19 @@
   line-height: 1.55;
 }
 
+.difficulty-ai-recommendation {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+
+.difficulty-ai-recommendation__title {
+  color: var(--text-h);
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1.35;
+}
+
 .difficulty-ai-summary {
   display: flex;
   min-width: 0;
