@@ -1,5 +1,6 @@
 .calendar-card {
   position: relative;
+  z-index: 2;
   display: grid;
   width: 100%;
   min-width: 0;

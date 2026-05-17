@@ -1,4 +1,5 @@
 export type ChildGender = '남' | '여';
+export type ChildStatus = 'ACTIVE' | 'INACTIVE';
 
 export type ChildProfile = {
   birthDate: string;
@@ -13,6 +14,7 @@ export type ChildProfile = {
   registeredAt: string;
   serialNumber: string;
   serialValidUntil: string;
+  status: ChildStatus;
 };
 
 export type ChildFormValues = Pick<

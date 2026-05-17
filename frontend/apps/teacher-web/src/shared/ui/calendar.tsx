@@ -30,6 +30,11 @@ export type CalendarMark = {
 type CalendarProps = Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & {
   markedDates?: CalendarMark[];
   month: Date;
+  onDayClick?: (
+    date: Date,
+    mark: CalendarMark | undefined,
+    event: MouseEvent<HTMLButtonElement>,
+  ) => void;
   onDayContextMenu?: (
     date: Date,
     mark: CalendarMark | undefined,
@@ -37,6 +42,7 @@ type CalendarProps = Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & {
   ) => void;
   onMonthChange: (month: Date) => void;
   onSelect?: (date: Date) => void;
+  selectOnDayClick?: boolean;
   selected?: Date;
 };
 
@@ -84,9 +90,11 @@ export function Calendar({
   className,
   markedDates = [],
   month,
+  onDayClick,
   onDayContextMenu,
   onMonthChange,
   onSelect,
+  selectOnDayClick = true,
   selected,
   ...props
 }: CalendarProps) {
@@ -166,7 +174,12 @@ export function Calendar({
                   setRippleDayTime(null);
                 }
               }}
-              onClick={() => selectDay(day)}
+              onClick={(event) => {
+                onDayClick?.(day, markedDate, event);
+                if (selectOnDayClick) {
+                  selectDay(day);
+                }
+              }}
               onContextMenu={(event) => {
                 onDayContextMenu?.(day, markedDate, event);
               }}

@@ -1,52 +1,5 @@
 import type { ChildFormValues, ChildProfile } from '../types';
 
-export const defaultChildName = '김민준';
-
-export const initialChildProfiles: ChildProfile[] = [
-  {
-    birthDate: '2018-03-12',
-    externalSerialNumber: 'EXT-0421',
-    gender: '남',
-    guardianName: '김하린',
-    guardianPhone: '010-2481-9240',
-    id: 'child-minjun',
-    latestTrainingDate: '2026-05-06',
-    memo: '소리 자극에는 빠르게 반응하지만 문제 해결 과제 전환 시 한 번 더 확인이 필요합니다.',
-    name: defaultChildName,
-    registeredAt: '2026-04-21',
-    serialNumber: 'LRU-0526-1842',
-    serialValidUntil: '2026-05-24',
-  },
-  {
-    birthDate: '2017-11-04',
-    externalSerialNumber: 'EXT-0398',
-    gender: '여',
-    guardianName: '박서윤',
-    guardianPhone: '010-7712-3380',
-    id: 'child-seoyeon',
-    latestTrainingDate: '2026-05-08',
-    memo: '언어 과제 참여도가 높고 숙제 훈련은 주 2회 진행 중입니다.',
-    name: '이서연',
-    registeredAt: '2026-04-18',
-    serialNumber: 'LRU-0526-3097',
-    serialValidUntil: '2026-05-22',
-  },
-  {
-    birthDate: '2019-07-26',
-    externalSerialNumber: 'EXT-0450',
-    gender: '남',
-    guardianName: '정도윤',
-    guardianPhone: '010-9058-1174',
-    id: 'child-doyun',
-    latestTrainingDate: '2026-05-04',
-    memo: '주의력 영역을 우선 관찰 중이며 다음 회차에서 난이도 조정 예정입니다.',
-    name: '박도윤',
-    registeredAt: '2026-05-01',
-    serialNumber: 'LRU-0526-7741',
-    serialValidUntil: '2026-05-21',
-  },
-];
-
 export const emptyChildFormValues: ChildFormValues = {
   birthDate: '',
   gender: '남',

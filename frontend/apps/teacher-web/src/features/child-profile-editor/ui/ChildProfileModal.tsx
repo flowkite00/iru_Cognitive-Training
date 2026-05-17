@@ -31,6 +31,10 @@ export function ChildProfileModal({
     onSubmit();
   };
 
+  const handleBirthDateChange = (value: string) => {
+    onChange('birthDate', normalizeDateYear(value));
+  };
+
   return (
     <div className="child-modal-backdrop" role="presentation">
       <section
@@ -74,7 +78,17 @@ export function ChildProfileModal({
             <label className="child-form-field">
               <span>생년월일</span>
               <input
-                onChange={(event) => onChange('birthDate', event.target.value)}
+                max="9999-12-31"
+                min="0001-01-01"
+                onChange={(event) => handleBirthDateChange(event.target.value)}
+                onInput={(event) => {
+                  const input = event.currentTarget;
+                  const normalizedValue = normalizeDateYear(input.value);
+
+                  if (input.value !== normalizedValue) {
+                    input.value = normalizedValue;
+                  }
+                }}
                 required
                 type="date"
                 value={values.birthDate}
@@ -164,4 +178,14 @@ export function ChildProfileModal({
       </section>
     </div>
   );
+}
+
+function normalizeDateYear(value: string) {
+  const [year = '', month, day] = value.split('-');
+
+  if (year.length <= 4) {
+    return value;
+  }
+
+  return [year.slice(0, 4), month, day].filter(Boolean).join('-');
 }

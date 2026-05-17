@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 
 import {
+  activateChild,
   ChildApiError,
   createChild,
+  deactivateChild,
   deleteTemporarySerial,
   getChild,
   getChildren,
@@ -11,18 +13,17 @@ import {
   updateChild,
 } from '../api';
 
-import {
-  createChildFormValues,
-  defaultChildName,
-} from '@/entities/student';
+import { createChildFormValues } from '@/entities/student';
 import type {
   ChildFormValues,
   ChildProfile,
+  ChildStatus,
   ChildTemporarySerialValues,
 } from '@/entities/student';
 
 type ChildFormMode = 'create' | 'edit';
 type ChildFormErrors = Partial<Record<keyof ChildFormValues, string>>;
+type ChildStatusFilter = ChildStatus | 'ALL';
 type ChildManagementToast = {
   description: string;
   id: number;
@@ -51,6 +52,15 @@ const childNameCollator = new Intl.Collator('ko-KR', {
   sensitivity: 'base',
 });
 
+const childStatusQueryByFilter: Record<ChildStatusFilter, string> = {
+  ACTIVE: 'active',
+  ALL: 'all',
+  INACTIVE: 'inactive',
+};
+
+const childProfileCache = new Map<string, ChildProfile>();
+let cachedSelectedChildId = '';
+
 function sortChildProfilesByName(profiles: ChildProfile[]) {
   return [...profiles].sort((left, right) => {
     const nameOrder = childNameCollator.compare(left.name, right.name);
@@ -67,6 +77,44 @@ function sortChildProfilesByName(profiles: ChildProfile[]) {
 
     return childNameCollator.compare(left.id, right.id);
   });
+}
+
+function matchesChildStatusFilter(profile: ChildProfile, filter: ChildStatusFilter) {
+  return filter === 'ALL' || profile.status === filter;
+}
+
+function getCachedChildProfiles(filter: ChildStatusFilter = 'ALL') {
+  return sortChildProfilesByName(
+    Array.from(childProfileCache.values()).filter((profile) =>
+      matchesChildStatusFilter(profile, filter),
+    ),
+  );
+}
+
+function cacheChildProfiles(profiles: ChildProfile[]) {
+  profiles.forEach((profile) => {
+    childProfileCache.set(profile.id, profile);
+  });
+}
+
+function replaceCachedChildProfilesForFilter(
+  filter: ChildStatusFilter,
+  profiles: ChildProfile[],
+) {
+  Array.from(childProfileCache.entries()).forEach(([id, profile]) => {
+    if (matchesChildStatusFilter(profile, filter)) {
+      childProfileCache.delete(id);
+    }
+  });
+  cacheChildProfiles(profiles);
+}
+
+function getInitialSelectedChildId(initialChildId?: string | null) {
+  if (initialChildId !== undefined) {
+    return initialChildId ?? '';
+  }
+
+  return cachedSelectedChildId;
 }
 
 function validateChildForm(values: ChildFormValues): ChildFormErrors {
@@ -95,12 +143,27 @@ function getChildFormErrorsFromApiError(error: unknown): ChildFormErrors {
   return {};
 }
 
+function getDeactivateChildErrorMessage(error: unknown) {
+  if (
+    error instanceof ChildApiError &&
+    error.code === 'CHILD_HAS_ACTIVE_TRAINING_SESSION'
+  ) {
+    return '훈련 중인 세션이 있어 아동을 비활성화하기 어렵습니다.';
+  }
+
+  return error instanceof Error ? error.message : '아동을 비활성화하지 못했습니다.';
+}
+
 export function useChildManagement(options: UseChildManagementOptions = {}) {
   const [isChildListOpen, setIsChildListOpen] = useState(
     options.initialIsChildListOpen ?? true,
   );
-  const [childProfiles, setChildProfiles] = useState<ChildProfile[]>([]);
-  const [selectedChildId, setSelectedChildId] = useState(options.initialChildId ?? '');
+  const [childProfiles, setChildProfiles] = useState<ChildProfile[]>(
+    getCachedChildProfiles,
+  );
+  const [selectedChildId, setSelectedChildId] = useState(() =>
+    getInitialSelectedChildId(options.initialChildId),
+  );
   const [expandedChildId, setExpandedChildId] = useState<string | null>(null);
   const [childSearchTerm, setChildSearchTerm] = useState('');
   const [isChildListLoading, setIsChildListLoading] = useState(false);
@@ -117,12 +180,13 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
   const [serialFormValues, setSerialFormValues] = useState<ChildTemporarySerialValues>(
     emptySerialFormValues,
   );
+  const [childStatusFilter, setChildStatusFilter] = useState<ChildStatusFilter>('ALL');
   const [toast, setToast] = useState<ChildManagementToast | null>(null);
 
   const selectedChild =
     childProfiles.find((profile) => profile.id === selectedChildId) ?? childProfiles[0];
   const selectedChildApiId = selectedChild ? Number(selectedChild.id) : null;
-  const selectedChildName = selectedChild?.name ?? defaultChildName;
+  const selectedChildName = selectedChild?.name ?? '';
   const serialEditingChild = childProfiles.find((profile) => profile.id === serialEditingChildId);
 
   const showToast = (nextToast: Omit<ChildManagementToast, 'id'>) => {
@@ -142,9 +206,15 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
     async function loadChildren() {
       setIsChildListLoading(true);
       setChildListError('');
+      setChildProfiles(getCachedChildProfiles(childStatusFilter));
 
       try {
-        const response = await getChildren('', 0, 50);
+        const response = await getChildren(
+          '',
+          0,
+          50,
+          childStatusQueryByFilter[childStatusFilter],
+        );
         const nextProfiles = await Promise.all(
           response.content.map((child) => loadChildProfile(child)),
         );
@@ -155,13 +225,19 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
 
         const sortedProfiles = sortChildProfilesByName(nextProfiles);
 
+        replaceCachedChildProfilesForFilter(childStatusFilter, sortedProfiles);
         setChildProfiles(sortedProfiles);
         setSelectedChildId((current) => {
           if (sortedProfiles.some((profile) => profile.id === current)) {
+            cachedSelectedChildId = current;
             return current;
           }
 
-          return sortedProfiles[0]?.id ?? '';
+          const nextSelectedChildId = sortedProfiles[0]?.id ?? '';
+
+          cachedSelectedChildId = nextSelectedChildId;
+
+          return nextSelectedChildId;
         });
         setExpandedChildId((current) => {
           if (current && sortedProfiles.some((profile) => profile.id === current)) {
@@ -175,8 +251,16 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
           return;
         }
 
-        setChildProfiles([]);
-        setSelectedChildId('');
+        const cachedProfiles = getCachedChildProfiles(childStatusFilter);
+
+        setChildProfiles(cachedProfiles);
+        setSelectedChildId((current) => {
+          if (cachedProfiles.some((profile) => profile.id === current)) {
+            return current;
+          }
+
+          return cachedProfiles[0]?.id ?? '';
+        });
         setExpandedChildId(null);
         setChildListError(
           error instanceof Error
@@ -195,11 +279,14 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [childStatusFilter]);
 
   useEffect(() => {
     if (options.initialChildId !== undefined) {
-      setSelectedChildId(options.initialChildId ?? '');
+      const nextSelectedChildId = options.initialChildId ?? '';
+
+      cachedSelectedChildId = nextSelectedChildId;
+      setSelectedChildId(nextSelectedChildId);
     }
 
     if (options.initialIsChildListOpen !== undefined) {
@@ -425,44 +512,90 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
     }
   };
 
-  const deleteChildLocally = (childId: string) => {
+  const requestDeactivateChild = async (childId: string) => {
     const targetChild = childProfiles.find((profile) => profile.id === childId);
 
     if (!targetChild) {
       return;
     }
 
-    if (!window.confirm('정말 삭제하시겠습니까?')) {
+    try {
+      await deactivateChild(Number(childId));
+      const deactivatedProfile = {
+        ...targetChild,
+        serialNumber: '',
+        serialValidUntil: '',
+        status: 'INACTIVE' as const,
+      };
+
+      setChildProfiles((current) =>
+        sortChildProfilesByName(
+          childStatusFilter === 'ACTIVE'
+            ? current.filter((profile) => profile.id !== childId)
+            : current.map((profile) => (profile.id === childId ? deactivatedProfile : profile)),
+        ),
+      );
+      setSerialEditingChildId((current) => (current === childId ? null : current));
+      setChildListError('');
+      showToast({
+        description: `${targetChild.name} 아동이 비활성화되었습니다.`,
+        title: '아동이 비활성화되었습니다',
+        tone: 'success',
+      });
+    } catch (error) {
+      const deactivateErrorMessage = getDeactivateChildErrorMessage(error);
+
+      showToast({
+        description: deactivateErrorMessage,
+        title: '아동 비활성화에 실패했습니다',
+        tone: 'error',
+      });
+    }
+  };
+
+  const requestActivateChild = async (childId: string) => {
+    const targetChild = childProfiles.find((profile) => profile.id === childId);
+
+    if (!targetChild) {
       return;
     }
 
-    const remainingProfiles = childProfiles.filter((profile) => profile.id !== childId);
+    try {
+      const activatedChild = toChildProfile(await activateChild(Number(childId)));
 
-    setChildProfiles(remainingProfiles);
-    setSelectedChildId((current) => {
-      if (current !== childId) {
-        return current;
-      }
-
-      return remainingProfiles[0]?.id ?? '';
-    });
-    setExpandedChildId((current) => {
-      if (current === childId) {
-        return null;
-      }
-
-      return current;
-    });
-    setSerialEditingChildId((current) => (current === childId ? null : current));
-    setChildListError('');
-    showToast({
-      description: `${targetChild.name} 아동이 목록에서 삭제되었습니다.`,
-      title: '아동이 삭제되었습니다',
-      tone: 'success',
-    });
+      setChildProfiles((current) =>
+        sortChildProfilesByName(
+          childStatusFilter === 'INACTIVE'
+            ? current.filter((profile) => profile.id !== childId)
+            : current.map((profile) =>
+                profile.id === childId
+                  ? {
+                      ...activatedChild,
+                      serialNumber: profile.serialNumber,
+                      serialValidUntil: profile.serialValidUntil,
+                    }
+                  : profile,
+              ),
+        ),
+      );
+      setChildListError('');
+      showToast({
+        description: `${targetChild.name} 아동이 활성화되었습니다.`,
+        title: '아동이 활성화되었습니다',
+        tone: 'success',
+      });
+    } catch (error) {
+      showToast({
+        description:
+          error instanceof Error ? error.message : '아동을 활성화하지 못했습니다.',
+        title: '아동 활성화에 실패했습니다',
+        tone: 'error',
+      });
+    }
   };
 
   const openChildDashboard = (childId: string) => {
+    cachedSelectedChildId = childId;
     setSelectedChildId(childId);
     setIsChildListOpen(false);
     options.onOpenDashboard?.(childId);
@@ -489,7 +622,9 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
       onCloseModal: closeChildModal,
       onCloseSerialModal: closeSerialModal,
       onCreateChild: openChildCreateModal,
-      onDeleteChild: deleteChildLocally,
+      onDeleteChild: requestDeactivateChild,
+      onActivateChild: requestActivateChild,
+      onStatusFilterChange: setChildStatusFilter,
       onEditChild: openChildEditModal,
       onOpenDashboard: openChildDashboard,
       onOpenSerialModal: openSerialModal,
@@ -500,6 +635,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
       onSubmitChild: submitChildForm,
       profiles: childProfiles,
       searchTerm: childSearchTerm,
+      statusFilter: childStatusFilter,
       serialFormChildName: serialEditingChild?.name ?? '',
       serialFormValues,
       toast,
@@ -529,6 +665,10 @@ async function loadChildProfile(child: ChildSummary) {
     profile = toChildProfile(child);
   }
 
+  if (profile.status === 'INACTIVE') {
+    return profile;
+  }
+
   try {
     const temporarySerial = await getTemporarySerial(child.childId);
 
@@ -552,6 +692,7 @@ function toChildProfile(child: ChildSummary | ChildDetail): ChildProfile {
     registeredAt: child.createdAt?.slice(0, 10) ?? '',
     serialNumber: '',
     serialValidUntil: '',
+    status: String(child.status).toUpperCase() === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
   };
 }
 
