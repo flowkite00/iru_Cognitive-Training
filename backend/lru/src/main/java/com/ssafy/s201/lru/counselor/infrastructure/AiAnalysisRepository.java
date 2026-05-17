@@ -23,6 +23,24 @@ public class AiAnalysisRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    public boolean existsChildForCounselor(long childId, long counselorId) {
+        Boolean exists = jdbcTemplate.queryForObject(
+                """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM public.children
+                            WHERE child_id = :childId
+                              AND counselor_id = :counselorId
+                        )
+                        """,
+                new MapSqlParameterSource()
+                        .addValue("childId", childId)
+                        .addValue("counselorId", counselorId),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
     public Optional<SessionRecord> findLatestCompletedSession(long childId) {
         String sql = """
                 SELECT
@@ -51,6 +69,10 @@ public class AiAnalysisRepository {
     }
 
     public Optional<SessionRecord> findSession(long trainingSessionId) {
+        return findSession(trainingSessionId, null);
+    }
+
+    public Optional<SessionRecord> findSession(long trainingSessionId, Long counselorId) {
         String sql = """
                 SELECT
                     ts.training_session_id,
@@ -64,10 +86,15 @@ public class AiAnalysisRepository {
                     ON c.child_id = ts.child_id
                 WHERE ts.training_session_id = :trainingSessionId
                 """;
+        MapSqlParameterSource params = new MapSqlParameterSource("trainingSessionId", trainingSessionId);
+        if (counselorId != null) {
+            sql += " AND c.counselor_id = :counselorId\n";
+            params.addValue("counselorId", counselorId);
+        }
 
         List<SessionRecord> sessions = jdbcTemplate.query(
                 sql,
-                new MapSqlParameterSource("trainingSessionId", trainingSessionId),
+                params,
                 (rs, rowNum) -> toSessionRecord(rs)
         );
         return sessions.stream().findFirst();

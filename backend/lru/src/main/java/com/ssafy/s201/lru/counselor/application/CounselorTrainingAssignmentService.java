@@ -46,7 +46,7 @@ public class CounselorTrainingAssignmentService {
     ) {
         validateCreateRequest(childId, request);
         AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
-        if (!repository.existsChild(childId)) {
+        if (!repository.existsChild(childId, authenticatedCounselor.counselorId())) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
 
@@ -70,21 +70,29 @@ public class CounselorTrainingAssignmentService {
             LocalDate date,
             String executionMode,
             int page,
-            int size
+            int size,
+            HttpServletRequest httpServletRequest
     ) {
         if (childId == null) {
             throw validationError("childId", "required");
         }
-        if (!repository.existsChild(childId)) {
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        if (!repository.existsChild(childId, authenticatedCounselor.counselorId())) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
 
         int normalizedPage = Math.max(page, 0);
         int normalizedSize = normalizePageSize(size);
         String normalizedExecutionMode = normalizeBlankToNull(executionMode);
-        long totalElements = repository.countSummaries(childId, date, normalizedExecutionMode);
+        long totalElements = repository.countSummaries(
+                childId,
+                authenticatedCounselor.counselorId(),
+                date,
+                normalizedExecutionMode
+        );
         List<TrainingAssignmentSummaryResponse> content = repository.findSummaries(
                 childId,
+                authenticatedCounselor.counselorId(),
                 date,
                 normalizedExecutionMode,
                 normalizedPage,
@@ -101,11 +109,15 @@ public class CounselorTrainingAssignmentService {
     }
 
     @Transactional(readOnly = true)
-    public TrainingAssignmentDetailResponse getTrainingAssignment(Long assignmentId) {
+    public TrainingAssignmentDetailResponse getTrainingAssignment(
+            Long assignmentId,
+            HttpServletRequest httpServletRequest
+    ) {
         if (assignmentId == null) {
             throw validationError("assignmentId", "required");
         }
-        return repository.findDetailById(assignmentId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        return repository.findDetailById(assignmentId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound(
                         "TRAINING_ASSIGNMENT_NOT_FOUND",
                         "훈련 배정을 찾을 수 없습니다.",
@@ -124,22 +136,16 @@ public class CounselorTrainingAssignmentService {
         }
 
         AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
-        TrainingAssignmentDetailResponse assignment = repository.findDetailById(assignmentId)
+        TrainingAssignmentDetailResponse assignment = repository.findDetailById(
+                        assignmentId,
+                        authenticatedCounselor.counselorId()
+                )
                 .orElseThrow(() -> notFound(
                         "TRAINING_ASSIGNMENT_NOT_FOUND",
                         "훈련 배정을 찾을 수 없습니다.",
                         "assignmentId",
                         assignmentId
                 ));
-
-        if (!assignment.counselorId().equals(authenticatedCounselor.counselorId())) {
-            throw notFound(
-                    "TRAINING_ASSIGNMENT_NOT_FOUND",
-                    "훈련 배정을 찾을 수 없습니다.",
-                    "assignmentId",
-                    assignmentId
-            );
-        }
 
         if (repository.hasAnySession(assignmentId)) {
             throw new BusinessException(

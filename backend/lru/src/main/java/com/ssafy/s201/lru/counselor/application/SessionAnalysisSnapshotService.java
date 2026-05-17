@@ -15,7 +15,10 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.Att
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.GameAnalysisResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.SessionSummaryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.TrainingRecommendationResponse;
+import com.ssafy.s201.lru.global.auth.AuthContext;
+import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
 import com.ssafy.s201.lru.global.exception.BusinessException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,8 +51,12 @@ public class SessionAnalysisSnapshotService {
         this.recommendationService = recommendationService;
     }
 
-    public AiAnalysisDashboardResponse getLatestAnalysis(Long childId) {
+    public AiAnalysisDashboardResponse getLatestAnalysis(Long childId, HttpServletRequest httpServletRequest) {
         validatePositive(childId, "childId");
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        if (!repository.existsChildForCounselor(childId, authenticatedCounselor.counselorId())) {
+            throw notFound("CHILD_NOT_FOUND", "childId", childId);
+        }
         Optional<SessionRecord> latestSession = repository.findLatestCompletedSession(childId);
         if (latestSession.isEmpty()) {
             TrainingRecommendationResponse recommendation = recommendationService.recommend(
@@ -80,17 +87,25 @@ public class SessionAnalysisSnapshotService {
         return buildAnalysis(latestSession.get());
     }
 
-    public AiAnalysisDashboardResponse getSessionAnalysis(Long trainingSessionId) {
+    public AiAnalysisDashboardResponse getSessionAnalysis(
+            Long trainingSessionId,
+            HttpServletRequest httpServletRequest
+    ) {
         validatePositive(trainingSessionId, "trainingSessionId");
-        SessionRecord session = repository.findSession(trainingSessionId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        SessionRecord session = repository.findSession(trainingSessionId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("TRAINING_SESSION_NOT_FOUND", "trainingSessionId", trainingSessionId));
         return buildAnalysis(session);
     }
 
     @Transactional(readOnly = true)
-    public AttentionQualityResponse getAttentionQuality(Long trainingSessionId) {
+    public AttentionQualityResponse getAttentionQuality(
+            Long trainingSessionId,
+            HttpServletRequest httpServletRequest
+    ) {
         validatePositive(trainingSessionId, "trainingSessionId");
-        repository.findSession(trainingSessionId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        repository.findSession(trainingSessionId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("TRAINING_SESSION_NOT_FOUND", "trainingSessionId", trainingSessionId));
         return attentionQualityService.evaluate(
                 trainingSessionId,
@@ -496,6 +511,19 @@ public class SessionAnalysisSnapshotService {
                 code,
                 "Requested resource was not found.",
                 List.of(Map.of("field", field, "reason", "not_found", "value", value))
+        );
+    }
+
+    private AuthenticatedCounselor currentCounselor(HttpServletRequest request) {
+        Object authenticatedCounselor = request.getAttribute(AuthContext.AUTHENTICATED_COUNSELOR_ATTRIBUTE);
+        if (authenticatedCounselor instanceof AuthenticatedCounselor value) {
+            return value;
+        }
+        throw new BusinessException(
+                HttpStatus.UNAUTHORIZED,
+                "UNAUTHORIZED",
+                "Authentication is required.",
+                List.of()
         );
     }
 }

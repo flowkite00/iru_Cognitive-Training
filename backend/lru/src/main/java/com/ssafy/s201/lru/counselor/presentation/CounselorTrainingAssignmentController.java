@@ -41,16 +41,18 @@ public class CounselorTrainingAssignmentController {
             @RequestParam(required = false) LocalDate date,
             @RequestParam(required = false) String executionMode,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(defaultValue = "10") int size,
+            HttpServletRequest httpServletRequest
     ) {
-        return service.getTrainingAssignments(childId, date, executionMode, page, size);
+        return service.getTrainingAssignments(childId, date, executionMode, page, size, httpServletRequest);
     }
 
     @GetMapping("/training-assignments/{assignmentId}")
     public TrainingAssignmentDetailResponse getTrainingAssignment(
-            @PathVariable Long assignmentId
+            @PathVariable Long assignmentId,
+            HttpServletRequest httpServletRequest
     ) {
-        return service.getTrainingAssignment(assignmentId);
+        return service.getTrainingAssignment(assignmentId, httpServletRequest);
     }
 
     @DeleteMapping("/training-assignments/{assignmentId}")

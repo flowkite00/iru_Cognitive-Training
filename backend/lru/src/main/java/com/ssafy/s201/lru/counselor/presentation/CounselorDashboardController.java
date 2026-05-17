@@ -7,6 +7,7 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.Doma
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionCalendarResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionHistoryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,27 +29,30 @@ public class CounselorDashboardController {
     public DashboardResponse getDashboard(
             @PathVariable Long childId,
             @RequestParam(required = false) LocalDate fromDate,
-            @RequestParam(required = false) LocalDate toDate
+            @RequestParam(required = false) LocalDate toDate,
+            HttpServletRequest httpServletRequest
     ) {
-        return service.getDashboard(childId, fromDate, toDate);
+        return service.getDashboard(childId, fromDate, toDate, httpServletRequest);
     }
 
     @GetMapping("/children/{childId}/training-sessions/calendar")
     public TrainingSessionCalendarResponse getTrainingSessionCalendar(
             @PathVariable Long childId,
             @RequestParam Integer year,
-            @RequestParam Integer month
+            @RequestParam Integer month,
+            HttpServletRequest httpServletRequest
     ) {
-        return service.getTrainingSessionCalendar(childId, year, month);
+        return service.getTrainingSessionCalendar(childId, year, month, httpServletRequest);
     }
 
     @GetMapping("/children/{childId}/training-sessions")
     public TrainingSessionHistoryResponse getTrainingSessionHistory(
             @PathVariable Long childId,
             @RequestParam(defaultValue = "0") Integer page,
-            @RequestParam(defaultValue = "10") Integer size
+            @RequestParam(defaultValue = "10") Integer size,
+            HttpServletRequest httpServletRequest
     ) {
-        return service.getTrainingSessionHistory(childId, page, size);
+        return service.getTrainingSessionHistory(childId, page, size, httpServletRequest);
     }
 
     @GetMapping("/games")
@@ -62,9 +66,10 @@ public class CounselorDashboardController {
     public DomainGameStatisticsResponse getDomainGameStatistics(
             @PathVariable Long childId,
             @PathVariable Long domainId,
-            @RequestParam(required = false) Long gameId
+            @RequestParam(required = false) Long gameId,
+            HttpServletRequest httpServletRequest
     ) {
-        return service.getDomainGameStatistics(childId, domainId, gameId);
+        return service.getDomainGameStatistics(childId, domainId, gameId, httpServletRequest);
     }
 
     @GetMapping("/training-sessions/{sessionId}/problem-graph")
@@ -72,8 +77,9 @@ public class CounselorDashboardController {
             @PathVariable Long sessionId,
             @RequestParam(required = false) Long domainId,
             @RequestParam(required = false) Long gameId,
-            @RequestParam(required = false) Integer mode
+            @RequestParam(required = false) Integer mode,
+            HttpServletRequest httpServletRequest
     ) {
-        return service.getTrainingSessionProblemGraph(sessionId, domainId, gameId, mode);
+        return service.getTrainingSessionProblemGraph(sessionId, domainId, gameId, mode, httpServletRequest);
     }
 }

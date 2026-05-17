@@ -43,15 +43,24 @@ public class CounselorDashboardRepository {
     }
 
     public Optional<ChildRecord> findChild(long childId) {
+        return findChild(childId, null);
+    }
+
+    public Optional<ChildRecord> findChild(long childId, Long counselorId) {
         String sql = """
                 SELECT child_id, name
                 FROM public.children
                 WHERE child_id = :childId
                 """;
+        MapSqlParameterSource params = new MapSqlParameterSource("childId", childId);
+        if (counselorId != null) {
+            sql += " AND counselor_id = :counselorId\n";
+            params.addValue("counselorId", counselorId);
+        }
 
         List<ChildRecord> children = jdbcTemplate.query(
                 sql,
-                new MapSqlParameterSource("childId", childId),
+                params,
                 (rs, rowNum) -> new ChildRecord(
                         rs.getLong("child_id"),
                         rs.getString("name")
@@ -451,18 +460,29 @@ public class CounselorDashboardRepository {
     }
 
     public Optional<TrainingSessionHeader> findTrainingSessionHeader(long trainingSessionId) {
+        return findTrainingSessionHeader(trainingSessionId, null);
+    }
+
+    public Optional<TrainingSessionHeader> findTrainingSessionHeader(long trainingSessionId, Long counselorId) {
         String sql = """
                 SELECT
-                    training_session_id,
-                    started_at,
-                    ended_at
-                FROM public.training_sessions
-                WHERE training_session_id = :trainingSessionId
+                    ts.training_session_id,
+                    ts.started_at,
+                    ts.ended_at
+                FROM public.training_sessions ts
+                INNER JOIN public.children c
+                    ON c.child_id = ts.child_id
+                WHERE ts.training_session_id = :trainingSessionId
                 """;
+        MapSqlParameterSource params = new MapSqlParameterSource("trainingSessionId", trainingSessionId);
+        if (counselorId != null) {
+            sql += " AND c.counselor_id = :counselorId\n";
+            params.addValue("counselorId", counselorId);
+        }
 
         List<TrainingSessionHeader> sessions = jdbcTemplate.query(
                 sql,
-                new MapSqlParameterSource("trainingSessionId", trainingSessionId),
+                params,
                 (rs, rowNum) -> new TrainingSessionHeader(
                         rs.getLong("training_session_id"),
                         localDateTime(rs, "started_at"),

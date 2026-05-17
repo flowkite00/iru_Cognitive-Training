@@ -32,6 +32,26 @@ public class AiReportRepository {
         this.objectMapper = objectMapper;
     }
 
+    public boolean existsTrainingSessionForCounselor(long trainingSessionId, long counselorId) {
+        Boolean exists = jdbcTemplate.queryForObject(
+                """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM public.training_sessions ts
+                            INNER JOIN public.children c
+                                ON c.child_id = ts.child_id
+                            WHERE ts.training_session_id = :trainingSessionId
+                              AND c.counselor_id = :counselorId
+                        )
+                        """,
+                new MapSqlParameterSource()
+                        .addValue("trainingSessionId", trainingSessionId)
+                        .addValue("counselorId", counselorId),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
     public Optional<Map<String, Object>> findSessionSummary(long trainingSessionId) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT * FROM public.v_ai_session_summary WHERE training_session_id = :trainingSessionId",

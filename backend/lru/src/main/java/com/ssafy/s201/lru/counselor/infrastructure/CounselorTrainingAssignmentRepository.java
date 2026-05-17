@@ -32,17 +32,20 @@ public class CounselorTrainingAssignmentRepository {
         this.objectMapper = objectMapper;
     }
 
-    public boolean existsChild(long childId) {
+    public boolean existsChild(long childId, long counselorId) {
         String sql = """
                 SELECT EXISTS (
                     SELECT 1
                     FROM public.children
                     WHERE child_id = :childId
+                      AND counselor_id = :counselorId
                 )
                 """;
         Boolean exists = jdbcTemplate.queryForObject(
                 sql,
-                new MapSqlParameterSource("childId", childId),
+                new MapSqlParameterSource()
+                        .addValue("childId", childId)
+                        .addValue("counselorId", counselorId),
                 Boolean.class
         );
         return Boolean.TRUE.equals(exists);
@@ -230,6 +233,10 @@ public class CounselorTrainingAssignmentRepository {
     }
 
     public Optional<TrainingAssignmentDetailResponse> findDetailById(long assignmentId) {
+        return findDetailById(assignmentId, null);
+    }
+
+    public Optional<TrainingAssignmentDetailResponse> findDetailById(long assignmentId, Long counselorId) {
         String assignmentSql = """
                 SELECT
                     training_assignment_id,
@@ -243,9 +250,15 @@ public class CounselorTrainingAssignmentRepository {
                 WHERE training_assignment_id = :assignmentId
                 """;
 
+        MapSqlParameterSource params = new MapSqlParameterSource("assignmentId", assignmentId);
+        if (counselorId != null) {
+            assignmentSql = assignmentSql + "  AND counselor_id = :counselorId\n";
+            params.addValue("counselorId", counselorId);
+        }
+
         List<AssignmentHeader> headers = jdbcTemplate.query(
                 assignmentSql,
-                new MapSqlParameterSource("assignmentId", assignmentId),
+                params,
                 (rs, rowNum) -> new AssignmentHeader(
                         rs.getLong("training_assignment_id"),
                         rs.getLong("child_id"),
@@ -273,13 +286,14 @@ public class CounselorTrainingAssignmentRepository {
         ));
     }
 
-    public long countSummaries(Long childId, LocalDate date, String executionMode) {
+    public long countSummaries(Long childId, Long counselorId, LocalDate date, String executionMode) {
         StringBuilder sql = new StringBuilder("""
                 SELECT COUNT(*)
                 FROM public.training_assignments
                 WHERE child_id = :childId
+                  AND counselor_id = :counselorId
                 """);
-        MapSqlParameterSource params = summaryParams(childId, date, executionMode);
+        MapSqlParameterSource params = summaryParams(childId, counselorId, date, executionMode);
         appendSummaryFilters(sql, date, executionMode);
         Long total = jdbcTemplate.queryForObject(sql.toString(), params, Long.class);
         return total == null ? 0L : total;
@@ -287,6 +301,7 @@ public class CounselorTrainingAssignmentRepository {
 
     public List<TrainingAssignmentSummaryResponse> findSummaries(
             Long childId,
+            Long counselorId,
             LocalDate date,
             String executionMode,
             int page,
@@ -306,8 +321,9 @@ public class CounselorTrainingAssignmentRepository {
                 LEFT JOIN public.training_assignment_items i
                     ON i.training_assignment_id = a.training_assignment_id
                 WHERE a.child_id = :childId
+                  AND a.counselor_id = :counselorId
                 """);
-        MapSqlParameterSource params = summaryParams(childId, date, executionMode)
+        MapSqlParameterSource params = summaryParams(childId, counselorId, date, executionMode)
                 .addValue("limit", size)
                 .addValue("offset", page * size);
         appendSummaryFilters(sql, date, executionMode);
@@ -368,8 +384,15 @@ public class CounselorTrainingAssignmentRepository {
         );
     }
 
-    private MapSqlParameterSource summaryParams(Long childId, LocalDate date, String executionMode) {
-        MapSqlParameterSource params = new MapSqlParameterSource("childId", childId);
+    private MapSqlParameterSource summaryParams(
+            Long childId,
+            Long counselorId,
+            LocalDate date,
+            String executionMode
+    ) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("childId", childId)
+                .addValue("counselorId", counselorId);
         if (date != null) {
             params.addValue("startDateTime", date.atStartOfDay());
             params.addValue("endDateTime", date.plusDays(1).atStartOfDay());
