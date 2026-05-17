@@ -144,9 +144,11 @@ const KOREAN_TEXT = {
   area: '\uAE30\uC5B5\uB825',
   completeBody: 'N-Back \uC5F0\uC2B5\uC744 \uC644\uB8CC\uD588\uC5B4\uC694.',
   completeTitle: '\uC5F0\uC2B5 \uC644\uB8CC',
-  goToGame: '\uC2E4\uC81C \uAC8C\uC784\uC73C\uB85C \uAC08\uAE4C\uC694?',
+  finishPractice: '\uC5F0\uC2B5 \uB05D',
+  goToGame: '\uC2E4\uC81C \uAC8C\uC784 \uD558\uAE30',
   listenFeedback: '\uD53C\uB4DC\uBC31\uC744 \uB4E3\uACE0 \uC788\uC5B4\uC694',
-  next: '\uB2E4\uC74C \uC5F0\uC2B5\uC73C\uB85C \uAC08\uAC8C\uC694',
+  next: '\uB2E4\uC74C\uC73C\uB85C',
+  practiceExit: '\uC2E4\uC81C \uAC8C\uC784\uC73C\uB85C \uAC08\uAE4C\uC694?',
   retry: '\uB2E4\uC2DC \uD574\uBCFC\uAC8C\uC694',
 } as const;
 
@@ -221,6 +223,8 @@ export function NBackPracticeScreen() {
     phase === 'complete'
       ? 0
       : practiceTrials.slice(trialIndex).filter((trial) => trial.scored).length;
+  const feedbackActionText =
+    trialIndex + 1 >= practiceTrials.length ? KOREAN_TEXT.finishPractice : KOREAN_TEXT.next;
 
   useEffect(() => {
     if (phase !== 'show' || !currentTrial) {
@@ -418,7 +422,7 @@ export function NBackPracticeScreen() {
       isAttentionMonitoringActive={false}
       isStageBackgroundReady
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
-      practiceExitLabel={KOREAN_TEXT.goToGame}
+      practiceExitLabel={KOREAN_TEXT.practiceExit}
       questionTimer={undefined}
       remainingQuestionCount={remainingQuestionCount}
       showTimer={false}
@@ -433,6 +437,94 @@ export function NBackPracticeScreen() {
           style={styles.backgroundImage}
           transition={0}
         />
+      }
+      stageOverlay={
+        phase === 'feedback' && feedback ? (
+          <View style={styles.modalOverlay}>
+            <Image
+              blurRadius={8}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              pointerEvents="none"
+              source={snackBoothBackgroundImage}
+              style={styles.modalBlurBackground}
+              transition={0}
+            />
+            <View pointerEvents="none" style={styles.modalTint} />
+            <View
+              style={[
+                styles.feedbackPanel,
+                feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.feedbackTitle,
+                  feedback.isCorrect ? styles.correctText : styles.wrongText,
+                ]}
+              >
+                {feedback.isCorrect
+                  ? PRACTICE_CORRECT_FEEDBACK_TEXT
+                  : PRACTICE_WRONG_FEEDBACK_TEXT}
+              </Text>
+              {feedback.isCorrect ? (
+                <Text style={styles.autoAdvanceText}>{feedbackActionText}</Text>
+              ) : (
+                <Pressable
+                  disabled={!isFeedbackAudioComplete}
+                  onPress={retryPracticeSequence}
+                  style={({ pressed }) => [
+                    styles.practiceButton,
+                    !isFeedbackAudioComplete && styles.startButtonDisabled,
+                    pressed && isFeedbackAudioComplete && styles.buttonPressed,
+                  ]}
+                >
+                  <Text style={styles.practiceButtonText}>{KOREAN_TEXT.retry}</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        ) : phase === 'complete' ? (
+          <View style={styles.modalOverlay}>
+            <Image
+              blurRadius={8}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              pointerEvents="none"
+              source={snackBoothBackgroundImage}
+              style={styles.modalBlurBackground}
+              transition={0}
+            />
+            <View pointerEvents="none" style={styles.modalTint} />
+            <View style={[styles.feedbackPanel, styles.correctPanel, styles.completePanel]}>
+              <Text style={[styles.feedbackTitle, styles.correctText]}>
+                {KOREAN_TEXT.completeTitle}
+              </Text>
+              <View style={styles.introButtonRow}>
+                <Pressable
+                  onPress={restartPractice}
+                  style={({ pressed }) => [
+                    styles.practiceButton,
+                    styles.completeSecondaryButton,
+                    pressed && styles.buttonPressed,
+                  ]}
+                >
+                  <Text style={styles.practiceButtonText}>{KOREAN_TEXT.retry}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={returnToGame}
+                  style={({ pressed }) => [
+                    styles.startButton,
+                    styles.completePrimaryButton,
+                    pressed && styles.buttonPressed,
+                  ]}
+                >
+                  <Text style={styles.startButtonText}>{KOREAN_TEXT.goToGame}</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        ) : undefined
       }
       totalTimer={undefined}
     >
@@ -464,61 +556,6 @@ export function NBackPracticeScreen() {
             </>
           ) : null}
 
-          {phase === 'feedback' && feedback ? (
-            <View style={styles.feedbackOverlay}>
-              <View
-                style={[
-                  styles.feedbackPanel,
-                  feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.feedbackTitle,
-                    feedback.isCorrect ? styles.correctText : styles.wrongText,
-                    feedback.isCorrect && { marginBottom: 0 },
-                  ]}
-                >
-                  {feedback.isCorrect
-                    ? PRACTICE_CORRECT_FEEDBACK_TEXT
-                    : PRACTICE_WRONG_FEEDBACK_TEXT}
-                </Text>
-                {!feedback.isCorrect ? (
-                  <Pressable
-                    disabled={!isFeedbackAudioComplete}
-                    onPress={retryPracticeSequence}
-                    style={({ pressed }) => [
-                      styles.startButton,
-                      !isFeedbackAudioComplete && styles.startButtonDisabled,
-                      pressed && isFeedbackAudioComplete && styles.buttonPressed,
-                    ]}
-                  >
-                    <Text style={styles.startButtonText}>{KOREAN_TEXT.retry}</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-          ) : null}
-
-          {phase === 'complete' ? (
-            <View style={styles.feedbackOverlay}>
-              <Text style={styles.introTitle}>{KOREAN_TEXT.completeTitle}</Text>
-              <View style={styles.introButtonRow}>
-                <Pressable
-                  onPress={restartPractice}
-                  style={({ pressed }) => [styles.practiceButton, pressed && styles.buttonPressed]}
-                >
-                  <Text style={styles.practiceButtonText}>{KOREAN_TEXT.retry}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={returnToGame}
-                  style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
-                >
-                  <Text style={styles.startButtonText}>{KOREAN_TEXT.goToGame}</Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
         </View>
       </View>
     </GameLayout>

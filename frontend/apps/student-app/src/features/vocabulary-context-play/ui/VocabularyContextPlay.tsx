@@ -28,6 +28,22 @@ const KOREAN_TEXT = {
   skipStt: '말하기 끝내기',
 } as const;
 
+function getMeaningQuestion(targetWord: string) {
+  return `${targetWord}는 어떤 뜻일까요?`;
+}
+
+function getDisplayPassage(question: { passage: string; question: string }) {
+  if (isInstructionText(question.passage) && !isInstructionText(question.question)) {
+    return question.question;
+  }
+
+  return question.passage;
+}
+
+function isInstructionText(text: string) {
+  return text.includes('문장을 읽고') && text.includes('뜻');
+}
+
 export function VocabularyContextPlay({
   currentQuestion,
   finishSttStep,
@@ -133,14 +149,14 @@ export function VocabularyContextPlay({
                   {renderTextWithTargetWord({
                     targetWord: currentQuestion.targetWord,
                     targetWordStyle: styles.targetWord,
-                    text: currentQuestion.passage,
+                    text: getDisplayPassage(currentQuestion),
                   })}
                 </Text>
                 <Text style={styles.question}>
                   {renderTextWithTargetWord({
                     targetWord: currentQuestion.targetWord,
                     targetWordStyle: styles.targetWord,
-                    text: currentQuestion.question,
+                    text: getMeaningQuestion(currentQuestion.targetWord),
                   })}
                 </Text>
               </View>
@@ -178,12 +194,14 @@ export function VocabularyContextPlay({
             </>
           ) : (
             <View style={styles.promptCard}>
-              <Text style={styles.passage}>{keepKoreanWordsTogether(currentQuestion.passage)}</Text>
+              <Text style={styles.passage}>
+                {keepKoreanWordsTogether(getDisplayPassage(currentQuestion))}
+              </Text>
               <Text style={styles.question}>
                 {renderTextWithTargetWord({
                   targetWord: currentQuestion.targetWord,
                   targetWordStyle: styles.targetWord,
-                  text: currentQuestion.question,
+                  text: getMeaningQuestion(currentQuestion.targetWord),
                 })}
               </Text>
             </View>

@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { PropsWithChildren, useCallback, useEffect, useMemo, useState } from 'react';
+import { PropsWithChildren, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
 import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
@@ -31,6 +31,7 @@ type GameIntroLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
   backgroundImage?: ImageSourcePropType;
   frameless?: boolean;
+  stageOverlay?: ReactNode;
 }>;
 
 const MAIN_ROUTE = '/main' as Href;
@@ -47,6 +48,7 @@ export function GameIntroLayout({
   backgroundImage,
   children,
   frameless = false,
+  stageOverlay,
 }: GameIntroLayoutProps) {
 
   // 최소 로딩 표시 시간 (캐시 히트 시에도 코끼리가 짧게라도 보임)
@@ -185,6 +187,7 @@ export function GameIntroLayout({
             {children}
           </View>
           {isLoading ? <AssetLoadingOverlay /> : null}
+          {stageOverlay ? <View style={styles.stageOverlay}>{stageOverlay}</View> : null}
         </View>
       </ResponsiveStage>
     </View>
@@ -272,6 +275,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: '5.5%',
     paddingVertical: '4.3%',
     width: '100%',
+  },
+  stageOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 110,
   },
 });
 

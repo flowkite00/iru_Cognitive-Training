@@ -23,7 +23,7 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
-import { AssetLoadingOverlay } from '@/src/shared/ui';
+import { AssetLoadingOverlay, PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './StarPositionMemoryShared.styles';
@@ -368,6 +368,18 @@ export function StarPositionMemoryPracticeScreen() {
             />
           ) : undefined
         }
+        stageOverlay={
+          phase === 'complete' ? (
+            <PracticeCompletionOverlay
+              backgroundSource={nightImage}
+              onRetry={restartPractice}
+              onReturnToGame={returnToGame}
+              retryLabel={KOREAN_TEXT.retry}
+              returnToGameLabel={KOREAN_TEXT.goToGame}
+              title={KOREAN_TEXT.completeTitle}
+            />
+          ) : undefined
+        }
         totalTimer={undefined}
       >
         <View style={styles.gameShell}>
@@ -470,7 +482,7 @@ export function StarPositionMemoryPracticeScreen() {
             </View>
           ) : null}
 
-          {phase === 'complete' ? (
+          {phase === 'complete' && false ? (
             <View style={styles.centerContent}>
               <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
               <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>

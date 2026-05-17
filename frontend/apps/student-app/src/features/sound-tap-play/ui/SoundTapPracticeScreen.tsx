@@ -29,6 +29,7 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
+import { PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { soundTapSharedStyles as styles } from './SoundTapShared.styles';
@@ -326,6 +327,18 @@ export function SoundTapPracticeScreen() {
           />
         ) : undefined
       }
+      stageOverlay={
+        phase === 'complete' ? (
+          <PracticeCompletionOverlay
+            backgroundSource={soundTapBackgroundImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel="다시 해보기"
+            returnToGameLabel="게임으로 돌아가기"
+            title="연습 완료"
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       <Pressable
@@ -394,7 +407,7 @@ export function SoundTapPracticeScreen() {
           </View>
         ) : null}
 
-        {phase === 'complete' ? (
+        {phase === 'complete' && false ? (
           <View style={styles.centerContent}>
             <Text style={styles.areaText}>주의력</Text>
             <Text style={styles.title}>연습 완료</Text>

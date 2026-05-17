@@ -386,7 +386,7 @@ export function useStarPositionMemoryPlay(
   };
 
   const pauseGame = useCallback(() => {
-    if (isPaused || sessionEnded || roundOutcome || phase !== 'recall') {
+    if (isPaused || sessionEnded || roundOutcome || phase === 'intro') {
       return;
     }
 

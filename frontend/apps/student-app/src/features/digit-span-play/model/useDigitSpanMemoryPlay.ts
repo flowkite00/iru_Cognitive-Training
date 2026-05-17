@@ -483,7 +483,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   };
 
   const pauseGame = useCallback(() => {
-    if (isPaused || stage !== 'playing' || !isInputReady || outcome) {
+    if (isPaused || stage !== 'playing' || outcome) {
       return;
     }
 
@@ -506,7 +506,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   ]);
 
   const resumeGame = useCallback(() => {
-    if (stage !== 'playing' || !isInputReady || outcome) {
+    if (stage !== 'playing' || outcome) {
       return;
     }
 
@@ -521,19 +521,21 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
       }
     }
     pauseStartedAtRef.current = null;
-    startTotalTimer();
-    roundTimerRef.current = setTimeout(() => {
-      if (!roundSettledRef.current) {
-        roundSettledRef.current = true;
-        pauseTotalTimer();
-        recordRoundResult(enteredDigitsRef.current, 'failed');
-        setOutcome('failed');
-      }
-
-      advanceAfterProblem(problemIndex);
-    }, Math.max(roundRemainingMsRef.current, 0));
-    roundTimerStartedAtRef.current = Date.now();
     setIsPaused(false);
+    if (isInputReady) {
+      startTotalTimer();
+      roundTimerRef.current = setTimeout(() => {
+        if (!roundSettledRef.current) {
+          roundSettledRef.current = true;
+          pauseTotalTimer();
+          recordRoundResult(enteredDigitsRef.current, 'failed');
+          setOutcome('failed');
+        }
+
+        advanceAfterProblem(problemIndex);
+      }, Math.max(roundRemainingMsRef.current, 0));
+      roundTimerStartedAtRef.current = Date.now();
+    }
   }, [
     advanceAfterProblem,
     isInputReady,

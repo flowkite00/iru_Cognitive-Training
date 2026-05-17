@@ -32,6 +32,7 @@ import {
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './InferenceSpeakingPracticeScreen.styles';
@@ -337,6 +338,18 @@ export function InferenceSpeakingPracticeScreen() {
           />
         ) : undefined
       }
+      stageOverlay={
+        phase === 'complete' ? (
+          <PracticeCompletionOverlay
+            backgroundSource={inferenceSpeakingBackgroundImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel={KOREAN_TEXT.retry}
+            returnToGameLabel={KOREAN_TEXT.goToGame}
+            title={KOREAN_TEXT.completeTitle}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       <View style={styles.container}>
@@ -434,7 +447,7 @@ export function InferenceSpeakingPracticeScreen() {
           </View>
         ) : null}
 
-        {phase === 'complete' ? (
+        {phase === 'complete' && false ? (
           <View style={styles.centerContent}>
             <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
             <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>

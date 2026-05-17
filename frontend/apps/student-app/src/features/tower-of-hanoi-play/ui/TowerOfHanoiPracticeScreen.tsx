@@ -9,6 +9,7 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 
 import hanoiBackgroundImage from '@/assets/images/hanoi/hanoi-background.png';
 import hanoiBigToTargetAudio from '@/assets/sounds/practice/tower-of-hanoi/big-to-target.mp3';
@@ -29,6 +30,12 @@ const HANOI_RULE_GUIDE_AUDIO: AudioSource = hanoiRuleGuideAudio;
 const HANOI_MOVE_SMALL_TO_MIDDLE_AUDIO: AudioSource = hanoiSmallToMiddleAudio;
 const HANOI_MOVE_BIG_TO_TARGET_AUDIO: AudioSource = hanoiBigToTargetAudio;
 const HANOI_MOVE_SMALL_TO_TARGET_AUDIO: AudioSource = hanoiSmallToTargetAudio;
+const PRACTICE_COMPLETE_TEXT = {
+  completeTitle: '연습 완료',
+  goToGame: '실제 게임 하기',
+  retry: '다시 해볼게요',
+  timeoutTitle: '시간 종료',
+} as const;
 
 type PracticeInstructionKey = 'rule' | 'move-0' | 'move-1' | 'move-2';
 
@@ -87,7 +94,6 @@ export function TowerOfHanoiPracticeScreen() {
   >({});
   const guideAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const guideAudioSubscriptionRef = useRef<{ remove: () => void } | null>(null);
-  const didAutoStartRef = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -103,6 +109,7 @@ export function TowerOfHanoiPracticeScreen() {
     config: PRACTICE_CONFIG,
     disableTimeLimit: true,
     guidedMoves: true,
+    initiallyStarted: true,
     persistResults: false,
   });
   const { startGame } = hanoiState;
@@ -118,6 +125,7 @@ export function TowerOfHanoiPracticeScreen() {
     currentInstruction.audio == null || completedInstructionKeys[instructionKey] === true;
   const canMove =
     hanoiState.phase === 'playing' && instructionKey !== 'rule' && isInstructionComplete;
+  const isPracticeComplete = hanoiState.phase === 'cleared' || hanoiState.phase === 'timed-out';
   const startPracticeGame = useCallback(() => {
     setCompletedInstructionKeys({});
     startGame();
@@ -129,15 +137,6 @@ export function TowerOfHanoiPracticeScreen() {
     guideAudioPlayerRef.current = null;
     router.replace(TOWER_OF_HANOI_GAME_ROUTE);
   }, []);
-
-  useEffect(() => {
-    if (didAutoStartRef.current || hanoiState.phase !== 'intro') {
-      return;
-    }
-
-    didAutoStartRef.current = true;
-    startPracticeGame();
-  }, [hanoiState.phase, startPracticeGame]);
 
   useEffect(() => {
     guideAudioSubscriptionRef.current?.remove();
@@ -220,6 +219,56 @@ export function TowerOfHanoiPracticeScreen() {
           style={styles.backgroundImage}
           transition={0}
         />
+      }
+      stageOverlay={
+        isPracticeComplete ? (
+          <View style={styles.practiceCompleteOverlay}>
+            <Image
+              blurRadius={8}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              contentPosition="bottom center"
+              pointerEvents="none"
+              source={hanoiBackgroundImage}
+              style={styles.practiceCompleteBlurBackground}
+              transition={0}
+            />
+            <View pointerEvents="none" style={styles.practiceCompleteTint} />
+            <View style={styles.practiceCompletePanel}>
+              <Text style={styles.practiceCompleteTitle}>
+                {hanoiState.phase === 'timed-out'
+                  ? PRACTICE_COMPLETE_TEXT.timeoutTitle
+                  : PRACTICE_COMPLETE_TEXT.completeTitle}
+              </Text>
+              <View style={styles.practiceCompleteActionRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={startPracticeGame}
+                  style={({ pressed }) => [
+                    styles.practiceCompleteSecondaryButton,
+                    pressed && styles.buttonPressed,
+                  ]}
+                >
+                  <Text style={styles.practiceCompleteSecondaryButtonText}>
+                    {PRACTICE_COMPLETE_TEXT.retry}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={returnToGame}
+                  style={({ pressed }) => [
+                    styles.practiceCompletePrimaryButton,
+                    pressed && styles.buttonPressed,
+                  ]}
+                >
+                  <Text style={styles.practiceCompletePrimaryButtonText}>
+                    {PRACTICE_COMPLETE_TEXT.goToGame}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        ) : undefined
       }
       totalTimer={hanoiState.layoutTimer.total}
     >

@@ -7,6 +7,7 @@ import { Pressable, Text, View } from 'react-native';
 import backgroundImage from '@/assets/images/background2.png';
 import standImage from '@/assets/images/reward/stand.png';
 import {
+  ApiRequestError,
   createAssignedTrainingSession,
   getActiveTrainingSession,
   getChildReward,
@@ -253,6 +254,13 @@ export function RewardMapScreen() {
       router.replace(NEXT_ROUTE);
     } catch (error) {
       console.warn('[student-app] failed to create training session', error);
+      if (
+        error instanceof ApiRequestError &&
+        error.code === 'TRAINING_SESSION_ALREADY_EXISTS'
+      ) {
+        setErrorMessage('오늘은 이미 시작한 놀이가 있어요. 처음으로 돌아가 다시 확인해 주세요.');
+        return;
+      }
       setErrorMessage('놀이를 시작하지 못했어요. 다시 시도해 주세요.');
     } finally {
       setIsStartingTraining(false);
