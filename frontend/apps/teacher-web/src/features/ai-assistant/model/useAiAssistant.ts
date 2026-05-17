@@ -21,17 +21,21 @@ export function useAiAssistant({ childId, childName }: UseAiAssistantParams) {
 
   const sourceLabel = useMemo(() => {
     if (!answer) {
-      return 'Ready';
+      return '대기';
     }
 
-    return answer.source === 'llm' ? 'LLM answer' : 'Data summary';
+    if (answer.source === 'refusal') {
+      return '응답 거부';
+    }
+
+    return answer.source === 'llm' ? 'AI 답변' : '데이터 요약';
   }, [answer]);
 
   const submitQuestion = async () => {
     const trimmedQuestion = question.trim();
 
     if (!trimmedQuestion) {
-      setError('Please enter a question.');
+      setError('질문을 입력해 주세요.');
       return;
     }
 
@@ -48,7 +52,7 @@ export function useAiAssistant({ childId, childName }: UseAiAssistantParams) {
       setAnswer(response);
     } catch (requestError) {
       setAnswer(null);
-      setError(requestError instanceof Error ? requestError.message : 'Failed to load AI answer.');
+      setError(requestError instanceof Error ? requestError.message : 'AI 답변을 불러오지 못했습니다.');
     } finally {
       setIsLoading(false);
     }

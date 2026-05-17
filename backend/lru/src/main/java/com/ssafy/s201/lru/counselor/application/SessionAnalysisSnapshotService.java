@@ -181,7 +181,7 @@ public class SessionAnalysisSnapshotService {
                 List.of(new AiReportItemResponse(
                         "측정 신뢰도",
                         attentionQuality.interpretation(),
-                        "quality score " + attentionQuality.qualityScore()
+                        "신뢰도 점수 " + attentionQuality.qualityScore()
                 )),
                 buildFacts(gameMetrics, attentionSummary, attentionQuality),
                 "analysis_pending",
@@ -344,7 +344,7 @@ public class SessionAnalysisSnapshotService {
             return domainWeaknesses;
         }
         return report.report().overallWeaknesses().stream()
-                .map(item -> new AiReportItemResponse("보완 필요", item, "AI report overall weakness"))
+                .map(item -> new AiReportItemResponse("보완 필요", item, "AI 리포트 전체 보완점"))
                 .toList();
     }
 
@@ -366,7 +366,7 @@ public class SessionAnalysisSnapshotService {
         return List.of(new AiReportItemResponse(
                 "다음 훈련 제안",
                 report.report().counselorRecommendation(),
-                "AI report counselor recommendation"
+                "AI 리포트 상담사 추천"
         ));
     }
 
@@ -386,7 +386,7 @@ public class SessionAnalysisSnapshotService {
         return List.of(new AiReportItemResponse(
                 "주의집중 신뢰도",
                 attentionQuality.interpretation(),
-                "quality score " + attentionQuality.qualityScore()
+                        "신뢰도 점수 " + attentionQuality.qualityScore()
         ));
     }
 
@@ -398,18 +398,18 @@ public class SessionAnalysisSnapshotService {
         List<String> gameFacts = gameMetrics.stream()
                 .limit(4)
                 .map(metric -> label(metric.domainName(), metric.gameName())
-                        + " accuracy " + percent(metric.accuracy())
-                        + ", avg duration " + rounded(metric.avgDurationMs()) + "ms")
+                        + " 정답률 " + percent(metric.accuracy())
+                        + ", 평균 반응 시간 " + rounded(metric.avgDurationMs()) + "ms")
                 .toList();
         String attentionFact = attentionSummary
-                .map(summary -> "attention focused " + percentRatio(summary.focusedRatio())
-                        + ", away " + percentRatio(summary.awayRatio()))
-                .orElse("attention data unavailable");
+                .map(summary -> "주의 집중 유지 비율 " + percentRatio(summary.focusedRatio())
+                        + ", 화면 이탈 비율 " + percentRatio(summary.awayRatio()))
+                .orElse("주의집중 데이터 없음");
         return java.util.stream.Stream.concat(
                         gameFacts.stream(),
                         java.util.stream.Stream.of(
                                 attentionFact,
-                                "attention quality " + attentionQuality.qualityLevel()
+                                "주의집중 신뢰도 " + attentionQuality.qualityLevel()
                                         + " (" + attentionQuality.qualityScore() + ")"
                         )
                 )
@@ -425,8 +425,8 @@ public class SessionAnalysisSnapshotService {
             evidence.put(
                     metric.domainCode(),
                     label(metric.domainName(), metric.gameName())
-                            + " accuracy " + percent(metric.accuracy())
-                            + ", avg duration " + rounded(metric.avgDurationMs()) + "ms"
+                            + " 정답률 " + percent(metric.accuracy())
+                            + ", 평균 반응 시간 " + rounded(metric.avgDurationMs()) + "ms"
             );
         }
         return evidence;
@@ -459,7 +459,7 @@ public class SessionAnalysisSnapshotService {
         if (hasText(gameName)) {
             return gameName;
         }
-        return hasText(domainName) ? domainName : "unknown area";
+        return hasText(domainName) ? domainName : "미분류 영역";
     }
 
     private String percent(Double value) {
