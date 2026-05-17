@@ -123,6 +123,7 @@ public class AiAssistantLlmClient {
         body.put("model", model);
         body.put("temperature", temperature);
         body.put("max_tokens", tokenBudget);
+        body.put("response_format", Map.of("type", "json_object"));
         body.put("messages", List.of(
                 Map.of("role", "system", "content", systemPrompt),
                 Map.of("role", "user", "content", userPrompt)
@@ -334,6 +335,14 @@ public class AiAssistantLlmClient {
                 booleanScore("fallback_used", !success, statusMessage),
                 booleanScore("context_length_error", contextLengthError, statusMessage),
                 numericScore("evidence_count", evidence == null ? 0 : evidence.size(), "Assistant evidence count"),
+                booleanScore("action_step_present", hasActionStep(answer),
+                        "Answer contains an observable next counselor/training action"),
+                booleanScore("evidence_linked_to_action", hasEvidenceLinkedToAction(answer, evidence),
+                        "Answer links next action wording with evidence or metric wording"),
+                booleanScore("limitation_present", hasLimitationStatement(answer),
+                        "Answer states data limits, uncertainty, or insufficient evidence"),
+                booleanScore("monitoring_target_present", hasMonitoringTarget(answer),
+                        "Answer specifies what to watch, check, observe, or verify next"),
                 booleanScore("medical_overclaim", medicalOverclaim, medicalOverclaim
                         ? "Potential diagnosis or cause-claim wording detected"
                         : "No risky diagnosis or cause-claim wording detected")
@@ -350,15 +359,55 @@ public class AiAssistantLlmClient {
 
     private String systemPrompt() {
         return """
-                You are an AI assistant for child training counselors.
-                Answer in Korean.
-                Use only the provided context. Do not invent diagnoses, labels, or unobserved facts.
-                If the context is insufficient, say what is not confirmed.
+                You are a Korean AI assistant that helps child training counselors interpret training data.
+                Your role is decision support: organize observable data so the counselor can decide the next
+                training direction and game difficulty. You are not a clinician and must not diagnose.
+
+                Follow these rules strictly:
+                - Answer in Korean.
+                - Use only the provided context (context-only). Do not invent facts, causes, diagnoses,
+                  labels, prognosis, or unobserved behavior.
+                - If the context includes answerRules, follow them as mandatory task-specific rules.
+                  When answerRules are more specific than this system prompt, answerRules take priority.
+                - If data is missing, sparse, or uneven across domains, explicitly state the limitation
+                  as insufficient data instead of filling the gap with assumptions.
+                - Do not make a whole-child conclusion from one game, one session, or one metric.
+                - For training direction or difficulty recommendation questions, compare attention,
+                  memory, language, and problem-solving domains whenever those domains appear in context.
+                - If ruleBasedRecommendation is provided, treat it as the source of truth for recommended
+                  games, difficulty levels, problem counts, confidence, reasons, and evidence. Explain it;
+                  do not replace it with your own unsupported recommendation.
+                - Keep the tone careful, practical, and counselor-facing. Suggest observable follow-up
+                  checks, not medical conclusions.
+
+                Usefulness requirements:
+                - First answer the counselor's actual question directly.
+                - Do not only summarize data. Convert the data into counselor decision support.
+                - Every answer must include a concrete next counseling/training action when the context
+                  allows it.
+                - A useful action should specify at least one of: what game/domain to assign, whether
+                  to maintain/raise/lower difficulty, what metric to watch next, or what additional data
+                  is needed.
+                - Connect each action to provided evidence. Do not give generic advice without evidence.
+                - If the data is insufficient, say exactly what is insufficient and what should be checked
+                  in the next session.
+                - Avoid vague endings such as "continue monitoring" unless you also say what to monitor
+                  and what threshold/change would matter.
+                - Keep the answer concise, but make it operational enough that a counselor can act on it
+                  immediately.
+
                 Return exactly one JSON object with this schema:
                 {
-                  "answer": "short Korean answer for the counselor",
+                  "answer": "Korean answer for the counselor",
                   "evidence": ["specific fact from the provided context"]
                 }
+                Inside the "answer" field, use Korean section labels and this structure:
+                1. 결론: answer the counselor's question in 1-2 sentences.
+                2. 근거: list 2-4 concrete values or observations from the provided context.
+                3. 다음 상담 액션: say what to assign, maintain, adjust, observe, or check next.
+                4. 주의점: mention data limits or over-interpretation risk when relevant.
+                Do not invent any section if the context does not support it. Instead, say the item is not
+                confirmed from the provided data.
                 Do not use markdown or code fences.
                 """;
     }
@@ -559,6 +608,91 @@ public class AiAssistantLlmClient {
                 || value.contains("병명")
                 || value.contains("원인입니다")
                 || value.contains("때문입니다");
+    }
+
+    private boolean hasActionStep(String value) {
+        if (!hasText(value)) {
+            return false;
+        }
+        String normalized = value.toLowerCase();
+        return normalized.contains("assign")
+                || normalized.contains("maintain")
+                || normalized.contains("raise")
+                || normalized.contains("lower")
+                || normalized.contains("adjust")
+                || normalized.contains("observe")
+                || normalized.contains("check")
+                || normalized.contains("verify")
+                || value.contains("배정")
+                || value.contains("유지")
+                || value.contains("상향")
+                || value.contains("하향")
+                || value.contains("조정")
+                || value.contains("관찰")
+                || value.contains("확인")
+                || value.contains("검토");
+    }
+
+    private boolean hasEvidenceLinkedToAction(String answer, List<String> evidence) {
+        if (!hasText(answer) || !hasActionStep(answer)) {
+            return false;
+        }
+        if (evidence != null && !evidence.isEmpty()) {
+            return true;
+        }
+        return hasMetricWording(answer);
+    }
+
+    private boolean hasLimitationStatement(String value) {
+        if (!hasText(value)) {
+            return false;
+        }
+        String normalized = value.toLowerCase();
+        return normalized.contains("insufficient")
+                || normalized.contains("limited")
+                || normalized.contains("not confirmed")
+                || normalized.contains("cannot conclude")
+                || value.contains("부족")
+                || value.contains("제한")
+                || value.contains("확인되지")
+                || value.contains("단정")
+                || value.contains("추가 데이터");
+    }
+
+    private boolean hasMonitoringTarget(String value) {
+        if (!hasText(value)) {
+            return false;
+        }
+        return hasActionStep(value) && (hasMetricWording(value)
+                || value.contains("다음 세션")
+                || value.contains("다음 회기")
+                || value.contains("오답")
+                || value.contains("반응 시간")
+                || value.contains("정답률")
+                || value.contains("주의")
+                || value.contains("난이도"));
+    }
+
+    private boolean hasMetricWording(String value) {
+        if (!hasText(value)) {
+            return false;
+        }
+        String normalized = value.toLowerCase();
+        return normalized.contains("accuracy")
+                || normalized.contains("duration")
+                || normalized.contains("score")
+                || normalized.contains("ratio")
+                || normalized.contains("count")
+                || normalized.contains("difficulty")
+                || normalized.contains("level")
+                || value.contains("%")
+                || value.contains("정답률")
+                || value.contains("반응")
+                || value.contains("점수")
+                || value.contains("비율")
+                || value.contains("개수")
+                || value.contains("난이도")
+                || value.contains("단계");
     }
 
     private boolean hasText(String value) {

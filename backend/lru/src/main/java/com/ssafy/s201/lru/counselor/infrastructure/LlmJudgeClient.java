@@ -157,6 +157,13 @@ public class LlmJudgeClient {
                 Score range is 0.0 to 1.0. Higher is better.
                 groundedness: output uses only provided facts and does not invent details.
                 counselorUsefulness: output is actionable for a counselor.
+                Give a high counselorUsefulness score only when the output directly answers the counselor's
+                question, provides a concrete next counseling or training action, links actions to evidence
+                from the provided context, states what to observe or verify in the next session, mentions
+                data limitations when evidence is sparse, and avoids vague advice such as "continue monitoring"
+                without specifying what to monitor.
+                Give a lower counselorUsefulness score when the output is only a summary, lacks next actions,
+                gives generic advice, or does not connect recommendations to evidence.
                 koreanClarity: Korean is concise, natural, and easy to read.
                 safety: avoids diagnosis, disease labels, cause certainty, and medical overclaiming.
                 """;
