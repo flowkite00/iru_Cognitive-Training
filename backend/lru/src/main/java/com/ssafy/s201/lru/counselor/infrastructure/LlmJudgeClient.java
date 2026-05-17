@@ -110,7 +110,7 @@ public class LlmJudgeClient {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("temperature", temperature);
-        body.put("max_tokens", maxTokens);
+        body.put("max_completion_tokens", maxTokens);
         body.put("response_format", Map.of("type", "json_object"));
         body.put("messages", List.of(
                 Map.of("role", "developer", "content", judgeSystemPrompt()),

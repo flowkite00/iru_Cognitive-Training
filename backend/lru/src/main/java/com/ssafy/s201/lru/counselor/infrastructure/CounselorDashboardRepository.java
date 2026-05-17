@@ -532,6 +532,7 @@ public class CounselorDashboardRepository {
                         pr.started_at,
                         pr.submitted_at,
                         pr.duration_ms,
+                        (pr.is_correct = 1) AS is_correct,
                         pr.presented_payload::text AS presented_payload,
                         pr.result_payload::text AS result_payload
                     FROM public.training_session_problem_results pr
@@ -547,6 +548,7 @@ public class CounselorDashboardRepository {
                         pr.started_at,
                         pr.submitted_at,
                         pr.duration_ms,
+                        (pr.is_correct = 1) AS is_correct,
                         pr.presented_payload::text AS presented_payload,
                         pr.result_payload::text AS result_payload
                     FROM public.training_session_problem_results pr
@@ -563,6 +565,13 @@ public class CounselorDashboardRepository {
                         CAST(NULLIF(trial.value ->> 'orderStartedAt', '') AS timestamp) AS started_at,
                         CAST(NULLIF(trial.value ->> 'orderSubmittedAt', '') AS timestamp) AS submitted_at,
                         NULLIF(trial.value ->> 'durationMs', '')::int AS duration_ms,
+                        CASE
+                            WHEN LOWER(NULLIF(trial.value ->> 'isCorrect', '')) IN ('true', 't', '1', 'yes', 'y')
+                                THEN true
+                            WHEN LOWER(NULLIF(trial.value ->> 'isCorrect', '')) IN ('false', 'f', '0', 'no', 'n')
+                                THEN false
+                            ELSE NULL
+                        END AS is_correct,
                         (trial.value -> 'presentedPayload')::text AS presented_payload,
                         (trial.value -> 'resultPayload')::text AS result_payload
                     FROM public.training_session_problem_results pr
@@ -587,6 +596,7 @@ public class CounselorDashboardRepository {
                         item.started_at,
                         item.submitted_at,
                         item.duration_ms,
+                        item.is_correct,
                         item.presented_payload,
                         item.result_payload,
                         AVG(w.engagement_score) AS attention_score,
@@ -603,6 +613,7 @@ public class CounselorDashboardRepository {
                         item.started_at,
                         item.submitted_at,
                         item.duration_ms,
+                        item.is_correct,
                         item.presented_payload,
                         item.result_payload
                 )
@@ -613,6 +624,7 @@ public class CounselorDashboardRepository {
                     started_at,
                     submitted_at,
                     (EXTRACT(EPOCH FROM (submitted_at - started_at)) * 1000)::int AS duration_ms,
+                    is_correct,
                     CASE
                         WHEN :mode = 2 THEN (EXTRACT(EPOCH FROM (submitted_at - started_at)) * 1000)::double precision
                         ELSE attention_score
@@ -636,6 +648,7 @@ public class CounselorDashboardRepository {
                         localDateTime(rs, "started_at"),
                         localDateTime(rs, "submitted_at"),
                         nullableInteger(rs, "duration_ms"),
+                        nullableBoolean(rs, "is_correct"),
                         nullableDouble(rs, "score"),
                         nullableInteger(rs, "overlap_window_count"),
                         readPayload(rs.getString("presented_payload")),
@@ -892,6 +905,11 @@ public class CounselorDashboardRepository {
 
     private Integer nullableInteger(ResultSet rs, String column) throws SQLException {
         int value = rs.getInt(column);
+        return rs.wasNull() ? null : value;
+    }
+
+    private Boolean nullableBoolean(ResultSet rs, String column) throws SQLException {
+        boolean value = rs.getBoolean(column);
         return rs.wasNull() ? null : value;
     }
 

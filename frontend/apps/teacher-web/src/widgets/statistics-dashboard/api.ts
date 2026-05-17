@@ -160,10 +160,13 @@ export type TrainingSessionProblemGraphGame = {
 
 export type TrainingSessionProblemGraphPoint = {
   durationMs: number | null;
+  isCorrect?: boolean | null;
   orderNo: number | null;
   overlapWindowCount: number | null;
   problemId: number | null;
   problemResultId: number;
+  presentedPayload?: unknown;
+  resultPayload?: unknown;
   score: number | null;
   startedAt: string | null;
   submittedAt: string | null;
