@@ -267,6 +267,9 @@ export function StatisticsSidebar({
                   className="statistics-child-serial-card"
                   as="section"
                 >
+                  <span className="statistics-child-serial-card__icon" aria-hidden="true">
+                    {childDetails[1].icon}
+                  </span>
                   <span className="statistics-child-serial-card__body">
                     <span className="statistics-child-serial-card__label">
                       숙제 시리얼 번호
@@ -318,6 +321,9 @@ export function StatisticsSidebar({
                   onActivate={openDetailPopover}
                   className="statistics-child-profile-memo"
                 >
+                  <span className="statistics-child-profile-memo__icon" aria-hidden="true">
+                    {childDetails[7].icon}
+                  </span>
                   <span className="statistics-child-profile-memo__label">메모</span>
                   <p className={!activeChild.memo ? 'is-empty' : ''}>
                     {activeChild.memo || '등록된 메모가 없습니다.'}
@@ -532,7 +538,7 @@ function ChildProfileDetailPopover({
       aria-label={`${detail.label} 상세 정보`}
       className={`statistics-child-profile-popover${
         serialActionChild ? ' has-actions' : ''
-      }`}
+      }${detail.id === 'memo' ? ' has-memo' : ''}`}
       id="statistics-child-profile-popover"
       role="dialog"
       style={{ top }}

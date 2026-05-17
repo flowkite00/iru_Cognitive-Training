@@ -130,6 +130,10 @@ export function TrainingCalendarCard({
     date: Date,
     event: MouseEvent<HTMLButtonElement>,
   ) => {
+    if (event.button !== 0) {
+      return;
+    }
+
     event.preventDefault();
     event.stopPropagation();
 
@@ -188,7 +192,6 @@ export function TrainingCalendarCard({
         markedDates={calendarMarks}
         month={month}
         onDayClick={(date, _mark, event) => openCalendarContextMenu(date, event)}
-        onDayContextMenu={(date, _mark, event) => openCalendarContextMenu(date, event)}
         onMonthChange={onMonthChange}
         onSelect={onSelect}
         selectOnDayClick={selectOnDayClick}
