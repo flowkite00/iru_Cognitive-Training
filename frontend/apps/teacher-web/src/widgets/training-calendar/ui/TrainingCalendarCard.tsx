@@ -26,20 +26,22 @@ type TrainingMenuItem = {
 
 type TrainingCalendarCardProps = {
   calendarActionMarks?: TrainingCalendarMark[];
+  calendarContextMenu?: CalendarContextMenu | null;
   calendarMarks: TrainingCalendarMark[];
   month: Date;
+  onCalendarContextMenuChange?: (contextMenu: CalendarContextMenu | null) => void;
   onCreateScheduledTraining?: (date: Date, status: PlannedTrainingStatus) => void;
   onDeleteScheduledTraining?: (date: Date, status: PlannedTrainingStatus) => void;
   onEditScheduledTraining?: (date: Date, status: PlannedTrainingStatus) => void;
   onMonthChange: (month: Date) => void;
   onSelect: (date: Date) => void;
   onViewTrainingResult?: (mark: TrainingCalendarMark) => void;
+  selectOnDayClick?: boolean;
   selectedDate: Date;
 };
 
 type CalendarContextMenu = {
   date: Date;
-  items: TrainingMenuItem[];
   x: number;
   y: number;
 };
@@ -72,19 +74,30 @@ const trainingStatusPriority: Record<TrainingMenuState, number> = {
 
 export function TrainingCalendarCard({
   calendarActionMarks,
+  calendarContextMenu,
   calendarMarks,
   month,
+  onCalendarContextMenuChange,
   onCreateScheduledTraining,
   onDeleteScheduledTraining,
   onEditScheduledTraining,
   onMonthChange,
   onSelect,
   onViewTrainingResult,
+  selectOnDayClick = true,
   selectedDate,
 }: TrainingCalendarCardProps) {
   const actionMarks = calendarActionMarks ?? calendarMarks;
   const menuRef = useRef<HTMLDivElement>(null);
-  const [contextMenu, setContextMenu] = useState<CalendarContextMenu | null>(null);
+  const [internalContextMenu, setInternalContextMenu] =
+    useState<CalendarContextMenu | null>(null);
+  const isContextMenuControlled = onCalendarContextMenuChange !== undefined;
+  const contextMenu = isContextMenuControlled
+    ? (calendarContextMenu ?? null)
+    : internalContextMenu;
+  const setContextMenu = isContextMenuControlled
+    ? onCalendarContextMenuChange
+    : setInternalContextMenu;
 
   useEffect(() => {
     if (!contextMenu) {
@@ -111,13 +124,14 @@ export function TrainingCalendarCard({
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [contextMenu]);
+  }, [contextMenu, setContextMenu]);
 
   const openCalendarContextMenu = (
     date: Date,
     event: MouseEvent<HTMLButtonElement>,
   ) => {
     event.preventDefault();
+    event.stopPropagation();
 
     const cardRect = event.currentTarget
       .closest('.calendar-card')
@@ -127,7 +141,6 @@ export function TrainingCalendarCard({
 
     setContextMenu({
       date,
-      items: createTrainingMenuItems(date, actionMarks),
       x: Math.max(12, Math.min(menuX, (cardRect?.width ?? window.innerWidth) - 220)),
       y: Math.max(12, Math.min(menuY, (cardRect?.height ?? window.innerHeight) - 220)),
     });
@@ -174,9 +187,11 @@ export function TrainingCalendarCard({
       <Calendar
         markedDates={calendarMarks}
         month={month}
+        onDayClick={(date, _mark, event) => openCalendarContextMenu(date, event)}
         onDayContextMenu={(date, _mark, event) => openCalendarContextMenu(date, event)}
         onMonthChange={onMonthChange}
         onSelect={onSelect}
+        selectOnDayClick={selectOnDayClick}
         selected={selectedDate}
       />
       <div className="calendar-legend" aria-label="캘린더 표시 설명">
@@ -195,7 +210,7 @@ export function TrainingCalendarCard({
           role="menu"
           style={{ left: contextMenu.x, top: contextMenu.y }}
         >
-          {contextMenu.items.map((item) => (
+          {createTrainingMenuItems(contextMenu.date, actionMarks).map((item) => (
             <div className="calendar-context-menu__group" key={item.plannedStatus}>
               <span>{plannedStatusLabel[item.plannedStatus]}</span>
               {item.state === 'empty' ? (

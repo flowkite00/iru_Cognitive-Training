@@ -1,17 +1,16 @@
 import {
   Cake,
   CalendarDays,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   KeyRound,
-  LogOut,
   NotebookText,
   Phone,
   ScanBarcode,
   ShieldCheck,
   Trash2,
   UserRound,
+  UsersRound,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type {
@@ -34,35 +33,36 @@ import {
 type StatisticsSidebarProps = {
   activeChild: ChildProfile | null;
   isNavbarCollapsed: boolean;
+  isActiveChildLoading: boolean;
   isChildListOpen: boolean;
   onDeleteSerial: (childId: string) => void;
   onNavbarCollapsedChange: (isCollapsed: boolean) => void;
-  onLogout: () => void;
+  onOpenChildList: () => void;
   onOpenSerialModal: (child: ChildProfile) => void;
   onToggleNavbar: () => void;
-  profileName: string;
 };
 
 export function StatisticsSidebar({
   activeChild,
   isNavbarCollapsed,
+  isActiveChildLoading,
   isChildListOpen,
   onDeleteSerial,
   onNavbarCollapsedChange,
-  onLogout,
+  onOpenChildList,
   onOpenSerialModal,
   onToggleNavbar,
-  profileName,
 }: StatisticsSidebarProps) {
   const shellRef = useRef<HTMLDivElement>(null);
   const dragStartXRef = useRef<number | null>(null);
   const didDragResizeRef = useRef(false);
   const ignoreNextClickRef = useRef(false);
   const [activePopover, setActivePopover] = useState<ActiveProfilePopover | null>(null);
-  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const childDetails = activeChild ? createChildProfileDetails(activeChild) : [];
   const activeDetail =
     childDetails.find((detail) => detail.id === activePopover?.id) ?? null;
+  const shouldShowChildSelectionRequired =
+    isChildListOpen || (!activeChild && !isActiveChildLoading);
 
   useEffect(() => {
     if (!activePopover) {
@@ -97,45 +97,10 @@ export function StatisticsSidebar({
     };
   }, [activePopover]);
 
-  useEffect(() => {
-    if (!isAccountMenuOpen) {
-      return;
-    }
-
-    function handlePointerDown(event: PointerEvent) {
-      const target = event.target instanceof Element ? event.target : null;
-
-      if (
-        target?.closest('.statistics-navbar-account') ||
-        target?.closest('.statistics-navbar-account-menu')
-      ) {
-        return;
-      }
-
-      setIsAccountMenuOpen(false);
-    }
-
-    function handleKeyDown(event: globalThis.KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setIsAccountMenuOpen(false);
-      }
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isAccountMenuOpen]);
-
   const openDetailPopover = (
     detailId: ChildProfileDetailId,
     event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
   ) => {
-    setIsAccountMenuOpen(false);
-
     if (!isNavbarCollapsed) {
       return;
     }
@@ -160,7 +125,6 @@ export function StatisticsSidebar({
     dragStartXRef.current = event.clientX;
     didDragResizeRef.current = false;
     setActivePopover(null);
-    setIsAccountMenuOpen(false);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
@@ -207,18 +171,7 @@ export function StatisticsSidebar({
     }
 
     setActivePopover(null);
-    setIsAccountMenuOpen(false);
     onToggleNavbar();
-  };
-
-  const handleAccountMenuToggle = () => {
-    setActivePopover(null);
-    setIsAccountMenuOpen((current) => !current);
-  };
-
-  const handleAccountLogout = () => {
-    setIsAccountMenuOpen(false);
-    onLogout();
   };
 
   return (
@@ -244,7 +197,17 @@ export function StatisticsSidebar({
         )}
       </Button>
       <aside className="statistics-navbar" aria-label="아동 관리 사이드바">
-        {isChildListOpen || !activeChild ? (
+        <Button
+          className="statistics-sidebar-child-list-button"
+          onClick={onOpenChildList}
+          title="아동 목록으로"
+          type="button"
+          variant="outline"
+        >
+          <UsersRound aria-hidden="true" />
+          <span>아동 목록으로</span>
+        </Button>
+        {shouldShowChildSelectionRequired ? (
           <section className="statistics-nav-section" aria-label="아동 상세 안내">
             <div className="statistics-dashboard-disabled-card">
               <span className="statistics-dashboard-disabled-card__icon">
@@ -256,7 +219,7 @@ export function StatisticsSidebar({
               </span>
             </div>
           </section>
-        ) : (
+        ) : activeChild ? (
           <section
             className="statistics-nav-section statistics-child-profile-section"
             aria-label="아동 상세"
@@ -276,17 +239,26 @@ export function StatisticsSidebar({
                   <UserRound />
                 </span>
                 <span className="statistics-child-profile-heading">
-                  <span>현재 아동</span>
                   <span className="statistics-child-profile-name">
                     {activeChild.name}
-                    <Badge className="statistics-child-profile-badge" variant="outline">
-                      {activeChild.gender}
-                    </Badge>
+                    <span className="statistics-child-profile-badge">
+                      [ {activeChild.gender} ]
+                    </span>
                   </span>
                 </span>
               </ChildProfileDetailSurface>
 
               <CardContent className="statistics-child-profile-content">
+                <div className="statistics-child-profile-facts">
+                  <ChildProfileFact
+                    detail={childDetails[5]}
+                    isActive={activePopover?.id === childDetails[5]?.id}
+                    isNavbarCollapsed={isNavbarCollapsed}
+                    onActivate={openDetailPopover}
+                    wide
+                  />
+                </div>
+
                 <ChildProfileDetailSurface
                   detail={childDetails[1]}
                   isActive={activePopover?.id === childDetails[1]?.id}
@@ -295,21 +267,19 @@ export function StatisticsSidebar({
                   className="statistics-child-serial-card"
                   as="section"
                 >
-                  <span className="statistics-child-profile-fact__icon statistics-child-serial-card__icon">
-                    <KeyRound aria-hidden="true" />
-                  </span>
                   <span className="statistics-child-serial-card__body">
                     <span className="statistics-child-serial-card__label">
-                      임시 시리얼 번호
+                      숙제 시리얼 번호
                     </span>
-                    <strong title={activeChild.serialNumber || '설정 전'}>
-                      {activeChild.serialNumber || '설정 전'}
-                    </strong>
-                    <span className="statistics-child-serial-card__validity">
-                      유효기간{' '}
-                      {activeChild.serialValidUntil
-                        ? formatProfileDate(activeChild.serialValidUntil)
-                        : '설정 전'}
+                    <span className="statistics-child-serial-card__value-row">
+                      <Badge className="statistics-child-serial-badge" variant={activeChild.serialNumber ? 'default' : 'secondary'}>
+                        [ {activeChild.serialNumber ? '설정 완료' : '설정 전'} ]
+                      </Badge>
+                      <span className="statistics-child-serial-card__validity">
+                        ({activeChild.serialValidUntil
+                          ? `유효기간 ${formatProfileDate(activeChild.serialValidUntil)}`
+                          : '유효기간 설정 전'})
+                      </span>
                     </span>
                   </span>
                 </ChildProfileDetailSurface>
@@ -322,20 +292,14 @@ export function StatisticsSidebar({
                     onActivate={openDetailPopover}
                   />
                   <ChildProfileFact
-                    detail={childDetails[3]}
-                    isActive={activePopover?.id === childDetails[3]?.id}
-                    isNavbarCollapsed={isNavbarCollapsed}
-                    onActivate={openDetailPopover}
-                  />
-                  <ChildProfileFact
                     detail={childDetails[4]}
                     isActive={activePopover?.id === childDetails[4]?.id}
                     isNavbarCollapsed={isNavbarCollapsed}
                     onActivate={openDetailPopover}
                   />
                   <ChildProfileFact
-                    detail={childDetails[5]}
-                    isActive={activePopover?.id === childDetails[5]?.id}
+                    detail={childDetails[3]}
+                    isActive={activePopover?.id === childDetails[3]?.id}
                     isNavbarCollapsed={isNavbarCollapsed}
                     onActivate={openDetailPopover}
                   />
@@ -344,7 +308,6 @@ export function StatisticsSidebar({
                     isActive={activePopover?.id === childDetails[6]?.id}
                     isNavbarCollapsed={isNavbarCollapsed}
                     onActivate={openDetailPopover}
-                    wide
                   />
                 </div>
 
@@ -355,23 +318,22 @@ export function StatisticsSidebar({
                   onActivate={openDetailPopover}
                   className="statistics-child-profile-memo"
                 >
-                  <span className="statistics-child-profile-memo__icon" aria-hidden="true">
-                    <NotebookText />
-                  </span>
-                  <span>메모</span>
-                  <p>{activeChild.memo || '등록된 메모가 없습니다.'}</p>
+                  <span className="statistics-child-profile-memo__label">메모</span>
+                  <p className={!activeChild.memo ? 'is-empty' : ''}>
+                    {activeChild.memo || '등록된 메모가 없습니다.'}
+                  </p>
                 </ChildProfileDetailSurface>
               </CardContent>
 
               <CardFooter className="statistics-child-serial-actions">
                 <Button
                   onClick={() => onOpenSerialModal(activeChild)}
-                  size="sm"
                   type="button"
-                  variant="outline"
+                  variant="default"
+                  className="statistics-child-serial-issue"
                 >
                   <KeyRound aria-hidden="true" />
-                  임시 시리얼 발급
+                  [ 숙제 시리얼 발급 ]
                 </Button>
                 {activeChild.serialNumber ? (
                   <Button
@@ -382,55 +344,14 @@ export function StatisticsSidebar({
                     variant="outline"
                   >
                     <Trash2 aria-hidden="true" />
-                    임시 시리얼 폐기
+                    숙제 시리얼 폐기
                   </Button>
                 ) : null}
               </CardFooter>
             </Card>
           </section>
-        )}
-        <section className="statistics-navbar-account" aria-label="로그인 계정">
-          <button
-            aria-expanded={isAccountMenuOpen}
-            aria-haspopup="menu"
-            aria-label={`${profileName} 계정 메뉴`}
-            className="statistics-navbar-account__surface"
-            onClick={handleAccountMenuToggle}
-            title={profileName}
-            type="button"
-          >
-            <span className="statistics-navbar-account__avatar" aria-hidden="true">
-              {getProfileInitial(profileName)}
-            </span>
-            <span className="statistics-navbar-account__name">{profileName}</span>
-            <ChevronDown
-              aria-hidden="true"
-              className={`statistics-navbar-account__chevron${
-                isAccountMenuOpen ? ' is-open' : ''
-              }`}
-            />
-          </button>
-        </section>
+        ) : null}
       </aside>
-      {isAccountMenuOpen ? (
-        <div
-          aria-label="계정 메뉴"
-          className={`statistics-navbar-account-menu${
-            isNavbarCollapsed ? ' is-collapsed' : ' is-expanded'
-          }`}
-          role="menu"
-        >
-          <button
-            className="statistics-navbar-account-menu__logout"
-            onClick={handleAccountLogout}
-            role="menuitem"
-            type="button"
-          >
-            <LogOut aria-hidden="true" />
-            <span>로그아웃</span>
-          </button>
-        </div>
-      ) : null}
       {isNavbarCollapsed && activeDetail && activePopover ? (
         <ChildProfileDetailPopover
           activeChild={activeChild}
@@ -443,10 +364,6 @@ export function StatisticsSidebar({
       ) : null}
     </div>
   );
-}
-
-function getProfileInitial(profileName: string) {
-  return profileName.trim().charAt(0).toUpperCase() || 'U';
 }
 
 type ChildProfileDetailId =
@@ -484,7 +401,7 @@ function createChildProfileDetails(activeChild: ChildProfile): ChildProfileDetai
     {
       id: 'temporary-serial',
       icon: <KeyRound aria-hidden="true" />,
-      label: '임시 시리얼 번호',
+      label: '숙제 시리얼 번호',
       meta: `유효기간 ${
         activeChild.serialValidUntil
           ? formatProfileDate(activeChild.serialValidUntil)
@@ -513,7 +430,7 @@ function createChildProfileDetails(activeChild: ChildProfile): ChildProfileDetai
     {
       id: 'external-serial',
       icon: <ScanBarcode aria-hidden="true" />,
-      label: '외부 시리얼',
+      label: '센터 시리얼 번호',
       value: activeChild.externalSerialNumber || '-',
     },
     {

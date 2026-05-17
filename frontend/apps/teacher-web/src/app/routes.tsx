@@ -152,7 +152,7 @@ export function DashboardRecordsRoute() {
 }
 
 export function DashboardScheduleRoute() {
-  return <StatisticsRoute tabId="next-difficulty" />;
+  return <StatisticsRoute tabId="records" />;
 }
 
 export function DashboardLatestRoundRoute() {
@@ -228,9 +228,6 @@ function navigateToDashboardTab(
   switch (tabId) {
     case 'records':
       void navigate({ params: { childId }, to: '/dashboard/$childId/records' });
-      return;
-    case 'next-difficulty':
-      void navigate({ params: { childId }, to: '/dashboard/$childId/schedule' });
       return;
     case 'latest-round':
       void navigate({ params: { childId }, to: '/dashboard/$childId/latest-round' });
