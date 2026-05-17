@@ -366,9 +366,16 @@ public class AiAssistantLlmClient {
                 from one session/game/metric. Follow answerRules as mandatory task rules.
 
                 Return exactly one JSON object:
-                {"answer":"Korean answer for the counselor","evidence":["specific context fact"]}
+                {"answer":"상담사에게 보여줄 한국어 답변","evidence":["한국어로 쓴 구체적인 근거"]}
 
-                In answer, use this order: 결론, 근거, 판단, 다음 상담 액션, 주의점.
+                The JSON keys must remain answer and evidence, but every user-facing value must be Korean.
+                Do not expose English metric labels. Translate them as follows:
+                accuracy=정답률, avg duration=평균 반응 시간, duration=반응 시간,
+                confidence=신뢰도, difficulty=난이도, problem count=문항 수,
+                fast wrong/too fast wrong=빠른 오답, maintain=유지, raise=상향,
+                lower=하향, observe=관찰, insufficient data=데이터 부족.
+
+                In answer, use this order: 결론, 근거, 판단, 다음 상담/훈련 액션, 주의점.
                 Use one 판단 label when supported: 유지, 상향, 하향, 관찰, or 데이터 부족.
                 Connect actions to evidence. If data is sparse, say what is not confirmed.
 
@@ -381,22 +388,22 @@ public class AiAssistantLlmClient {
     private String contextSpecificPrompt(String contextType) {
         return switch (contextType == null ? "" : contextType) {
             case "RECENT_SUMMARY", "DATE_SUMMARY" ->
-                    "- Identify strongest/weakest observable areas only with evidence.\n"
-                            + "- Say what to reinforce, what to watch next, and whether difficulty should be maintained or reviewed.";
+                    "- 근거가 있는 관찰값만 사용해 강점과 보완 영역을 구분하세요.\n"
+                            + "- 강화할 부분, 다음에 확인할 지표, 난이도 유지 또는 조정 여부를 한국어로 말하세요.";
             case "WRONG_PROBLEMS" ->
-                    "- Group wrong answers by observable pattern: domain, game, difficulty, response time, or item type.\n"
-                            + "- End with a review action: retry type, lower difficulty, add explanation, or observe response time.";
+                    "- 오답을 영역, 게임, 난이도, 반응 시간, 문항 유형 같은 관찰 가능한 패턴으로 묶으세요.\n"
+                            + "- 같은 유형 재시도, 난이도 하향, 설명 추가, 반응 시간 관찰 중 하나의 복습 액션으로 마무리하세요.";
             case "PERIOD_TREND" ->
-                    "- Use summarized trend data only; do not claim every session was individually reviewed.\n"
-                            + "- Translate the trend into maintain, adjust, or observe, and name the next metric to check.";
+                    "- 요약된 추세 데이터만 사용하고 모든 회차를 개별 검토했다고 말하지 마세요.\n"
+                            + "- 추세를 유지, 조정, 관찰 중 하나로 풀고 다음 확인 지표를 한국어로 말하세요.";
             case "GROWTH_COMPARISON" ->
-                    "- Compare first/latest sessions with concrete deltas when available.\n"
-                            + "- Separate stable growth from uncertainty caused by different game mix.";
+                    "- 가능한 경우 첫 회차와 최근 회차의 구체적인 변화량을 비교하세요.\n"
+                            + "- 안정적인 성장과 게임 구성이 달라 생긴 불확실성을 분리해서 설명하세요.";
             case "LEVEL_RECOMMENDATION" ->
-                    "- Treat ruleBasedRecommendation as source of truth; do not conflict with it.\n"
-                            + "- Mention every recommendation item with game, difficulty, problem count, confidence, reason, and evidence when available.";
+                    "- ruleBasedRecommendation을 기준으로 삼고 그 추천과 충돌하지 마세요.\n"
+                            + "- 가능한 모든 추천 항목에 대해 게임, 난이도, 문항 수, 신뢰도, 이유, 근거를 한국어로 언급하세요.";
             default ->
-                    "- Answer the counselor's question first, then give evidence and one next action.";
+                    "- 상담사의 질문에 먼저 답하고, 근거와 다음 액션 하나를 한국어로 제시하세요.";
         };
     }
 

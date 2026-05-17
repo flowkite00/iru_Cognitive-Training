@@ -81,6 +81,12 @@ function requestHeaders() {
 
 function normalizeAssistantResponse(payload: unknown): AssistantQueryResponse {
   if (typeof payload === 'string') {
+    const embeddedPayload = parseEmbeddedAssistantPayload(payload);
+
+    if (embeddedPayload) {
+      return normalizeAssistantResponse(embeddedPayload);
+    }
+
     return {
       answer: payload,
       contextType: null,
@@ -106,9 +112,9 @@ function normalizeAssistantResponse(payload: unknown): AssistantQueryResponse {
 
   return {
     answer:
-      readString(payload.answer) ??
-      readString(payload.content) ??
-      readString(payload.message) ??
+      readAssistantText(payload.answer) ??
+      readAssistantText(payload.content) ??
+      readAssistantText(payload.message) ??
       '응답을 받았지만 표시할 답변 형식이 비어 있습니다.',
     contextType: readString(payload.contextType),
     evidence: readEvidence(payload.evidence ?? payload.references ?? payload.sources),
@@ -129,6 +135,18 @@ function parseJson(responseText: string): unknown {
   } catch {
     return responseText;
   }
+}
+
+function parseEmbeddedAssistantPayload(value: string): unknown | null {
+  const trimmedValue = value.trim();
+
+  if (!trimmedValue.startsWith('{') || !trimmedValue.endsWith('}')) {
+    return null;
+  }
+
+  const parsed = parseJson(trimmedValue);
+
+  return isRecord(parsed) ? parsed : null;
 }
 
 function readApiError(payload: unknown) {
@@ -156,6 +174,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function readString(value: unknown) {
   return typeof value === 'string' && value.trim() ? value : null;
+}
+
+function readAssistantText(value: unknown): string | null {
+  const text = readString(value);
+
+  if (!text) {
+    return null;
+  }
+
+  const embeddedPayload = parseEmbeddedAssistantPayload(text);
+
+  if (embeddedPayload && isRecord(embeddedPayload)) {
+    return readAssistantText(embeddedPayload.answer) ?? readAssistantText(embeddedPayload.content);
+  }
+
+  return text;
 }
 
 function readNumber(value: unknown) {

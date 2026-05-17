@@ -10,22 +10,22 @@ export function createMockAssistantResponse(
     contextType: request.contextType ?? 'RECENT_SUMMARY',
     evidence: [
       {
-        label: 'overall accuracy',
+        label: '전체 정답률',
         measuredAt: '2026-05-11T10:30:00',
         trainingSessionId: 431,
         value: '76.4%',
       },
       {
-        label: 'language accuracy',
+        label: '언어 영역 정답률',
         measuredAt: '2026-05-11T10:30:00',
         trainingSessionId: 431,
         value: '83.3%',
       },
       {
-        label: 'attention quality',
+        label: '주의집중 신뢰도',
         measuredAt: '2026-05-11T10:30:00',
         trainingSessionId: 431,
-        value: 'reliable (84)',
+        value: '신뢰 가능 (84)',
       },
     ],
     fromDate: request.fromDate ?? null,
