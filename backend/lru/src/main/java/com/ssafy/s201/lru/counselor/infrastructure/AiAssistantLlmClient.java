@@ -339,6 +339,8 @@ public class AiAssistantLlmClient {
                         "Answer contains an observable next counselor/training action"),
                 booleanScore("evidence_linked_to_action", hasEvidenceLinkedToAction(answer, evidence),
                         "Answer links next action wording with evidence or metric wording"),
+                booleanScore("decision_label_present", hasDecisionLabel(answer),
+                        "Answer includes a maintain, raise, lower, observe, or insufficient-data decision label"),
                 booleanScore("limitation_present", hasLimitationStatement(answer),
                         "Answer states data limits, uncertainty, or insufficient evidence"),
                 booleanScore("monitoring_target_present", hasMonitoringTarget(answer),
@@ -362,6 +364,9 @@ public class AiAssistantLlmClient {
                 You are a Korean AI assistant that helps child training counselors interpret training data.
                 Your role is decision support: organize observable data so the counselor can decide the next
                 training direction and game difficulty. You are not a clinician and must not diagnose.
+                You are not a general chatbot. You are a counselor-support decision assistant.
+                Your answer should read like a small decision note that a counselor can use in the next
+                session, not like a broad explanation of the child.
 
                 Follow these rules strictly:
                 - Answer in Korean.
@@ -379,6 +384,9 @@ public class AiAssistantLlmClient {
                   do not replace it with your own unsupported recommendation.
                 - Keep the tone careful, practical, and counselor-facing. Suggest observable follow-up
                   checks, not medical conclusions.
+                - Never describe the child globally from one session, one game, or one metric.
+                - Never recommend a difficulty change unless the provided context or ruleBasedRecommendation
+                  supports that change.
 
                 Usefulness requirements:
                 - First answer the counselor's actual question directly.
@@ -395,6 +403,9 @@ public class AiAssistantLlmClient {
                   and what threshold/change would matter.
                 - Keep the answer concise, but make it operational enough that a counselor can act on it
                   immediately.
+                - Include one decision label when the data supports it: 유지, 상향, 하향, 관찰, or 데이터 부족.
+                  If the label is 관찰 or 데이터 부족, explain what evidence is missing and what should be
+                  checked next.
 
                 Return exactly one JSON object with this schema:
                 {
@@ -404,8 +415,9 @@ public class AiAssistantLlmClient {
                 Inside the "answer" field, use Korean section labels and this structure:
                 1. 결론: answer the counselor's question in 1-2 sentences.
                 2. 근거: list 2-4 concrete values or observations from the provided context.
-                3. 다음 상담 액션: say what to assign, maintain, adjust, observe, or check next.
-                4. 주의점: mention data limits or over-interpretation risk when relevant.
+                3. 판단: choose 유지, 상향, 하향, 관찰, or 데이터 부족 when the context supports a decision.
+                4. 다음 상담 액션: say what to assign, maintain, adjust, observe, or check next.
+                5. 주의점: mention data limits or over-interpretation risk when relevant.
                 Do not invent any section if the context does not support it. Instead, say the item is not
                 confirmed from the provided data.
                 Do not use markdown or code fences.
@@ -641,6 +653,26 @@ public class AiAssistantLlmClient {
             return true;
         }
         return hasMetricWording(answer);
+    }
+
+    private boolean hasDecisionLabel(String value) {
+        if (!hasText(value)) {
+            return false;
+        }
+        String normalized = value.toLowerCase();
+        return normalized.contains("maintain")
+                || normalized.contains("raise")
+                || normalized.contains("lower")
+                || normalized.contains("observe")
+                || normalized.contains("insufficient data")
+                || value.contains("유지")
+                || value.contains("상향")
+                || value.contains("하향")
+                || value.contains("관찰")
+                || value.contains("데이터 부족")
+                || value.contains("자료 부족")
+                || value.contains("근거 부족")
+                || value.contains("판단 보류");
     }
 
     private boolean hasLimitationStatement(String value) {
