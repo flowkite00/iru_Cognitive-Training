@@ -10,8 +10,8 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.IssueTem
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.PageResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.TemporarySerialResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.UpdateChildRequest;
-import com.ssafy.s201.lru.global.auth.AuthContext;
 import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
@@ -58,15 +58,18 @@ public class CounselorChildService {
     private final CounselorChildRepository repository;
     private final ChildPrimarySerialCodeGenerator primarySerialCodeGenerator;
     private final TemporarySerialCodeGenerator temporarySerialCodeGenerator;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
     public CounselorChildService(
             CounselorChildRepository repository,
             ChildPrimarySerialCodeGenerator primarySerialCodeGenerator,
-            TemporarySerialCodeGenerator temporarySerialCodeGenerator
+            TemporarySerialCodeGenerator temporarySerialCodeGenerator,
+            CurrentCounselorProvider currentCounselorProvider
     ) {
         this.repository = repository;
         this.primarySerialCodeGenerator = primarySerialCodeGenerator;
         this.temporarySerialCodeGenerator = temporarySerialCodeGenerator;
+        this.currentCounselorProvider = currentCounselorProvider;
     }
 
     @Transactional(readOnly = true)
@@ -75,7 +78,7 @@ public class CounselorChildService {
             throw validationError("childId", "required");
         }
 
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         return repository.findChildById(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
     }
@@ -86,7 +89,7 @@ public class CounselorChildService {
             throw validationError("childId", "required");
         }
 
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         repository.findChildById(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
@@ -107,7 +110,7 @@ public class CounselorChildService {
         }
         validateTemporarySerialValidDays(request.validDays());
 
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         repository.findChildById(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
@@ -150,7 +153,7 @@ public class CounselorChildService {
             throw validationError("childId", "required");
         }
 
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         repository.findChildById(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
@@ -169,7 +172,7 @@ public class CounselorChildService {
             throw validationError("childId", "required");
         }
 
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         ChildDetailResponse currentChild = repository.findChildById(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
@@ -200,7 +203,7 @@ public class CounselorChildService {
             throw validationError("childId", "required");
         }
 
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         ChildDetailResponse currentChild = repository.findChildById(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
@@ -229,7 +232,7 @@ public class CounselorChildService {
             throw validationError("body", "required");
         }
 
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         ChildDetailResponse currentChild = repository.findChildById(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
@@ -277,7 +280,7 @@ public class CounselorChildService {
             int size,
             HttpServletRequest httpServletRequest
     ) {
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         int normalizedPage = Math.max(page, 0);
         int normalizedSize = normalizePageSize(size);
         String normalizedKeyword = normalizeBlankToNull(keyword);
@@ -308,7 +311,7 @@ public class CounselorChildService {
     @Transactional
     public ChildDetailResponse createChild(CreateChildRequest request, HttpServletRequest httpServletRequest) {
         validateCreateRequest(request);
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
 
         String normalizedName = request.name().trim();
         LocalDate birthDate = request.birthDate();
@@ -484,29 +487,12 @@ public class CounselorChildService {
         return Period.between(birthDate, LocalDate.now()).getYears();
     }
 
-    private AuthenticatedCounselor currentCounselor(HttpServletRequest request) {
-        Object authenticatedCounselor = request.getAttribute(AuthContext.AUTHENTICATED_COUNSELOR_ATTRIBUTE);
-        if (authenticatedCounselor instanceof AuthenticatedCounselor value) {
-            return value;
-        }
-        throw unauthorized();
-    }
-
     private BusinessException validationError(String field, String reason) {
         return new BusinessException(
                 HttpStatus.BAD_REQUEST,
                 "VALIDATION_ERROR",
                 "Invalid request value.",
                 List.of(Map.of("field", field, "reason", reason))
-        );
-    }
-
-    private BusinessException unauthorized() {
-        return new BusinessException(
-                HttpStatus.UNAUTHORIZED,
-                "AUTH_UNAUTHORIZED",
-                "Authentication is required.",
-                List.of()
         );
     }
 

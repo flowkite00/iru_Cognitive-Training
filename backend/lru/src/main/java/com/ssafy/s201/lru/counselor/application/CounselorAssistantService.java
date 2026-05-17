@@ -18,8 +18,8 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.Assi
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantQueryRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantQueryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantSessionResponse;
-import com.ssafy.s201.lru.global.auth.AuthContext;
 import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -55,6 +55,7 @@ public class CounselorAssistantService {
     private final AiAssistantContextProperties llmContextProperties;
     private final AssistantIntentClassifier intentClassifier;
     private final ObjectMapper objectMapper;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
     public CounselorAssistantService(
             CounselorAssistantRepository assistantRepository,
@@ -64,7 +65,8 @@ public class CounselorAssistantService {
             AiAssistantLlmClient llmClient,
             AiAssistantContextProperties llmContextProperties,
             AssistantIntentClassifier intentClassifier,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            CurrentCounselorProvider currentCounselorProvider
     ) {
         this.assistantRepository = assistantRepository;
         this.aiAnalysisRepository = aiAnalysisRepository;
@@ -74,12 +76,13 @@ public class CounselorAssistantService {
         this.llmContextProperties = llmContextProperties;
         this.intentClassifier = intentClassifier;
         this.objectMapper = objectMapper;
+        this.currentCounselorProvider = currentCounselorProvider;
     }
 
     @Transactional(readOnly = true)
     public AssistantQueryResponse query(AssistantQueryRequest request, HttpServletRequest httpServletRequest) {
         validateRequest(request);
-        AuthenticatedCounselor counselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor counselor = currentCounselorProvider.get(httpServletRequest);
         ChildRecord child = resolveChild(request, counselor.counselorId());
         LocalDate requestedDate = resolveRequestedDate(request);
         AssistantContextType contextType = resolveContextType(request, requestedDate);
@@ -936,19 +939,6 @@ public class CounselorAssistantService {
                 session.childName(),
                 session.measuredAt(),
                 session.status()
-        );
-    }
-
-    private AuthenticatedCounselor currentCounselor(HttpServletRequest request) {
-        Object authenticatedCounselor = request.getAttribute(AuthContext.AUTHENTICATED_COUNSELOR_ATTRIBUTE);
-        if (authenticatedCounselor instanceof AuthenticatedCounselor value) {
-            return value;
-        }
-        throw new BusinessException(
-                HttpStatus.UNAUTHORIZED,
-                "AUTH_UNAUTHORIZED",
-                "Authentication is required.",
-                List.of()
         );
     }
 

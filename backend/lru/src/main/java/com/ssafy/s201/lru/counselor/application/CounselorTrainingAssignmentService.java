@@ -8,8 +8,8 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignment
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentDetailResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentListResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentSummaryResponse;
-import com.ssafy.s201.lru.global.auth.AuthContext;
 import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
@@ -29,13 +29,16 @@ public class CounselorTrainingAssignmentService {
 
     private final CounselorTrainingAssignmentRepository repository;
     private final ChildGameProfileService childGameProfileService;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
     public CounselorTrainingAssignmentService(
             CounselorTrainingAssignmentRepository repository,
-            ChildGameProfileService childGameProfileService
+            ChildGameProfileService childGameProfileService,
+            CurrentCounselorProvider currentCounselorProvider
     ) {
         this.repository = repository;
         this.childGameProfileService = childGameProfileService;
+        this.currentCounselorProvider = currentCounselorProvider;
     }
 
     @Transactional
@@ -45,7 +48,7 @@ public class CounselorTrainingAssignmentService {
             HttpServletRequest httpServletRequest
     ) {
         validateCreateRequest(childId, request);
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         if (!repository.existsChild(childId, authenticatedCounselor.counselorId())) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
@@ -76,7 +79,7 @@ public class CounselorTrainingAssignmentService {
         if (childId == null) {
             throw validationError("childId", "required");
         }
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         if (!repository.existsChild(childId, authenticatedCounselor.counselorId())) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
@@ -116,7 +119,7 @@ public class CounselorTrainingAssignmentService {
         if (assignmentId == null) {
             throw validationError("assignmentId", "required");
         }
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         return repository.findDetailById(assignmentId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound(
                         "TRAINING_ASSIGNMENT_NOT_FOUND",
@@ -135,7 +138,7 @@ public class CounselorTrainingAssignmentService {
             throw validationError("assignmentId", "required");
         }
 
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         TrainingAssignmentDetailResponse assignment = repository.findDetailById(
                         assignmentId,
                         authenticatedCounselor.counselorId()
@@ -304,29 +307,12 @@ public class CounselorTrainingAssignmentService {
         return value == null || value.isBlank();
     }
 
-    private AuthenticatedCounselor currentCounselor(HttpServletRequest request) {
-        Object authenticatedCounselor = request.getAttribute(AuthContext.AUTHENTICATED_COUNSELOR_ATTRIBUTE);
-        if (authenticatedCounselor instanceof AuthenticatedCounselor value) {
-            return value;
-        }
-        throw unauthorized();
-    }
-
     private BusinessException validationError(String field, String reason) {
         return new BusinessException(
                 HttpStatus.BAD_REQUEST,
                 "VALIDATION_ERROR",
                 "요청값 검증에 실패했습니다.",
                 List.of(Map.of("field", field, "reason", reason))
-        );
-    }
-
-    private BusinessException unauthorized() {
-        return new BusinessException(
-                HttpStatus.UNAUTHORIZED,
-                "AUTH_UNAUTHORIZED",
-                "Authentication is required.",
-                List.of()
         );
     }
 

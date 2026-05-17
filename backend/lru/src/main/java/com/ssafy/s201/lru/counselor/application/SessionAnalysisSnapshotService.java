@@ -15,8 +15,8 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.Att
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.GameAnalysisResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.SessionSummaryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.TrainingRecommendationResponse;
-import com.ssafy.s201.lru.global.auth.AuthContext;
 import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -38,22 +38,25 @@ public class SessionAnalysisSnapshotService {
     private final AttentionQualityService attentionQualityService;
     private final StoredAiSessionReportService storedReportService;
     private final TrainingRecommendationService recommendationService;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
     public SessionAnalysisSnapshotService(
             AiAnalysisRepository repository,
             AttentionQualityService attentionQualityService,
             StoredAiSessionReportService storedReportService,
-            TrainingRecommendationService recommendationService
+            TrainingRecommendationService recommendationService,
+            CurrentCounselorProvider currentCounselorProvider
     ) {
         this.repository = repository;
         this.attentionQualityService = attentionQualityService;
         this.storedReportService = storedReportService;
         this.recommendationService = recommendationService;
+        this.currentCounselorProvider = currentCounselorProvider;
     }
 
     public AiAnalysisDashboardResponse getLatestAnalysis(Long childId, HttpServletRequest httpServletRequest) {
         validatePositive(childId, "childId");
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         if (!repository.existsChildForCounselor(childId, authenticatedCounselor.counselorId())) {
             throw notFound("CHILD_NOT_FOUND", "childId", childId);
         }
@@ -92,7 +95,7 @@ public class SessionAnalysisSnapshotService {
             HttpServletRequest httpServletRequest
     ) {
         validatePositive(trainingSessionId, "trainingSessionId");
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         SessionRecord session = repository.findSession(trainingSessionId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("TRAINING_SESSION_NOT_FOUND", "trainingSessionId", trainingSessionId));
         return buildAnalysis(session);
@@ -104,7 +107,7 @@ public class SessionAnalysisSnapshotService {
             HttpServletRequest httpServletRequest
     ) {
         validatePositive(trainingSessionId, "trainingSessionId");
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         repository.findSession(trainingSessionId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("TRAINING_SESSION_NOT_FOUND", "trainingSessionId", trainingSessionId));
         return attentionQualityService.evaluate(
@@ -514,16 +517,4 @@ public class SessionAnalysisSnapshotService {
         );
     }
 
-    private AuthenticatedCounselor currentCounselor(HttpServletRequest request) {
-        Object authenticatedCounselor = request.getAttribute(AuthContext.AUTHENTICATED_COUNSELOR_ATTRIBUTE);
-        if (authenticatedCounselor instanceof AuthenticatedCounselor value) {
-            return value;
-        }
-        throw new BusinessException(
-                HttpStatus.UNAUTHORIZED,
-                "UNAUTHORIZED",
-                "Authentication is required.",
-                List.of()
-        );
-    }
 }

@@ -19,8 +19,8 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.Trai
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionHistoryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphGameResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphResponse;
-import com.ssafy.s201.lru.global.auth.AuthContext;
 import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
@@ -46,9 +46,14 @@ public class CounselorDashboardService {
     private static final String PROBLEM_SOLVING = "PROBLEM_SOLVING";
 
     private final CounselorDashboardRepository repository;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
-    public CounselorDashboardService(CounselorDashboardRepository repository) {
+    public CounselorDashboardService(
+            CounselorDashboardRepository repository,
+            CurrentCounselorProvider currentCounselorProvider
+    ) {
         this.repository = repository;
+        this.currentCounselorProvider = currentCounselorProvider;
     }
 
     @Transactional(readOnly = true)
@@ -59,7 +64,7 @@ public class CounselorDashboardService {
             HttpServletRequest httpServletRequest
     ) {
         validateRequest(childId, fromDate, toDate);
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         ChildRecord child = repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
@@ -78,7 +83,7 @@ public class CounselorDashboardService {
             HttpServletRequest httpServletRequest
     ) {
         validateCalendarRequest(childId, year, month);
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
@@ -99,7 +104,7 @@ public class CounselorDashboardService {
             HttpServletRequest httpServletRequest
     ) {
         validatePageRequest(childId, page, size);
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
@@ -138,7 +143,7 @@ public class CounselorDashboardService {
         if (childId == null) {
             throw validationError("childId", "required");
         }
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         if (domainId == null) {
             throw validationError("domainId", "required");
         }
@@ -185,7 +190,7 @@ public class CounselorDashboardService {
         if (sessionId == null) {
             throw validationError("sessionId", "required");
         }
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         Long normalizedDomainId = domainId == null ? DEFAULT_DOMAIN_ID : domainId;
         if (normalizedDomainId <= 0) {
             throw validationError("domainId", "must_be_positive");
@@ -403,16 +408,4 @@ public class CounselorDashboardService {
         );
     }
 
-    private AuthenticatedCounselor currentCounselor(HttpServletRequest request) {
-        Object authenticatedCounselor = request.getAttribute(AuthContext.AUTHENTICATED_COUNSELOR_ATTRIBUTE);
-        if (authenticatedCounselor instanceof AuthenticatedCounselor value) {
-            return value;
-        }
-        throw new BusinessException(
-                HttpStatus.UNAUTHORIZED,
-                "UNAUTHORIZED",
-                "Authentication is required.",
-                List.of()
-        );
-    }
 }
