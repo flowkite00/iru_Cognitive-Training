@@ -763,8 +763,29 @@ export function useStatisticsDashboard(childId: number | null) {
 
   const openAreaDetail = (areaId: AreaId) => {
     setActiveArea(areaId);
-    setActiveStatisticsTab('cumulative');
   };
+
+  const viewLearningRecord = (record: LearningRecordDatum) => {
+    if (record.status !== 'completed') {
+      showToast({
+        description: '완료된 훈련만 일자 데이터로 이동할 수 있어요.',
+        title: '이동할 일자 데이터가 없어요',
+        tone: 'info',
+      });
+      return;
+    }
+
+    setSelectedDate(record.date);
+    setPlannedTrainingStatus(record.type === 'homework' ? 'homework' : 'center');
+    setSelectedTrainingSessionId(record.sessionId ?? null);
+    setActiveStatisticsTab('latest-round');
+  };
+
+  const completedLearningRecords = learningRecords.filter(
+    (record) =>
+      record.status === 'completed' &&
+      (record.type === 'center' || record.type === 'homework'),
+  );
 
   const updateNavbarCollapsed = (
     value: boolean | ((current: boolean) => boolean),
@@ -832,7 +853,8 @@ export function useStatisticsDashboard(childId: number | null) {
       settings: difficultySettings,
     },
     learningRecordProps: {
-      records: learningRecords,
+      onRecordSelect: viewLearningRecord,
+      records: completedLearningRecords,
     },
     onAreaChange: openAreaDetail,
     onCloseAreaDetail: moveToOverall,
@@ -914,6 +936,7 @@ function toLearningRecordDatum(item: TrainingSessionHistoryItem): LearningRecord
       item.trainingAssignmentId ?? 'session',
       date.toISOString(),
     ].join('-'),
+    sessionId: item.trainingSessionId,
     type: toLearningRecordType(item),
     status: toLearningRecordStatus(item),
   };

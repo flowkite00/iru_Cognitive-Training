@@ -7,6 +7,7 @@ export {
   getDifficultyOptionsForGame,
   getDifficultyMeterWidth,
   getGameDifficulty,
+  getMaxDifficultyForGame,
   toDifficultyOption,
 } from './model/difficultySettings';
 export type {

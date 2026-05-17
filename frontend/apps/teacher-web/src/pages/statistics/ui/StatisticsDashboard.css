@@ -77,6 +77,84 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.main-dashboard {
+  gap: clamp(1.25rem, 2vw, 1.75rem);
+}
+
+.main-stage-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(1rem, 2.3vw, 2rem);
+}
+
+.main-stage-card {
+  display: grid;
+  min-width: 0;
+  min-height: 8.25rem;
+  align-content: start;
+  gap: 0.75rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 14px 32px rgb(25 25 25 / 0.045);
+}
+
+.main-stage-card__eyebrow {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 850;
+}
+
+.main-stage-card__games {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+
+.main-stage-card__game-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.main-stage-card__game {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-h);
+  font-size: 0.94rem;
+  font-weight: 900;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.main-stage-card__stage {
+  color: var(--primary);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.main-dashboard__overview {
+  display: grid;
+  width: min(38rem, 100%);
+  min-width: 0;
+  justify-self: center;
+}
+
+.main-dashboard__cumulative {
+  display: grid;
+  min-width: 0;
+  gap: 0.875rem;
+  margin-top: clamp(0.5rem, 1.4vw, 1rem);
+  padding-top: 0.25rem;
+}
+
 .dashboard-content--records {
   grid-template-columns: minmax(26.5rem, 1.05fr) minmax(0, 0.95fr);
   gap: 1.25rem;
@@ -341,8 +419,13 @@
   }
 
   .dashboard-content,
-  .stat-card-grid {
+  .stat-card-grid,
+  .main-stage-grid {
     grid-template-columns: 1fr;
+  }
+
+  .main-dashboard__overview {
+    width: 100%;
   }
 }
 
@@ -353,6 +436,11 @@
 
   .dashboard-title {
     font-size: 1.625rem;
+  }
+
+  .main-stage-card__game-row {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
   }
 }
 

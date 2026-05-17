@@ -13,6 +13,7 @@ export type LearningRecordDatum = {
   date: Date;
   games: Record<AreaId, LearningRecordGame[]>;
   id: string;
+  sessionId?: number | null;
   status: LearningRecordStatus;
   type: LearningRecordType;
 };

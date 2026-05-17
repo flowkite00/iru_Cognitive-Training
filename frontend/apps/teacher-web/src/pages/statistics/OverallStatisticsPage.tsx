@@ -6,9 +6,20 @@ import './OverallStatisticsPage.css';
 import './ui/StatisticsDashboard.css';
 import { StatisticsSidebar } from './ui/StatisticsSidebar';
 
-import type { AreaId, PlannedTrainingStatus } from '@/entities/statistics';
+import type {
+  AreaId,
+  LearningRecordDatum,
+  LearningRecordGame,
+  PlannedTrainingStatus,
+} from '@/entities/statistics';
 import type { ChildProfile } from '@/entities/student';
-import { NextDifficultyPlanner } from '@/features/difficulty-planner';
+import {
+  NextDifficultyPlanner,
+  difficultyGameOptions,
+  getGameDifficulty,
+  getMaxDifficultyForGame,
+  type DifficultySettingState,
+} from '@/features/difficulty-planner';
 import { TemporarySerialModal, useChildManagement } from '@/features/student-mgmt';
 import { Typography } from '@/shared/ui';
 import {
@@ -93,6 +104,82 @@ function matchesChildSearch(profile: ChildProfile, searchTerm: string) {
   ].some((value) => normalizeChildSearchText(value).includes(searchTerm));
 }
 
+type MainStageSummaryItem = {
+  areaId: AreaId;
+  areaLabel: string;
+  games: {
+    gameName: string;
+    maxStage: number;
+    stage: number;
+  }[];
+};
+
+function getLatestAreaGame(
+  records: LearningRecordDatum[],
+  areaId: AreaId,
+  gameName: string,
+): LearningRecordGame | null {
+  const recordsByRecent = [...records]
+    .filter((record) => record.status === 'completed')
+    .sort((left, right) => right.date.getTime() - left.date.getTime());
+
+  for (const record of recordsByRecent) {
+    const game = record.games[areaId].find(
+      (candidate) => candidate.gameName === gameName && candidate.stage > 0,
+    );
+
+    if (game) {
+      return game;
+    }
+  }
+
+  return null;
+}
+
+function buildMainStageSummary(
+  records: LearningRecordDatum[],
+  settings: DifficultySettingState,
+): MainStageSummaryItem[] {
+  return difficultyGameOptions.map((area) => ({
+    areaId: area.id,
+    areaLabel: area.areaLabel,
+    games: area.games.map((gameName, gameIndex) => {
+      const latestGame = getLatestAreaGame(records, area.id, gameName);
+      const stage =
+        latestGame?.stage ??
+        Number.parseInt(getGameDifficulty(area.id, gameName, gameIndex, settings), 10);
+
+      return {
+        gameName,
+        maxStage: getMaxDifficultyForGame(gameName),
+        stage: Number.isFinite(stage) && stage > 0 ? stage : 1,
+      };
+    }),
+  }));
+}
+
+function MainStageCards({ items }: { items: MainStageSummaryItem[] }) {
+  return (
+    <section className="main-stage-grid" aria-label="영역별 최신 게임 단계">
+      {items.map((item) => (
+        <article className="main-stage-card" key={item.areaId}>
+          <span className="main-stage-card__eyebrow">{item.areaLabel}</span>
+          <div className="main-stage-card__games" aria-label={`${item.areaLabel} 게임 단계`}>
+            {item.games.map((game) => (
+              <div className="main-stage-card__game-row" key={game.gameName}>
+                <strong className="main-stage-card__game">{game.gameName}</strong>
+                <span className="main-stage-card__stage">
+                  {game.stage}/{game.maxStage}단계
+                </span>
+              </div>
+            ))}
+          </div>
+        </article>
+      ))}
+    </section>
+  );
+}
+
 export function OverallStatisticsPage({
   initialAreaId = null,
   initialChildId = null,
@@ -130,6 +217,17 @@ export function OverallStatisticsPage({
         .filter((profile) => matchesChildSearch(profile, normalizedChildDashboardSearch))
         .slice(0, 6),
     [childManagement.childListProps.profiles, normalizedChildDashboardSearch],
+  );
+  const mainStageSummary = useMemo(
+    () =>
+      buildMainStageSummary(
+        statisticsDashboard.learningRecordProps.records,
+        statisticsDashboard.learningOverviewProps.settings,
+      ),
+    [
+      statisticsDashboard.learningOverviewProps.settings,
+      statisticsDashboard.learningRecordProps.records,
+    ],
   );
   const openChildDashboard = (childId: string) => {
     childManagement.childListProps.onOpenDashboard(childId);
@@ -506,7 +604,7 @@ export function OverallStatisticsPage({
             ) : (
               <>
                 <TabsContent className="statistics-panel" value="overall">
-                  <section className="overall-dashboard" aria-labelledby="dashboard-title">
+                  <section className="overall-dashboard main-dashboard" aria-labelledby="dashboard-title">
                     <header className="dashboard-header">
                       <div className="dashboard-title-group">
                         <Typography
@@ -518,17 +616,46 @@ export function OverallStatisticsPage({
                           <span className="dashboard-child-name">
                             {childManagement.selectedChildName}
                           </span>
-                          의 학습 현황
+                          의 메인 대시보드
                         </Typography>
                       </div>
                     </header>
 
-                    <div className="dashboard-content">
+                    <MainStageCards items={mainStageSummary} />
+
+                    <div className="main-dashboard__overview">
                       <Suspense fallback={<StatisticsPanelFallback />}>
                         <LearningOverviewCard {...statisticsDashboard.learningOverviewProps} />
                       </Suspense>
-                      <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
                     </div>
+
+                    <section className="main-dashboard__cumulative" aria-labelledby="main-cumulative-title">
+                      <header className="dashboard-header cumulative-dashboard-header">
+                        <div className="dashboard-title-group">
+                          <Typography
+                            as="h1"
+                            className="dashboard-title"
+                            id="main-cumulative-title"
+                            variant="h1"
+                          >
+                            누적통계
+                          </Typography>
+                        </div>
+                        <div className="cumulative-dashboard-tabs cumulative-area-selector">
+                          <AreaNavigation
+                            activeArea={statisticsDashboard.activeArea}
+                            onAreaChange={handleAreaChange}
+                          />
+                        </div>
+                      </header>
+
+                      <Suspense fallback={<StatisticsPanelFallback />}>
+                        <AreaDetailCharts
+                          areaId={statisticsDashboard.activeArea}
+                          childId={childManagement.selectedChildApiId}
+                        />
+                      </Suspense>
+                    </section>
 
                   </section>
                 </TabsContent>
@@ -546,7 +673,7 @@ export function OverallStatisticsPage({
                           <span className="dashboard-child-name">
                             {childManagement.selectedChildName}
                           </span>
-                          의 훈련 내역
+                          의 훈련 대시보드
                         </Typography>
                       </div>
                     </header>
@@ -605,35 +732,6 @@ export function OverallStatisticsPage({
                   </Suspense>
                 </TabsContent>
 
-                <TabsContent className="statistics-panel" value="cumulative">
-                  <section className="overall-dashboard cumulative-dashboard" aria-labelledby="cumulative-title">
-                    <header className="dashboard-header cumulative-dashboard-header">
-                      <div className="dashboard-title-group">
-                        <Typography
-                          as="h1"
-                          className="dashboard-title"
-                          id="cumulative-title"
-                          variant="h1"
-                        >
-                          누적 데이터
-                        </Typography>
-                      </div>
-                      <div className="cumulative-dashboard-tabs cumulative-area-selector">
-                        <AreaNavigation
-                          activeArea={statisticsDashboard.activeArea}
-                          onAreaChange={handleAreaChange}
-                        />
-                      </div>
-                    </header>
-
-                    <Suspense fallback={<StatisticsPanelFallback />}>
-                      <AreaDetailCharts
-                        areaId={statisticsDashboard.activeArea}
-                        childId={childManagement.selectedChildApiId}
-                      />
-                    </Suspense>
-                  </section>
-                </TabsContent>
               </>
             )}
           </div>

@@ -160,7 +160,7 @@ export function DashboardLatestRoundRoute() {
 }
 
 export function DashboardCumulativeRoute() {
-  return <StatisticsRoute tabId="cumulative" />;
+  return <StatisticsRoute tabId="overall" />;
 }
 
 type AuthRouteProps = {
@@ -233,7 +233,7 @@ function navigateToDashboardTab(
       void navigate({ params: { childId }, to: '/dashboard/$childId/latest-round' });
       return;
     case 'cumulative':
-      void navigate({ params: { childId }, to: '/dashboard/$childId/cumulative' });
+      void navigate({ params: { childId }, to: '/dashboard/$childId' });
       return;
     case 'overall':
     default:
