@@ -19,7 +19,10 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.Trai
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionHistoryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphGameResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphResponse;
+import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -43,15 +46,26 @@ public class CounselorDashboardService {
     private static final String PROBLEM_SOLVING = "PROBLEM_SOLVING";
 
     private final CounselorDashboardRepository repository;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
-    public CounselorDashboardService(CounselorDashboardRepository repository) {
+    public CounselorDashboardService(
+            CounselorDashboardRepository repository,
+            CurrentCounselorProvider currentCounselorProvider
+    ) {
         this.repository = repository;
+        this.currentCounselorProvider = currentCounselorProvider;
     }
 
     @Transactional(readOnly = true)
-    public DashboardResponse getDashboard(Long childId, LocalDate fromDate, LocalDate toDate) {
+    public DashboardResponse getDashboard(
+            Long childId,
+            LocalDate fromDate,
+            LocalDate toDate,
+            HttpServletRequest httpServletRequest
+    ) {
         validateRequest(childId, fromDate, toDate);
-        ChildRecord child = repository.findChild(childId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        ChildRecord child = repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
         FocusAverage focusAverage = repository.findFocusAverage(childId, fromDate, toDate);
@@ -62,9 +76,15 @@ public class CounselorDashboardService {
     }
 
     @Transactional(readOnly = true)
-    public TrainingSessionCalendarResponse getTrainingSessionCalendar(Long childId, Integer year, Integer month) {
+    public TrainingSessionCalendarResponse getTrainingSessionCalendar(
+            Long childId,
+            Integer year,
+            Integer month,
+            HttpServletRequest httpServletRequest
+    ) {
         validateCalendarRequest(childId, year, month);
-        repository.findChild(childId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
         LocalDate monthStart = LocalDate.of(year, month, 1);
@@ -77,9 +97,15 @@ public class CounselorDashboardService {
     }
 
     @Transactional(readOnly = true)
-    public TrainingSessionHistoryResponse getTrainingSessionHistory(Long childId, Integer page, Integer size) {
+    public TrainingSessionHistoryResponse getTrainingSessionHistory(
+            Long childId,
+            Integer page,
+            Integer size,
+            HttpServletRequest httpServletRequest
+    ) {
         validatePageRequest(childId, page, size);
-        repository.findChild(childId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
         long totalElements = repository.countTrainingSessionHistoryItems(childId);
@@ -108,10 +134,16 @@ public class CounselorDashboardService {
     }
 
     @Transactional(readOnly = true)
-    public DomainGameStatisticsResponse getDomainGameStatistics(Long childId, Long domainId, Long gameId) {
+    public DomainGameStatisticsResponse getDomainGameStatistics(
+            Long childId,
+            Long domainId,
+            Long gameId,
+            HttpServletRequest httpServletRequest
+    ) {
         if (childId == null) {
             throw validationError("childId", "required");
         }
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         if (domainId == null) {
             throw validationError("domainId", "required");
         }
@@ -121,7 +153,7 @@ public class CounselorDashboardService {
         if (gameId != null && gameId <= 0) {
             throw validationError("gameId", "must_be_positive");
         }
-        repository.findChild(childId)
+        repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
         List<DomainGameResponse> games = repository.findGamesByDomain(domainId);
@@ -152,11 +184,13 @@ public class CounselorDashboardService {
             Long sessionId,
             Long domainId,
             Long gameId,
-            Integer mode
+            Integer mode,
+            HttpServletRequest httpServletRequest
     ) {
         if (sessionId == null) {
             throw validationError("sessionId", "required");
         }
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         Long normalizedDomainId = domainId == null ? DEFAULT_DOMAIN_ID : domainId;
         if (normalizedDomainId <= 0) {
             throw validationError("domainId", "must_be_positive");
@@ -170,7 +204,10 @@ public class CounselorDashboardService {
             throw validationError("mode", "out_of_range");
         }
 
-        TrainingSessionHeader session = repository.findTrainingSessionHeader(sessionId)
+        TrainingSessionHeader session = repository.findTrainingSessionHeader(
+                        sessionId,
+                        authenticatedCounselor.counselorId()
+                )
                 .orElseThrow(() -> notFound(
                         "TRAINING_SESSION_NOT_FOUND",
                         "Training session not found.",
@@ -370,4 +407,5 @@ public class CounselorDashboardService {
                 List.of(Map.of("field", field, "reason", "not_found", "value", value))
         );
     }
+
 }

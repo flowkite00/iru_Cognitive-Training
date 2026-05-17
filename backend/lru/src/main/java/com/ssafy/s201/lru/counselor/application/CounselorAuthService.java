@@ -9,8 +9,8 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.LoginRequ
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.LoginResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.SignUpRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAuthDtos.SignUpResponse;
-import com.ssafy.s201.lru.global.auth.AuthContext;
 import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.auth.JwtTokenProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,15 +34,18 @@ public class CounselorAuthService {
     private final CounselorAuthRepository repository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
     public CounselorAuthService(
             CounselorAuthRepository repository,
             PasswordEncoder passwordEncoder,
-            JwtTokenProvider jwtTokenProvider
+            JwtTokenProvider jwtTokenProvider,
+            CurrentCounselorProvider currentCounselorProvider
     ) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.currentCounselorProvider = currentCounselorProvider;
     }
 
     @Transactional
@@ -85,7 +88,7 @@ public class CounselorAuthService {
 
     @Transactional(readOnly = true)
     public CounselorSummary me(HttpServletRequest request) {
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(request);
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(request);
         CounselorRow counselor = repository.findById(authenticatedCounselor.counselorId())
                 .orElseThrow(this::unauthorized);
         return toCounselorSummary(counselor);
@@ -186,14 +189,6 @@ public class CounselorAuthService {
                 "Authentication is required.",
                 List.of()
         );
-    }
-
-    private AuthenticatedCounselor currentCounselor(HttpServletRequest request) {
-        Object authenticatedCounselor = request.getAttribute(AuthContext.AUTHENTICATED_COUNSELOR_ATTRIBUTE);
-        if (authenticatedCounselor instanceof AuthenticatedCounselor value) {
-            return value;
-        }
-        throw unauthorized();
     }
 
     private CounselorSummary toCounselorSummary(AuthCounselorRow counselor) {

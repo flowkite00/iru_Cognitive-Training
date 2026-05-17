@@ -10,7 +10,9 @@ import com.ssafy.s201.lru.aireport.infrastructure.AiReportRepository;
 import com.ssafy.s201.lru.aireport.infrastructure.AiReportRepository.AiDomainReportInsert;
 import com.ssafy.s201.lru.aireport.presentation.dto.AiReportDtos.AiReportResponse;
 import com.ssafy.s201.lru.aireport.presentation.dto.AiReportDtos.AiReportStatusResponse;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -30,34 +32,40 @@ public class AiReportService {
     private final AiReportRepository repository;
     private final AiReportLlmClient llmClient;
     private final ObjectMapper objectMapper;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
     public AiReportService(
             AiReportRepository repository,
             AiReportLlmClient llmClient,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            CurrentCounselorProvider currentCounselorProvider
     ) {
         this.repository = repository;
         this.llmClient = llmClient;
         this.objectMapper = objectMapper;
+        this.currentCounselorProvider = currentCounselorProvider;
     }
 
     @Transactional
-    public AiReportResponse getOrCreateReport(Long trainingSessionId) {
+    public AiReportResponse getOrCreateReport(Long trainingSessionId, HttpServletRequest httpServletRequest) {
         long sessionId = validateTrainingSessionId(trainingSessionId);
+        validateTrainingSessionOwnership(sessionId, currentCounselorProvider.get(httpServletRequest).counselorId());
         return repository.findLatestCompletedReport(sessionId)
                 .orElseGet(() -> generateReport(sessionId));
     }
 
     @Transactional(readOnly = true)
-    public AiReportStatusResponse getReportStatus(Long trainingSessionId) {
+    public AiReportStatusResponse getReportStatus(Long trainingSessionId, HttpServletRequest httpServletRequest) {
         long sessionId = validateTrainingSessionId(trainingSessionId);
+        validateTrainingSessionOwnership(sessionId, currentCounselorProvider.get(httpServletRequest).counselorId());
         return repository.findLatestReportStatus(sessionId)
                 .orElse(new AiReportStatusResponse(sessionId, "NOT_CREATED", null));
     }
 
     @Transactional
-    public AiReportResponse retryReport(Long trainingSessionId) {
+    public AiReportResponse retryReport(Long trainingSessionId, HttpServletRequest httpServletRequest) {
         long sessionId = validateTrainingSessionId(trainingSessionId);
+        validateTrainingSessionOwnership(sessionId, currentCounselorProvider.get(httpServletRequest).counselorId());
         return repository.findLatestCompletedReport(sessionId)
                 .orElseGet(() -> generateReport(sessionId));
     }
@@ -194,6 +202,12 @@ public class AiReportService {
 
     private BusinessException notFound(String code, String message) {
         return new BusinessException(HttpStatus.NOT_FOUND, code, message, List.of());
+    }
+
+    private void validateTrainingSessionOwnership(long trainingSessionId, long counselorId) {
+        if (!repository.existsTrainingSessionForCounselor(trainingSessionId, counselorId)) {
+            throw notFound("TRAINING_SESSION_NOT_FOUND", "Training session not found.");
+        }
     }
 
     private String writeJson(Object value) {

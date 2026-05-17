@@ -34,7 +34,7 @@ public class ChildGameProfileService {
     ) {
         validateRequest(childId, domainId, gameId, difficultyLevel, updatedByCounselorId);
 
-        if (!trainingAssignmentRepository.existsChild(childId)) {
+        if (!trainingAssignmentRepository.existsChild(childId, updatedByCounselorId)) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
         if (!repository.existsGameInDomain(domainId, gameId)) {

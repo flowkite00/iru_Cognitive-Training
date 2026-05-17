@@ -112,7 +112,7 @@ public class CounselorChildRepository {
         return Boolean.TRUE.equals(exists);
     }
 
-    public long countChildren(long counselorId, String keyword) {
+    public long countChildren(long counselorId, String keyword, String status) {
         StringBuilder sql = new StringBuilder("""
                 SELECT COUNT(*)
                 FROM public.children
@@ -121,12 +121,19 @@ public class CounselorChildRepository {
 
         MapSqlParameterSource params = new MapSqlParameterSource("counselorId", counselorId);
         appendKeywordFilter(sql, params, keyword);
+        appendStatusFilter(sql, params, status);
 
         Long total = jdbcTemplate.queryForObject(sql.toString(), params, Long.class);
         return total == null ? 0L : total;
     }
 
-    public List<ChildSummaryResponse> findChildren(long counselorId, String keyword, int page, int size) {
+    public List<ChildSummaryResponse> findChildren(
+            long counselorId,
+            String keyword,
+            String status,
+            int page,
+            int size
+    ) {
         StringBuilder sql = new StringBuilder("""
                 SELECT
                     child_id,
@@ -145,6 +152,7 @@ public class CounselorChildRepository {
                 .addValue("limit", size)
                 .addValue("offset", page * size);
         appendKeywordFilter(sql, params, keyword);
+        appendStatusFilter(sql, params, status);
         sql.append("""
                 ORDER BY created_at DESC, child_id DESC
                 LIMIT :limit OFFSET :offset
@@ -230,6 +238,60 @@ public class CounselorChildRepository {
                 .addValue("guardianPhone", guardianPhone)
                 .addValue("memo", memo)
                 .addValue("age", age);
+
+        return jdbcTemplate.query(sql, params, (rs, rowNum) -> toChildDetailResponse(rs))
+                .stream()
+                .findFirst();
+    }
+
+    public boolean hasActiveTrainingSession(long childId, long counselorId) {
+        String sql = """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM public.training_sessions ts
+                    JOIN public.children c
+                        ON c.child_id = ts.child_id
+                    WHERE ts.child_id = :childId
+                      AND c.counselor_id = :counselorId
+                      AND UPPER(ts.status) IN ('STARTED', 'PROGRESSING')
+                )
+                """;
+
+        Boolean exists = jdbcTemplate.queryForObject(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("childId", childId)
+                        .addValue("counselorId", counselorId),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public Optional<ChildDetailResponse> updateChildStatus(long childId, long counselorId, String status) {
+        String sql = """
+                UPDATE public.children
+                SET status = :status
+                WHERE child_id = :childId
+                  AND counselor_id = :counselorId
+                RETURNING
+                    child_id,
+                    counselor_id,
+                    name,
+                    birth_date,
+                    gender,
+                    guardian_name,
+                    guardian_phone,
+                    memo,
+                    primary_serial_code,
+                    created_at,
+                    status,
+                    age
+                """;
+
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("childId", childId)
+                .addValue("counselorId", counselorId)
+                .addValue("status", status);
 
         return jdbcTemplate.query(sql, params, (rs, rowNum) -> toChildDetailResponse(rs))
                 .stream()
@@ -425,6 +487,18 @@ public class CounselorChildRepository {
         }
         sql.append(" AND name ILIKE :keyword\n");
         params.addValue("keyword", "%" + keyword.trim() + "%");
+    }
+
+    private void appendStatusFilter(
+            StringBuilder sql,
+            MapSqlParameterSource params,
+            String status
+    ) {
+        if (status == null || status.isBlank() || "ALL".equals(status)) {
+            return;
+        }
+        sql.append(" AND UPPER(status) = :status\n");
+        params.addValue("status", status);
     }
 
     private LocalDateTime localDateTime(ResultSet rs, String column) throws SQLException {

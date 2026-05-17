@@ -3,12 +3,13 @@ package com.ssafy.s201.lru.counselor.application;
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorTrainingAssignmentRepository;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.CreateTrainingAssignmentItemRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.CreateTrainingAssignmentRequest;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.DeleteTrainingAssignmentResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.PageResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentDetailResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentListResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentSummaryResponse;
-import com.ssafy.s201.lru.global.auth.AuthContext;
 import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
@@ -28,13 +29,16 @@ public class CounselorTrainingAssignmentService {
 
     private final CounselorTrainingAssignmentRepository repository;
     private final ChildGameProfileService childGameProfileService;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
     public CounselorTrainingAssignmentService(
             CounselorTrainingAssignmentRepository repository,
-            ChildGameProfileService childGameProfileService
+            ChildGameProfileService childGameProfileService,
+            CurrentCounselorProvider currentCounselorProvider
     ) {
         this.repository = repository;
         this.childGameProfileService = childGameProfileService;
+        this.currentCounselorProvider = currentCounselorProvider;
     }
 
     @Transactional
@@ -44,8 +48,8 @@ public class CounselorTrainingAssignmentService {
             HttpServletRequest httpServletRequest
     ) {
         validateCreateRequest(childId, request);
-        AuthenticatedCounselor authenticatedCounselor = currentCounselor(httpServletRequest);
-        if (!repository.existsChild(childId)) {
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        if (!repository.existsChild(childId, authenticatedCounselor.counselorId())) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
 
@@ -69,21 +73,29 @@ public class CounselorTrainingAssignmentService {
             LocalDate date,
             String executionMode,
             int page,
-            int size
+            int size,
+            HttpServletRequest httpServletRequest
     ) {
         if (childId == null) {
             throw validationError("childId", "required");
         }
-        if (!repository.existsChild(childId)) {
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        if (!repository.existsChild(childId, authenticatedCounselor.counselorId())) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
 
         int normalizedPage = Math.max(page, 0);
         int normalizedSize = normalizePageSize(size);
         String normalizedExecutionMode = normalizeBlankToNull(executionMode);
-        long totalElements = repository.countSummaries(childId, date, normalizedExecutionMode);
+        long totalElements = repository.countSummaries(
+                childId,
+                authenticatedCounselor.counselorId(),
+                date,
+                normalizedExecutionMode
+        );
         List<TrainingAssignmentSummaryResponse> content = repository.findSummaries(
                 childId,
+                authenticatedCounselor.counselorId(),
                 date,
                 normalizedExecutionMode,
                 normalizedPage,
@@ -100,17 +112,68 @@ public class CounselorTrainingAssignmentService {
     }
 
     @Transactional(readOnly = true)
-    public TrainingAssignmentDetailResponse getTrainingAssignment(Long assignmentId) {
+    public TrainingAssignmentDetailResponse getTrainingAssignment(
+            Long assignmentId,
+            HttpServletRequest httpServletRequest
+    ) {
         if (assignmentId == null) {
             throw validationError("assignmentId", "required");
         }
-        return repository.findDetailById(assignmentId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        return repository.findDetailById(assignmentId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound(
                         "TRAINING_ASSIGNMENT_NOT_FOUND",
                         "훈련 배정을 찾을 수 없습니다.",
                         "assignmentId",
                         assignmentId
                 ));
+    }
+
+    @Transactional
+    public DeleteTrainingAssignmentResponse deleteTrainingAssignment(
+            Long assignmentId,
+            HttpServletRequest httpServletRequest
+    ) {
+        if (assignmentId == null) {
+            throw validationError("assignmentId", "required");
+        }
+
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        TrainingAssignmentDetailResponse assignment = repository.findDetailById(
+                        assignmentId,
+                        authenticatedCounselor.counselorId()
+                )
+                .orElseThrow(() -> notFound(
+                        "TRAINING_ASSIGNMENT_NOT_FOUND",
+                        "훈련 배정을 찾을 수 없습니다.",
+                        "assignmentId",
+                        assignmentId
+                ));
+
+        if (repository.hasAnySession(assignmentId)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "TRAINING_ASSIGNMENT_NOT_DELETABLE",
+                    "이미 세션이 생성된 훈련 배정입니다.",
+                    List.of(Map.of("field", "assignmentId", "reason", "session_exists", "value", assignmentId))
+            );
+        }
+
+        repository.deleteTrainingAssignmentItems(assignmentId);
+        boolean deleted = repository.deleteTrainingAssignment(
+                assignmentId,
+                authenticatedCounselor.counselorId()
+        );
+        if (!deleted) {
+            throw notFound(
+                    "TRAINING_ASSIGNMENT_NOT_FOUND",
+                    "훈련 배정을 찾을 수 없습니다.",
+                    "assignmentId",
+                    assignmentId
+            );
+        }
+
+        return new DeleteTrainingAssignmentResponse(assignmentId, true);
     }
 
     private long upsertTrainingAssignment(
@@ -244,29 +307,12 @@ public class CounselorTrainingAssignmentService {
         return value == null || value.isBlank();
     }
 
-    private AuthenticatedCounselor currentCounselor(HttpServletRequest request) {
-        Object authenticatedCounselor = request.getAttribute(AuthContext.AUTHENTICATED_COUNSELOR_ATTRIBUTE);
-        if (authenticatedCounselor instanceof AuthenticatedCounselor value) {
-            return value;
-        }
-        throw unauthorized();
-    }
-
     private BusinessException validationError(String field, String reason) {
         return new BusinessException(
                 HttpStatus.BAD_REQUEST,
                 "VALIDATION_ERROR",
                 "요청값 검증에 실패했습니다.",
                 List.of(Map.of("field", field, "reason", reason))
-        );
-    }
-
-    private BusinessException unauthorized() {
-        return new BusinessException(
-                HttpStatus.UNAUTHORIZED,
-                "AUTH_UNAUTHORIZED",
-                "Authentication is required.",
-                List.of()
         );
     }
 
