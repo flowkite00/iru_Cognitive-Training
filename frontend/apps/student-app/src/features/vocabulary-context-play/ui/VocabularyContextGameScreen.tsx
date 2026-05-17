@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import backgroundImage from '@/assets/images/background2.png';
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
 import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -28,6 +29,13 @@ export function VocabularyContextGameScreen() {
 function VocabularyContextGameContent() {
   const vocabularyState = useVocabularyContextPlay();
   const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
+  const startGate = useGameStartGate({
+    isGameActive: vocabularyState.phase !== 'intro' && vocabularyState.phase !== 'done',
+    isStageReady: isPlayBackgroundReady,
+    pauseGame: vocabularyState.pauseGame,
+    resumeGame: vocabularyState.resumeGame,
+    startGame: vocabularyState.startGame,
+  });
   const startPractice = useCallback(() => {
     router.push(VOCABULARY_CONTEXT_PRACTICE_ROUTE);
   }, []);
@@ -42,8 +50,20 @@ function VocabularyContextGameContent() {
         areaId="language"
         backgroundImage={backgroundImage}
         frameless
+        stageOverlay={
+          startGate.isStartGateActive ? (
+            <GameStartOverlay
+              backgroundSource={vocabularyContextBackgroundImage}
+              showStartCue={startGate.showStartCue}
+            />
+          ) : null
+        }
       >
-        <VocabularyContextPlay {...vocabularyState} startPractice={startPractice} />
+        <VocabularyContextPlay
+          {...vocabularyState}
+          startGame={startGate.startGame}
+          startPractice={startPractice}
+        />
       </GameIntroLayout>
     );
   }
@@ -61,7 +81,14 @@ function VocabularyContextGameContent() {
           style={styles.preloadBackgroundImage}
           transition={0}
         />
-        <AssetLoadingOverlay />
+        {startGate.isStartGateActive ? (
+          <GameStartOverlay
+            backgroundSource={vocabularyContextBackgroundImage}
+            showStartCue={startGate.showStartCue}
+          />
+        ) : (
+          <AssetLoadingOverlay />
+        )}
       </View>
     );
   }
@@ -70,15 +97,26 @@ function VocabularyContextGameContent() {
     <GameLayout
       activeGameId="vocabulary-context"
       areaId="language"
+      completionOverlayBackground={vocabularyContextBackgroundImage}
+      completionOverlayVariant="soft"
+      debugSkipButtonStyle={styles.vocabularyDebugSkipButton}
       immersivePlayArea
-      isAttentionMonitoringActive={!vocabularyState.isPaused && vocabularyState.phase !== 'done'}
+      isAttentionMonitoringActive={
+        !vocabularyState.isPaused &&
+        !startGate.isStartGateActive &&
+        vocabularyState.phase !== 'done'
+      }
       isAreaComplete={vocabularyState.phase === 'done'}
-      isPauseBackdropActive={vocabularyState.isPaused}
+      isPauseBackdropActive={vocabularyState.isPaused && !startGate.isStartGateActive}
       onPausePress={vocabularyState.pauseGame}
       onResumePress={vocabularyState.resumeGame}
+      pauseBackdropBackground={vocabularyContextBackgroundImage}
+      pauseButtonPlacement="header"
+      pauseDialogVariant="soft"
       questionTimer={vocabularyState.layoutTimer.question}
       remainingQuestionCount={vocabularyState.remainingCount}
       showPauseButton={
+        !startGate.isStartGateActive &&
         !vocabularyState.isPaused &&
         vocabularyState.phase !== 'done'
       }
@@ -95,6 +133,14 @@ function VocabularyContextGameContent() {
           style={styles.backgroundImage}
           transition={0}
         />
+      }
+      stageOverlay={
+        startGate.isStartGateActive ? (
+          <GameStartOverlay
+            backgroundSource={vocabularyContextBackgroundImage}
+            showStartCue={startGate.showStartCue}
+          />
+        ) : null
       }
       totalTimer={vocabularyState.layoutTimer.total}
     >

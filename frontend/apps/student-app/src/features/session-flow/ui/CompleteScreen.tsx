@@ -7,7 +7,9 @@ import leftArrowImage from '@/assets/images/left_arrow.png';
 import nightImage from '@/assets/images/night.png';
 import rightArrowImage from '@/assets/images/right_arrow.png';
 import starElephantImage from '@/assets/images/star-elephant.png';
+import endAudio from '@/assets/sounds/end.mp3';
 import { useImageLoadGate } from '@/src/shared/assets';
+import { playAudioSourceWithCompletion } from '@/src/shared/audio';
 import {
   AssetLoadingOverlay,
   ONBOARDING_STAGE_HEIGHT,
@@ -109,6 +111,15 @@ export function CompleteScreen() {
       setAttentionUploadState('failed');
     }
   }, [hasAttentionUploadsToRetry]);
+
+  useEffect(() => {
+    const { cleanup } = playAudioSourceWithCompletion(endAudio, {
+      onComplete: () => undefined,
+      warnLabel: 'completion voice',
+    });
+
+    return cleanup;
+  }, []);
 
   useEffect(() => {
     if (!hasAttentionUploadsToRetry || uploadStartedRef.current) {

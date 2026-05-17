@@ -46,7 +46,6 @@ export function GoNoGoPlay({
   currentTrial,
   isPaused,
   phase,
-  resumeGame,
   startGame,
   startPractice,
   handleStimulusPress,
@@ -220,21 +219,6 @@ export function GoNoGoPlay({
         </View>
       ) : null}
 
-      {isPaused ? (
-        <View style={styles.pauseOverlay}>
-          <View style={styles.pausePanel}>
-            <Text style={styles.pauseTitle}>일시정지</Text>
-            <Pressable
-              accessibilityLabel="게임 계속 하기"
-              accessibilityRole="button"
-              onPress={resumeGame}
-              style={({ pressed }) => [styles.resumeButton, pressed && styles.pressed]}
-            >
-              <Text style={styles.resumeButtonText}>게임 계속 하기</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }

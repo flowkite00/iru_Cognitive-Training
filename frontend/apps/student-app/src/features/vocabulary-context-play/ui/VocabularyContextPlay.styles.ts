@@ -159,6 +159,10 @@ export const styles = StyleSheet.create({
     transform: [{ translateY: 50 }],
     width: '100%',
   },
+  vocabularyDebugSkipButton: {
+    right: -34,
+    top: 28,
+  },
   passage: {
     color: '#242424',
     fontSize: 28,

@@ -1,4 +1,7 @@
 export { playAudioSourceWithCompletion } from './model/playAudioSourceWithCompletion';
+export { useGameStartAnnouncement } from './model/useGameStartAnnouncement';
+export { useGameStartGate } from './model/useGameStartGate';
+export { GameStartOverlay } from './ui/GameStartOverlay';
 export {
   useMainBgmPlaybackMode,
   useMainBgmPlaybackModeRequest,

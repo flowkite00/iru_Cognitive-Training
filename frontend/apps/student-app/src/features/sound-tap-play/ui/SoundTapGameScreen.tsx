@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import backgroundImage from '@/assets/images/background2.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
 import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -28,6 +29,13 @@ export function SoundTapGameScreen() {
 function SoundTapGameContent() {
   const soundTapState = useSoundTapPlay();
   const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
+  const startGate = useGameStartGate({
+    isGameActive: soundTapState.phase !== 'intro' && soundTapState.phase !== 'done',
+    isStageReady: isPlayBackgroundReady,
+    pauseGame: soundTapState.pauseGame,
+    resumeGame: soundTapState.resumeGame,
+    startGame: soundTapState.startGame,
+  });
   const startPractice = useCallback(() => {
     router.push(SOUND_TAP_PRACTICE_ROUTE);
   }, []);
@@ -42,8 +50,20 @@ function SoundTapGameContent() {
         areaId="attention"
         backgroundImage={backgroundImage}
         frameless
+        stageOverlay={
+          startGate.isStartGateActive ? (
+            <GameStartOverlay
+              backgroundSource={soundTapBackgroundImage}
+              showStartCue={startGate.showStartCue}
+            />
+          ) : null
+        }
       >
-        <SoundTapPlay {...soundTapState} startPractice={startPractice} />
+        <SoundTapPlay
+          {...soundTapState}
+          startGame={startGate.startGame}
+          startPractice={startPractice}
+        />
       </GameIntroLayout>
     );
   }
@@ -61,7 +81,14 @@ function SoundTapGameContent() {
           style={styles.preloadBackgroundImage}
           transition={0}
         />
-        <AssetLoadingOverlay />
+        {startGate.isStartGateActive ? (
+          <GameStartOverlay
+            backgroundSource={soundTapBackgroundImage}
+            showStartCue={startGate.showStartCue}
+          />
+        ) : (
+          <AssetLoadingOverlay />
+        )}
       </View>
     );
   }
@@ -70,15 +97,21 @@ function SoundTapGameContent() {
     <GameLayout
       activeGameId="sound-tap"
       areaId="attention"
-      isAttentionMonitoringActive={!soundTapState.isPaused && soundTapState.phase !== 'done'}
+      isAttentionMonitoringActive={
+        !soundTapState.isPaused &&
+        !startGate.isStartGateActive &&
+        soundTapState.phase !== 'done'
+      }
       isAreaComplete={soundTapState.phase === 'done'}
-      isPauseBackdropActive={soundTapState.isPaused}
+      isPauseBackdropActive={soundTapState.isPaused && !startGate.isStartGateActive}
       onPausePress={soundTapState.pauseGame}
       onResumePress={soundTapState.resumeGame}
       immersivePlayArea
+      pauseBackdropBackground={soundTapBackgroundImage}
       questionTimer={soundTapState.layoutTimer.question}
       remainingQuestionCount={soundTapState.remainingCount}
       showPauseButton={
+        !startGate.isStartGateActive &&
         !soundTapState.isPaused &&
         soundTapState.phase !== 'done'
       }
@@ -95,6 +128,14 @@ function SoundTapGameContent() {
           style={styles.backgroundImage}
           transition={0}
         />
+      }
+      stageOverlay={
+        startGate.isStartGateActive ? (
+          <GameStartOverlay
+            backgroundSource={soundTapBackgroundImage}
+            showStartCue={startGate.showStartCue}
+          />
+        ) : null
       }
       totalTimer={soundTapState.layoutTimer.total}
     >

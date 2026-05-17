@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react';
 import backgroundImage from '@/assets/images/background2.png';
 import digitSpanStageBackgroundImage from '@/assets/images/digit-span/ChatGPT Image 2026년 5월 15일 오후 04_34_12.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -33,6 +34,13 @@ export function DigitSpanMemoryGameScreen() {
 function DigitSpanMemoryGameContent() {
   const digitSpanState = useDigitSpanMemoryPlay();
   const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
+  const startGate = useGameStartGate({
+    isGameActive: digitSpanState.stage !== 'intro' && digitSpanState.stage !== 'finished',
+    isStageReady: isPlayBackgroundReady,
+    pauseGame: digitSpanState.pauseGame,
+    resumeGame: digitSpanState.resumeGame,
+    startGame: digitSpanState.startGame,
+  });
   const startPractice = useCallback(() => {
     router.push(DIGIT_SPAN_PRACTICE_ROUTE);
   }, []);
@@ -48,8 +56,20 @@ function DigitSpanMemoryGameContent() {
         areaId="memory"
         backgroundImage={backgroundImage}
         frameless
+        stageOverlay={
+          startGate.isStartGateActive ? (
+            <GameStartOverlay
+              backgroundSource={digitSpanStageBackgroundImage}
+              showStartCue={startGate.showStartCue}
+            />
+          ) : null
+        }
       >
-        <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />
+        <DigitSpanMemoryPlay
+          {...digitSpanState}
+          startGame={startGate.startGame}
+          startPractice={startPractice}
+        />
       </GameIntroLayout>
     );
   }
@@ -59,19 +79,25 @@ function DigitSpanMemoryGameContent() {
       activeGameId="digit-span"
       areaId="memory"
       guideTextOverride={guideTextOverride}
-      isAttentionMonitoringActive={!digitSpanState.isPaused && digitSpanState.stage !== 'finished'}
+      isAttentionMonitoringActive={
+        !digitSpanState.isPaused &&
+        !startGate.isStartGateActive &&
+        digitSpanState.stage !== 'finished'
+      }
       isAreaComplete={digitSpanState.stage === 'finished'}
-      isPauseBackdropActive={digitSpanState.isPaused}
+      isPauseBackdropActive={digitSpanState.isPaused && !startGate.isStartGateActive}
       isStageBackgroundReady={isPlayBackgroundReady}
       immersivePlayArea
       onPausePress={digitSpanState.pauseGame}
       onResumePress={digitSpanState.resumeGame}
+      pauseBackdropBackground={digitSpanStageBackgroundImage}
       questionTimer={digitSpanState.layoutTimer.question}
       remainingQuestionCount={digitSpanState.remainingCount}
       isPauseButtonDisabled={
         !digitSpanState.isInputReady || digitSpanState.outcome !== null
       }
       showPauseButton={
+        !startGate.isStartGateActive &&
         !digitSpanState.isPaused &&
         digitSpanState.stage === 'playing'
       }
@@ -88,6 +114,14 @@ function DigitSpanMemoryGameContent() {
           style={{ height: '100%', width: '100%' }}
           transition={0}
         />
+      }
+      stageOverlay={
+        startGate.isStartGateActive ? (
+          <GameStartOverlay
+            backgroundSource={digitSpanStageBackgroundImage}
+            showStartCue={startGate.showStartCue}
+          />
+        ) : null
       }
       totalTimer={digitSpanState.layoutTimer.total}
     >

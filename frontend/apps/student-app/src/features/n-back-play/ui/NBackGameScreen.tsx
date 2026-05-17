@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 
 import backgroundImage from '@/assets/images/background2.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -36,6 +37,13 @@ export function NBackGameScreen() {
 function NBackGameContent() {
   const nBackState = useNBackPlay();
   const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
+  const startGate = useGameStartGate({
+    isGameActive: nBackState.phase !== 'intro' && nBackState.phase !== 'finished',
+    isStageReady: isPlayBackgroundReady,
+    pauseGame: nBackState.pauseGame,
+    resumeGame: nBackState.resumeGame,
+    startGame: nBackState.startGame,
+  });
   const startPractice = useCallback(() => {
     router.push(N_BACK_PRACTICE_ROUTE);
   }, []);
@@ -50,8 +58,20 @@ function NBackGameContent() {
         areaId="memory"
         backgroundImage={backgroundImage}
         frameless
+        stageOverlay={
+          startGate.isStartGateActive ? (
+            <GameStartOverlay
+              backgroundSource={nBackState.backgroundImage}
+              showStartCue={startGate.showStartCue}
+            />
+          ) : null
+        }
       >
-        <NBackPlay {...nBackState} startPractice={startPractice} />
+        <NBackPlay
+          {...nBackState}
+          startGame={startGate.startGame}
+          startPractice={startPractice}
+        />
       </GameIntroLayout>
     );
   }
@@ -63,18 +83,23 @@ function NBackGameContent() {
       guideTextOverride={getNBackGuideText(nBackState.currentBackLevel)}
       immersivePlayArea
       isAttentionMonitoringActive={
-        !nBackState.isPaused && nBackState.phase !== 'finished'
+        !nBackState.isPaused &&
+        !startGate.isStartGateActive &&
+        nBackState.phase !== 'finished'
       }
       isAreaComplete={nBackState.isSessionComplete}
-      isPauseBackdropActive={nBackState.isPaused}
+      isPauseBackdropActive={nBackState.isPaused && !startGate.isStartGateActive}
       isStageBackgroundReady={isPlayBackgroundReady}
       onPausePress={nBackState.pauseGame}
       onResumePress={nBackState.resumeGame}
       pauseAccessibilityLabel="n-back pause game"
+      pauseBackdropBackground={nBackState.backgroundImage}
       questionTimer={nBackState.layoutTimer.question}
       remainingQuestionCount={nBackState.remainingQuestionCount}
       showPauseButton={
-        !nBackState.isPaused && nBackState.phase !== 'finished'
+        !startGate.isStartGateActive &&
+        !nBackState.isPaused &&
+        nBackState.phase !== 'finished'
       }
       skin="attention"
       showTimer={false}
@@ -94,6 +119,14 @@ function NBackGameContent() {
           }}
           transition={0}
         />
+      }
+      stageOverlay={
+        startGate.isStartGateActive ? (
+          <GameStartOverlay
+            backgroundSource={nBackState.backgroundImage}
+            showStartCue={startGate.showStartCue}
+          />
+        ) : null
       }
       totalTimer={nBackState.layoutTimer.total}
     >
