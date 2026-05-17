@@ -1,9 +1,11 @@
 import { areaTabs } from '../model/navigation';
 
 import {
+  learningRecordStatusLabels,
   learningRecordTypeLabels,
   type LearningRecordDatum,
   type LearningRecordGame,
+  type LearningRecordStatus,
   type LearningRecordType,
 } from '@/entities/statistics';
 import { formatCompactDate } from '@/shared/lib/date';
@@ -23,6 +25,10 @@ type LearningRecordChartProps = {
 
 function getRecordTypeClassName(type: LearningRecordType) {
   return `learning-record-type learning-record-type--${type}`;
+}
+
+function getRecordStatusClassName(status: LearningRecordStatus) {
+  return `learning-record-status learning-record-status--${status}`;
 }
 
 function LearningRecordGameChip({ game }: { game: LearningRecordGame }) {
@@ -57,6 +63,7 @@ export function LearningRecordChart({ records }: LearningRecordChartProps) {
             <colgroup>
               <col className="learning-record-col-date" />
               <col className="learning-record-col-type" />
+              <col className="learning-record-col-status" />
               {areaTabs.map((area) => (
                 <col className="learning-record-col-area" key={area.id} />
               ))}
@@ -65,6 +72,7 @@ export function LearningRecordChart({ records }: LearningRecordChartProps) {
               <tr>
                 <th scope="col">진행날짜</th>
                 <th scope="col">센터/숙제 여부</th>
+                <th scope="col">상태</th>
                 {areaTabs.map((area) => (
                   <th key={area.id} scope="col">
                     {area.label}
@@ -79,6 +87,11 @@ export function LearningRecordChart({ records }: LearningRecordChartProps) {
                   <td>
                     <span className={getRecordTypeClassName(record.type)}>
                       {learningRecordTypeLabels[record.type]}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={getRecordStatusClassName(record.status)}>
+                      {learningRecordStatusLabels[record.status]}
                     </span>
                   </td>
                   {areaTabs.map((area) => (
@@ -102,3 +115,4 @@ export function LearningRecordChart({ records }: LearningRecordChartProps) {
     </Card>
   );
 }
+

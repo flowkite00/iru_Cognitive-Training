@@ -29,6 +29,7 @@ import type { AreaId, PlannedTrainingStatus, TrainingCalendarMark } from '@/enti
 import type {
   LearningRecordDatum,
   LearningRecordGame,
+  LearningRecordStatus,
   LearningRecordType,
 } from '@/entities/statistics';
 import {
@@ -167,6 +168,11 @@ export function useStatisticsDashboard(childId: number | null) {
   const [, setDifficultySaveMessage] = useState('');
   const [plannedTrainingStatus, setPlannedTrainingStatus] =
     useState<PlannedTrainingStatus>('center');
+  const [calendarContextMenu, setCalendarContextMenu] = useState<{
+    date: Date;
+    x: number;
+    y: number;
+  } | null>(null);
   const [deletedTrainingMarkKeys, setDeletedTrainingMarkKeys] = useState<Set<string>>(
     () => new Set(),
   );
@@ -454,13 +460,13 @@ export function useStatisticsDashboard(childId: number | null) {
     }
 
     if (!calendarMark || calendarMark.status === 'untrained') {
-      setActiveStatisticsTab('next-difficulty');
+      setActiveStatisticsTab('records');
       setDifficultySaveMessage('');
       return;
     }
 
     if (calendarMark.status === 'inProgress') {
-      setActiveStatisticsTab('next-difficulty');
+      setActiveStatisticsTab('records');
       setDifficultySaveMessage(difficultyLockedMessage);
       return;
     }
@@ -498,13 +504,17 @@ export function useStatisticsDashboard(childId: number | null) {
     setActiveStatisticsTab('latest-round');
   };
 
-  const createScheduledTraining = (date: Date, status: PlannedTrainingStatus) => {
+  const prepareScheduledTraining = (date: Date, status: PlannedTrainingStatus) => {
     setSelectedDate(date);
     setPlannedTrainingStatus(status);
     setSelectedTrainingSessionId(null);
     setEditingTrainingPlan(null);
-    setActiveStatisticsTab('next-difficulty');
     setDifficultySaveMessage(`${plannedTrainingStatusLabel[status]} 훈련을 설정합니다.`);
+  };
+
+  const createScheduledTraining = (date: Date, status: PlannedTrainingStatus) => {
+    prepareScheduledTraining(date, status);
+    setActiveStatisticsTab('records');
   };
 
   const updateDifficultySetting = (
@@ -644,7 +654,7 @@ export function useStatisticsDashboard(childId: number | null) {
       dateKey: getTrainingPlanKey(date, status),
       plannedStatus: status,
     });
-    setActiveStatisticsTab('next-difficulty');
+    setActiveStatisticsTab('records');
     setDifficultySaveMessage(`${plannedTrainingStatusLabel[status]} 훈련 일정을 수정합니다.`);
   };
 
@@ -772,8 +782,10 @@ export function useStatisticsDashboard(childId: number | null) {
     activeStatisticsTab,
     calendarProps: {
       calendarActionMarks: rawCalendarMarks,
+      calendarContextMenu,
       calendarMarks,
       month: calendarMonth,
+      onCalendarContextMenuChange: setCalendarContextMenu,
       onDeleteScheduledTraining: deleteScheduledTraining,
       onEditScheduledTraining: editScheduledTraining,
       onCreateScheduledTraining: createScheduledTraining,
@@ -799,6 +811,7 @@ export function useStatisticsDashboard(childId: number | null) {
       trainingStatus: plannedTrainingStatus,
     },
     dismissToast,
+    prepareScheduledTraining,
     isNavbarCollapsed,
     latestRoundProps: {
       aiAnalysis,
@@ -902,6 +915,7 @@ function toLearningRecordDatum(item: TrainingSessionHistoryItem): LearningRecord
       date.toISOString(),
     ].join('-'),
     type: toLearningRecordType(item),
+    status: toLearningRecordStatus(item),
   };
 }
 
@@ -921,6 +935,34 @@ function toLearningRecordType(item: TrainingSessionHistoryItem): LearningRecordT
   }
 
   return 'center';
+}
+
+function toLearningRecordStatus(item: TrainingSessionHistoryItem): LearningRecordStatus {
+  const normalizedStatus = item.calendarStatus.toUpperCase();
+
+  if (normalizedStatus.includes('COMPLETED')) {
+    return 'completed';
+  }
+
+  if (normalizedStatus.includes('PROGRESSING')) {
+    return 'inProgress';
+  }
+
+  if (
+    normalizedStatus.includes('INCOMPLETE') ||
+    normalizedStatus.includes('UNCOMPLETED') ||
+    normalizedStatus.includes('MISSED') ||
+    item.assignmentStatus?.toUpperCase().includes('INCOMPLETE') ||
+    item.sessionStatus?.toUpperCase().includes('INCOMPLETE')
+  ) {
+    return 'incomplete';
+  }
+
+  if (normalizedStatus.includes('ASSIGNED')) {
+    return 'scheduled';
+  }
+
+  return 'inProgress';
 }
 
 function getTrainingHistoryItemDate(item: TrainingSessionHistoryItem) {

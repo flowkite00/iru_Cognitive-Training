@@ -18,12 +18,13 @@ export type {
 export { clampRadarScore, learningRadarData, radarMaxScore } from './model/learning';
 export type { LearningRadarDatum } from './model/learning';
 export {
-  buildLearningRecordData,
+  learningRecordStatusLabels,
   learningRecordTypeLabels,
 } from './model/learningRecord';
 export type {
   LearningRecordDatum,
   LearningRecordGame,
+  LearningRecordStatus,
   LearningRecordType,
 } from './model/learningRecord';
 export {

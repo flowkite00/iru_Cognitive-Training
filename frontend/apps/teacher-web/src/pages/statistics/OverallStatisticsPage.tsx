@@ -1,5 +1,3 @@
-import { faUserGroup } from '@fortawesome/free-solid-svg-icons';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { ChevronDown, LogOut, Search, X } from 'lucide-react';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
@@ -8,12 +6,11 @@ import './OverallStatisticsPage.css';
 import './ui/StatisticsDashboard.css';
 import { StatisticsSidebar } from './ui/StatisticsSidebar';
 
-import type { AreaId } from '@/entities/statistics';
+import type { AreaId, PlannedTrainingStatus } from '@/entities/statistics';
 import type { ChildProfile } from '@/entities/student';
 import { NextDifficultyPlanner } from '@/features/difficulty-planner';
 import { TemporarySerialModal, useChildManagement } from '@/features/student-mgmt';
 import { Typography } from '@/shared/ui';
-import { Button } from '@/shared/ui/primitives/button';
 import {
   Tabs,
   TabsContent,
@@ -118,6 +115,8 @@ export function OverallStatisticsPage({
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [childDashboardSearch, setChildDashboardSearch] = useState('');
   const [isChildDashboardSearchOpen, setIsChildDashboardSearchOpen] = useState(false);
+  const [isRecordsDifficultyModalOpen, setIsRecordsDifficultyModalOpen] =
+    useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const childDashboardSearchRef = useRef<HTMLDivElement>(null);
   const isDashboardNavigationDisabled =
@@ -207,6 +206,24 @@ export function OverallStatisticsPage({
     };
   }, [isChildDashboardSearchOpen]);
 
+  useEffect(() => {
+    if (!isRecordsDifficultyModalOpen) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsRecordsDifficultyModalOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isRecordsDifficultyModalOpen]);
+
   const handlePanelClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target;
 
@@ -268,6 +285,31 @@ export function OverallStatisticsPage({
     onAreaChange?.(areaId, childManagement.selectedChildProfile?.id ?? null);
     statisticsDashboard.onAreaChange(areaId);
   };
+  const handleRecordsCreateTraining = (
+    date: Date,
+    status: PlannedTrainingStatus,
+  ) => {
+    statisticsDashboard.prepareScheduledTraining(date, status);
+    setIsRecordsDifficultyModalOpen(true);
+  };
+  const handleRecordsEditTraining = (
+    date: Date,
+    status: PlannedTrainingStatus,
+  ) => {
+    statisticsDashboard.calendarProps.onEditScheduledTraining(date, status);
+    setIsRecordsDifficultyModalOpen(true);
+  };
+  const closeRecordsDifficultyModal = () => {
+    setIsRecordsDifficultyModalOpen(false);
+  };
+  const handleRecordsDifficultySave = () => {
+    void Promise.resolve(statisticsDashboard.difficultyPlannerProps.onSave()).then(() => {
+      setIsRecordsDifficultyModalOpen(false);
+    });
+  };
+  const statisticsTabsClassName = `statistics-tabs${
+    statisticsDashboard.isNavbarCollapsed ? ' is-collapsed' : ''
+  }${childManagement.isChildListOpen ? ' is-child-list' : ''}`;
 
   return (
     <main className="overall-page-frame">
@@ -276,54 +318,44 @@ export function OverallStatisticsPage({
         onValueChange={handleStatisticsTabChange}
         value={statisticsDashboard.activeStatisticsTab}
       >
-        <header className="statistics-app-header">
+        <header
+          className={`statistics-app-header${
+            childManagement.isChildListOpen ? ' is-child-list' : ''
+          }`}
+        >
           <div className="statistics-app-brand-cluster">
             <div className="statistics-app-brand" aria-label="E-roun">
               <span className="statistics-app-brand__mark">E</span>
               <span className="statistics-app-brand__name">E-roun</span>
             </div>
-            <Button
-              aria-label="아이 목록으로"
-              className={`statistics-header-child-list-button${
-                childManagement.isChildListOpen ? ' is-active' : ''
-              }`}
-              onClick={childManagement.openChildList}
-              title="아이 목록으로"
-              type="button"
-              variant="outline"
-            >
-              <FontAwesomeIcon
-                aria-hidden="true"
-                className="statistics-header-child-list-button__icon"
-                icon={faUserGroup}
-              />
-              <span>아이 목록으로</span>
-            </Button>
           </div>
 
-          <TabsList
-            aria-label="통계 화면 이동"
-            className="statistics-top-tab-list"
-            variant="default"
-          >
-            {statisticsTabs.map((tab) => (
-              <TabsTrigger
-                aria-label={tab.label}
-                className="statistics-top-tab-trigger"
-                disabled={isDashboardNavigationDisabled}
-                key={tab.id}
-                title={
-                  isDashboardNavigationDisabled
-                    ? '아동 상세에서 대시보드로 이동한 뒤 사용할 수 있습니다.'
-                    : tab.label
-                }
-                value={tab.id}
-              >
-                <span>{tab.label}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          {!childManagement.isChildListOpen ? (
+            <TabsList
+              aria-label="통계 화면 이동"
+              className="statistics-top-tab-list"
+              variant="default"
+            >
+              {statisticsTabs.map((tab) => (
+                <TabsTrigger
+                  aria-label={tab.label}
+                  className="statistics-top-tab-trigger"
+                  disabled={isDashboardNavigationDisabled}
+                  key={tab.id}
+                  title={
+                    isDashboardNavigationDisabled
+                      ? '아동 상세에서 대시보드로 이동한 뒤 사용할 수 있습니다.'
+                      : tab.label
+                  }
+                  value={tab.id}
+                >
+                  <span>{tab.label}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          ) : null}
 
+          {!childManagement.isChildListOpen ? (
           <div className="statistics-child-dashboard-search" ref={childDashboardSearchRef}>
             <label
               className={`statistics-child-dashboard-search__field${
@@ -407,6 +439,7 @@ export function OverallStatisticsPage({
               </div>
             ) : null}
           </div>
+          ) : null}
 
           <div className="statistics-app-profile-menu" ref={profileMenuRef}>
             <button
@@ -447,24 +480,20 @@ export function OverallStatisticsPage({
           </div>
         </header>
 
-        <div
-          className={`statistics-tabs${
-            statisticsDashboard.isNavbarCollapsed ? ' is-collapsed' : ''
-          }`}
-        >
-          <StatisticsSidebar
-            activeChild={
-              childManagement.isChildListOpen ? null : childManagement.selectedChildProfile
-            }
-            isChildListOpen={childManagement.isChildListOpen}
-            isNavbarCollapsed={statisticsDashboard.isNavbarCollapsed}
-            onDeleteSerial={childManagement.childListProps.onDeleteSerial}
-            onNavbarCollapsedChange={statisticsDashboard.onNavbarCollapsedChange}
-            onLogout={handleLogout}
-            onOpenSerialModal={childManagement.childListProps.onOpenSerialModal}
-            onToggleNavbar={statisticsDashboard.onToggleNavbar}
-            profileName={profileName}
-          />
+        <div className={statisticsTabsClassName}>
+          {!childManagement.isChildListOpen ? (
+            <StatisticsSidebar
+              activeChild={childManagement.selectedChildProfile}
+              isActiveChildLoading={childManagement.childListProps.isLoading}
+              isChildListOpen={childManagement.isChildListOpen}
+              isNavbarCollapsed={statisticsDashboard.isNavbarCollapsed}
+              onDeleteSerial={childManagement.childListProps.onDeleteSerial}
+              onNavbarCollapsedChange={statisticsDashboard.onNavbarCollapsedChange}
+              onOpenChildList={childManagement.openChildList}
+              onOpenSerialModal={childManagement.childListProps.onOpenSerialModal}
+              onToggleNavbar={statisticsDashboard.onToggleNavbar}
+            />
+          ) : null}
 
           <div className="statistics-panels" onClickCapture={handlePanelClick}>
             {childManagement.isChildListOpen ? (
@@ -476,34 +505,6 @@ export function OverallStatisticsPage({
               </Suspense>
             ) : (
               <>
-                <TabsContent
-                  className="statistics-panel statistics-panel--schedule"
-                  value="next-difficulty"
-                >
-                  <section
-                    className="overall-dashboard overall-dashboard--schedule"
-                    aria-labelledby="next-difficulty-title"
-                  >
-                    <header className="dashboard-header">
-                      <div className="dashboard-title-group">
-                        <Typography
-                          as="h1"
-                          className="dashboard-title"
-                          id="next-difficulty-title"
-                          variant="h1"
-                        >
-                          훈련 일정
-                        </Typography>
-                      </div>
-                    </header>
-
-                    <div className="dashboard-content dashboard-content--schedule">
-                      <NextDifficultyPlanner {...statisticsDashboard.difficultyPlannerProps} />
-                      <TrainingCalendarCard {...statisticsDashboard.calendarProps} />
-                    </div>
-                  </section>
-                </TabsContent>
-
                 <TabsContent className="statistics-panel" value="overall">
                   <section className="overall-dashboard" aria-labelledby="dashboard-title">
                     <header className="dashboard-header">
@@ -516,8 +517,8 @@ export function OverallStatisticsPage({
                         >
                           <span className="dashboard-child-name">
                             {childManagement.selectedChildName}
-                          </span>{' '}
-                          아동의 학습 현황
+                          </span>
+                          의 학습 현황
                         </Typography>
                       </div>
                     </header>
@@ -544,11 +545,51 @@ export function OverallStatisticsPage({
                         >
                           <span className="dashboard-child-name">
                             {childManagement.selectedChildName}
-                          </span>{' '}
-                          아동의 훈련 내역
+                          </span>
+                          의 훈련 내역
                         </Typography>
                       </div>
                     </header>
+
+                    <div className="dashboard-content dashboard-content--records">
+                      <TrainingCalendarCard
+                        {...statisticsDashboard.calendarProps}
+                        onCreateScheduledTraining={handleRecordsCreateTraining}
+                        onEditScheduledTraining={handleRecordsEditTraining}
+                        selectOnDayClick={false}
+                      />
+                      <div className="records-scheduled-list">
+                        <h2 className="records-scheduled-list__title">예정된 훈련</h2>
+                        {(() => {
+                          const scheduledMarks = statisticsDashboard.calendarProps.calendarMarks.filter(
+                            (mark) => mark.status === 'untrained',
+                          );
+
+                          if (scheduledMarks.length === 0) {
+                            return (
+                              <p className="records-scheduled-list__empty">
+                                예정된 훈련이 없습니다.
+                              </p>
+                            );
+                          }
+
+                          return (
+                            <ul className="records-scheduled-list__items">
+                              {scheduledMarks.map((mark, index) => (
+                                <li className="records-scheduled-item" key={`${mark.date.toISOString()}-${index}`}>
+                                  <span className="records-scheduled-item__date">
+                                    {mark.date.getMonth() + 1}/{mark.date.getDate()}
+                                  </span>
+                                  <span className="records-scheduled-item__label">
+                                    {mark.label}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          );
+                        })()}
+                      </div>
+                    </div>
 
                     <div className="dashboard-content dashboard-content--single">
                       <Suspense fallback={<StatisticsPanelFallback />}>
@@ -606,6 +647,28 @@ export function OverallStatisticsPage({
             onSubmit={childManagement.childListProps.onSubmitSerial}
             values={childManagement.childListProps.serialFormValues}
           />
+        ) : null}
+
+        {isRecordsDifficultyModalOpen ? (
+          <div
+            aria-label="훈련 난이도 설정"
+            className="records-difficulty-modal"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                closeRecordsDifficultyModal();
+              }
+            }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="records-difficulty-modal__panel">
+              <NextDifficultyPlanner
+                {...statisticsDashboard.difficultyPlannerProps}
+                onBack={closeRecordsDifficultyModal}
+                onSave={handleRecordsDifficultySave}
+              />
+            </div>
+          </div>
         ) : null}
 
         {!childManagement.isChildListOpen && childManagement.selectedChildApiId !== null ? (
