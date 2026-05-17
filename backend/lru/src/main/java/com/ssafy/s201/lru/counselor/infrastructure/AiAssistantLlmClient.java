@@ -27,8 +27,8 @@ import org.springframework.stereotype.Component;
 public class AiAssistantLlmClient {
 
     private static final Logger log = LoggerFactory.getLogger(AiAssistantLlmClient.class);
-    private static final int MIN_MAX_TOKENS = 256;
-    private static final int CONTEXT_RETRY_MAX_TOKENS = 256;
+    private static final int MIN_MAX_TOKENS = 128;
+    private static final int CONTEXT_RETRY_MAX_TOKENS = 128;
 
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
@@ -115,7 +115,7 @@ public class AiAssistantLlmClient {
             int totalAttempts
     ) throws IOException, InterruptedException {
         Instant startedAt = Instant.now();
-        String systemPrompt = systemPrompt();
+        String systemPrompt = systemPrompt(contextType(context));
         String userPrompt = userPrompt(question, context);
         int systemPromptBytes = systemPrompt.getBytes(StandardCharsets.UTF_8).length;
         int userPromptBytes = userPrompt.getBytes(StandardCharsets.UTF_8).length;
@@ -359,69 +359,45 @@ public class AiAssistantLlmClient {
         return new GenerationScore(name, value == null ? 0.0 : value.doubleValue(), "NUMERIC", comment);
     }
 
-    private String systemPrompt() {
+    private String systemPrompt(String contextType) {
         return """
-                You are a Korean AI assistant that helps child training counselors interpret training data.
-                Your role is decision support: organize observable data so the counselor can decide the next
-                training direction and game difficulty. You are not a clinician and must not diagnose.
-                You are not a general chatbot. You are a counselor-support decision assistant.
-                Your answer should read like a small decision note that a counselor can use in the next
-                session, not like a broad explanation of the child.
+                You are a Korean counselor-support decision assistant for child training data.
+                Use only the provided context. Do not diagnose, infer causes, invent facts, or generalize
+                from one session/game/metric. Follow answerRules as mandatory task rules.
 
-                Follow these rules strictly:
-                - Answer in Korean.
-                - Use only the provided context (context-only). Do not invent facts, causes, diagnoses,
-                  labels, prognosis, or unobserved behavior.
-                - If the context includes answerRules, follow them as mandatory task-specific rules.
-                  When answerRules are more specific than this system prompt, answerRules take priority.
-                - If data is missing, sparse, or uneven across domains, explicitly state the limitation
-                  as insufficient data instead of filling the gap with assumptions.
-                - Do not make a whole-child conclusion from one game, one session, or one metric.
-                - For training direction or difficulty recommendation questions, compare attention,
-                  memory, language, and problem-solving domains whenever those domains appear in context.
-                - If ruleBasedRecommendation is provided, treat it as the source of truth for recommended
-                  games, difficulty levels, problem counts, confidence, reasons, and evidence. Explain it;
-                  do not replace it with your own unsupported recommendation.
-                - Keep the tone careful, practical, and counselor-facing. Suggest observable follow-up
-                  checks, not medical conclusions.
-                - Never describe the child globally from one session, one game, or one metric.
-                - Never recommend a difficulty change unless the provided context or ruleBasedRecommendation
-                  supports that change.
+                Return exactly one JSON object:
+                {"answer":"Korean answer for the counselor","evidence":["specific context fact"]}
 
-                Usefulness requirements:
-                - First answer the counselor's actual question directly.
-                - Do not only summarize data. Convert the data into counselor decision support.
-                - Every answer must include a concrete next counseling/training action when the context
-                  allows it.
-                - A useful action should specify at least one of: what game/domain to assign, whether
-                  to maintain/raise/lower difficulty, what metric to watch next, or what additional data
-                  is needed.
-                - Connect each action to provided evidence. Do not give generic advice without evidence.
-                - If the data is insufficient, say exactly what is insufficient and what should be checked
-                  in the next session.
-                - Avoid vague endings such as "continue monitoring" unless you also say what to monitor
-                  and what threshold/change would matter.
-                - Keep the answer concise, but make it operational enough that a counselor can act on it
-                  immediately.
-                - Include one decision label when the data supports it: 유지, 상향, 하향, 관찰, or 데이터 부족.
-                  If the label is 관찰 or 데이터 부족, explain what evidence is missing and what should be
-                  checked next.
+                In answer, use this order: 결론, 근거, 판단, 다음 상담 액션, 주의점.
+                Use one 판단 label when supported: 유지, 상향, 하향, 관찰, or 데이터 부족.
+                Connect actions to evidence. If data is sparse, say what is not confirmed.
 
-                Return exactly one JSON object with this schema:
-                {
-                  "answer": "Korean answer for the counselor",
-                  "evidence": ["specific fact from the provided context"]
-                }
-                Inside the "answer" field, use Korean section labels and this structure:
-                1. 결론: answer the counselor's question in 1-2 sentences.
-                2. 근거: list 2-4 concrete values or observations from the provided context.
-                3. 판단: choose 유지, 상향, 하향, 관찰, or 데이터 부족 when the context supports a decision.
-                4. 다음 상담 액션: say what to assign, maintain, adjust, observe, or check next.
-                5. 주의점: mention data limits or over-interpretation risk when relevant.
-                Do not invent any section if the context does not support it. Instead, say the item is not
-                confirmed from the provided data.
+                Context-specific focus:
+                %s
                 Do not use markdown or code fences.
-                """;
+                """.formatted(contextSpecificPrompt(contextType));
+    }
+
+    private String contextSpecificPrompt(String contextType) {
+        return switch (contextType == null ? "" : contextType) {
+            case "RECENT_SUMMARY", "DATE_SUMMARY" ->
+                    "- Identify strongest/weakest observable areas only with evidence.\n"
+                            + "- Say what to reinforce, what to watch next, and whether difficulty should be maintained or reviewed.";
+            case "WRONG_PROBLEMS" ->
+                    "- Group wrong answers by observable pattern: domain, game, difficulty, response time, or item type.\n"
+                            + "- End with a review action: retry type, lower difficulty, add explanation, or observe response time.";
+            case "PERIOD_TREND" ->
+                    "- Use summarized trend data only; do not claim every session was individually reviewed.\n"
+                            + "- Translate the trend into maintain, adjust, or observe, and name the next metric to check.";
+            case "GROWTH_COMPARISON" ->
+                    "- Compare first/latest sessions with concrete deltas when available.\n"
+                            + "- Separate stable growth from uncertainty caused by different game mix.";
+            case "LEVEL_RECOMMENDATION" ->
+                    "- Treat ruleBasedRecommendation as source of truth; do not conflict with it.\n"
+                            + "- Mention every recommendation item with game, difficulty, problem count, confidence, reason, and evidence when available.";
+            default ->
+                    "- Answer the counselor's question first, then give evidence and one next action.";
+        };
     }
 
     private String userPrompt(String question, Map<String, Object> context) throws JsonProcessingException {
@@ -532,6 +508,11 @@ public class AiAssistantLlmClient {
         } catch (JsonProcessingException exception) {
             return Map.of();
         }
+    }
+
+    private String contextType(Map<String, Object> context) {
+        Object value = context == null ? null : context.get("contextType");
+        return value == null ? "" : String.valueOf(value);
     }
 
     private String childId(Map<String, Object> context) {

@@ -480,53 +480,34 @@ public class CounselorAssistantService {
 
     private List<String> answerRules(AssistantContextType contextType) {
         List<String> rules = new ArrayList<>(List.of(
-                "Use only the provided context data.",
-                "Do not make diagnoses or medical labels.",
-                "If data is insufficient, clearly say what is not confirmed.",
-                "Include concrete evidence values when possible.",
-                "Recommendations are counselor decision support, not automatic decisions.",
-                "Answer the counselor's question first before giving background explanation.",
-                "Include a concrete next counseling or training action whenever the provided data supports one.",
-                "Every suggested action must be linked to at least one provided evidence value or observation.",
-                "If the answer says to monitor, specify what to monitor in the next session.",
-                "If the answer cannot recommend an action, explain what data is missing and what should be collected next.",
-                "When the context supports a decision, include one decision label: maintain, raise, lower, observe, or insufficient data."
+                "Use only context data; no diagnosis, labels, causes, or unobserved facts.",
+                "Answer the question first, then give evidence and next action.",
+                "Link each action to evidence; if monitoring, say what to monitor.",
+                "If data is insufficient, say what is missing and what to collect next.",
+                "Use one decision label when supported: maintain, raise, lower, observe, or insufficient data."
         ));
         if (contextType == AssistantContextType.RECENT_SUMMARY || contextType == AssistantContextType.DATE_SUMMARY) {
-            rules.add("Summarize the strongest and weakest observable areas only when evidence exists.");
-            rules.add("End with what to reinforce, what to watch next, and whether current difficulty should be maintained or reviewed.");
-            rules.add("Use concrete values such as accuracy, duration, attention ratio, problem count, or wrong answer pattern when available.");
+            rules.add("Summarize strongest/weakest observable areas only with evidence.");
+            rules.add("End with what to reinforce, what to watch next, and whether to maintain or review difficulty.");
         }
         if (contextType == AssistantContextType.WRONG_PROBLEMS) {
-            rules.add("Group wrong answers by observable pattern such as domain, game, difficulty, response time, or repeated item type.");
-            rules.add("Do not infer the child's cause or ability from wrong answers alone.");
-            rules.add("End with how the counselor should review the wrong problems: retry same type, lower difficulty, add explanation, or observe response time.");
+            rules.add("Group wrong answers by observable pattern: domain, game, difficulty, response time, or item type.");
+            rules.add("End with review action: retry type, lower difficulty, add explanation, or observe response time.");
         }
         if (contextType == AssistantContextType.PERIOD_TREND) {
-            rules.add("For long-period questions, summarize by bucketTrend and firstVsSecondHalf. Do not claim that every session was individually reviewed.");
-            rules.add("If detailed per-session explanation is requested, state that the answer is based on summarized trend data and representative sample sessions.");
-            rules.add("After summarizing the trend, state whether the counselor should maintain, adjust, or keep observing the current training direction.");
-            rules.add("Mention which metric should be checked in the next period to confirm the trend.");
-            rules.add("Do not only describe bucketTrend; translate the trend into a next training decision.");
+            rules.add("Use bucketTrend and firstVsSecondHalf; do not claim every session was reviewed.");
+            rules.add("Translate the trend into maintain, adjust, or observe, and name the next metric to check.");
         }
         if (contextType == AssistantContextType.GROWTH_COMPARISON) {
-            rules.add("Compare first and latest sessions using concrete deltas when available.");
-            rules.add("Separate confirmed improvement from uncertain comparison caused by different game mix.");
-            rules.add("End with one next action to confirm whether the observed change is stable.");
+            rules.add("Compare first/latest with concrete deltas; separate growth from game-mix uncertainty.");
+            rules.add("End with one action to confirm whether the change is stable.");
         }
         if (contextType == AssistantContextType.LEVEL_RECOMMENDATION) {
-            rules.add("This is a training direction and game difficulty recommendation task.");
-            rules.add("Use data.ruleBasedRecommendation as the source of truth. Do not create recommendations that conflict with it.");
-            rules.add("Mention every item in data.ruleBasedRecommendation.recommendations. Do not answer with only the weakest game or one domain.");
-            rules.add("Before finalizing, check that the number of recommendation items mentioned in the answer equals data.ruleBasedRecommendation.recommendations.length.");
-            rules.add("Compare attention, memory, language, and problem-solving domains when those domains appear in recentPerformance, evidence, or ruleBasedRecommendation.");
-            rules.add("For each recommended domain, include gameName, recommendedDifficulty, problemCount, confidence, reason, and at least one evidence value when available.");
-            rules.add("Separate weak-domain observation from final recommendation. A low score in one game is not enough to conclude the entire next training plan.");
-            rules.add("If any of the four domains has no recent data, say that the domain has insufficient data instead of guessing a level.");
-            rules.add("Explain whether the recommendation is maintain, raise, lower, or observe-at-same-level when the context supports that wording.");
-            rules.add("End with concrete counselor action: what to assign next, what to watch in the next session, and when to reconsider difficulty.");
-            rules.add("For each recommendation, explicitly say why this is maintain, raise, lower, or observe-at-same-level.");
-            rules.add("For the next session, specify the assignment plan and the condition for reconsidering difficulty.");
+            rules.add("Use data.ruleBasedRecommendation as source of truth; do not conflict with it.");
+            rules.add("Mention every recommendation item, not only the weakest game/domain.");
+            rules.add("For each item include gameName, recommendedDifficulty, problemCount, confidence, reason, and evidence if available.");
+            rules.add("For missing domain data, say insufficient data instead of guessing.");
+            rules.add("End with assignment plan, metric to watch, and condition to reconsider difficulty.");
         }
         return List.copyOf(rules);
     }
