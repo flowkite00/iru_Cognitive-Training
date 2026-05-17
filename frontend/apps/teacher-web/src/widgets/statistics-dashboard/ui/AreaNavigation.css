@@ -80,18 +80,18 @@
 }
 
 .cumulative-area-selector .area-button {
-  --cumulative-tab-pad: clamp(0.95rem, 2.1vw, 1.55rem);
+  --cumulative-tab-pad: clamp(1.05rem, 2.2vw, 1.75rem);
 
   width: auto;
-  height: 2.25rem;
-  min-height: 2.25rem;
+  height: 2.75rem;
+  min-height: 2.75rem;
   padding: 0 var(--cumulative-tab-pad);
   border: 0;
   border-radius: 0;
   background: transparent;
   color: var(--muted);
   box-shadow: none;
-  font-size: 0.875rem;
+  font-size: 1.05rem;
 }
 
 .cumulative-area-selector .area-button + .area-button::before {
@@ -146,13 +146,13 @@
 
 .cumulative-area-selector .area-button__label {
   color: inherit;
-  font-size: 0.875rem;
+  font-size: 1.05rem;
   font-weight: 800;
   letter-spacing: 0;
 }
 
 .cumulative-area-selector .area-button[aria-pressed='true'] .area-button__label {
-  font-size: 0.875rem;
+  font-size: 1.05rem;
   font-weight: 900;
 }
 
@@ -194,8 +194,8 @@
   .cumulative-area-selector .area-button {
     --cumulative-tab-pad: 0.95rem;
 
-    height: 2.25rem;
-    min-height: 2.25rem;
+    height: 2.5rem;
+    min-height: 2.5rem;
   }
 
   .cumulative-area-selector .area-button + .area-button::before {

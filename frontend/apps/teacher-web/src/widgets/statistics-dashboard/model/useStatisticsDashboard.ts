@@ -158,7 +158,7 @@ export function useStatisticsDashboard(childId: number | null) {
   );
   const [activeStatisticsTab, setActiveStatisticsTab] =
     useState<StatisticsTabId>('overall');
-  const [activeArea, setActiveArea] = useState<AreaId>('problem-solving');
+  const [activeArea, setActiveArea] = useState<AreaId>('attention');
   const [calendarMonth, setCalendarMonth] = useState(getTodayCalendarDate);
   const [selectedDate, setSelectedDate] = useState(getTodayCalendarDate);
   const [selectedTrainingSessionId, setSelectedTrainingSessionId] = useState<number | null>(
@@ -762,7 +762,7 @@ export function useStatisticsDashboard(childId: number | null) {
   };
 
   const openAreaDetail = (areaId: AreaId) => {
-    setActiveArea(areaId);
+    setActiveArea((currentArea) => (currentArea === areaId ? currentArea : areaId));
   };
 
   const viewLearningRecord = (record: LearningRecordDatum) => {

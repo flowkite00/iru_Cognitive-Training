@@ -170,7 +170,7 @@ export function NextDifficultyPlanner({
                     >
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="difficulty-select-content">
                       {item.games.map((game) => (
                         <SelectItem key={game} value={game}>
                           {game}
@@ -192,7 +192,7 @@ export function NextDifficultyPlanner({
                     >
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="difficulty-select-content">
                       {difficultyOptions.map((level) => (
                         <SelectItem key={level} value={level}>
                           {level}

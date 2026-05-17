@@ -189,7 +189,6 @@ export function OverallStatisticsPage({
   onOpenChildList,
   onOpenDashboard,
   onStatisticsTabChange,
-  onAreaChange,
   profileName,
 }: OverallStatisticsPageProps) {
   const childManagement = useChildManagement({
@@ -380,7 +379,7 @@ export function OverallStatisticsPage({
   };
 
   const handleAreaChange = (areaId: AreaId) => {
-    onAreaChange?.(areaId, childManagement.selectedChildProfile?.id ?? null);
+    // Keep area tabs as in-page controls so the scrolled cumulative section does not remount.
     statisticsDashboard.onAreaChange(areaId);
   };
   const handleRecordsCreateTraining = (

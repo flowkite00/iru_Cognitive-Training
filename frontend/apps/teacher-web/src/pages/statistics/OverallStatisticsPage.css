@@ -1249,16 +1249,15 @@
 }
 
 .statistics-child-profile-memo p {
-  display: -webkit-box;
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
   color: var(--text);
   font-size: 1.15rem;
   font-weight: 900;
   line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .statistics-child-profile-memo p.is-empty {
@@ -1688,6 +1687,12 @@
   width: 18rem;
 }
 
+.statistics-child-profile-popover.has-memo {
+  width: 26rem;
+  max-width: min(26rem, calc(100vw - 7rem));
+  align-items: start;
+}
+
 .statistics-child-profile-popover::before {
   position: absolute;
   top: 50%;
@@ -1744,6 +1749,14 @@
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.statistics-child-profile-popover.has-memo strong {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 
 .statistics-child-profile-popover__actions {

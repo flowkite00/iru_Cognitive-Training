@@ -26,6 +26,7 @@ export function AreaNavigation({ activeArea, onAreaChange }: AreaNavigationProps
           onClick={() => onAreaChange(area.id)}
           size="lg"
           style={{ '--area-color': area.color } as CSSProperties}
+          type="button"
           variant={activeArea === area.id ? 'default' : 'outline'}
         >
           <FontAwesomeIcon

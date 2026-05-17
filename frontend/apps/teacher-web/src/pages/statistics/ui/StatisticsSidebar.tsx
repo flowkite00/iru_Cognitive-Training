@@ -538,7 +538,7 @@ function ChildProfileDetailPopover({
       aria-label={`${detail.label} 상세 정보`}
       className={`statistics-child-profile-popover${
         serialActionChild ? ' has-actions' : ''
-      }`}
+      }${detail.id === 'memo' ? ' has-memo' : ''}`}
       id="statistics-child-profile-popover"
       role="dialog"
       style={{ top }}
