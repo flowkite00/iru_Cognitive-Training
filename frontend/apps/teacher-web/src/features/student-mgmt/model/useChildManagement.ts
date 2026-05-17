@@ -79,14 +79,34 @@ function sortChildProfilesByName(profiles: ChildProfile[]) {
   });
 }
 
-function getCachedChildProfiles() {
-  return sortChildProfilesByName(Array.from(childProfileCache.values()));
+function matchesChildStatusFilter(profile: ChildProfile, filter: ChildStatusFilter) {
+  return filter === 'ALL' || profile.status === filter;
+}
+
+function getCachedChildProfiles(filter: ChildStatusFilter = 'ALL') {
+  return sortChildProfilesByName(
+    Array.from(childProfileCache.values()).filter((profile) =>
+      matchesChildStatusFilter(profile, filter),
+    ),
+  );
 }
 
 function cacheChildProfiles(profiles: ChildProfile[]) {
   profiles.forEach((profile) => {
     childProfileCache.set(profile.id, profile);
   });
+}
+
+function replaceCachedChildProfilesForFilter(
+  filter: ChildStatusFilter,
+  profiles: ChildProfile[],
+) {
+  Array.from(childProfileCache.entries()).forEach(([id, profile]) => {
+    if (matchesChildStatusFilter(profile, filter)) {
+      childProfileCache.delete(id);
+    }
+  });
+  cacheChildProfiles(profiles);
 }
 
 function getInitialSelectedChildId(initialChildId?: string | null) {
@@ -186,6 +206,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
     async function loadChildren() {
       setIsChildListLoading(true);
       setChildListError('');
+      setChildProfiles(getCachedChildProfiles(childStatusFilter));
 
       try {
         const response = await getChildren(
@@ -204,10 +225,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
 
         const sortedProfiles = sortChildProfilesByName(nextProfiles);
 
-        if (childStatusFilter === 'ALL') {
-          childProfileCache.clear();
-        }
-        cacheChildProfiles(sortedProfiles);
+        replaceCachedChildProfilesForFilter(childStatusFilter, sortedProfiles);
         setChildProfiles(sortedProfiles);
         setSelectedChildId((current) => {
           if (sortedProfiles.some((profile) => profile.id === current)) {
@@ -233,7 +251,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
           return;
         }
 
-        const cachedProfiles = getCachedChildProfiles();
+        const cachedProfiles = getCachedChildProfiles(childStatusFilter);
 
         setChildProfiles(cachedProfiles);
         setSelectedChildId((current) => {
