@@ -489,7 +489,8 @@ public class CounselorAssistantService {
                 "Include a concrete next counseling or training action whenever the provided data supports one.",
                 "Every suggested action must be linked to at least one provided evidence value or observation.",
                 "If the answer says to monitor, specify what to monitor in the next session.",
-                "If the answer cannot recommend an action, explain what data is missing and what should be collected next."
+                "If the answer cannot recommend an action, explain what data is missing and what should be collected next.",
+                "When the context supports a decision, include one decision label: maintain, raise, lower, observe, or insufficient data."
         ));
         if (contextType == AssistantContextType.RECENT_SUMMARY || contextType == AssistantContextType.DATE_SUMMARY) {
             rules.add("Summarize the strongest and weakest observable areas only when evidence exists.");
