@@ -1,3 +1,43 @@
+.difficulty-planner-card {
+  --difficulty-sage-bg: #dfe9df;
+  --difficulty-sage-border: #9fb89f;
+  --difficulty-sage-text: #1f3324;
+  --difficulty-sage-hover: #d3e1d3;
+  --difficulty-neutral-bg: #f3f0ea;
+  --difficulty-neutral-border: #cfc7ba;
+  --difficulty-neutral-text: #24211d;
+  --difficulty-neutral-hover: #ebe6dd;
+
+  transform: none;
+  transition-property: border-color, background-color, box-shadow;
+}
+
+.model-card.difficulty-planner-card:hover,
+.model-card.difficulty-planner-card:focus-within {
+  transform: none;
+}
+
+.difficulty-planner-card [data-slot='button'],
+.difficulty-planner-card [data-slot='select-trigger'],
+.difficulty-planner-card [data-slot='toggle-group-item'] {
+  transform: none;
+  transition-duration: 150ms;
+  transition-property: background-color, border-color, color, box-shadow;
+  transition-timing-function: ease;
+}
+
+.difficulty-planner-card [data-slot='button']:hover,
+.difficulty-planner-card [data-slot='select-trigger']:hover,
+.difficulty-planner-card [data-slot='toggle-group-item']:hover {
+  transform: none;
+}
+
+.difficulty-planner-card [data-slot='select-trigger'] span,
+.difficulty-planner-card [data-slot='select-trigger'] svg {
+  transform: none;
+  transition: none;
+}
+
 .difficulty-lock-notice {
   display: grid;
   min-width: 0;
@@ -51,9 +91,18 @@
 .difficulty-ai-button {
   min-height: 2rem;
   height: 2rem;
+  border: 1px solid var(--difficulty-sage-border);
   border-radius: 8px;
+  background: var(--difficulty-sage-bg);
+  color: var(--difficulty-sage-text);
   font-size: 0.8125rem;
   font-weight: 900;
+}
+
+.difficulty-ai-button:hover:not(:disabled) {
+  border-color: var(--difficulty-sage-border);
+  background: var(--difficulty-sage-hover);
+  color: var(--difficulty-sage-text);
 }
 
 .difficulty-planner-title {
@@ -151,6 +200,7 @@
   width: 100%;
   min-width: 0;
   height: 2.75rem;
+  min-height: 2.75rem;
   padding: 0 0.875rem;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
@@ -159,12 +209,27 @@
   font-family: inherit;
   font-size: 0.9375rem;
   font-weight: 700;
+  line-height: 1.2;
   box-shadow: none;
 }
 
-.difficulty-select:hover {
-  border-color: var(--primary);
-  background-color: var(--muted-surface);
+.difficulty-select:hover,
+.difficulty-select:focus,
+.difficulty-select:focus-visible,
+.difficulty-select[data-state='open'] {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  border-width: 1px;
+  background: var(--surface);
+  box-shadow: none;
+  outline: none;
+  transform: none;
+}
+
+.difficulty-select:focus-visible,
+.difficulty-select[data-state='open'] {
+  border-color: var(--difficulty-sage-border);
+  box-shadow: inset 0 0 0 1px var(--difficulty-sage-border);
 }
 
 .difficulty-actions {
@@ -188,6 +253,18 @@
 .difficulty-action-button {
   min-width: 5.25rem;
   font-weight: 600;
+}
+
+.difficulty-action-button--cancel {
+  border-color: var(--difficulty-neutral-border);
+  background: var(--difficulty-neutral-bg);
+  color: var(--difficulty-neutral-text);
+}
+
+.difficulty-action-button--cancel:hover:not(:disabled) {
+  border-color: var(--difficulty-neutral-border);
+  background: var(--difficulty-neutral-hover);
+  color: var(--difficulty-neutral-text);
 }
 
 .difficulty-training-type-toggle {
@@ -217,7 +294,7 @@
 }
 
 .difficulty-training-type-toggle__item[data-state='on'] {
-  border-color: var(--accent);
+  border-color: var(--difficulty-sage-border);
   background: var(--surface);
   color: var(--text-h);
   box-shadow: 0 6px 16px rgb(25 25 25 / 0.055);

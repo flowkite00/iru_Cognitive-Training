@@ -236,7 +236,7 @@ export function NextDifficultyPlanner({
               })}
             </ToggleGroup>
             <ShadButton
-              className="difficulty-action-button"
+              className="difficulty-action-button difficulty-action-button--cancel"
               disabled={isLocked}
               onClick={onReset}
               variant="outline"
