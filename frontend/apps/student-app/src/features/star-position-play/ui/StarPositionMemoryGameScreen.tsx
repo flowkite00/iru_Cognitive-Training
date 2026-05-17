@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import backgroundImage from '@/assets/images/background2.png';
 import nightImage from '@/assets/images/star-position/night.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
 import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -28,6 +29,13 @@ export function StarPositionMemoryGameScreen() {
 function StarPositionMemoryGameContent() {
   const starPositionState = useStarPositionMemoryPlay();
   const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
+  const startGate = useGameStartGate({
+    isGameActive: starPositionState.phase !== 'intro' && !starPositionState.sessionEnded,
+    isStageReady: isPlayBackgroundReady,
+    pauseGame: starPositionState.pauseGame,
+    resumeGame: starPositionState.resumeGame,
+    startGame: starPositionState.startGame,
+  });
   const startPractice = useCallback(() => {
     router.push(STAR_POSITION_PRACTICE_ROUTE);
   }, []);
@@ -42,8 +50,20 @@ function StarPositionMemoryGameContent() {
         areaId="memory"
         backgroundImage={backgroundImage}
         frameless
+        stageOverlay={
+          startGate.isStartGateActive ? (
+            <GameStartOverlay
+              backgroundSource={nightImage}
+              showStartCue={startGate.showStartCue}
+            />
+          ) : null
+        }
       >
-        <StarPositionMemoryPlay {...starPositionState} startPractice={startPractice} />
+        <StarPositionMemoryPlay
+          {...starPositionState}
+          startGame={startGate.startGame}
+          startPractice={startPractice}
+        />
       </GameIntroLayout>
     );
   }
@@ -61,7 +81,14 @@ function StarPositionMemoryGameContent() {
           style={styles.preloadBackgroundImage}
           transition={0}
         />
-        <AssetLoadingOverlay />
+        {startGate.isStartGateActive ? (
+          <GameStartOverlay
+            backgroundSource={nightImage}
+            showStartCue={startGate.showStartCue}
+          />
+        ) : (
+          <AssetLoadingOverlay />
+        )}
       </View>
     );
   }
@@ -83,11 +110,16 @@ function StarPositionMemoryGameContent() {
         activeGameId="star-position"
         areaId="memory"
         immersivePlayArea
-        isAttentionMonitoringActive={!starPositionState.isPaused && !starPositionState.sessionEnded}
+        isAttentionMonitoringActive={
+          !starPositionState.isPaused &&
+          !startGate.isStartGateActive &&
+          !starPositionState.sessionEnded
+        }
         isAreaComplete={starPositionState.sessionEnded}
-        isPauseBackdropActive={starPositionState.isPaused}
+        isPauseBackdropActive={starPositionState.isPaused && !startGate.isStartGateActive}
         onPausePress={starPositionState.pauseGame}
         onResumePress={starPositionState.resumeGame}
+        pauseBackdropBackground={nightImage}
         questionTimer={starPositionState.layoutTimer.question}
         remainingQuestionCount={starPositionState.remainingCount}
         isPauseButtonDisabled={
@@ -96,9 +128,9 @@ function StarPositionMemoryGameContent() {
         }
         skin="attention"
         showPauseButton={
+          !startGate.isStartGateActive &&
           !starPositionState.isPaused &&
-          !starPositionState.sessionEnded &&
-          starPositionState.phase !== 'intro'
+          !starPositionState.sessionEnded
         }
         showTimer={false}
         softenChrome
@@ -113,6 +145,14 @@ function StarPositionMemoryGameContent() {
             style={styles.nightBackground}
             transition={0}
           />
+        }
+        stageOverlay={
+          startGate.isStartGateActive ? (
+            <GameStartOverlay
+              backgroundSource={nightImage}
+              showStartCue={startGate.showStartCue}
+            />
+          ) : null
         }
         totalTimer={starPositionState.layoutTimer.total}
       >

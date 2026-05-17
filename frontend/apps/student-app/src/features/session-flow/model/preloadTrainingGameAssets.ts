@@ -18,9 +18,7 @@ import rabbitImage from '@/assets/images/go-nogo/rabbit_idle.png';
 import skyImage from '@/assets/images/go-nogo/sky.png';
 import wolfImage from '@/assets/images/go-nogo/wolf_idle.png';
 import hanoiBackgroundImage from '@/assets/images/hanoi/hanoi-background.png';
-import hanoiPoleBlueImage from '@/assets/images/hanoi/hanoi-pole-blue.png';
-import hanoiPoleLavenderImage from '@/assets/images/hanoi/hanoi-pole-lavender.png';
-import hanoiPolePeachImage from '@/assets/images/hanoi/hanoi-pole-peach.png';
+import hanoiPoleImage from '@/assets/images/hanoi/hanoi-pole-board.png';
 import hanoiRibbonLabelImage from '@/assets/images/hanoi/hanoi-ribbon-label.png';
 import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
 import inferenceSpeakingPracticeP01Image from '@/assets/images/inference-speaking/practice-p-01-greeting.png';
@@ -192,9 +190,7 @@ const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset
   ],
   'tower-of-hanoi': [
     hanoiBackgroundImage,
-    hanoiPoleBlueImage,
-    hanoiPoleLavenderImage,
-    hanoiPolePeachImage,
+    hanoiPoleImage,
     hanoiRibbonLabelImage,
   ],
   'vocabulary-context': [

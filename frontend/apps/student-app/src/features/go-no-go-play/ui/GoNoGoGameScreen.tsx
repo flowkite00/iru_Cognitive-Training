@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react';
 import backgroundImage from '@/assets/images/background2.png';
 import skyImage from '@/assets/images/go-nogo/sky.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -26,6 +27,13 @@ export function GoNoGoGameScreen() {
 function GoNoGoGameContent() {
   const goNoGoState = useGoNoGoPlay();
   const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
+  const startGate = useGameStartGate({
+    isGameActive: goNoGoState.phase !== 'intro' && goNoGoState.phase !== 'done',
+    isStageReady: isPlayBackgroundReady,
+    pauseGame: goNoGoState.pauseGame,
+    resumeGame: goNoGoState.resumeGame,
+    startGame: goNoGoState.startGame,
+  });
   const startPractice = useCallback(() => {
     router.push(GO_NO_GO_PRACTICE_ROUTE);
   }, []);
@@ -40,8 +48,20 @@ function GoNoGoGameContent() {
         areaId="attention"
         backgroundImage={backgroundImage}
         frameless
+        stageOverlay={
+          startGate.isStartGateActive ? (
+            <GameStartOverlay
+              backgroundSource={skyImage}
+              showStartCue={startGate.showStartCue}
+            />
+          ) : null
+        }
       >
-        <GoNoGoPlay {...goNoGoState} startPractice={startPractice} />
+        <GoNoGoPlay
+          {...goNoGoState}
+          startGame={startGate.startGame}
+          startPractice={startPractice}
+        />
       </GameIntroLayout>
     );
   }
@@ -52,19 +72,25 @@ function GoNoGoGameContent() {
       areaId="attention"
       guideTextOverride={GO_NO_GO_PLAY_GUIDE_TEXT}
       isAttentionMonitoringActive={
-        !goNoGoState.isPaused && goNoGoState.phase !== 'done'
+        !goNoGoState.isPaused &&
+        !startGate.isStartGateActive &&
+        goNoGoState.phase !== 'done'
       }
       isAreaComplete={goNoGoState.phase === 'done'}
-      isPauseBackdropActive={goNoGoState.isPaused}
+      isPauseBackdropActive={goNoGoState.isPaused && !startGate.isStartGateActive}
       isStageBackgroundReady={isPlayBackgroundReady}
       immersivePlayArea
       onPausePress={goNoGoState.pauseGame}
+      onResumePress={goNoGoState.resumeGame}
       pauseAccessibilityLabel="일시정지"
+      pauseBackdropBackground={skyImage}
       questionTimer={goNoGoState.layoutTimer.question}
       remainingQuestionCount={goNoGoState.remainingCount}
       showTimer={false}
       showPauseButton={
-        !goNoGoState.isPaused && goNoGoState.phase !== 'done'
+        !startGate.isStartGateActive &&
+        !goNoGoState.isPaused &&
+        goNoGoState.phase !== 'done'
       }
       softenChrome
       stageBackground={
@@ -78,6 +104,14 @@ function GoNoGoGameContent() {
           style={{ height: '100%', width: '100%' }}
           transition={0}
         />
+      }
+      stageOverlay={
+        startGate.isStartGateActive ? (
+          <GameStartOverlay
+            backgroundSource={skyImage}
+            showStartCue={startGate.showStartCue}
+          />
+        ) : null
       }
       totalTimer={goNoGoState.layoutTimer.total}
     >

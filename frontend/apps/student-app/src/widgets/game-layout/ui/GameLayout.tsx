@@ -3,11 +3,22 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { PropsWithChildren, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  BackHandler,
+  type ImageSourcePropType,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 
+import pauseButtonImage from '@/assets/images/button.png';
 import remainingBannerImage from '@/assets/images/less.png';
 import guideSunImage from '@/assets/images/mainpage/sun.png';
 import guideBannerImage from '@/assets/images/text.png';
+import defaultGameOverlayBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import {
   getTrainingArea,
   getTrainingGame,
@@ -49,12 +60,18 @@ type GameLayoutProps = PropsWithChildren<{
   onResumePress?: () => void;
   onPracticeExit?: () => void;
   pauseAccessibilityLabel?: string;
+  pauseBackdropBackground?: ImageSourcePropType;
   resumeAccessibilityLabel?: string;
   practiceExitLabel?: string;
+  completionOverlayBackground?: ImageSourcePropType;
+  completionOverlayVariant?: 'default' | 'soft';
+  pauseDialogVariant?: 'default' | 'soft';
   questionTimer?: GameLayoutTimerConfig;
   showTimer?: boolean;
   showPauseButton?: boolean;
   isPauseButtonDisabled?: boolean;
+  pauseButtonPlacement?: 'floating' | 'header';
+  debugSkipButtonStyle?: StyleProp<ViewStyle>;
   skin?: TrainingLayoutSkin;
   softenChrome?: boolean;
   totalTimer?: GameLayoutTimerConfig;
@@ -63,6 +80,7 @@ type GameLayoutProps = PropsWithChildren<{
   isStageBackgroundReady?: boolean;
   immersivePlayArea?: boolean;
   isPauseBackdropActive?: boolean;
+  stageOverlay?: ReactNode;
 }>;
 
 type GameLayoutTimerConfig = GameLayoutTimerState;
@@ -73,12 +91,13 @@ const REWARD_STAMP_ROUTE = {
   params: { mode: 'stamp' },
   pathname: '/reward',
 } as const;
-const SHOW_DEBUG_SKIP_BUTTON = true;
+// Temporarily hide the game/practice debug skip button. Flip back to true to restore it.
+const SHOW_DEBUG_SKIP_BUTTON = false;
 let isRewardNavigationAfterCompletionPending = false;
 const KOREAN_TEXT = {
   completeBody: '이 영역의 게임을 마쳤어요.',
   completeButton: '다음으로',
-  completeButtonPending: '저장 중...',
+  completeButtonPending: '이동 중...',
   completeTitle: '좋아요!',
   resultSaveError: '결과와 집중도 데이터를 저장하지 못했어요.',
   selectGuideTitle: '배정된 게임을 준비하고 있어요.',
@@ -99,12 +118,18 @@ export function GameLayout({
   onResumePress,
   onPracticeExit,
   pauseAccessibilityLabel = 'pause game',
+  pauseBackdropBackground,
   resumeAccessibilityLabel = 'resume game',
   practiceExitLabel = '게임으로 가기',
+  completionOverlayBackground,
+  completionOverlayVariant = 'soft',
+  pauseDialogVariant = 'soft',
   questionTimer,
   showTimer = true,
   showPauseButton = false,
   isPauseButtonDisabled = false,
+  pauseButtonPlacement = 'header',
+  debugSkipButtonStyle,
   skin,
   softenChrome = false,
   totalTimer,
@@ -113,6 +138,7 @@ export function GameLayout({
   isStageBackgroundReady = true,
   immersivePlayArea = false,
   isPauseBackdropActive = false,
+  stageOverlay,
 }: GameLayoutProps) {
   useMainBgmPlaybackModeRequest('game-play');
 
@@ -134,6 +160,9 @@ export function GameLayout({
   const displayedTotalRemainingMs = isAreaComplete ? 0 : (totalRemainingMs ?? totalDurationMs);
   const guideText = guideTextOverride ?? activeGame?.guideText ?? KOREAN_TEXT.selectGuideBody;
   const shouldShowCompletionOverlay = isAreaComplete || (!!activeGame && !children);
+  const pauseBackdropSource = pauseBackdropBackground ?? defaultGameOverlayBackgroundImage;
+  const completionOverlaySource =
+    completionOverlayBackground ?? pauseBackdropSource ?? defaultGameOverlayBackgroundImage;
   const monitorGameId = activeGame?.id ?? assignedGame?.id;
   const isGamePlayActive =
     isAttentionMonitoringActive ??
@@ -147,7 +176,17 @@ export function GameLayout({
     isPlayableArea &&
     !shouldShowCompletionOverlay;
   const shouldShowDebugSkip =
-    SHOW_DEBUG_SKIP_BUTTON && flowState != null && activeGame != null && isPlayableArea;
+    SHOW_DEBUG_SKIP_BUTTON &&
+    flowState != null &&
+    activeGame != null &&
+    isPlayableArea &&
+    !isPauseBackdropActive;
+  const shouldUseSoftCompletionOverlay =
+    shouldShowCompletionOverlay && completionOverlayVariant === 'soft';
+  const shouldShowHeaderPauseButton =
+    showPauseButton && onPausePress != null && pauseButtonPlacement === 'header';
+  const shouldShowFloatingPauseButton =
+    showPauseButton && onPausePress != null && pauseButtonPlacement === 'floating';
   const displayedRemainingQuestionCount = Math.max(remainingQuestionCount - 1, 0);
 
   useFocusEffect(
@@ -264,18 +303,38 @@ export function GameLayout({
             {stageBackground}
           </View>
         ) : null}
+        {isPauseBackdropActive && pauseDialogVariant === 'soft' ? (
+          <Image
+            blurRadius={8}
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            pointerEvents="none"
+            source={pauseBackdropSource}
+            style={styles.stagePauseBlurBackground}
+            transition={0}
+          />
+        ) : null}
         {isPauseBackdropActive ? (
           <View pointerEvents="none" style={styles.stagePauseBackdrop} />
         ) : null}
         {isPauseBackdropActive && onResumePress ? (
           <View style={styles.pauseOverlay}>
-            <View style={styles.pausePanel}>
+            <View
+              style={[
+                styles.pausePanel,
+                pauseDialogVariant === 'soft' && styles.softPausePanel,
+              ]}
+            >
               <Text style={styles.pauseTitle}>일시정지</Text>
               <Pressable
                 accessibilityLabel={resumeAccessibilityLabel}
                 accessibilityRole="button"
                 onPress={onResumePress}
-                style={({ pressed }) => [styles.resumeButton, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [
+                  styles.resumeButton,
+                  pauseDialogVariant === 'soft' && styles.softResumeButton,
+                  pressed && styles.buttonPressed,
+                ]}
               >
                 <Text style={styles.resumeButtonText}>게임 계속 하기</Text>
               </Pressable>
@@ -287,6 +346,7 @@ export function GameLayout({
           style={[
             styles.header,
             softenChrome && styles.softHeader,
+            shouldShowHeaderPauseButton && styles.headerWithPauseButton,
             !isStageBackgroundReady && styles.hiddenUntilReady,
           ]}
         >
@@ -337,7 +397,7 @@ export function GameLayout({
               <View style={styles.timeBox}>
                 <Text style={styles.timeText}>{formatTimerSeconds(displayedTotalRemainingMs)}</Text>
               </View>
-          ) : (
+          ) : shouldShowHeaderPauseButton ? null : (
             <View style={styles.timeBoxPlaceholder} />
           )}
           <View style={[styles.headerRemainingBox, softenChrome && styles.softRemainingBox]}>
@@ -360,6 +420,30 @@ export function GameLayout({
               </Text>
             </View>
           </View>
+          {shouldShowHeaderPauseButton ? (
+            <Pressable
+              accessibilityLabel={pauseAccessibilityLabel}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isPauseButtonDisabled }}
+              disabled={isPauseButtonDisabled}
+              onPress={onPausePress}
+              style={({ pressed }) => [
+                styles.headerPauseButton,
+                isPauseButtonDisabled && styles.pauseButtonDisabled,
+                pressed && styles.buttonPressed,
+              ]}
+            >
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                pointerEvents="none"
+                priority="high"
+                source={pauseButtonImage}
+                style={styles.headerPauseButtonImage}
+                transition={0}
+              />
+            </Pressable>
+          ) : null}
         </View>
 
         <View
@@ -386,7 +470,11 @@ export function GameLayout({
               accessibilityLabel="debug skip current game"
               accessibilityRole="button"
               onPress={handleDebugSkipPress}
-              style={({ pressed }) => [styles.debugSkipButton, pressed && styles.buttonPressed]}
+              style={({ pressed }) => [
+                styles.debugSkipButton,
+                debugSkipButtonStyle,
+                pressed && styles.buttonPressed,
+              ]}
             >
               <Text style={styles.debugSkipButtonText}>{KOREAN_TEXT.debugSkip}</Text>
             </Pressable>
@@ -404,7 +492,7 @@ export function GameLayout({
             </View>
           )}
 
-          {shouldShowCompletionOverlay ? (
+          {shouldShowCompletionOverlay && !shouldUseSoftCompletionOverlay ? (
             <View style={styles.completionOverlay}>
               <Text style={styles.completionTitle}>{KOREAN_TEXT.completeTitle}</Text>
               <Text style={styles.completionBody}>{KOREAN_TEXT.completeBody}</Text>
@@ -431,7 +519,51 @@ export function GameLayout({
           ) : null}
         </View>
 
-        {showPauseButton && onPausePress ? (
+        {shouldUseSoftCompletionOverlay ? (
+          <View style={styles.softCompletionOverlay}>
+            <Image
+              blurRadius={8}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              pointerEvents="none"
+              source={completionOverlaySource}
+              style={styles.softCompletionBlurBackground}
+              transition={0}
+            />
+            <View pointerEvents="none" style={styles.softCompletionTint} />
+            <View style={styles.softCompletionPanel}>
+              <Text style={styles.softCompletionTitle}>{KOREAN_TEXT.completeTitle}</Text>
+              <Text style={styles.softCompletionBody}>{KOREAN_TEXT.completeBody}</Text>
+              <Pressable
+                accessibilityLabel="complete current training area"
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isCompleting }}
+                disabled={isCompleting}
+                onPress={handleCompletionPress}
+                style={({ pressed }) => [
+                  styles.softCompletionButton,
+                  isCompleting && styles.completionButtonDisabled,
+                  pressed && !isCompleting && styles.buttonPressed,
+                ]}
+              >
+                <Text style={styles.softCompletionButtonText}>
+                  {isCompleting ? KOREAN_TEXT.completeButtonPending : KOREAN_TEXT.completeButton}
+                </Text>
+              </Pressable>
+              {completionError ? (
+                <Text style={styles.completionErrorText}>{completionError}</Text>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+
+        {stageOverlay ? (
+          <View style={styles.stageOverlay}>
+            {stageOverlay}
+          </View>
+        ) : null}
+
+        {shouldShowFloatingPauseButton ? (
           <Pressable
             accessibilityLabel={pauseAccessibilityLabel}
             accessibilityRole="button"
@@ -504,8 +636,16 @@ const styles = StyleSheet.create({
   },
   stagePauseBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(255, 255, 255, 0.66)',
+    backgroundColor: 'rgba(255, 255, 255, 0.54)',
     zIndex: 18,
+  },
+  stagePauseBlurBackground: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 17,
+  },
+  stageOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 110,
   },
   immersiveStage: {
     backgroundColor: 'transparent',
@@ -525,6 +665,9 @@ const styles = StyleSheet.create({
   softHeader: {
     gap: 24,
     height: '14%',
+  },
+  headerWithPauseButton: {
+    gap: 16,
   },
   guideBar: {
     alignItems: 'center',
@@ -720,6 +863,17 @@ const styles = StyleSheet.create({
     width: 58,
     zIndex: 80,
   },
+  headerPauseButton: {
+    alignItems: 'center',
+    height: 78,
+    justifyContent: 'center',
+    width: 82,
+    zIndex: 80,
+  },
+  headerPauseButtonImage: {
+    height: '100%',
+    width: '100%',
+  },
   pauseButtonDisabled: {
     opacity: 0.45,
   },
@@ -741,6 +895,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 34,
     paddingVertical: 28,
   },
+  softPausePanel: {
+    backgroundColor: 'rgba(255, 251, 239, 0.98)',
+    borderColor: '#e2c47d',
+    borderRadius: 24,
+    borderWidth: 3,
+    minWidth: 360,
+    paddingHorizontal: 46,
+    paddingVertical: 34,
+    shadowColor: '#927344',
+    shadowOffset: { height: 8, width: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+  },
   pauseTitle: {
     color: '#242424',
     fontSize: 30,
@@ -758,6 +925,18 @@ const styles = StyleSheet.create({
     minWidth: 190,
     paddingHorizontal: 26,
     paddingVertical: 13,
+  },
+  softResumeButton: {
+    backgroundColor: '#5b3216',
+    borderColor: '#d9ae59',
+    borderRadius: 18,
+    borderWidth: 3,
+    minHeight: 62,
+    minWidth: 210,
+    shadowColor: '#9b7b45',
+    shadowOffset: { height: 5, width: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
   },
   resumeButtonText: {
     color: '#ffffff',
@@ -833,6 +1012,80 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: '28%',
     zIndex: 50,
+  },
+  softCompletionOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 92,
+  },
+  softCompletionBlurBackground: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  softCompletionTint: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255, 255, 255, 0.34)',
+  },
+  softCompletionPanel: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 251, 239, 0.98)',
+    borderColor: '#e2bf62',
+    borderRadius: 22,
+    borderWidth: 3,
+    elevation: 8,
+    justifyContent: 'center',
+    maxWidth: 620,
+    minHeight: 260,
+    minWidth: 470,
+    paddingHorizontal: 48,
+    paddingVertical: 42,
+    shadowColor: '#233322',
+    shadowOffset: { height: 8, width: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+  },
+  softCompletionTitle: {
+    color: '#242424',
+    fontSize: 40,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 50,
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  softCompletionBody: {
+    color: '#4d4d4d',
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: 0,
+    lineHeight: 31,
+    marginBottom: 26,
+    textAlign: 'center',
+  },
+  softCompletionButton: {
+    alignItems: 'center',
+    backgroundColor: '#f6c85f',
+    borderColor: '#d8a840',
+    borderRadius: 18,
+    borderWidth: 2,
+    elevation: 2,
+    justifyContent: 'center',
+    minHeight: 74,
+    minWidth: 250,
+    paddingHorizontal: 34,
+    paddingVertical: 18,
+    shadowColor: '#b99745',
+    shadowOffset: { height: 4, width: 0 },
+    shadowOpacity: 0.16,
+    shadowRadius: 7,
+  },
+  softCompletionButtonText: {
+    color: '#242424',
+    fontSize: 25,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 32,
+    textAlign: 'center',
   },
   completionTitle: {
     color: '#242424',

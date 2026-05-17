@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 
 import backgroundImage from '@/assets/images/background2.png';
 import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -25,8 +26,19 @@ export function ShadowMatchGameScreen() {
 
 function ShadowMatchGameContent() {
   const shadowMatchState = useShadowMatchPlay();
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
+  const startGate = useGameStartGate({
+    isGameActive: shadowMatchState.phase === 'playing',
+    isStageReady: isPlayBackgroundReady,
+    pauseGame: shadowMatchState.pauseGame,
+    resumeGame: shadowMatchState.resumeGame,
+    startGame: shadowMatchState.startGame,
+  });
   const startPractice = useCallback(() => {
     router.push(SHADOW_MATCH_PRACTICE_ROUTE);
+  }, []);
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
   }, []);
 
   if (shadowMatchState.phase === 'intro') {
@@ -36,8 +48,20 @@ function ShadowMatchGameContent() {
         areaId="attention"
         backgroundImage={backgroundImage}
         frameless
+        stageOverlay={
+          startGate.isStartGateActive ? (
+            <GameStartOverlay
+              backgroundSource={shadowMatchBackgroundImage}
+              showStartCue={startGate.showStartCue}
+            />
+          ) : null
+        }
       >
-        <ShadowMatchPlay {...shadowMatchState} startPractice={startPractice} />
+        <ShadowMatchPlay
+          {...shadowMatchState}
+          startGame={startGate.startGame}
+          startPractice={startPractice}
+        />
       </GameIntroLayout>
     );
   }
@@ -48,15 +72,22 @@ function ShadowMatchGameContent() {
       areaId="attention"
       guideTextOverride={shadowMatchState.currentLevel.guideText}
       immersivePlayArea
-      isAttentionMonitoringActive={!shadowMatchState.isPaused && shadowMatchState.phase !== 'done'}
+      isAttentionMonitoringActive={
+        !shadowMatchState.isPaused &&
+        !startGate.isStartGateActive &&
+        shadowMatchState.phase !== 'done'
+      }
       isAreaComplete={shadowMatchState.phase === 'done'}
-      isPauseBackdropActive={shadowMatchState.isPaused}
+      isPauseBackdropActive={shadowMatchState.isPaused && !startGate.isStartGateActive}
+      isStageBackgroundReady={isPlayBackgroundReady}
       onPausePress={shadowMatchState.pauseGame}
       onResumePress={shadowMatchState.resumeGame}
+      pauseBackdropBackground={shadowMatchBackgroundImage}
       questionTimer={shadowMatchState.layoutTimer.question}
       remainingQuestionCount={shadowMatchState.remainingCount}
       isPauseButtonDisabled={shadowMatchState.selectedOptionId !== null}
       showPauseButton={
+        !startGate.isStartGateActive &&
         !shadowMatchState.isPaused &&
         shadowMatchState.phase === 'playing'
       }
@@ -66,11 +97,21 @@ function ShadowMatchGameContent() {
         <Image
           cachePolicy="memory-disk"
           contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
           priority="high"
           source={shadowMatchBackgroundImage}
           style={styles.backgroundImage}
           transition={0}
         />
+      }
+      stageOverlay={
+        startGate.isStartGateActive ? (
+          <GameStartOverlay
+            backgroundSource={shadowMatchBackgroundImage}
+            showStartCue={startGate.showStartCue}
+          />
+        ) : null
       }
       totalTimer={shadowMatchState.layoutTimer.total}
     >
