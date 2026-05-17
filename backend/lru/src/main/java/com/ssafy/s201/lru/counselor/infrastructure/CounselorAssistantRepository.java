@@ -40,24 +40,37 @@ public class CounselorAssistantRepository {
         return children.stream().findFirst();
     }
 
-    public Optional<ChildRecord> findChildByName(String childName, long counselorId) {
+    public List<ChildRecord> findChildrenByName(String childName, long counselorId) {
         String sql = """
                 SELECT child_id, counselor_id, name, age
                 FROM public.children
                 WHERE counselor_id = :counselorId
                   AND lower(name) = lower(:childName)
                 ORDER BY child_id ASC
-                LIMIT 1
                 """;
 
-        List<ChildRecord> children = jdbcTemplate.query(
+        return jdbcTemplate.query(
                 sql,
                 new MapSqlParameterSource()
                         .addValue("childName", childName)
                         .addValue("counselorId", counselorId),
                 (rs, rowNum) -> toChildRecord(rs)
         );
-        return children.stream().findFirst();
+    }
+
+    public List<ChildRecord> findChildrenByCounselor(long counselorId) {
+        String sql = """
+                SELECT child_id, counselor_id, name, age
+                FROM public.children
+                WHERE counselor_id = :counselorId
+                ORDER BY child_id ASC
+                """;
+
+        return jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource().addValue("counselorId", counselorId),
+                (rs, rowNum) -> toChildRecord(rs)
+        );
     }
 
     public List<SessionRecord> findCompletedSessionsOnDate(long childId, LocalDate date) {

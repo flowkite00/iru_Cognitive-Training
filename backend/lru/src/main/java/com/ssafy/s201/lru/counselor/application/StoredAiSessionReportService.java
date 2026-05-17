@@ -15,6 +15,7 @@ import com.ssafy.s201.lru.counselor.infrastructure.AiLlmReportClient;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiReportItemResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiSessionReportResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AttentionQualityResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.GameAnalysisResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -162,10 +163,83 @@ public class StoredAiSessionReportService {
             if (reportNode.isMissingNode() || reportNode.isNull()) {
                 throw new IllegalStateException("Stored AI report does not contain report payload.");
             }
-            return objectMapper.treeToValue(reportNode, AiSessionReportResponse.class);
+            return localizeStoredReport(objectMapper.treeToValue(reportNode, AiSessionReportResponse.class));
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Failed to parse stored AI report.", exception);
         }
+    }
+
+    private AiSessionReportResponse localizeStoredReport(AiSessionReportResponse report) {
+        return new AiSessionReportResponse(
+                localizeText(report.overallSummary()),
+                localizeItems(report.strengths()),
+                localizeItems(report.repeatedMistakes()),
+                localizeItems(report.nextSessionSuggestion()),
+                localizeItems(report.cautions()),
+                report.facts() == null ? List.of() : report.facts().stream().map(this::localizeText).toList(),
+                report.source(),
+                localizeGameAnalyses(report.gameAnalyses())
+        );
+    }
+
+    private List<AiReportItemResponse> localizeItems(List<AiReportItemResponse> items) {
+        if (items == null) {
+            return List.of();
+        }
+        return items.stream()
+                .map(item -> new AiReportItemResponse(
+                        localizeText(item.title()),
+                        localizeText(item.detail()),
+                        localizeText(item.evidence())
+                ))
+                .toList();
+    }
+
+    private List<GameAnalysisResponse> localizeGameAnalyses(List<GameAnalysisResponse> gameAnalyses) {
+        if (gameAnalyses == null) {
+            return List.of();
+        }
+        return gameAnalyses.stream()
+                .map(item -> new GameAnalysisResponse(
+                        item.sessionGameId(),
+                        item.domainId(),
+                        item.domainName(),
+                        item.gameId(),
+                        item.gameName(),
+                        item.difficultyLevel(),
+                        item.problemCount(),
+                        item.correctCount(),
+                        item.wrongCount(),
+                        item.accuracyPercent(),
+                        item.avgDurationMs(),
+                        item.answerChangeCount(),
+                        item.tooFastWrongCount(),
+                        item.avgFocusScore(),
+                        item.focusedRatio(),
+                        item.awayRatio(),
+                        item.drowsyRatio(),
+                        localizeText(item.observation()),
+                        localizeText(item.concern()),
+                        localizeText(item.recommendation()),
+                        localizeText(item.evidence())
+                ))
+                .toList();
+    }
+
+    private String localizeText(String value) {
+        if (value == null) {
+            return null;
+        }
+        return value
+                .replace("accuracy", "정답률")
+                .replace("avg duration", "평균 반응 시간")
+                .replace("attention focused", "주의 집중 유지 비율")
+                .replace("attention data unavailable", "주의집중 데이터 없음")
+                .replace("attention quality", "주의집중 신뢰도")
+                .replace("quality score", "신뢰도 점수")
+                .replace("AI report counselor recommendation", "AI 리포트 상담사 추천")
+                .replace("AI report overall weakness", "AI 리포트 전체 보완점")
+                .replace(", away", ", 화면 이탈 비율");
     }
 
     private List<String> buildFacts(
@@ -176,18 +250,18 @@ public class StoredAiSessionReportService {
         List<String> gameFacts = gameMetrics.stream()
                 .limit(4)
                 .map(metric -> label(metric.domainName(), metric.gameName())
-                        + " accuracy " + percent(metric.accuracy())
-                        + ", avg duration " + rounded(metric.avgDurationMs()) + "ms")
+                        + " 정답률 " + percent(metric.accuracy())
+                        + ", 평균 반응 시간 " + rounded(metric.avgDurationMs()) + "ms")
                 .toList();
         String attentionFact = attentionSummary
-                .map(summary -> "attention focused " + percentRatio(summary.focusedRatio())
-                        + ", away " + percentRatio(summary.awayRatio()))
-                .orElse("attention data unavailable");
+                .map(summary -> "주의 집중 유지 비율 " + percentRatio(summary.focusedRatio())
+                        + ", 화면 이탈 비율 " + percentRatio(summary.awayRatio()))
+                .orElse("주의집중 데이터 없음");
         return java.util.stream.Stream.concat(
                         gameFacts.stream(),
                         java.util.stream.Stream.of(
                                 attentionFact,
-                                "attention quality " + attentionQuality.qualityLevel()
+                                "주의집중 신뢰도 " + attentionQuality.qualityLevel()
                                         + " (" + attentionQuality.qualityScore() + ")"
                         )
                 )
@@ -212,7 +286,7 @@ public class StoredAiSessionReportService {
         if (hasText(gameName)) {
             return gameName;
         }
-        return hasText(domainName) ? domainName : "unknown area";
+        return hasText(domainName) ? domainName : "미분류 영역";
     }
 
     private String percent(Double value) {

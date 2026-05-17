@@ -110,12 +110,12 @@ public class AiSessionReportService {
                 ? List.of(new AiReportItemResponse(
                         "주의집중 데이터 신뢰 가능",
                         attentionQuality.interpretation(),
-                        "quality score " + attentionQuality.qualityScore()
+                        "신뢰도 점수 " + attentionQuality.qualityScore()
                 ))
                 : List.of(new AiReportItemResponse(
                         "주의집중 지표 해석 주의",
                         attentionQuality.interpretation(),
-                        "quality score " + attentionQuality.qualityScore()
+                        "신뢰도 점수 " + attentionQuality.qualityScore()
                 ));
 
         return new AiSessionReportResponse(
@@ -209,20 +209,20 @@ public class AiSessionReportService {
         List<String> gameFacts = gameMetrics.stream()
                 .limit(4)
                 .map(metric -> label(metric.domainName(), metric.gameName())
-                        + " accuracy " + percent(metric.accuracy())
-                        + ", avg duration " + rounded(metric.avgDurationMs()) + "ms")
+                        + " 정답률 " + percent(metric.accuracy())
+                        + ", 평균 반응 시간 " + rounded(metric.avgDurationMs()) + "ms")
                 .toList();
 
         String attentionFact = attentionSummary
-                .map(summary -> "attention focused " + percentRatio(summary.focusedRatio())
-                        + ", away " + percentRatio(summary.awayRatio()))
-                .orElse("attention data unavailable");
+                .map(summary -> "주의 집중 유지 비율 " + percentRatio(summary.focusedRatio())
+                        + ", 화면 이탈 비율 " + percentRatio(summary.awayRatio()))
+                .orElse("주의집중 데이터 없음");
 
         return java.util.stream.Stream.concat(
                         gameFacts.stream(),
                         java.util.stream.Stream.of(
                                 attentionFact,
-                                "attention quality " + attentionQuality.qualityLevel()
+                                "주의집중 신뢰도 " + attentionQuality.qualityLevel()
                                         + " (" + attentionQuality.qualityScore() + ")"
                         )
                 )

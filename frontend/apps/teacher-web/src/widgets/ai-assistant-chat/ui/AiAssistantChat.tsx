@@ -20,10 +20,12 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
     childName,
   });
   const statusLabel =
-    assistant.sourceLabel === 'Ready'
+    assistant.sourceLabel === '대기'
       ? '대기 중'
-      : assistant.sourceLabel === 'LLM answer'
+      : assistant.sourceLabel === 'AI 답변'
         ? 'AI 답변'
+        : assistant.sourceLabel === '응답 거부'
+          ? '응답 거부'
         : '데이터 요약';
 
   const submitQuestion = (event: FormEvent<HTMLFormElement>) => {

@@ -46,6 +46,35 @@ public class CounselorAssistantService {
     private static final int RECOMMENDATION_RECENT_SESSION_LIMIT = 5;
     private static final Pattern FULL_DATE_PATTERN = Pattern.compile("(20\\d{2})[-./](\\d{1,2})[-./](\\d{1,2})");
     private static final Pattern MONTH_DAY_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:월|[-./])\\s*(\\d{1,2})\\s*(?:일)?");
+    private static final Pattern LEADING_KOREAN_NAME_PATTERN =
+            Pattern.compile("^\\s*([가-힣]{2,6}?)(?:\\s|$|[의은는이가을를])");
+    private static final List<String> NON_NAME_QUESTION_STARTS = List.of(
+            "최근",
+            "이번",
+            "다음",
+            "오늘",
+            "어제",
+            "지난",
+            "전체",
+            "현재",
+            "문제",
+            "문제해결",
+            "주의",
+            "주의력",
+            "기억력",
+            "언어",
+            "훈련",
+            "오답",
+            "정답",
+            "약한",
+            "강한",
+            "취약",
+            "결과",
+            "분석",
+            "요약",
+            "알려줘",
+            "추천해줘"
+    );
 
     private final CounselorAssistantRepository assistantRepository;
     private final AiAnalysisRepository aiAnalysisRepository;
@@ -84,6 +113,14 @@ public class CounselorAssistantService {
         validateRequest(request);
         AuthenticatedCounselor counselor = currentCounselorProvider.get(httpServletRequest);
         ChildRecord child = resolveChild(request, counselor.counselorId());
+        Optional<String> mismatchedChildName = mismatchedRequestedChildName(
+                request,
+                child,
+                assistantRepository.findChildrenByCounselor(counselor.counselorId())
+        );
+        if (mismatchedChildName.isPresent()) {
+            return childScopeMismatchResponse(child, mismatchedChildName.get());
+        }
         LocalDate requestedDate = resolveRequestedDate(request);
         AssistantContextType contextType = resolveContextType(request, requestedDate);
         PeriodScope periodScope = contextType == AssistantContextType.PERIOD_TREND
@@ -159,8 +196,88 @@ public class CounselorAssistantService {
         }
 
         String childName = request.childName().trim();
-        return assistantRepository.findChildByName(childName, counselorId)
-                .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "childName", childName));
+        List<ChildRecord> children = assistantRepository.findChildrenByName(childName, counselorId);
+        if (children.isEmpty()) {
+            throw notFound("CHILD_NOT_FOUND", "childName", childName);
+        }
+        if (children.size() > 1) {
+            throw validationError("childId", "required_for_duplicate_child_name");
+        }
+        return children.get(0);
+    }
+
+    private Optional<String> mismatchedRequestedChildName(
+            AssistantQueryRequest request,
+            ChildRecord child,
+            List<ChildRecord> assignedChildren
+    ) {
+        if (hasText(request.childName()) && !refersToSameChild(request.childName(), child.name())) {
+            return Optional.of(request.childName().trim());
+        }
+
+        Optional<String> explicitName = explicitQuestionChildName(request.question())
+                .filter(questionChildName -> !refersToSameChild(questionChildName, child.name()));
+        if (explicitName.isPresent()) {
+            return explicitName;
+        }
+
+        return assignedChildNameMentionedInQuestion(request.question(), child, assignedChildren);
+    }
+
+    private Optional<String> explicitQuestionChildName(String question) {
+        if (!hasText(question)) {
+            return Optional.empty();
+        }
+
+        Matcher matcher = LEADING_KOREAN_NAME_PATTERN.matcher(question.trim());
+        if (!matcher.find()) {
+            return Optional.empty();
+        }
+
+        String candidate = normalizeChildName(matcher.group(1));
+        if (!hasText(candidate) || NON_NAME_QUESTION_STARTS.contains(candidate)) {
+            return Optional.empty();
+        }
+        return Optional.of(candidate);
+    }
+
+    private Optional<String> assignedChildNameMentionedInQuestion(
+            String question,
+            ChildRecord dashboardChild,
+            List<ChildRecord> assignedChildren
+    ) {
+        if (!hasText(question) || assignedChildren == null || assignedChildren.isEmpty()) {
+            return Optional.empty();
+        }
+
+        String normalizedQuestion = question.replaceAll("\\s+", "");
+        return assignedChildren.stream()
+                .filter(assignedChild -> !assignedChild.childId().equals(dashboardChild.childId()))
+                .map(ChildRecord::name)
+                .filter(this::hasText)
+                .filter(assignedChildName -> normalizedQuestion.contains(normalizeChildName(assignedChildName)))
+                .findFirst();
+    }
+
+    private boolean refersToSameChild(String requestedName, String dashboardChildName) {
+        String normalizedRequestedName = normalizeChildName(requestedName);
+        String normalizedDashboardName = normalizeChildName(dashboardChildName);
+        if (!hasText(normalizedRequestedName) || !hasText(normalizedDashboardName)) {
+            return true;
+        }
+        return normalizedDashboardName.equals(normalizedRequestedName)
+                || normalizedDashboardName.endsWith(normalizedRequestedName);
+    }
+
+    private String normalizeChildName(String value) {
+        if (value == null) {
+            return "";
+        }
+        String normalized = value.replaceAll("\\s+", "").trim();
+        while (normalized.length() > 2 && normalized.matches(".*[의은는이가을를]$")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
     }
 
     private LocalDate resolveRequestedDate(AssistantQueryRequest request) {
@@ -474,40 +591,41 @@ public class CounselorAssistantService {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("recentPerformance", contexts.stream().map(this::compactSessionPayload).toList());
         data.put("ruleBasedRecommendation", recommendation);
-        data.put("instruction", "Use ruleBasedRecommendation as the source of truth. Explain every recommendation item by domain. Do not invent a level outside max difficulty and do not focus on only one low-scoring game when multiple domains are available.");
+        data.put("instruction", "ruleBasedRecommendation을 기준으로 삼으세요. 영역별 추천 항목을 모두 설명하고, 최대 난이도를 넘는 수준을 만들지 마세요. 여러 영역의 데이터가 있으면 낮은 점수의 게임 하나에만 집중하지 마세요.");
         return data;
     }
 
     private List<String> answerRules(AssistantContextType contextType) {
         List<String> rules = new ArrayList<>(List.of(
-                "Use only context data; no diagnosis, labels, causes, or unobserved facts.",
-                "Answer the question first, then give evidence and next action.",
-                "Link each action to evidence; if monitoring, say what to monitor.",
-                "If data is insufficient, say what is missing and what to collect next.",
-                "Use one decision label when supported: maintain, raise, lower, observe, or insufficient data."
+                "제공된 데이터만 사용하고 진단, 원인 추정, 확인되지 않은 사실은 말하지 마세요.",
+                "질문에 먼저 답한 뒤 근거와 다음 액션을 제시하세요.",
+                "각 액션은 근거와 연결하고, 관찰이 필요하면 확인할 지표를 말하세요.",
+                "데이터가 부족하면 무엇이 부족하고 다음에 무엇을 수집해야 하는지 말하세요.",
+                "가능하면 판단 라벨을 하나 사용하세요: 유지, 상향, 하향, 관찰, 데이터 부족.",
+                "답변과 근거의 사용자에게 보이는 문구는 모두 한국어로 작성하세요."
         ));
         if (contextType == AssistantContextType.RECENT_SUMMARY || contextType == AssistantContextType.DATE_SUMMARY) {
-            rules.add("Summarize strongest/weakest observable areas only with evidence.");
-            rules.add("End with what to reinforce, what to watch next, and whether to maintain or review difficulty.");
+            rules.add("근거가 있는 관찰값만 사용해 강점과 보완 영역을 요약하세요.");
+            rules.add("강화할 부분, 다음 확인 지표, 난이도 유지 또는 검토 여부로 마무리하세요.");
         }
         if (contextType == AssistantContextType.WRONG_PROBLEMS) {
-            rules.add("Group wrong answers by observable pattern: domain, game, difficulty, response time, or item type.");
-            rules.add("End with review action: retry type, lower difficulty, add explanation, or observe response time.");
+            rules.add("오답은 영역, 게임, 난이도, 반응 시간, 문항 유형 같은 관찰 가능한 패턴으로 묶으세요.");
+            rules.add("같은 유형 재시도, 난이도 하향, 설명 추가, 반응 시간 관찰 중 하나의 복습 액션으로 마무리하세요.");
         }
         if (contextType == AssistantContextType.PERIOD_TREND) {
-            rules.add("Use bucketTrend and firstVsSecondHalf; do not claim every session was reviewed.");
-            rules.add("Translate the trend into maintain, adjust, or observe, and name the next metric to check.");
+            rules.add("bucketTrend와 firstVsSecondHalf를 사용하고 모든 회차를 개별 검토했다고 말하지 마세요.");
+            rules.add("추세를 유지, 조정, 관찰 중 하나로 풀고 다음 확인 지표를 말하세요.");
         }
         if (contextType == AssistantContextType.GROWTH_COMPARISON) {
-            rules.add("Compare first/latest with concrete deltas; separate growth from game-mix uncertainty.");
-            rules.add("End with one action to confirm whether the change is stable.");
+            rules.add("첫 회차와 최근 회차를 구체적인 변화량으로 비교하고 게임 구성 차이에 따른 불확실성을 분리하세요.");
+            rules.add("변화가 안정적인지 확인할 액션 하나로 마무리하세요.");
         }
         if (contextType == AssistantContextType.LEVEL_RECOMMENDATION) {
-            rules.add("Use data.ruleBasedRecommendation as source of truth; do not conflict with it.");
-            rules.add("Mention every recommendation item, not only the weakest game/domain.");
-            rules.add("For each item include gameName, recommendedDifficulty, problemCount, confidence, reason, and evidence if available.");
-            rules.add("For missing domain data, say insufficient data instead of guessing.");
-            rules.add("End with assignment plan, metric to watch, and condition to reconsider difficulty.");
+            rules.add("data.ruleBasedRecommendation을 기준으로 삼고 그 추천과 충돌하지 마세요.");
+            rules.add("가장 낮은 게임이나 영역 하나만이 아니라 모든 추천 항목을 언급하세요.");
+            rules.add("각 항목에는 가능한 경우 게임명, 추천 난이도, 문항 수, 신뢰도, 이유, 근거를 포함하세요.");
+            rules.add("영역 데이터가 없으면 추정하지 말고 데이터 부족이라고 말하세요.");
+            rules.add("배정 계획, 관찰할 지표, 난이도를 다시 검토할 조건으로 마무리하세요.");
         }
         return List.copyOf(rules);
     }
@@ -903,8 +1021,8 @@ public class CounselorAssistantService {
             PeriodScope periodScope
     ) {
         String target = responseTarget(requestedDate, contextType, periodScope);
-        String answer = child.name() + " has no " + target
-                + " training session data available. Please check whether training was completed.";
+        String answer = child.name() + "의 " + target
+                + " 훈련 회차 데이터가 없습니다. 훈련이 완료되었는지 확인해 주세요.";
         return new AssistantQueryResponse(
                 answer,
                 List.of(),
@@ -913,6 +1031,22 @@ public class CounselorAssistantService {
                 periodScope == null ? null : periodScope.fromDate(),
                 periodScope == null ? null : periodScope.toDate(),
                 "fallback"
+        );
+    }
+
+    private AssistantQueryResponse childScopeMismatchResponse(ChildRecord child, String requestedChildName) {
+        String answer = "현재 대시보드는 " + child.name()
+                + " 아동에게 연결되어 있어 " + child.name()
+                + "의 정보와 훈련 데이터로만 답변할 수 있습니다. "
+                + requestedChildName + "에 대한 질문은 해당 아동의 대시보드에서 다시 질문해 주세요.";
+        return new AssistantQueryResponse(
+                answer,
+                List.of(),
+                List.of(),
+                "CHILD_SCOPE_MISMATCH",
+                null,
+                null,
+                "refusal"
         );
     }
 
@@ -927,7 +1061,7 @@ public class CounselorAssistantService {
         Optional<GameMetricRecord> weakest = primary.gameMetrics().stream()
                 .filter(metric -> metric.accuracy() != null)
                 .min(Comparator.comparingDouble(GameMetricRecord::accuracy));
-        String target = responseTarget(requestedDate, contextType, periodScope) + " sessions";
+        String target = responseTarget(requestedDate, contextType, periodScope) + " 회차";
         String attentionText = primary.attentionSummary()
                 .map(summary -> "평균 참여도 " + rounded(summary.avgEngagementScore())
                         + ", 화면 이탈 비율 " + percentRatio(summary.awayRatio()))
@@ -937,18 +1071,18 @@ public class CounselorAssistantService {
                         + "이며 정답률은 " + percent(metric.accuracy()) + "입니다")
                 .orElse("영역별 정답률 데이터가 없습니다");
 
-        return child.name() + "'s " + target + " summary: " + attentionText + ". "
-                + weakText + ". LLM is unavailable, so this answer is based on stored metrics.";
+        return child.name() + "의 " + target + " 요약입니다. " + attentionText + ". "
+                + weakText + ". LLM 응답을 사용할 수 없어 저장된 지표를 기준으로 답변했습니다.";
     }
 
     private String responseTarget(LocalDate requestedDate, AssistantContextType contextType, PeriodScope periodScope) {
         if (contextType == AssistantContextType.PERIOD_TREND && periodScope != null) {
-            return periodScope.fromDate() + " to " + periodScope.toDate();
+            return periodScope.fromDate() + "부터 " + periodScope.toDate() + "까지";
         }
         if (requestedDate != null) {
             return requestedDate.toString();
         }
-        return "recent completed";
+        return "최근 완료";
     }
 
     private AssistantSessionResponse toSessionResponse(SessionRecord session) {
@@ -986,7 +1120,7 @@ public class CounselorAssistantService {
         if (hasText(gameName)) {
             return gameName;
         }
-        return hasText(domainName) ? domainName : "unknown area";
+        return hasText(domainName) ? domainName : "미분류 영역";
     }
 
     private String percent(Double value) {
