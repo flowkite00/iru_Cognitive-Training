@@ -55,6 +55,8 @@ const plannedTrainingStatusLabel: Record<PlannedTrainingStatus, string> = {
 };
 
 const navbarCollapsedStorageKey = 'teacher-web.statistics-navbar-collapsed';
+const AI_ANALYSIS_POLL_INTERVAL_MS = 5000;
+const AI_ANALYSIS_POLL_TIMEOUT_MS = 120000;
 
 type DashboardToast = {
   description: string;
@@ -90,6 +92,10 @@ function getReadableRequestError(error: unknown, fallbackMessage: string) {
     default:
       return `요청 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요. (오류 코드: ${statusCode})`;
   }
+}
+
+function isAiAnalysisPending(analysis: AiAnalysisDashboard | null) {
+  return analysis?.status === 'analysis_pending' || analysis?.report.source === 'analysis_pending';
 }
 
 const areaIdByDomainId: Record<number, AreaId> = {
@@ -272,30 +278,46 @@ export function useStatisticsDashboard(childId: number | null) {
     }
 
     let isMounted = true;
+    let pollTimeoutId: number | null = null;
+    const startedAt = Date.now();
 
     setIsAiLoading(true);
     setAiError('');
 
-    getLatestAiAnalysis(childId)
-      .then((analysis) => {
-        if (isMounted) {
+    const pollAiAnalysis = () => {
+      getLatestAiAnalysis(childId)
+        .then((analysis) => {
+          if (!isMounted) {
+            return;
+          }
+
           setAiAnalysis(analysis);
-        }
-      })
-      .catch((error: unknown) => {
-        if (isMounted) {
-          setAiAnalysis(null);
-          setAiError(error instanceof Error ? error.message : 'AI 분석을 불러오지 못했습니다.');
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
+          setAiError('');
+
+          if (isAiAnalysisPending(analysis) && Date.now() - startedAt < AI_ANALYSIS_POLL_TIMEOUT_MS) {
+            setIsAiLoading(true);
+            pollTimeoutId = window.setTimeout(pollAiAnalysis, AI_ANALYSIS_POLL_INTERVAL_MS);
+            return;
+          }
+
           setIsAiLoading(false);
-        }
-      });
+        })
+        .catch((error: unknown) => {
+          if (isMounted) {
+            setAiAnalysis(null);
+            setAiError(error instanceof Error ? error.message : 'AI 분석을 불러오지 못했습니다.');
+            setIsAiLoading(false);
+          }
+        });
+    };
+
+    pollAiAnalysis();
 
     return () => {
       isMounted = false;
+      if (pollTimeoutId !== null) {
+        window.clearTimeout(pollTimeoutId);
+      }
     };
   }, [childId]);
 
