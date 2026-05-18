@@ -105,7 +105,7 @@
   background: transparent;
   color: var(--muted);
   font-family: var(--plex-sans);
-  font-size: 0.875rem;
+  font-size: 1.05rem;
   font-weight: 800;
   line-height: 1.15;
   text-align: center;
@@ -805,12 +805,16 @@
 
 .round-analysis-overview h3,
 .round-analysis-slot h3 {
+  min-width: 0;
   margin: 0;
+  overflow: visible;
   color: var(--text-h);
   font-family: var(--plex-sans);
-  font-size: 1.125rem;
+  font-size: 1.05rem;
   font-weight: 900;
   line-height: 1.35;
+  text-overflow: clip;
+  white-space: nowrap;
 }
 
 .round-analysis-overview p {
@@ -856,7 +860,8 @@
   display: grid;
   min-width: 0;
   min-height: 18rem;
-  align-content: start;
+  align-content: stretch;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
   gap: 1.125rem;
   padding: clamp(1.125rem, 1.8vw, 1.375rem);
   border: 1px solid var(--border-strong);
@@ -912,6 +917,7 @@
 }
 
 .round-analysis-slot small {
+  align-self: end;
   color: var(--muted);
   font-size: 0.875rem;
   font-weight: 800;
