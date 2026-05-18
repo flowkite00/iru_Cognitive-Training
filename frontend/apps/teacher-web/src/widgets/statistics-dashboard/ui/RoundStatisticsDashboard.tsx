@@ -55,7 +55,7 @@ const roundScoreChartConfig = {
     color: 'var(--chart-1)',
     label: '집중도',
   },
-  reactionSpeed: {
+  reactionSeconds: {
     color: 'var(--chart-2)',
     label: '반응속도',
   },
@@ -108,6 +108,14 @@ function getAverageCorrectRate(roundStats: RoundGameStats) {
   const total = roundStats.trend.reduce((sum, item) => sum + item.correctRate, 0);
 
   return Math.round(total / roundStats.trend.length);
+}
+
+function averageTrendReactionMs(roundStats: RoundGameStats) {
+  const values = roundStats.trend
+    .map((item) => item.reactionMs ?? (isNumber(item.reactionSeconds) ? item.reactionSeconds * 1000 : null))
+    .filter(isNumber);
+
+  return average(values);
 }
 
 type RoundProblemGraphPair = {
@@ -275,12 +283,13 @@ function RoundScoreChartCard({
   selectedDate,
 }: RoundScoreChartCardProps) {
   const [chartMode, setChartMode] = useState<RoundChartMode>('both');
+  const [activeChartProblem, setActiveChartProblem] = useState<string | null>(null);
   const seriesKeys: ChartLineDataKey[] =
     chartMode === 'attention'
       ? ['attentionScore']
       : chartMode === 'reaction'
-        ? ['reactionSpeed']
-        : ['attentionScore', 'reactionSpeed'];
+        ? ['reactionSeconds']
+        : ['attentionScore', 'reactionSeconds'];
   const chartTitle =
     chartMode === 'attention'
       ? '문항별 집중도'
@@ -291,12 +300,14 @@ function RoundScoreChartCard({
     chartMode === 'attention'
       ? `${getAverageScore(roundStats, 'attentionScore')}점`
       : chartMode === 'reaction'
-        ? `${getAverageScore(roundStats, 'reactionSpeed')}점`
-        : `집중 ${getAverageScore(roundStats, 'attentionScore')}점 · 반응 ${getAverageScore(roundStats, 'reactionSpeed')}점`;
+        ? `평균 ${formatReactionMs(averageTrendReactionMs(roundStats))}`
+        : `집중 ${getAverageScore(roundStats, 'attentionScore')}점 · 반응 ${formatReactionMs(averageTrendReactionMs(roundStats))}`;
   const primaryLabel = roundStats.summaryPrimaryLabel ?? '정오답률';
   const primaryValue = roundStats.summaryPrimaryValue ?? `${roundStats.averageScore}점`;
   const secondaryLabel = roundStats.summarySecondaryLabel ?? '완료율';
   const secondaryValue = roundStats.summarySecondaryValue ?? `${roundStats.completionRate}%`;
+  const attentionAverage = `${getAverageScore(roundStats, 'attentionScore')}점`;
+  const reactionAverage = formatReactionMs(averageTrendReactionMs(roundStats));
 
   return (
     <Card className="model-card round-stat-card" aria-label="회차 통계 그래프">
@@ -345,13 +356,51 @@ function RoundScoreChartCard({
           <p>{roundStats.insight}</p>
         </div>
         <div className="round-chart-panel">
-          <ChartLineMultiple
-            className="round-trend-chart"
-            config={roundScoreChartConfig}
-            data={roundStats.trend}
-            seriesKeys={seriesKeys}
-            xAxisFormatter={(value) => `${value}번`}
-          />
+          {chartMode === 'both' ? (
+            <div className="round-chart-stack">
+              <div className="round-chart-mini">
+                <div className="round-chart-mini__header">
+                  <span>집중도</span>
+                  <strong>{attentionAverage}</strong>
+                </div>
+                <ChartLineMultiple
+                  activeProblem={activeChartProblem}
+                  className="round-trend-chart round-trend-chart--compact"
+                  config={roundScoreChartConfig}
+                  data={roundStats.trend}
+                  hideXAxis
+                  onActiveProblemChange={setActiveChartProblem}
+                  seriesKeys={['attentionScore']}
+                  tooltipKeys={['attentionScore', 'reactionSeconds']}
+                  xAxisFormatter={(value) => `${value}번`}
+                />
+              </div>
+              <div className="round-chart-mini">
+                <div className="round-chart-mini__header">
+                  <span>반응속도</span>
+                  <strong>{reactionAverage}</strong>
+                </div>
+                <ChartLineMultiple
+                  activeProblem={activeChartProblem}
+                  className="round-trend-chart round-trend-chart--compact"
+                  config={roundScoreChartConfig}
+                  data={roundStats.trend}
+                  onActiveProblemChange={setActiveChartProblem}
+                  seriesKeys={['reactionSeconds']}
+                  tooltipKeys={['attentionScore', 'reactionSeconds']}
+                  xAxisFormatter={(value) => `${value}번`}
+                />
+              </div>
+            </div>
+          ) : (
+            <ChartLineMultiple
+              className="round-trend-chart"
+              config={roundScoreChartConfig}
+              data={roundStats.trend}
+              seriesKeys={seriesKeys}
+              xAxisFormatter={(value) => `${value}번`}
+            />
+          )}
         </div>
       </CardContent>
     </Card>
@@ -919,8 +968,8 @@ function toRoundGameStats(
           : 0
         : Math.round(point.attentionScore ?? 0),
       problem: String(point.orderNo),
-      reactionSpeed:
-        point.reactionMs === null ? 0 : normalizeReactionMs(point.reactionMs),
+      reactionMs: point.reactionMs,
+      reactionSeconds: point.reactionMs === null ? null : point.reactionMs / 1000,
     })),
     wrongItems: buildWrongItems(mergedGames, areaId, areaLabel, averageAttention),
   };
@@ -1052,12 +1101,4 @@ function formatTimestamp(value: string | null | undefined) {
   }
 
   return value.replace('T', ' ').slice(0, 16);
-}
-
-function normalizeReactionMs(value: number | null | undefined) {
-  if (value == null) {
-    return 0;
-  }
-
-  return Math.max(0, Math.min(100, Math.round(100 - value / 10)));
 }

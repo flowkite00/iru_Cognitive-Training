@@ -4,7 +4,8 @@ export type RoundScoreTrendDatum = {
   attentionScore: number;
   correctRate: number;
   problem: string;
-  reactionSpeed: number;
+  reactionMs?: number | null;
+  reactionSeconds?: number | null;
 };
 
 type WrongGameBaseItem = {
@@ -54,12 +55,12 @@ export type RoundGameStats = {
 };
 
 const baseRoundScoreTrendData: RoundScoreTrendDatum[] = [
-  { attentionScore: 76, correctRate: 68, problem: '1', reactionSpeed: 62 },
-  { attentionScore: 82, correctRate: 72, problem: '2', reactionSpeed: 71 },
-  { attentionScore: 70, correctRate: 64, problem: '3', reactionSpeed: 54 },
-  { attentionScore: 88, correctRate: 84, problem: '4', reactionSpeed: 83 },
-  { attentionScore: 74, correctRate: 71, problem: '5', reactionSpeed: 67 },
-  { attentionScore: 79, correctRate: 78, problem: '6', reactionSpeed: 76 },
+  { attentionScore: 76, correctRate: 68, problem: '1', reactionSeconds: 3.8 },
+  { attentionScore: 82, correctRate: 72, problem: '2', reactionSeconds: 2.9 },
+  { attentionScore: 70, correctRate: 64, problem: '3', reactionSeconds: 4.6 },
+  { attentionScore: 88, correctRate: 84, problem: '4', reactionSeconds: 1.7 },
+  { attentionScore: 74, correctRate: 71, problem: '5', reactionSeconds: 3.3 },
+  { attentionScore: 79, correctRate: 78, problem: '6', reactionSeconds: 2.4 },
 ];
 
 const roundGameStatsByArea = {
@@ -657,8 +658,17 @@ function buildTrend(gameIndex: number, difficulty: string): RoundScoreTrendDatum
       item.correctRate + difficultyOffset + gameOffset + (index % 3 === 0 ? -2 : 1),
     ),
     problem: item.problem,
-    reactionSpeed: clampScore(
-      item.reactionSpeed + difficultyOffset + gameOffset + (index % 2 ? 1 : -2),
+    reactionMs: Math.round(
+      Math.max(
+        0.3,
+        (item.reactionSeconds ?? 0) + (difficultyLevel - 3) * 0.15 + gameIndex * 0.1 + (index % 2 ? -0.08 : 0.12),
+      ) * 1000,
+    ),
+    reactionSeconds: Math.max(
+      0.3,
+      Number(
+        ((item.reactionSeconds ?? 0) + (difficultyLevel - 3) * 0.15 + gameIndex * 0.1 + (index % 2 ? -0.08 : 0.12)).toFixed(1),
+      ),
     ),
   }));
 }

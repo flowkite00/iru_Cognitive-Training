@@ -24,6 +24,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,9 +38,11 @@ public class StoredAiSessionReportService {
     private static final Logger log = LoggerFactory.getLogger(StoredAiSessionReportService.class);
 
     public static final String REPORT_VERSION = "v2";
-    public static final String PROMPT_VERSION = "external_llm_v2";
+    public static final String PROMPT_VERSION = "external_llm_v3";
 
     private static final String FALLBACK_REASON = "LLM_UNAVAILABLE_OR_INVALID";
+    private static final Pattern RATIO_METRIC_PATTERN =
+            Pattern.compile("\\b(focusedRatio|awayRatio|drowsyRatio)\\s*가\\s*(null|\\d+(?:\\.\\d+)?)");
 
     private final AiAnalysisRepository analysisRepository;
     private final AiReportRepository reportRepository;
@@ -106,6 +110,7 @@ public class StoredAiSessionReportService {
                     attentionSummary,
                     attentionQuality
             );
+            report = localizeStoredReport(report);
             if (!"live_llm".equals(report.source())) {
                 reportRepository.updateAiReportModel(aiReportId, "metric-fallback", "rule_based");
             }
@@ -229,6 +234,7 @@ public class StoredAiSessionReportService {
             AttentionQualityResponse attentionQuality,
             AiSessionReportResponse report
     ) {
+        report = localizeStoredReport(report);
         long trainingSessionId = existingRow.trainingSessionId();
         JsonNode inputJson = buildInputJson(session, gameMetrics, attentionSummary, attentionQuality);
         String inputJsonText = writeJson(inputJson);
@@ -396,7 +402,19 @@ public class StoredAiSessionReportService {
         if (value == null) {
             return null;
         }
-        return value
+        return localizeMetricRatios(value)
+                .replace("answerChangeCount", "답변 변경 횟수")
+                .replace("tooFastWrongCount", "빠른 오답 수")
+                .replace("focusedRatio", "집중 유지 비율")
+                .replace("awayRatio", "화면 이탈 비율")
+                .replace("drowsyRatio", "졸림 비율")
+                .replace("avgFocusScore", "평균 집중도")
+                .replace("avgDurationSeconds", "평균 반응 시간")
+                .replace("avgDurationMs", "평균 반응 시간")
+                .replace("difficultyLevel", "난이도")
+                .replace("problemCount", "문항 수")
+                .replace("correctCount", "정답 수")
+                .replace("wrongCount", "오답 수")
                 .replace("accuracy", "정답률")
                 .replace("avg duration", "평균 반응 시간")
                 .replace("attention focused", "주의 집중 유지 비율")
@@ -405,7 +423,30 @@ public class StoredAiSessionReportService {
                 .replace("quality score", "신뢰도 점수")
                 .replace("AI report counselor recommendation", "AI 리포트 상담사 추천")
                 .replace("AI report overall weakness", "AI 리포트 전체 보완점")
+                .replace("확인되지 않음이므로", "확인되지 않아")
+                .replace("확인되지 않음으로", "확인되지 않아")
+                .replace("확인되지 않음입니다", "확인되지 않습니다")
                 .replace(", away", ", 화면 이탈 비율");
+    }
+
+    private String localizeMetricRatios(String value) {
+        Matcher matcher = RATIO_METRIC_PATTERN.matcher(value);
+        StringBuilder builder = new StringBuilder();
+        while (matcher.find()) {
+            String label = switch (matcher.group(1)) {
+                case "focusedRatio" -> "집중 유지 비율";
+                case "awayRatio" -> "화면 이탈 비율";
+                case "drowsyRatio" -> "졸림 비율";
+                default -> matcher.group(1);
+            };
+            String rawMetricValue = matcher.group(2);
+            String replacement = "null".equals(rawMetricValue)
+                    ? label + "이 확인되지 않음"
+                    : label + "이 " + percentRatio(Double.parseDouble(rawMetricValue));
+            matcher.appendReplacement(builder, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(builder);
+        return builder.toString();
     }
 
     private List<String> buildFacts(
