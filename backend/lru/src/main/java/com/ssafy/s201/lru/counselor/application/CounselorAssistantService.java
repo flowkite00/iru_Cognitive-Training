@@ -651,6 +651,7 @@ public class CounselorAssistantService {
         payload.put("attentionQuality", attentionQualityPayload(context.attentionQuality()));
         payload.put("gameMetrics", context.gameMetrics().stream()
                 .map(this::gameMetricPayload)
+                .limit(llmContextProperties.gameMetricLimit())
                 .toList());
         return payload;
     }
@@ -697,6 +698,7 @@ public class CounselorAssistantService {
         compression.put("textFieldLimit", llmContextProperties.textFieldLimit());
         compression.put("choiceLimit", llmContextProperties.choiceLimit());
         compression.put("wrongProblemLimit", llmContextProperties.wrongProblemLimit());
+        compression.put("gameMetricLimitPerSession", llmContextProperties.gameMetricLimit());
         if (contextType == AssistantContextType.PERIOD_TREND) {
             compression.put("periodSessionSampling", "evenly_sampled_representative_sessions");
             compression.put("periodSummarySource", "bucketTrend, domainTrends, firstVsSecondHalf");

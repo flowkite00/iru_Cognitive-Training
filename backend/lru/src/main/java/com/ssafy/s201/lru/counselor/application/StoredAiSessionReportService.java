@@ -24,11 +24,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class StoredAiSessionReportService {
+
+    private static final Logger log = LoggerFactory.getLogger(StoredAiSessionReportService.class);
 
     public static final String REPORT_VERSION = "v2";
     public static final String PROMPT_VERSION = "external_llm_v1";
@@ -120,10 +124,92 @@ public class StoredAiSessionReportService {
         }
     }
 
+    public Optional<AiSessionReportResponse> findCompletedReportOrRefreshFallback(long trainingSessionId) {
+        Optional<AiReportRawRow> existingRow =
+                reportRepository.findCompletedRawReport(trainingSessionId, REPORT_VERSION, PROMPT_VERSION);
+        if (existingRow.isEmpty()) {
+            return Optional.empty();
+        }
+
+        AiSessionReportResponse existing = parseStoredReport(existingRow.get());
+        if ("live_llm".equals(existing.source())) {
+            return Optional.of(existing);
+        }
+
+        Optional<AiSessionReportResponse> refreshed = createLiveReportReplacement(existingRow.get());
+        return refreshed.isPresent() ? refreshed : Optional.of(existing);
+    }
+
     @Transactional(readOnly = true)
     public Optional<AiSessionReportResponse> findCompletedReport(long trainingSessionId) {
         return reportRepository.findCompletedRawReport(trainingSessionId, REPORT_VERSION, PROMPT_VERSION)
                 .map(this::parseStoredReport);
+    }
+
+    private Optional<AiSessionReportResponse> createLiveReportReplacement(AiReportRawRow existingRow) {
+        long trainingSessionId = existingRow.trainingSessionId();
+        SessionRecord session = analysisRepository.findSession(trainingSessionId)
+                .orElseThrow(() -> new IllegalArgumentException("Training session not found: " + trainingSessionId));
+        List<GameMetricRecord> gameMetrics = analysisRepository.findGameMetrics(trainingSessionId);
+        Optional<AttentionSummaryRecord> attentionSummary = analysisRepository.findAttentionSummary(trainingSessionId);
+        Optional<AttentionWindowQualityRecord> windowQuality =
+                analysisRepository.findAttentionWindowQuality(trainingSessionId);
+        AttentionQualityResponse attentionQuality = attentionQualityService.evaluate(
+                trainingSessionId,
+                attentionSummary,
+                windowQuality
+        );
+
+        Optional<AiSessionReportResponse> liveReport = reportService.createLiveReport(
+                session,
+                gameMetrics,
+                attentionSummary,
+                attentionQuality
+        );
+        if (liveReport.isEmpty()) {
+            return Optional.empty();
+        }
+
+        AiSessionReportResponse report = liveReport.get();
+        try {
+            JsonNode inputJson = buildInputJson(session, gameMetrics, attentionSummary, attentionQuality);
+            String inputJsonText = writeJson(inputJson);
+            long inputSummaryId = reportRepository.insertAiInputSummary(
+                    trainingSessionId,
+                    inputJsonText,
+                    sha256(inputJsonText),
+                    REPORT_VERSION,
+                    PROMPT_VERSION
+            );
+            int updatedCount = reportRepository.replaceCompletedFallbackReport(
+                    existingRow.aiReportId(),
+                    inputSummaryId,
+                    llmReportClient.modelProvider(),
+                    llmReportClient.modelName(),
+                    report.overallSummary(),
+                    report.strengths(),
+                    report.repeatedMistakes(),
+                    firstRecommendation(report.nextSessionSuggestion()),
+                    writeJson(buildRawResponseJson(report))
+            );
+            if (updatedCount != 1) {
+                log.info(
+                        "Stored fallback AI report was already refreshed or removed. trainingSessionId={}, aiReportId={}",
+                        trainingSessionId,
+                        existingRow.aiReportId()
+                );
+                return Optional.empty();
+            }
+            return Optional.of(report);
+        } catch (RuntimeException exception) {
+            log.warn(
+                    "Failed to replace stored fallback AI report with live LLM report. trainingSessionId={}, aiReportId={}",
+                    trainingSessionId,
+                    existingRow.aiReportId(),
+                    exception
+            );
+            return Optional.empty();
+        }
     }
 
     private JsonNode buildInputJson(

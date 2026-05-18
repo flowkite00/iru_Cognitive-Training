@@ -136,7 +136,7 @@ GPU 메모리 부족이 나면 순서대로 조정한다.
 
 - [ ] `--max-model-len 8192` → `4096`
 - [ ] `--gpu-memory-utilization 0.90` → `0.80`
-- [ ] Spring `AI_LLM_MAX_TOKENS=900` → `512`
+- [ ] Spring `AI_LLM_MAX_TOKENS=1800` → `512`
 - [ ] reasoning 옵션 제거 검토
 
 예시:
@@ -278,7 +278,7 @@ AI_LLM_API_KEY=backend-to-llm-secret
 AI_LLM_MODEL=Qwen/Qwen3-4B-AWQ
 AI_LLM_TIMEOUT_SECONDS=60
 AI_LLM_TEMPERATURE=0.2
-AI_LLM_MAX_TOKENS=900
+AI_LLM_MAX_TOKENS=1800
 ```
 
 체크:

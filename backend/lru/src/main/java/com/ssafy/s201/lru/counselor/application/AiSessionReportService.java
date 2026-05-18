@@ -32,28 +32,18 @@ public class AiSessionReportService {
             Optional<AttentionSummaryRecord> attentionSummary,
             AttentionQualityResponse attentionQuality
     ) {
-        List<String> facts = buildFacts(gameMetrics, attentionSummary, attentionQuality);
-        List<GameAnalysisResponse> gameAnalyses = gameAnalyses(gameMetrics);
-        Optional<AiSessionReportResponse> llmReport = llmReportClient.createReport(
+        Optional<AiSessionReportResponse> liveReport = createLiveReport(
                 session,
                 gameMetrics,
                 attentionSummary,
-                attentionQuality,
-                facts
+                attentionQuality
         );
-        if (llmReport.isPresent()) {
-            AiSessionReportResponse generated = llmReport.get();
-            return new AiSessionReportResponse(
-                    generated.overallSummary(),
-                    sanitizeStrengths(generated.strengths(), gameMetrics),
-                    generated.repeatedMistakes(),
-                    generated.nextSessionSuggestion(),
-                    generated.cautions(),
-                    generated.facts(),
-                    generated.source(),
-                    gameAnalyses
-            );
+        if (liveReport.isPresent()) {
+            return liveReport.get();
         }
+
+        List<String> facts = buildFacts(gameMetrics, attentionSummary, attentionQuality);
+        List<GameAnalysisResponse> gameAnalyses = gameAnalyses(gameMetrics);
 
         GameMetricRecord strongest = strongestMetric(gameMetrics).orElse(null);
         GameMetricRecord weakest = weakestMetric(gameMetrics).orElse(null);
@@ -128,6 +118,33 @@ public class AiSessionReportService {
                 "metric_fallback",
                 gameAnalyses
         );
+    }
+
+    public Optional<AiSessionReportResponse> createLiveReport(
+            SessionRecord session,
+            List<GameMetricRecord> gameMetrics,
+            Optional<AttentionSummaryRecord> attentionSummary,
+            AttentionQualityResponse attentionQuality
+    ) {
+        List<String> facts = buildFacts(gameMetrics, attentionSummary, attentionQuality);
+        List<GameAnalysisResponse> gameAnalyses = gameAnalyses(gameMetrics);
+        return llmReportClient.createReport(
+                        session,
+                        gameMetrics,
+                        attentionSummary,
+                        attentionQuality,
+                        facts
+                )
+                .map(generated -> new AiSessionReportResponse(
+                        generated.overallSummary(),
+                        sanitizeStrengths(generated.strengths(), gameMetrics),
+                        generated.repeatedMistakes(),
+                        generated.nextSessionSuggestion(),
+                        generated.cautions(),
+                        generated.facts(),
+                        generated.source(),
+                        gameAnalyses
+                ));
     }
 
     private List<GameAnalysisResponse> gameAnalyses(List<GameMetricRecord> gameMetrics) {

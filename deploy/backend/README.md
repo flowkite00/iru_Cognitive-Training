@@ -90,6 +90,25 @@ docker compose --env-file .env -f docker-compose.prod.yml build app
 docker compose --env-file .env -f docker-compose.prod.yml up -d app
 ```
 
+The deploy job keeps the server `.env` file. It adds the default LLM token
+budgets when a key is missing, and only overwrites existing values when the
+matching GitLab CI variable is set:
+
+```env
+AI_LLM_MAX_TOKENS=1800
+AI_LLM_REPORT_GAME_METRIC_LIMIT=8
+AI_LLM_REPORT_FACT_LIMIT=8
+AI_LLM_ASSISTANT_MAX_TOKENS=1800
+AI_LLM_CONTEXT_GAME_METRIC_LIMIT=8
+LANGFUSE_JUDGE_MAX_TOKENS=1800
+```
+
+After deployment, verify the running container:
+
+```bash
+docker exec lru-app printenv | grep -E 'AI_LLM_MAX_TOKENS|AI_LLM_REPORT_GAME_METRIC_LIMIT|AI_LLM_REPORT_FACT_LIMIT|AI_LLM_ASSISTANT_MAX_TOKENS|AI_LLM_CONTEXT_GAME_METRIC_LIMIT|LANGFUSE_JUDGE_MAX_TOKENS'
+```
+
 ## GitLab Runner bootstrap
 
 Install GitLab Runner on the EC2 host and register it with the `shell` executor.

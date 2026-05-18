@@ -13,6 +13,7 @@ public class AiAssistantContextProperties {
     private int textFieldLimit = 200;
     private int choiceLimit = 4;
     private int wrongProblemLimit = 5;
+    private int gameMetricLimit = 8;
 
     public int maxQuestionLength() {
         return Math.max(1, maxQuestionLength);
@@ -60,5 +61,13 @@ public class AiAssistantContextProperties {
 
     public void setWrongProblemLimit(int wrongProblemLimit) {
         this.wrongProblemLimit = wrongProblemLimit;
+    }
+
+    public int gameMetricLimit() {
+        return Math.max(1, gameMetricLimit);
+    }
+
+    public void setGameMetricLimit(int gameMetricLimit) {
+        this.gameMetricLimit = gameMetricLimit;
     }
 }
