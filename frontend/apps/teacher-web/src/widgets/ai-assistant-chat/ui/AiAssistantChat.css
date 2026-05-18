@@ -219,6 +219,14 @@
   white-space: pre-wrap;
 }
 
+.ai-assistant__fallback-note {
+  margin: 0.625rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 750;
+  line-height: 1.45;
+}
+
 .ai-assistant__stream-cursor {
   display: inline-block;
   width: 0.5rem;

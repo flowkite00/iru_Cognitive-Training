@@ -16,7 +16,7 @@ require_command() {
 
 [[ -n "${VLLM_API_KEY:-}" ]] || die "VLLM_API_KEY is required."
 
-BASE_MODEL="${LRU_BASE_MODEL:-$REPO_ROOT/ml/models/Qwen3-4B-Instruct-2507}"
+BASE_MODEL="${LRU_BASE_MODEL:-$REPO_ROOT/ml/fine_tuning/models/Qwen3-4B-Instruct-2507}"
 LORA_PATH="${LRU_LORA_PATH:-$REPO_ROOT/ml/fine_tuning/artifacts/qwen3-4b-instruct-2507-qna-report-codex-reviewed-lora-8gb}"
 LORA_MODEL_NAME="${LRU_LORA_MODEL_NAME:-lru-qwen3-4b-lora}"
 MAX_MODEL_LEN="${LRU_MAX_MODEL_LEN:-8192}"

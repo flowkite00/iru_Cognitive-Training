@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,6 +51,7 @@ public class StoredAiSessionReportService {
     private final AiSessionReportService reportService;
     private final AiLlmReportClient llmReportClient;
     private final ObjectMapper objectMapper;
+    private final boolean refreshFallbackOnRead;
 
     public StoredAiSessionReportService(
             AiAnalysisRepository analysisRepository,
@@ -57,7 +59,8 @@ public class StoredAiSessionReportService {
             AttentionQualityService attentionQualityService,
             AiSessionReportService reportService,
             AiLlmReportClient llmReportClient,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            @Value("${ai.report.refresh-fallback-on-read:true}") boolean refreshFallbackOnRead
     ) {
         this.analysisRepository = analysisRepository;
         this.reportRepository = reportRepository;
@@ -65,6 +68,7 @@ public class StoredAiSessionReportService {
         this.reportService = reportService;
         this.llmReportClient = llmReportClient;
         this.objectMapper = objectMapper;
+        this.refreshFallbackOnRead = refreshFallbackOnRead;
     }
 
     public AiSessionReportResponse getOrCreateReport(long trainingSessionId) {
@@ -150,6 +154,9 @@ public class StoredAiSessionReportService {
 
         AiSessionReportResponse existing = parseStoredReport(existingRow.get());
         if ("live_llm".equals(existing.source())) {
+            return Optional.of(existing);
+        }
+        if (!refreshFallbackOnRead) {
             return Optional.of(existing);
         }
 

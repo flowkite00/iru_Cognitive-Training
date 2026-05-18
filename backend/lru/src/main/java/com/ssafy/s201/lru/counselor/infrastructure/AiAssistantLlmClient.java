@@ -226,6 +226,7 @@ public class AiAssistantLlmClient {
 
         StringBuilder streamedContent = new StringBuilder();
         int emittedAnswerLength = 0;
+        boolean lengthFinished = false;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
@@ -239,8 +240,11 @@ public class AiAssistantLlmClient {
                 }
 
                 JsonNode root = objectMapper.readTree(data);
+                if ("length".equals(text(root.path("choices").path(0), "finish_reason"))) {
+                    lengthFinished = true;
+                }
                 String delta = extractDeltaContent(root);
-                if (!hasText(delta)) {
+                if (delta == null || delta.isEmpty()) {
                     continue;
                 }
 
@@ -253,9 +257,31 @@ public class AiAssistantLlmClient {
             }
         }
 
-        ParsedAnswerContent parsed = parseAnswerContent(streamedContent.toString());
+        if (lengthFinished) {
+            traceLangfuse(
+                    question,
+                    context,
+                    tokenBudget,
+                    1,
+                    1,
+                    requestBodyBytes,
+                    systemPromptBytes,
+                    userPromptBytes,
+                    null,
+                    List.of(),
+                    Map.of(),
+                    startedAt,
+                    Instant.now(),
+                    false,
+                    "stream_length_finish",
+                    false
+            );
+            return new LlmRequestResult(Optional.empty(), false);
+        }
+
+        ParsedAnswerContent parsed = parseAnswerContent(streamedContent.toString(), false);
         String answer = text(parsed.root(), "answer");
-        if (!hasText(answer)) {
+        if (!hasText(answer) || !parsed.schemaValid()) {
             traceLangfuse(
                     question,
                     context,
@@ -627,7 +653,7 @@ public class AiAssistantLlmClient {
 
     private String extractDeltaContent(JsonNode root) {
         JsonNode content = root.path("choices").path(0).path("delta").path("content");
-        return content.isTextual() ? content.asText() : "";
+        return content.isTextual() ? content.asText() : null;
     }
 
     private String extractAnswerPrefix(String content) {
@@ -738,10 +764,17 @@ public class AiAssistantLlmClient {
     }
 
     private ParsedAnswerContent parseAnswerContent(String content) throws JsonProcessingException {
+        return parseAnswerContent(content, true);
+    }
+
+    private ParsedAnswerContent parseAnswerContent(String content, boolean allowRawFallback) throws JsonProcessingException {
         try {
             JsonNode root = objectMapper.readTree(extractJsonObject(content));
             return new ParsedAnswerContent(root, hasText(text(root, "answer")) && root.path("evidence").isArray());
         } catch (IllegalArgumentException exception) {
+            if (!allowRawFallback) {
+                return new ParsedAnswerContent(objectMapper.createObjectNode(), false);
+            }
             Map<String, Object> fallback = new LinkedHashMap<>();
             fallback.put("answer", content == null ? "" : content.strip());
             fallback.put("evidence", List.of());

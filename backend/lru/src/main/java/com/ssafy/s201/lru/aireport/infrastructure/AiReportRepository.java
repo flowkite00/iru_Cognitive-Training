@@ -84,10 +84,6 @@ public class AiReportRepository {
         );
     }
 
-    public Optional<AiReportResponse> findLatestCompletedReport(long trainingSessionId) {
-        return findReport(trainingSessionId, "COMPLETED");
-    }
-
     public Optional<AiReportResponse> findCompletedReport(
             long trainingSessionId,
             String reportVersion,
@@ -433,12 +429,12 @@ public class AiReportRepository {
         );
     }
 
-    public Optional<AiReportResponse> findReportWithDomains(long trainingSessionId) {
-        return findReport(trainingSessionId, null);
-    }
-
-    private Optional<AiReportResponse> findReport(long trainingSessionId, String status) {
-        return findReport(trainingSessionId, status, null, null);
+    public Optional<AiReportResponse> findReportWithDomains(
+            long trainingSessionId,
+            String reportVersion,
+            String promptVersion
+    ) {
+        return findReport(trainingSessionId, null, reportVersion, promptVersion);
     }
 
     private Optional<AiReportResponse> findReport(

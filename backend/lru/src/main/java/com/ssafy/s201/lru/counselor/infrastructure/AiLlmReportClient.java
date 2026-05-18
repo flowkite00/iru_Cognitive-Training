@@ -108,6 +108,8 @@ public class AiLlmReportClient {
                 attentionQuality,
                 fallbackFacts
         );
+        int requestBodyBytes = 0;
+        Map<String, Object> responseUsage = Map.of();
         try {
             LlmRequestPayload requestPayload = buildRequestPayload(
                     session,
@@ -117,7 +119,7 @@ public class AiLlmReportClient {
                     fallbackFacts
             );
             String requestBody = requestPayload.body();
-            int requestBodyBytes = utf8Bytes(requestBody);
+            requestBodyBytes = utf8Bytes(requestBody);
             String url = chatCompletionsUrl();
             log.info(
                     "LLM report request. url={}, model={}, requestBodyBytes={}, systemPromptBytes={}, userPromptBytes={}",
@@ -141,6 +143,7 @@ public class AiLlmReportClient {
             }
 
             HttpResponse<String> response = sendRequest(requestBuilder.build());
+            responseUsage = usage(response.body());
             log.info(
                     "LLM report response. status={}, responseBodyBytes={}, usage={}",
                     response.statusCode(),
@@ -154,7 +157,7 @@ public class AiLlmReportClient {
                         session,
                         payload,
                         null,
-                        usage(response.body()),
+                        responseUsage,
                         requestBodyBytes,
                         startedAt,
                         Instant.now(),
@@ -171,7 +174,7 @@ public class AiLlmReportClient {
                     session,
                     payload,
                     report,
-                    usage(response.body()),
+                    responseUsage,
                     requestBodyBytes,
                     startedAt,
                     Instant.now(),
@@ -186,8 +189,8 @@ public class AiLlmReportClient {
                     session,
                     payload,
                     null,
-                    Map.of(),
-                    0,
+                    responseUsage,
+                    requestBodyBytes,
                     startedAt,
                     Instant.now(),
                     false,
@@ -200,8 +203,8 @@ public class AiLlmReportClient {
                     session,
                     payload,
                     null,
-                    Map.of(),
-                    0,
+                    responseUsage,
+                    requestBodyBytes,
                     startedAt,
                     Instant.now(),
                     false,

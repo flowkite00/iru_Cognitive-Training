@@ -26,6 +26,7 @@ export class AssistantApiError extends Error {
 
 type AssistantStreamHandlers = {
   onDelta?: (delta: string, accumulatedAnswer: string) => void;
+  onFallbackStart?: () => void;
   onFinal?: (response: AssistantQueryResponse) => void;
 };
 
@@ -93,7 +94,7 @@ export async function askAiAssistantStream(
     });
 
     if (!response.ok || !response.body) {
-      return askAiAssistant(request);
+      return askAiAssistantFallback(request, handlers);
     }
 
     const contentType = response.headers.get('content-type') ?? '';
@@ -115,8 +116,16 @@ export async function askAiAssistantStream(
       throw error;
     }
 
-    return askAiAssistant(request);
+    return askAiAssistantFallback(request, handlers);
   }
+}
+
+function askAiAssistantFallback(
+  request: AssistantQueryRequest,
+  handlers: AssistantStreamHandlers,
+) {
+  handlers.onFallbackStart?.();
+  return askAiAssistant(request);
 }
 
 function requestHeaders() {
@@ -218,6 +227,10 @@ async function readAssistantStream(
         handlers.onDelta?.(parsedMessage, accumulatedAnswer);
       }
     }
+  }
+
+  if (!finalResponse && !accumulatedAnswer.trim()) {
+    throw new Error('AI assistant stream ended without an answer.');
   }
 
   const response =
