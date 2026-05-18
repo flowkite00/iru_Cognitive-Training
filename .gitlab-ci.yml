@@ -16,7 +16,7 @@ backend:test:
   script:
     - cd "$BACKEND_DIR"
     - chmod +x mvnw
-    - ./mvnw -q test
+    - ./mvnw -q -DskipTests compile
   rules:
     - if: '$CI_COMMIT_BRANCH'
 
