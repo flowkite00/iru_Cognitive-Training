@@ -14,6 +14,7 @@ import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.Generatio
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiReportItemResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiSessionReportResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AttentionQualityResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.GameAnalysisResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -318,9 +319,13 @@ public class AiLlmReportClient {
         payload.put("domainName", metric.domainName());
         payload.put("gameCode", metric.gameCode());
         payload.put("gameName", metric.gameName());
+        payload.put("sessionGameId", metric.sessionGameId());
+        payload.put("domainId", metric.domainId());
+        payload.put("gameId", metric.gameId());
         payload.put("problemCount", metric.problemCount());
         payload.put("accuracy", metric.accuracy());
         payload.put("avgDurationMs", metric.avgDurationMs());
+        payload.put("avgDurationSeconds", metric.avgDurationMs() == null ? null : metric.avgDurationMs() / 1000.0);
         payload.put("answerChangeCount", metric.answerChangeCount());
         payload.put("tooFastWrongCount", metric.tooFastWrongCount());
         payload.put("difficultyLevel", metric.difficultyLevel());
@@ -426,6 +431,15 @@ public class AiLlmReportClient {
                   "repeatedMistakes": [{"title": "...", "detail": "...", "evidence": "..."}],
                   "nextSessionSuggestion": [{"title": "...", "detail": "...", "evidence": "..."}],
                   "cautions": [{"title": "...", "detail": "...", "evidence": "..."}],
+                  "gameAnalyses": [
+                    {
+                      "sessionGameId": 123,
+                      "observation": "one concise game-specific observation",
+                      "concern": "one concise concern or interpretation point",
+                      "recommendation": "one concise next-step suggestion",
+                      "evidence": "actual metrics from the input"
+                    }
+                  ],
                   "facts": ["observed evidence from input"]
                 }
                 """;
@@ -435,8 +449,11 @@ public class AiLlmReportClient {
         return """
                 Create a counselor support report from this JSON.
                 Each array must contain 1 or 2 items.
+                gameAnalyses should contain one item per included gameMetrics item.
+                For each gameAnalyses item, mention what was notable in that game: accuracy, response time, answer changes, fast wrong answers, or attention signals.
                 Keep every field concise.
                 Evidence fields must quote actual numbers or observed facts.
+                Express response time in seconds using Korean "초", not "ms".
                 Return JSON only.
 
                 Input JSON:
@@ -711,8 +728,50 @@ public class AiLlmReportClient {
                 cautions,
                 strings(root.path("facts"), fallbackFacts),
                 "live_llm",
-                List.of()
+                gameAnalyses(root.path("gameAnalyses"))
         );
+    }
+
+    private List<GameAnalysisResponse> gameAnalyses(JsonNode node) {
+        if (!node.isArray()) {
+            return List.of();
+        }
+
+        List<GameAnalysisResponse> analyses = new ArrayList<>();
+        for (JsonNode item : node) {
+            long sessionGameId = item.path("sessionGameId").asLong(0);
+            String observation = text(item, "observation");
+            String concern = text(item, "concern");
+            String recommendation = text(item, "recommendation");
+            String evidence = text(item, "evidence");
+            if (sessionGameId <= 0 || (!hasText(observation) && !hasText(concern) && !hasText(recommendation))) {
+                continue;
+            }
+            analyses.add(new GameAnalysisResponse(
+                    sessionGameId,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    0,
+                    null,
+                    null,
+                    0,
+                    0,
+                    null,
+                    null,
+                    null,
+                    null,
+                    observation,
+                    concern,
+                    recommendation,
+                    evidence
+            ));
+        }
+        return List.copyOf(analyses);
     }
 
     private List<AiReportItemResponse> items(JsonNode node) {

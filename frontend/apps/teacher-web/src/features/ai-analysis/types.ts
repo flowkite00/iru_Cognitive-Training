@@ -22,6 +22,30 @@ export type AiReportItem = {
   title: string;
 };
 
+export type AiGameAnalysis = {
+  accuracyPercent: number | null;
+  answerChangeCount: number;
+  avgDurationMs: number | null;
+  avgFocusScore: number | null;
+  awayRatio: number | null;
+  concern: string;
+  correctCount: number;
+  difficultyLevel: number | null;
+  domainId: number | null;
+  domainName: string | null;
+  drowsyRatio: number | null;
+  evidence: string;
+  focusedRatio: number | null;
+  gameId: number | null;
+  gameName: string | null;
+  observation: string;
+  problemCount: number;
+  recommendation: string;
+  sessionGameId: number | null;
+  tooFastWrongCount: number;
+  wrongCount: number;
+};
+
 export type QualityBadge = {
   evidence: string;
   label: string;
@@ -41,9 +65,11 @@ export type AttentionQuality = {
 export type AiSessionReport = {
   cautions: AiReportItem[];
   facts: string[];
+  gameAnalyses?: AiGameAnalysis[];
   nextSessionSuggestion: AiReportItem[];
   overallSummary: string;
   repeatedMistakes: AiReportItem[];
+  source?: string;
   strengths: AiReportItem[];
 };
 

@@ -84,8 +84,8 @@ function getOverallReport(analysis: AiAnalysisDashboard | null): AiReportItem {
   }
 
   return {
-    detail: analysis.report.overallSummary,
-    evidence: analysis.report.facts[0] ?? 'AI report',
+    detail: convertMillisecondsText(analysis.report.overallSummary),
+    evidence: convertMillisecondsText(analysis.report.facts[0] ?? 'AI report'),
     title: '회차 총평',
   };
 }
@@ -134,22 +134,36 @@ function buildAnalysisAreaCards(
   return areaTabs.map((area) => {
     const stats = roundStatsByArea[area.id];
     const metricSummary = getRoundAnalysisMetricSummary(stats);
+    const gameAnalysis = getAreaGameAnalysis(analysis, area.id);
     const reportItem = getAreaReportItem(analysis, area.id);
     const difficulty = difficultySettings[area.id].difficulty;
 
     return {
-      emphasis: reportItem?.title ?? buildMetricEmphasis(metricSummary),
+      emphasis: convertMillisecondsText(
+        gameAnalysis?.concern ?? reportItem?.title ?? buildMetricEmphasis(metricSummary),
+      ),
       metrics: [
         { label: '정답률', value: `${formatPercent(metricSummary.accuracyPercent)}` },
         { label: '문항', value: metricSummary.correctText },
         { label: '평균 반응', value: formatReactionMs(metricSummary.averageReactionMs) },
         { label: '집중 비율', value: `${formatPercent(metricSummary.focusPercent)}` },
       ],
-      summary: reportItem?.detail ?? buildAreaSummary(area.label, metricSummary),
-      suggestion: buildAreaSuggestion(metricSummary),
+      summary: convertMillisecondsText(
+        gameAnalysis?.observation ?? reportItem?.detail ?? buildAreaSummary(area.label, metricSummary),
+      ),
+      suggestion: convertMillisecondsText(gameAnalysis?.recommendation ?? buildAreaSuggestion(metricSummary)),
       title: `${area.label} / ${stats.game} · ${difficulty}`,
     };
   });
+}
+
+function getAreaGameAnalysis(
+  analysis: AiAnalysisDashboard | null,
+  areaId: AreaId,
+) {
+  const domainId = domainIdByAreaId[areaId];
+
+  return analysis?.report.gameAnalyses?.find((item) => item.domainId === domainId) ?? null;
 }
 
 function getAreaReportItem(
@@ -532,13 +546,15 @@ export function RoundStatisticsDashboard({
     childId !== null && trainingSessionId !== null && problemGraphsByArea === null && !problemGraphError;
   const hasActiveRoundData = hasProblemGraphPoints(problemGraphsByArea?.[activeRoundArea]);
   const hasAllAnalysisData = hasEveryAreaProblemGraphPoints(problemGraphsByArea);
+  const isAiReportGenerating =
+    aiAnalysis?.status === 'analysis_pending' || aiAnalysis?.report.source === 'analysis_pending';
   const canShowRoundData =
     trainingSessionId !== null && problemGraphsByArea !== null && !problemGraphError && hasActiveRoundData;
   const canShowAnalysisReport =
-    canShowRoundData && hasAllAnalysisData && aiAnalysis !== null && !aiError;
+    canShowRoundData && hasAllAnalysisData && aiAnalysis !== null && !isAiReportGenerating && !aiError;
   const hasLoadedProblemGraphs = trainingSessionId !== null && problemGraphsByArea !== null && !problemGraphError;
   const isAiReportMissing =
-    hasLoadedProblemGraphs && hasAllAnalysisData && aiAnalysis === null && !aiError;
+    hasLoadedProblemGraphs && hasAllAnalysisData && aiAnalysis === null && !isAiReportGenerating && !aiError;
   const isAnalysisDataIncomplete =
     hasLoadedProblemGraphs && !hasAllAnalysisData && !aiError;
   const visibleProblemGraphError =
@@ -701,7 +717,13 @@ export function RoundStatisticsDashboard({
 
             {isAiLoading || aiError || visibleProblemGraphError ? (
               <div className="round-analysis-notice">
-                {isAiLoading ? <span>AI 분석 불러오는 중</span> : null}
+                {isAiLoading ? (
+                  <span>
+                    {isAiReportGenerating
+                      ? 'AI 리포트를 생성하는 중입니다. 완료되면 자동으로 표시됩니다.'
+                      : 'AI 분석 불러오는 중'}
+                  </span>
+                ) : null}
                 {aiError ? <span>{aiError}</span> : null}
                 {visibleProblemGraphError ? <span>{visibleProblemGraphError}</span> : null}
               </div>
@@ -728,6 +750,12 @@ export function RoundStatisticsDashboard({
             {isAiReportMissing ? (
               <div className="round-analysis-empty">
                 선택한 회차의 AI 분석 결과가 아직 생성되지 않았습니다.
+              </div>
+            ) : null}
+
+            {isAiReportGenerating ? (
+              <div className="round-analysis-empty">
+                AI 리포트를 생성하는 중입니다. 잠시 후 자동으로 결과가 표시됩니다.
               </div>
             ) : null}
 
@@ -993,7 +1021,29 @@ function formatScore(value: number | null | undefined) {
 }
 
 function formatReactionMs(value: number | null | undefined) {
-  return value == null ? '데이터 없음' : `${Math.round(value)}ms`;
+  return value == null ? '데이터 없음' : `${formatSeconds(value / 1000)}초`;
+}
+
+function convertMillisecondsText(value: string) {
+  return value.replace(/(\d+(?:\.\d+)?)\s*ms\b/gi, (_, rawValue: string) => {
+    const milliseconds = Number(rawValue);
+
+    if (!Number.isFinite(milliseconds)) {
+      return `${rawValue}ms`;
+    }
+
+    return `${formatSeconds(milliseconds / 1000)}초`;
+  });
+}
+
+function formatSeconds(value: number) {
+  if (!Number.isFinite(value)) {
+    return '0초';
+  }
+
+  const rounded = value >= 10 ? value.toFixed(1) : value.toFixed(1);
+
+  return rounded.replace(/\.0$/, '');
 }
 
 function formatTimestamp(value: string | null | undefined) {
