@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -118,8 +119,19 @@ public class StoredAiSessionReportService {
                     rawResponseJson
             );
             return report;
+        } catch (DataIntegrityViolationException exception) {
+            Optional<AiSessionReportResponse> concurrentReport = findCompletedReportAfterConcurrentWrite(
+                    trainingSessionId,
+                    aiReportId,
+                    exception
+            );
+            if (concurrentReport.isPresent()) {
+                return concurrentReport.get();
+            }
+            markReportFailed(aiReportId, exception);
+            throw exception;
         } catch (RuntimeException exception) {
-            reportRepository.updateAiReportFailed(aiReportId, exception.getMessage());
+            markReportFailed(aiReportId, exception);
             throw exception;
         }
     }
@@ -136,7 +148,7 @@ public class StoredAiSessionReportService {
             return Optional.of(existing);
         }
 
-        Optional<AiSessionReportResponse> refreshed = createLiveReportReplacement(existingRow.get());
+        Optional<AiSessionReportResponse> refreshed = createLiveReportReplacement(existingRow.get(), existing);
         return refreshed.isPresent() ? refreshed : Optional.of(existing);
     }
 
@@ -146,7 +158,10 @@ public class StoredAiSessionReportService {
                 .map(this::parseStoredReport);
     }
 
-    private Optional<AiSessionReportResponse> createLiveReportReplacement(AiReportRawRow existingRow) {
+    private Optional<AiSessionReportResponse> createLiveReportReplacement(
+            AiReportRawRow existingRow,
+            AiSessionReportResponse existing
+    ) {
         long trainingSessionId = existingRow.trainingSessionId();
         SessionRecord session = analysisRepository.findSession(trainingSessionId)
                 .orElseThrow(() -> new IllegalArgumentException("Training session not found: " + trainingSessionId));
@@ -168,39 +183,33 @@ public class StoredAiSessionReportService {
                     attentionQuality
             );
             if (liveReport.isEmpty()) {
-                return Optional.empty();
+                if (!"analysis_pending".equals(existing.source())) {
+                    return Optional.empty();
+                }
+                AiSessionReportResponse fallbackReport = reportService.createReport(
+                        session,
+                        gameMetrics,
+                        attentionSummary,
+                        attentionQuality
+                );
+                return replaceCompletedFallbackReport(
+                        existingRow,
+                        session,
+                        gameMetrics,
+                        attentionSummary,
+                        attentionQuality,
+                        fallbackReport
+                );
             }
 
-            AiSessionReportResponse report = liveReport.get();
-            JsonNode inputJson = buildInputJson(session, gameMetrics, attentionSummary, attentionQuality);
-            String inputJsonText = writeJson(inputJson);
-            long inputSummaryId = reportRepository.insertAiInputSummary(
-                    trainingSessionId,
-                    inputJsonText,
-                    sha256(inputJsonText),
-                    REPORT_VERSION,
-                    PROMPT_VERSION
+            return replaceCompletedFallbackReport(
+                    existingRow,
+                    session,
+                    gameMetrics,
+                    attentionSummary,
+                    attentionQuality,
+                    liveReport.get()
             );
-            int updatedCount = reportRepository.replaceCompletedFallbackReport(
-                    existingRow.aiReportId(),
-                    inputSummaryId,
-                    llmReportClient.modelProvider(),
-                    llmReportClient.modelName(),
-                    report.overallSummary(),
-                    report.strengths(),
-                    report.repeatedMistakes(),
-                    firstRecommendation(report.nextSessionSuggestion()),
-                    writeJson(buildRawResponseJson(report))
-            );
-            if (updatedCount != 1) {
-                log.info(
-                        "Stored fallback AI report was already refreshed or removed. trainingSessionId={}, aiReportId={}",
-                        trainingSessionId,
-                        existingRow.aiReportId()
-                );
-                return Optional.empty();
-            }
-            return Optional.of(report);
         } catch (RuntimeException exception) {
             log.warn(
                     "Failed to replace stored fallback AI report with live LLM report. trainingSessionId={}, aiReportId={}",
@@ -209,6 +218,77 @@ public class StoredAiSessionReportService {
                     exception
             );
             return Optional.empty();
+        }
+    }
+
+    private Optional<AiSessionReportResponse> replaceCompletedFallbackReport(
+            AiReportRawRow existingRow,
+            SessionRecord session,
+            List<GameMetricRecord> gameMetrics,
+            Optional<AttentionSummaryRecord> attentionSummary,
+            AttentionQualityResponse attentionQuality,
+            AiSessionReportResponse report
+    ) {
+        long trainingSessionId = existingRow.trainingSessionId();
+        JsonNode inputJson = buildInputJson(session, gameMetrics, attentionSummary, attentionQuality);
+        String inputJsonText = writeJson(inputJson);
+        long inputSummaryId = reportRepository.insertAiInputSummary(
+                trainingSessionId,
+                inputJsonText,
+                sha256(inputJsonText),
+                REPORT_VERSION,
+                PROMPT_VERSION
+        );
+        int updatedCount = reportRepository.replaceCompletedFallbackReport(
+                existingRow.aiReportId(),
+                inputSummaryId,
+                "live_llm".equals(report.source()) ? llmReportClient.modelProvider() : "metric-fallback",
+                "live_llm".equals(report.source()) ? llmReportClient.modelName() : "rule_based",
+                report.overallSummary(),
+                report.strengths(),
+                report.repeatedMistakes(),
+                firstRecommendation(report.nextSessionSuggestion()),
+                writeJson(buildRawResponseJson(report))
+        );
+        if (updatedCount != 1) {
+            log.info(
+                    "Stored fallback AI report was already refreshed or removed. trainingSessionId={}, aiReportId={}",
+                    trainingSessionId,
+                    existingRow.aiReportId()
+            );
+            return Optional.empty();
+        }
+        return Optional.of(report);
+    }
+
+    private Optional<AiSessionReportResponse> findCompletedReportAfterConcurrentWrite(
+            long trainingSessionId,
+            long aiReportId,
+            DataIntegrityViolationException exception
+    ) {
+        Optional<AiSessionReportResponse> concurrentReport = findCompletedReport(trainingSessionId);
+        if (concurrentReport.isEmpty()) {
+            return Optional.empty();
+        }
+        log.info(
+                "Stored v2 AI report was created concurrently. trainingSessionId={}, aiReportId={}",
+                trainingSessionId,
+                aiReportId,
+                exception
+        );
+        markReportFailed(aiReportId, "SUPERSEDED_BY_CONCURRENT_COMPLETED_REPORT");
+        return concurrentReport;
+    }
+
+    private void markReportFailed(long aiReportId, RuntimeException exception) {
+        markReportFailed(aiReportId, exception.getMessage());
+    }
+
+    private void markReportFailed(long aiReportId, String errorMessage) {
+        try {
+            reportRepository.updateAiReportFailed(aiReportId, errorMessage);
+        } catch (RuntimeException failureUpdateException) {
+            log.warn("Failed to mark stored AI report as failed. aiReportId={}", aiReportId, failureUpdateException);
         }
     }
 
