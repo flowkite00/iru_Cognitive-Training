@@ -29,6 +29,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,6 +40,8 @@ import org.springframework.stereotype.Component;
 public class AiLlmReportClient {
 
     private static final Logger log = LoggerFactory.getLogger(AiLlmReportClient.class);
+    private static final Pattern RATIO_METRIC_PATTERN =
+            Pattern.compile("\\b(focusedRatio|awayRatio|drowsyRatio)\\s*가\\s*(null|\\d+(?:\\.\\d+)?)");
 
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
@@ -424,6 +428,15 @@ public class AiLlmReportClient {
                 Do not include markdown, code fences, explanations, or thinking text.
                 Do not diagnose medical conditions or invent facts.
                 Use only the provided metrics and evidence.
+                Never expose raw English JSON keys in user-facing text.
+                Translate metric names before writing them:
+                - answerChangeCount: 답변 변경 횟수
+                - tooFastWrongCount: 빠른 오답 수
+                - focusedRatio: 집중 유지 비율
+                - awayRatio: 화면 이탈 비율
+                - drowsyRatio: 졸림 비율
+                - avgFocusScore: 평균 집중도
+                - avgDurationMs or avgDurationSeconds: 평균 반응 시간
                 Required JSON schema:
                 {
                   "overallSummary": "one short Korean paragraph",
@@ -453,6 +466,8 @@ public class AiLlmReportClient {
                 For each gameAnalyses item, mention what was notable in that game: accuracy, response time, answer changes, fast wrong answers, or attention signals.
                 Keep every field concise.
                 Evidence fields must quote actual numbers or observed facts.
+                Do not copy raw metric keys such as answerChangeCount, focusedRatio, awayRatio, drowsyRatio, avgDurationMs, or tooFastWrongCount into any JSON value.
+                Use Korean metric labels such as "답변 변경 횟수", "집중 유지 비율", "화면 이탈 비율", "평균 반응 시간", and "빠른 오답 수".
                 Express response time in seconds using Korean "초", not "ms".
                 Return JSON only.
 
@@ -721,15 +736,106 @@ public class AiLlmReportClient {
         }
 
         return new AiSessionReportResponse(
-                overallSummary,
-                strengths,
-                repeatedMistakes,
-                nextSessionSuggestion,
-                cautions,
-                strings(root.path("facts"), fallbackFacts),
+                sanitizeUserText(overallSummary),
+                sanitizeItems(strengths),
+                sanitizeItems(repeatedMistakes),
+                sanitizeItems(nextSessionSuggestion),
+                sanitizeItems(cautions),
+                strings(root.path("facts"), fallbackFacts).stream().map(this::sanitizeUserText).toList(),
                 "live_llm",
-                gameAnalyses(root.path("gameAnalyses"))
+                sanitizeGameAnalyses(gameAnalyses(root.path("gameAnalyses")))
         );
+    }
+
+    private List<AiReportItemResponse> sanitizeItems(List<AiReportItemResponse> items) {
+        if (items == null) {
+            return List.of();
+        }
+        return items.stream()
+                .map(item -> new AiReportItemResponse(
+                        sanitizeUserText(item.title()),
+                        sanitizeUserText(item.detail()),
+                        sanitizeUserText(item.evidence())
+                ))
+                .toList();
+    }
+
+    private List<GameAnalysisResponse> sanitizeGameAnalyses(List<GameAnalysisResponse> gameAnalyses) {
+        if (gameAnalyses == null) {
+            return List.of();
+        }
+        return gameAnalyses.stream()
+                .map(item -> new GameAnalysisResponse(
+                        item.sessionGameId(),
+                        item.domainId(),
+                        item.domainName(),
+                        item.gameId(),
+                        item.gameName(),
+                        item.difficultyLevel(),
+                        item.problemCount(),
+                        item.correctCount(),
+                        item.wrongCount(),
+                        item.accuracyPercent(),
+                        item.avgDurationMs(),
+                        item.answerChangeCount(),
+                        item.tooFastWrongCount(),
+                        item.avgFocusScore(),
+                        item.focusedRatio(),
+                        item.awayRatio(),
+                        item.drowsyRatio(),
+                        sanitizeUserText(item.observation()),
+                        sanitizeUserText(item.concern()),
+                        sanitizeUserText(item.recommendation()),
+                        sanitizeUserText(item.evidence())
+                ))
+                .toList();
+    }
+
+    private String sanitizeUserText(String value) {
+        if (value == null) {
+            return null;
+        }
+        return localizeMetricRatios(value)
+                .replace("answerChangeCount", "답변 변경 횟수")
+                .replace("tooFastWrongCount", "빠른 오답 수")
+                .replace("focusedRatio", "집중 유지 비율")
+                .replace("awayRatio", "화면 이탈 비율")
+                .replace("drowsyRatio", "졸림 비율")
+                .replace("avgFocusScore", "평균 집중도")
+                .replace("avgDurationSeconds", "평균 반응 시간")
+                .replace("avgDurationMs", "평균 반응 시간")
+                .replace("difficultyLevel", "난이도")
+                .replace("problemCount", "문항 수")
+                .replace("correctCount", "정답 수")
+                .replace("wrongCount", "오답 수")
+                .replace("accuracy", "정답률")
+                .replace("확인되지 않음이므로", "확인되지 않아")
+                .replace("확인되지 않음으로", "확인되지 않아")
+                .replace("확인되지 않음입니다", "확인되지 않습니다");
+    }
+
+    private String localizeMetricRatios(String value) {
+        Matcher matcher = RATIO_METRIC_PATTERN.matcher(value);
+        StringBuilder builder = new StringBuilder();
+        while (matcher.find()) {
+            String label = switch (matcher.group(1)) {
+                case "focusedRatio" -> "집중 유지 비율";
+                case "awayRatio" -> "화면 이탈 비율";
+                case "drowsyRatio" -> "졸림 비율";
+                default -> matcher.group(1);
+            };
+            String rawMetricValue = matcher.group(2);
+            String replacement = "null".equals(rawMetricValue)
+                    ? label + "이 확인되지 않음"
+                    : label + "이 " + percentRatio(Double.parseDouble(rawMetricValue));
+            matcher.appendReplacement(builder, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(builder);
+        return builder.toString();
+    }
+
+    private String percentRatio(double ratio) {
+        return String.format(java.util.Locale.ROOT, "%.1f%%", ratio * 100.0);
     }
 
     private List<GameAnalysisResponse> gameAnalyses(JsonNode node) {
