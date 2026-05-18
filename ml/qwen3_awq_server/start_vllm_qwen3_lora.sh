@@ -70,8 +70,11 @@ VLLM_ARGS=(
 if [[ -n "$ATTENTION_BACKEND" ]]; then
   if vllm serve --help 2>&1 | grep -q -- "--attention-backend"; then
     VLLM_ARGS+=(--attention-backend "$ATTENTION_BACKEND")
+  elif vllm serve --help 2>&1 | grep -q -- "attention-config"; then
+    VLLM_ARGS+=("-ac.backend=$ATTENTION_BACKEND")
   else
-    echo "WARNING: this vLLM version does not support --attention-backend; ignoring LRU_VLLM_ATTENTION_BACKEND." >&2
+    export VLLM_ATTENTION_BACKEND="$ATTENTION_BACKEND"
+    echo "Using VLLM_ATTENTION_BACKEND=$ATTENTION_BACKEND." >&2
   fi
 fi
 
