@@ -1,11 +1,23 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { View } from 'react-native';
 
 import backgroundImage from '@/assets/images/background2.png';
+import digitBoardImage from '@/assets/images/digit-span/board.png';
 import digitSpanStageBackgroundImage from '@/assets/images/digit-span/ChatGPT Image 2026년 5월 15일 오후 04_34_12.png';
+import digitEightImage from '@/assets/images/digit-span/eight.png';
+import digitFiveImage from '@/assets/images/digit-span/five.png';
+import digitFourImage from '@/assets/images/digit-span/four.png';
+import digitNineImage from '@/assets/images/digit-span/nine.png';
+import digitOneImage from '@/assets/images/digit-span/one.png';
+import digitSevenImage from '@/assets/images/digit-span/seven.png';
+import digitSixImage from '@/assets/images/digit-span/six.png';
+import digitThreeImage from '@/assets/images/digit-span/three.png';
+import digitTwoImage from '@/assets/images/digit-span/two.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
+import { preloadImageAssets } from '@/src/shared/assets';
 import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -14,6 +26,19 @@ import { DigitSpanMemoryPlay } from './DigitSpanMemoryPlay';
 import { useDigitSpanMemoryPlay } from '../model/useDigitSpanMemoryPlay';
 
 const DIGIT_SPAN_PRACTICE_ROUTE = '/games/memory/digit-span-practice' as Href;
+const DIGIT_SPAN_PLAY_IMAGE_ASSETS = [
+  digitSpanStageBackgroundImage,
+  digitBoardImage,
+  digitOneImage,
+  digitTwoImage,
+  digitThreeImage,
+  digitFourImage,
+  digitFiveImage,
+  digitSixImage,
+  digitSevenImage,
+  digitEightImage,
+  digitNineImage,
+] as const;
 const DIGIT_SPAN_GUIDE_TEXT = {
   backwardInput: '반대로 눌러보아요',
   done: '잘했어요! 다음 문제로 넘어가요',
@@ -34,12 +59,20 @@ export function DigitSpanMemoryGameScreen() {
 function DigitSpanMemoryGameContent() {
   const digitSpanState = useDigitSpanMemoryPlay();
   const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
+  const [arePlayAssetsReady, setArePlayAssetsReady] = useState(false);
+  const [mountedAssetKeys, setMountedAssetKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const areMountedAssetsReady = DIGIT_SPAN_PLAY_IMAGE_ASSETS.every((_asset, index) =>
+    mountedAssetKeys.has(getDigitSpanPlayAssetKey(index)),
+  );
+  const isPlayStageReady = isPlayBackgroundReady && arePlayAssetsReady && areMountedAssetsReady;
   const startGate = useGameStartGate({
     isGameActive: digitSpanState.stage !== 'intro' && digitSpanState.stage !== 'finished',
-    isStageReady: isPlayBackgroundReady,
+    isStageReady: isPlayStageReady,
     pauseGame: digitSpanState.pauseGame,
     resumeGame: digitSpanState.resumeGame,
-    startGame: digitSpanState.startGame,
+    startGame: () => digitSpanState.startGame({ startPaused: true }),
   });
   const startPractice = useCallback(() => {
     router.push(DIGIT_SPAN_PRACTICE_ROUTE);
@@ -47,7 +80,53 @@ function DigitSpanMemoryGameContent() {
   const handlePlayBackgroundReady = useCallback(() => {
     setIsPlayBackgroundReady(true);
   }, []);
+  const handleMountedAssetLoaded = useCallback((assetKey: string) => {
+    setMountedAssetKeys((currentKeys) => {
+      if (currentKeys.has(assetKey)) {
+        return currentKeys;
+      }
+
+      const nextKeys = new Set(currentKeys);
+      nextKeys.add(assetKey);
+      return nextKeys;
+    });
+  }, []);
   const guideTextOverride = getDigitSpanGuideText(digitSpanState);
+
+  useEffect(() => {
+    let isMounted = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const preloadPlayAssets = () => {
+      preloadImageAssets(DIGIT_SPAN_PLAY_IMAGE_ASSETS)
+        .then((didPreload) => {
+          if (!isMounted) {
+            return;
+          }
+
+          if (didPreload) {
+            setArePlayAssetsReady(true);
+            return;
+          }
+
+          retryTimer = setTimeout(preloadPlayAssets, 500);
+        })
+        .catch(() => {
+          if (isMounted) {
+            retryTimer = setTimeout(preloadPlayAssets, 500);
+          }
+        });
+    };
+
+    preloadPlayAssets();
+
+    return () => {
+      isMounted = false;
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+      }
+    };
+  }, []);
 
   if (digitSpanState.stage === 'intro') {
     return (
@@ -79,6 +158,7 @@ function DigitSpanMemoryGameContent() {
       activeGameId="digit-span"
       areaId="memory"
       guideTextOverride={guideTextOverride}
+      mainBgmPlaybackMode="game-play"
       isAttentionMonitoringActive={
         !digitSpanState.isPaused &&
         !startGate.isStartGateActive &&
@@ -86,7 +166,7 @@ function DigitSpanMemoryGameContent() {
       }
       isAreaComplete={digitSpanState.stage === 'finished'}
       isPauseBackdropActive={digitSpanState.isPaused && !startGate.isStartGateActive}
-      isStageBackgroundReady={isPlayBackgroundReady}
+      isStageBackgroundReady={isPlayStageReady}
       immersivePlayArea
       onPausePress={digitSpanState.pauseGame}
       onResumePress={digitSpanState.resumeGame}
@@ -125,9 +205,58 @@ function DigitSpanMemoryGameContent() {
       }
       totalTimer={digitSpanState.layoutTimer.total}
     >
-      <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />
+      <>
+        <MountedDigitSpanPlayAssetImages onAssetLoaded={handleMountedAssetLoaded} />
+        <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />
+      </>
     </GameLayout>
   );
+}
+
+function MountedDigitSpanPlayAssetImages({
+  onAssetLoaded,
+}: {
+  onAssetLoaded: (assetKey: string) => void;
+}) {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={{
+        height: 2,
+        left: 0,
+        opacity: 0,
+        overflow: 'hidden',
+        position: 'absolute',
+        top: 0,
+        width: 2,
+        zIndex: 0,
+      }}
+    >
+      {DIGIT_SPAN_PLAY_IMAGE_ASSETS.map((source, index) => {
+        const assetKey = getDigitSpanPlayAssetKey(index);
+
+        return (
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="contain"
+            key={assetKey}
+            onError={() => onAssetLoaded(assetKey)}
+            onLoad={() => onAssetLoaded(assetKey)}
+            priority="high"
+            source={source}
+            style={{ height: 2, opacity: 0, width: 2 }}
+            transition={0}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+function getDigitSpanPlayAssetKey(index: number) {
+  return `digit-span-play-${index}`;
 }
 
 function getDigitSpanGuideText({

@@ -1,10 +1,4 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
@@ -30,7 +24,7 @@ import {
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
-import { ImageMountGate } from '@/src/shared/ui';
+import { ImageMountGate, PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { renderTextWithTargetWord } from './renderTextWithTargetWord';
@@ -62,6 +56,7 @@ type PracticeFeedback = {
 };
 
 const VOCABULARY_CONTEXT_GAME_ROUTE = '/games/language/vocabulary-context' as Href;
+const INSTRUCTION_AUDIO_FALLBACK_MS = 6000;
 const VOCABULARY_CONTEXT_GUIDE_AUDIO: AudioSource = vocabularyGuideAudio;
 
 const PRACTICE_QUESTIONS: PracticeQuestion[] = [
@@ -254,15 +249,6 @@ export function VocabularyContextPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(currentQuestion.instructionAudio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
     let hasCompletedInstruction = false;
     const completeInstruction = () => {
       if (hasCompletedInstruction) {
@@ -275,19 +261,14 @@ export function VocabularyContextPracticeScreen() {
       setCompletedInstructionQuestionId(currentQuestion.id);
     };
 
-    instructionAudioSubscriptionRef.current = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
-      },
-    );
+    const { cleanup, player } = playAudioSourceWithCompletion(currentQuestion.instructionAudio, {
+      downloadFirst: true,
+      fallbackMs: INSTRUCTION_AUDIO_FALLBACK_MS,
+      onComplete: completeInstruction,
+      updateInterval: 200,
+      warnLabel: 'vocabulary context practice instruction audio',
+    });
     instructionAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
       instructionAudioSubscriptionRef.current?.remove();
@@ -295,7 +276,7 @@ export function VocabularyContextPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [currentQuestion, phase]);
 
@@ -407,49 +388,14 @@ export function VocabularyContextPracticeScreen() {
             </View>
           </View>
         ) : phase === 'complete' ? (
-          <View style={styles.modalOverlay}>
-            <Image
-              blurRadius={8}
-              cachePolicy="memory-disk"
-              contentFit="cover"
-              pointerEvents="none"
-              source={vocabularyContextBackgroundImage}
-              style={styles.modalBlurBackground}
-              transition={0}
-            />
-            <View pointerEvents="none" style={styles.modalTint} />
-            <View style={[styles.feedbackPanel, styles.correctPanel, styles.completePanel]}>
-              <Text style={[styles.feedbackTitle, styles.correctText]}>
-                {'\uC5F0\uC2B5 \uC644\uB8CC'}
-              </Text>
-              <View style={styles.actionRow}>
-                <Pressable
-                  onPress={restartPractice}
-                  style={({ pressed }) => [
-                    styles.secondaryButton,
-                    styles.completeSecondaryButton,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.secondaryButtonText}>
-                    {'\uB2E4\uC2DC \uD574\uBCFC\uAC8C\uC694'}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={returnToGame}
-                  style={({ pressed }) => [
-                    styles.primaryButton,
-                    styles.completePrimaryButton,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.primaryButtonText}>
-                    {'\uC2E4\uC81C \uAC8C\uC784 \uD558\uAE30'}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
+          <PracticeCompletionOverlay
+            backgroundSource={vocabularyContextBackgroundImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel={'\uB2E4\uC2DC \uD574\uBCFC\uAC8C\uC694'}
+            returnToGameLabel={'\uC2E4\uC81C \uAC8C\uC784 \uD558\uAE30'}
+            title={'\uC5F0\uC2B5 \uC644\uB8CC'}
+          />
         ) : undefined
       }
       totalTimer={undefined}

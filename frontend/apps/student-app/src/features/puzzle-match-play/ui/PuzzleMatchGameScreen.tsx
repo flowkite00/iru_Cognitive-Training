@@ -71,6 +71,7 @@ function PuzzleMatchGameContent() {
       activeGameId="puzzle-match"
       areaId="problem-solving"
       immersivePlayArea
+      mainBgmPlaybackMode="game-play"
       isAttentionMonitoringActive={
         puzzleMatchState.phase === 'play' &&
         !puzzleMatchState.isPaused &&

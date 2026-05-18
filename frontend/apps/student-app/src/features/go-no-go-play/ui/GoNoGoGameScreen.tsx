@@ -71,6 +71,7 @@ function GoNoGoGameContent() {
       activeGameId="go-no-go"
       areaId="attention"
       guideTextOverride={GO_NO_GO_PLAY_GUIDE_TEXT}
+      mainBgmPlaybackMode="game-play"
       isAttentionMonitoringActive={
         !goNoGoState.isPaused &&
         !startGate.isStartGateActive &&

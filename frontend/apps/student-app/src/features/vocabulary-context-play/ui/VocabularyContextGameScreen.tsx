@@ -34,7 +34,7 @@ function VocabularyContextGameContent() {
     isStageReady: isPlayBackgroundReady,
     pauseGame: vocabularyState.pauseGame,
     resumeGame: vocabularyState.resumeGame,
-    startGame: vocabularyState.startGame,
+    startGame: () => vocabularyState.startGame({ startPaused: true }),
   });
   const startPractice = useCallback(() => {
     router.push(VOCABULARY_CONTEXT_PRACTICE_ROUTE);
@@ -101,6 +101,7 @@ function VocabularyContextGameContent() {
       completionOverlayVariant="soft"
       debugSkipButtonStyle={styles.vocabularyDebugSkipButton}
       immersivePlayArea
+      mainBgmPlaybackMode="game-play"
       isAttentionMonitoringActive={
         !vocabularyState.isPaused &&
         !startGate.isStartGateActive &&

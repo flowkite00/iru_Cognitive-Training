@@ -82,6 +82,7 @@ function NBackGameContent() {
       areaId="memory"
       guideTextOverride={getNBackGuideText(nBackState.currentBackLevel)}
       immersivePlayArea
+      mainBgmPlaybackMode="game-play"
       isAttentionMonitoringActive={
         !nBackState.isPaused &&
         !startGate.isStartGateActive &&

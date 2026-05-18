@@ -110,6 +110,7 @@ function StarPositionMemoryGameContent() {
         activeGameId="star-position"
         areaId="memory"
         immersivePlayArea
+        mainBgmPlaybackMode="game-play"
         isAttentionMonitoringActive={
           !starPositionState.isPaused &&
           !startGate.isStartGateActive &&

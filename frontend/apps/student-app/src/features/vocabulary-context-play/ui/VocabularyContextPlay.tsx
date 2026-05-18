@@ -117,7 +117,7 @@ export function VocabularyContextPlay({
             <Pressable
               accessibilityState={{ disabled: isPreparingAssets }}
               disabled={isPreparingAssets}
-              onPress={startGame}
+              onPress={() => startGame()}
               style={({ pressed }) => [
                 styles.arrowButton,
                 isPreparingAssets && { opacity: 0.6 },

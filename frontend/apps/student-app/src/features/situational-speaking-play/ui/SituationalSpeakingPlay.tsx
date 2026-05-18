@@ -140,7 +140,7 @@ export function SituationalSpeakingPlay({
             accessibilityRole="button"
             accessibilityState={{ disabled: isPreparingAssets }}
             disabled={isPreparingAssets}
-            onPress={startGame}
+            onPress={() => startGame()}
             style={({ pressed }) => [
               styles.arrowButton,
               isPreparingAssets && styles.startButtonDisabled,

@@ -72,6 +72,7 @@ function ShadowMatchGameContent() {
       areaId="attention"
       guideTextOverride={shadowMatchState.currentLevel.guideText}
       immersivePlayArea
+      mainBgmPlaybackMode="game-play"
       isAttentionMonitoringActive={
         !shadowMatchState.isPaused &&
         !startGate.isStartGateActive &&

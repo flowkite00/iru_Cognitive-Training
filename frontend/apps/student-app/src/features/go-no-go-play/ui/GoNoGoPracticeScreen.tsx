@@ -20,7 +20,7 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
-import { ImageMountGate } from '@/src/shared/ui';
+import { ImageMountGate, PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './GoNoGoPracticeScreen.styles';
@@ -107,7 +107,7 @@ export function GoNoGoPracticeScreen() {
   const isInstructionComplete =
     currentGuideAudioSource == null || completedInstructionTrialIndex === trialIndex;
   const remainingCount =
-    phase === 'complete' ? 0 : Math.max(PRACTICE_TRIALS.length - trialIndex, 0);
+    phase === 'complete' ? 0 : Math.max(PRACTICE_TRIALS.length - trialIndex + 1, 0);
   const feedbackActionText =
     trialIndex + 1 >= PRACTICE_TRIALS.length ? KOREAN_TEXT.finishPractice : KOREAN_TEXT.next;
 
@@ -365,45 +365,14 @@ export function GoNoGoPracticeScreen() {
             </View>
           </View>
         ) : phase === 'complete' ? (
-          <View style={styles.modalOverlay}>
-            <Image
-              blurRadius={8}
-              cachePolicy="memory-disk"
-              contentFit="cover"
-              pointerEvents="none"
-              source={skyImage}
-              style={styles.modalBlurBackground}
-              transition={0}
-            />
-            <View pointerEvents="none" style={styles.modalTint} />
-            <View style={[styles.feedbackPanel, styles.correctPanel, styles.completePanel]}>
-              <Text style={[styles.feedbackTitle, styles.correctText]}>
-                {KOREAN_TEXT.completeTitle}
-              </Text>
-              <View style={styles.actionRow}>
-                <Pressable
-                  onPress={restartPractice}
-                  style={({ pressed }) => [
-                    styles.secondaryButton,
-                    styles.completeSecondaryButton,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.secondaryButtonText}>{KOREAN_TEXT.retry}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={returnToGame}
-                  style={({ pressed }) => [
-                    styles.primaryButton,
-                    styles.completePrimaryButton,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.primaryButtonText}>{KOREAN_TEXT.goToGame}</Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
+          <PracticeCompletionOverlay
+            backgroundSource={skyImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel={KOREAN_TEXT.retry}
+            returnToGameLabel={KOREAN_TEXT.goToGame}
+            title={KOREAN_TEXT.completeTitle}
+          />
         ) : undefined
       }
       totalTimer={undefined}

@@ -58,7 +58,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
 
   const currentTrial = session.trials[currentIndex] ?? null;
   const remainingCount =
-    phase === 'done' ? 0 : Math.max(session.trials.length - currentIndex, 0);
+    phase === 'done' ? 0 : Math.max(session.trials.length - currentIndex + 1, 0);
 
   useEffect(() => {
     phaseRef.current = phase;

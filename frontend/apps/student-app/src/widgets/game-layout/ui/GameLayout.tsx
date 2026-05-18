@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, usePathname } from 'expo-router';
 import type { Href } from 'expo-router';
 import { PropsWithChildren, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -41,7 +41,11 @@ import {
   useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
 import type { GameLayoutTimerState } from '@/src/features/session-flow/types';
-import { useMainBgmPlaybackModeRequest } from '@/src/shared/audio';
+import {
+  useMainBgmMute,
+  useMainBgmPlaybackModeRequest,
+  type MainBgmPlaybackMode,
+} from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 import {
   AssetLoadingOverlay,
@@ -80,6 +84,7 @@ type GameLayoutProps = PropsWithChildren<{
   isStageBackgroundReady?: boolean;
   immersivePlayArea?: boolean;
   isPauseBackdropActive?: boolean;
+  mainBgmPlaybackMode?: MainBgmPlaybackMode | null;
   stageOverlay?: ReactNode;
 }>;
 
@@ -136,12 +141,12 @@ export function GameLayout({
   remainingQuestionCount = 0,
   stageBackground,
   isStageBackgroundReady = true,
+  mainBgmPlaybackMode,
   immersivePlayArea = false,
   isPauseBackdropActive = false,
   stageOverlay,
 }: GameLayoutProps) {
-  useMainBgmPlaybackModeRequest('game-play');
-
+  const pathname = usePathname();
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
   const assignedGame = getAssignedTrainingGame(areaId);
@@ -155,8 +160,11 @@ export function GameLayout({
   const isCompletingRef = useRef(false);
   const hasNavigatedAfterCompletionRef = useRef(false);
   const layoutSkin = skin ?? area.skin;
+  const hasStageOverlay = stageOverlay != null;
   const totalDurationMs = normalizeTimerDuration(totalTimer?.durationMs);
-  const totalRemainingMs = useCountdownTimer(totalTimer);
+  const totalRemainingMs = useCountdownTimer(
+    hasStageOverlay ? stopTimerConfig(totalTimer) : totalTimer,
+  );
   const displayedTotalRemainingMs = isAreaComplete ? 0 : (totalRemainingMs ?? totalDurationMs);
   const guideText = guideTextOverride ?? activeGame?.guideText ?? KOREAN_TEXT.selectGuideBody;
   const shouldShowCompletionOverlay = isAreaComplete || (!!activeGame && !children);
@@ -188,6 +196,19 @@ export function GameLayout({
   const shouldShowFloatingPauseButton =
     showPauseButton && onPausePress != null && pauseButtonPlacement === 'floating';
   const displayedRemainingQuestionCount = Math.max(remainingQuestionCount - 1, 0);
+  const isPracticeRoute = pathname.includes('-practice');
+  const shouldMuteMainBgm =
+    isPracticeRoute ||
+    onPracticeExit != null ||
+    hasStageOverlay;
+  const resolvedMainBgmPlaybackMode =
+    mainBgmPlaybackMode ?? (shouldMuteMainBgm ? 'game-play' : null);
+
+  useMainBgmPlaybackModeRequest(resolvedMainBgmPlaybackMode);
+  useMainBgmMute(
+    `game-layout:${pathname}`,
+    resolvedMainBgmPlaybackMode === 'game-play',
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -347,7 +368,7 @@ export function GameLayout({
             styles.header,
             softenChrome && styles.softHeader,
             shouldShowHeaderPauseButton && styles.headerWithPauseButton,
-            !isStageBackgroundReady && styles.hiddenUntilReady,
+            (!isStageBackgroundReady || hasStageOverlay) && styles.hiddenUntilReady,
           ]}
         >
           <View style={[styles.guideBar, softenChrome && styles.softGuideBar]}>
@@ -451,7 +472,7 @@ export function GameLayout({
             styles.playArea,
             softenChrome && styles.softPlayArea,
             immersivePlayArea && styles.immersivePlayArea,
-            !isStageBackgroundReady && styles.hiddenUntilReady,
+            (!isStageBackgroundReady || hasStageOverlay) && styles.hiddenUntilReady,
           ]}
         >
           {onPracticeExit ? (
@@ -461,6 +482,15 @@ export function GameLayout({
               onPress={onPracticeExit}
               style={({ pressed }) => [styles.practiceExitButton, pressed && styles.buttonPressed]}
             >
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="fill"
+                pointerEvents="none"
+                priority="high"
+                source={remainingBannerImage}
+                style={styles.practiceExitButtonBackground}
+                transition={0}
+              />
               <Text style={styles.practiceExitButtonText}>{practiceExitLabel}</Text>
             </Pressable>
           ) : null}
@@ -827,10 +857,10 @@ const styles = StyleSheet.create({
   },
   practiceExitButton: {
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
     borderRadius: 10,
-    borderWidth: 2,
+    borderWidth: 0,
     justifyContent: 'center',
     left: '2.5%',
     minHeight: 44,
@@ -841,8 +871,11 @@ const styles = StyleSheet.create({
     top: '5%',
     zIndex: 60,
   },
+  practiceExitButtonBackground: {
+    ...StyleSheet.absoluteFillObject,
+  },
   practiceExitButtonText: {
-    color: '#242424',
+    color: '#5b3216',
     fontSize: 16,
     fontWeight: '900',
     letterSpacing: 0,
@@ -1213,6 +1246,17 @@ function useCountdownTimer(timer?: GameLayoutTimerConfig) {
 
 function normalizeTimerDuration(value: number | null | undefined) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function stopTimerConfig(timer?: GameLayoutTimerConfig): GameLayoutTimerConfig | undefined {
+  if (!timer) {
+    return undefined;
+  }
+
+  return {
+    ...timer,
+    isRunning: false,
+  };
 }
 
 function formatTimerSeconds(milliseconds: number) {

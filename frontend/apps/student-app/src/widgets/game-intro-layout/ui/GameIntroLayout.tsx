@@ -7,8 +7,6 @@ import { BackHandler, StyleSheet, View, type ImageSourcePropType } from 'react-n
 import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
 import introShrubLeftImage from '@/assets/images/intro/intro-shrub-left.png';
 import introShrubRightImage from '@/assets/images/intro/intro-shrub-right.png';
-import loadActiveImage from '@/assets/images/loading/load_1.png';
-import loadInactiveImage from '@/assets/images/loading/load_2.png';
 import {
   getTrainingGame,
   type TrainingAreaId,
@@ -19,6 +17,7 @@ import {
   getTrainingFlowState,
   isTrainingAreaPlayable,
 } from '@/src/features/session-flow/model/store';
+import { useMainBgmPlaybackModeRequest } from '@/src/shared/audio';
 import {
   AssetLoadingOverlay,
   GAME_STAGE_HEIGHT,
@@ -59,6 +58,8 @@ export function GameIntroLayout({
     return () => clearTimeout(timer);
   }, []);
 
+  useMainBgmPlaybackModeRequest('game-intro');
+
   const activeGame = getTrainingGame(areaId, activeGameId);
   const assignedGame = getAssignedTrainingGame(areaId);
   const flowState = getTrainingFlowState();
@@ -78,6 +79,7 @@ export function GameIntroLayout({
     requiredImageIds.every((imageId) => loadedImages.imageIds.has(imageId));
 
   const isLoading = !areImagesReady || !minTimePassed;
+  const hasStageOverlay = stageOverlay != null;
 
   useFocusEffect(
     useCallback(() => {
@@ -183,7 +185,7 @@ export function GameIntroLayout({
               />
             </>
           )}
-          <View style={[styles.content, isLoading && styles.hiddenElement]}>
+          <View style={[styles.content, (isLoading || hasStageOverlay) && styles.hiddenElement]}>
             {children}
           </View>
           {isLoading ? <AssetLoadingOverlay /> : null}
@@ -279,25 +281,5 @@ const styles = StyleSheet.create({
   stageOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 110,
-  },
-});
-
-const loadingStyles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-    flex: 1,
-    flexDirection: 'row',
-    gap: 32,
-    justifyContent: 'center',
-  },
-  elephant: {
-    height: 160,
-    opacity: 0.4,
-    width: 160,
-  },
-  elephantActive: {
-    height: 200,
-    opacity: 1,
-    width: 200,
   },
 });

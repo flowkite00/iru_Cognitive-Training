@@ -1,10 +1,4 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
@@ -38,6 +32,7 @@ type PracticeFeedback = {
 };
 
 const STAR_POSITION_GAME_ROUTE = '/games/memory/star-position' as Href;
+const INSTRUCTION_AUDIO_FALLBACK_MS = 6000;
 
 const PRACTICE_SLOT_INDICES = [0, 1, 2] as const;
 const PRACTICE_TARGET_SLOT_INDICES = [0, 2, 1] as const;
@@ -218,15 +213,6 @@ export function StarPositionMemoryPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(currentInstructionAudio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
     let hasCompletedInstruction = false;
     const markInstructionComplete = () => {
       if (hasCompletedInstruction) {
@@ -236,27 +222,21 @@ export function StarPositionMemoryPracticeScreen() {
       hasCompletedInstruction = true;
       completeInstruction(currentInstructionKey);
     };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          markInstructionComplete();
-        }
-      },
-    );
 
+    const { cleanup, player } = playAudioSourceWithCompletion(currentInstructionAudio, {
+      downloadFirst: true,
+      fallbackMs: INSTRUCTION_AUDIO_FALLBACK_MS,
+      onComplete: markInstructionComplete,
+      updateInterval: 200,
+      warnLabel: 'star position practice instruction audio',
+    });
     instructionAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
-      subscription.remove();
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [completeInstruction, currentInstructionAudio, currentInstructionKey]);
 
@@ -482,29 +462,6 @@ export function StarPositionMemoryPracticeScreen() {
             </View>
           ) : null}
 
-          {phase === 'complete' && false ? (
-            <View style={styles.centerContent}>
-              <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
-              <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>
-              <Text style={styles.description}>{KOREAN_TEXT.completeBody}</Text>
-              <View style={styles.actionRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={restartPractice}
-                  style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
-                >
-                  <Text style={styles.secondaryButtonText}>{KOREAN_TEXT.retry}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={returnToGame}
-                  style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
-                >
-                  <Text style={styles.startButtonText}>{KOREAN_TEXT.goToGame}</Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
         </View>
         </View>
       </GameLayout>

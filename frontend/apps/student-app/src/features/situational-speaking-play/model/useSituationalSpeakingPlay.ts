@@ -1,14 +1,11 @@
 import {
-  createAudioPlayer,
-  setAudioModeAsync,
   type AudioSource,
   type AudioPlayer,
-  type AudioStatus,
 } from 'expo-audio';
 import { Image as ExpoImage } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ImageSourcePropType } from 'react-native';
+import { AppState, type ImageSourcePropType } from 'react-native';
 
 import fallbackContextImage from '@/assets/images/situational-speaking/references/animal-cast-reference.png';
 import situationQuestionPromptAudio from '@/assets/sounds/situational-speaking/situation-question-talking.mp3';
@@ -35,6 +32,10 @@ import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
 } from '@/src/features/session-flow/types';
+import {
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 
 import type {
   SituationalChoiceKind,
@@ -45,13 +46,18 @@ import type {
 
 const SELECTED_HOLD_MS = 900;
 const SITUATIONAL_ASSET_PREFETCH_TIMEOUT_MS = 5000;
-const AUDIO_PLAYBACK_START_TIMEOUT_MS = 8000;
+const SITUATIONAL_AUDIO_FALLBACK_MS = 12000;
+const SITUATIONAL_PROMPT_AUDIO_FALLBACK_MS = 8000;
 
 type SituationalAudioSource = NonNullable<AudioSource>;
 
 type SituationalSpeakingSession = {
   problems: SituationalSpeakingProblem[];
   totalTimeLimitMs: number;
+};
+
+type StartSituationalSpeakingGameOptions = {
+  startPaused?: boolean;
 };
 
 export type UseSituationalSpeakingPlayResult = {
@@ -65,12 +71,12 @@ export type UseSituationalSpeakingPlayResult = {
   phase: 'intro' | 'playing' | 'done';
   isPreparingAssets: boolean;
   remainingCount: number;
-  resetSession: () => void;
+  resetSession: (options?: StartSituationalSpeakingGameOptions) => void | Promise<void>;
   resumeGame: () => void;
   selectedChoice: SituationalSpeakingChoice | null;
   selectedChoiceId: string | null;
   sessionEnded: boolean;
-  startGame: () => void;
+  startGame: (options?: StartSituationalSpeakingGameOptions) => void | Promise<void>;
 };
 
 export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
@@ -89,7 +95,6 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   const roundTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sessionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectedHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const audioPlaybackStartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const roundStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
   const roundRemainingMsRef = useRef(0);
@@ -98,7 +103,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   const totalRemainingMsRef = useRef(session.totalTimeLimitMs);
   const totalTimerStartedAtRef = useRef<number | null>(null);
   const audioPlayerRef = useRef<AudioPlayer | null>(null);
-  const audioStatusSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
+  const audioCleanupRef = useRef<(() => void) | null>(null);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const completeRoundRef = useRef<(choice?: SituationalSpeakingChoice) => void>(() => undefined);
   const finishSessionDueToTimeRef = useRef<() => void>(() => undefined);
@@ -127,6 +132,14 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   useEffect(() => {
     isPausedRef.current = isPaused;
   }, [isPaused]);
+
+  useEffect(() => {
+    if (!hasStarted || sessionEnded) {
+      return;
+    }
+
+    logSituationalCurrentBackendAudio(currentProblem, roundIndex);
+  }, [currentProblem, hasStarted, roundIndex, sessionEnded]);
 
   const preloadProblemAssets = useCallback(() => {
     if (preloadPromiseRef.current) {
@@ -226,32 +239,12 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     }, totalRemainingMsRef.current);
   }, [clearSessionTimer]);
 
-  const clearAudioPlaybackStartTimeout = useCallback(() => {
-    if (audioPlaybackStartTimeoutRef.current) {
-      clearTimeout(audioPlaybackStartTimeoutRef.current);
-      audioPlaybackStartTimeoutRef.current = null;
-    }
-  }, []);
-
-  const clearAudioStatusSubscription = useCallback(() => {
-    if (audioStatusSubscriptionRef.current) {
-      audioStatusSubscriptionRef.current.remove();
-      audioStatusSubscriptionRef.current = null;
-    }
-  }, []);
-
   const stopProblemAudio = useCallback(() => {
-    clearAudioPlaybackStartTimeout();
-    clearAudioStatusSubscription();
-
-    if (!audioPlayerRef.current) {
-      return;
-    }
-
-    audioPlayerRef.current.pause();
-    audioPlayerRef.current.remove();
+    audioCleanupRef.current?.();
+    audioCleanupRef.current = null;
+    stopAndRemoveAudioPlayer(audioPlayerRef.current);
     audioPlayerRef.current = null;
-  }, [clearAudioPlaybackStartTimeout, clearAudioStatusSubscription]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -287,103 +280,35 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
   const playSituationalAudio = useCallback(
     ({
       onComplete,
-      problem,
       source,
       sourceLabel,
     }: {
       onComplete: () => void;
-      problem: SituationalSpeakingProblem;
       source: SituationalAudioSource;
       sourceLabel: string;
     }) => {
       stopProblemAudio();
 
-      void setAudioModeAsync({
-        playsInSilentMode: true,
-        shouldPlayInBackground: false,
+      const { cleanup, player } = playAudioSourceWithCompletion(source, {
+        downloadFirst: typeof source === 'string',
+        fallbackMs:
+          sourceLabel === 'local question prompt audio'
+            ? SITUATIONAL_PROMPT_AUDIO_FALLBACK_MS
+            : SITUATIONAL_AUDIO_FALLBACK_MS,
+        onComplete,
+        updateInterval: 100,
+        warnLabel: `situational speaking ${sourceLabel}`,
       });
-
-      try {
-        const player = createAudioPlayer(source, {
-          keepAudioSessionActive: true,
-          updateInterval: 100,
-        });
-        let hasCompletedAudio = false;
-        let hasObservedPlayback = false;
-
-        const completeAudio = () => {
-          if (hasCompletedAudio) {
-            return;
-          }
-
-          hasCompletedAudio = true;
-          clearAudioPlaybackStartTimeout();
-          clearAudioStatusSubscription();
-
-          if (audioPlayerRef.current === player) {
-            player.remove();
-            audioPlayerRef.current = null;
-          }
-
-          onComplete();
-        };
-
-        audioStatusSubscriptionRef.current = player.addListener(
-          'playbackStatusUpdate',
-          (status: AudioStatus) => {
-            hasObservedPlayback =
-              hasObservedPlayback || status.playing || status.currentTime > 0 || status.duration > 0;
-
-            if (hasObservedPlayback) {
-              clearAudioPlaybackStartTimeout();
-            }
-
-            if (
-              status.didJustFinish ||
-              (status.duration > 0 && status.currentTime >= status.duration)
-            ) {
-              completeAudio();
-            }
-          },
-        );
-
-        audioPlaybackStartTimeoutRef.current = setTimeout(() => {
-          if (hasObservedPlayback) {
-            return;
-          }
-
-          console.warn('[student-app] situational speaking audio did not start in time', {
-            questionId: problem.id,
-            source: readAudioSourceForLog(source),
-            sourceLabel,
-          });
-          completeAudio();
-        }, AUDIO_PLAYBACK_START_TIMEOUT_MS);
-
-        audioPlayerRef.current = player;
-        player.play();
-      } catch (error) {
-        console.warn('[student-app] failed to play situational speaking audio', {
-          error,
-          questionId: problem.id,
-          source: readAudioSourceForLog(source),
-          sourceLabel,
-        });
-        onComplete();
-      }
+      audioCleanupRef.current = cleanup;
+      audioPlayerRef.current = player;
     },
-    [
-      clearAudioPlaybackStartTimeout,
-      clearAudioStatusSubscription,
-      stopProblemAudio,
-    ],
+    [stopProblemAudio],
   );
 
   const playQuestionPromptAudio = useCallback(
     (problem: SituationalSpeakingProblem) => {
       playSituationalAudio({
         onComplete: () => startQuestionTimer(problem),
-        problem,
         source: situationQuestionPromptAudio,
         sourceLabel: 'local question prompt audio',
       });
@@ -402,7 +327,6 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
 
       playSituationalAudio({
         onComplete: () => playQuestionPromptAudio(problem),
-        problem,
         source: problem.audioUrl,
         sourceLabel: 'backend situation audio',
       });
@@ -485,7 +409,7 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     completeRoundRef.current = completeRound;
   }, [completeRound]);
 
-  const startGameAfterPreload = useCallback(async () => {
+  const startGameAfterPreload = useCallback(async (options: StartSituationalSpeakingGameOptions = {}) => {
     clearTimers();
     clearSessionTimer();
     setIsPreparingAssets(true);
@@ -501,15 +425,18 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     setRoundIndex(0);
     setSelectedChoiceId(null);
     setSessionEnded(false);
-    isPausedRef.current = false;
-    setIsPaused(false);
+    const shouldStartPaused = options.startPaused === true;
+    isPausedRef.current = shouldStartPaused;
+    setIsPaused(shouldStartPaused);
     setHasStarted(true);
     updateQuestionReady(false);
     roundSettledRef.current = false;
     const startedAt = Date.now();
     gameStartedAtRef.current = startedAt;
     roundStartedAtRef.current = null;
-    playProblemAudio(sessionProblems[0]);
+    if (!shouldStartPaused) {
+      playProblemAudio(sessionProblems[0]);
+    }
     setIsPreparingAssets(false);
   }, [
     clearSessionTimer,
@@ -521,12 +448,12 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     updateQuestionReady,
   ]);
 
-  const startGame = useCallback(() => {
+  const startGame = useCallback((options: StartSituationalSpeakingGameOptions = {}) => {
     if (isPreparingAssets) {
-      return;
+      return Promise.resolve();
     }
 
-    void startGameAfterPreload();
+    return startGameAfterPreload(options);
   }, [isPreparingAssets, startGameAfterPreload]);
 
   const finishSessionDueToTime = useCallback(() => {
@@ -589,14 +516,18 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
       isPaused ||
       phase !== 'playing' ||
       sessionEnded ||
-      !isQuestionReady ||
       selectedChoiceId !== null
     ) {
       return;
     }
 
-    pauseRoundTimer();
-    pauseTotalTimer();
+    if (isQuestionReady) {
+      pauseRoundTimer();
+      pauseTotalTimer();
+    } else {
+      stopProblemAudio();
+      updateQuestionReady(false);
+    }
     pauseStartedAtRef.current = Date.now();
     isPausedRef.current = true;
     setIsPaused(true);
@@ -608,6 +539,8 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     phase,
     selectedChoiceId,
     sessionEnded,
+    stopProblemAudio,
+    updateQuestionReady,
   ]);
 
   const resumeGame = useCallback(() => {
@@ -628,12 +561,34 @@ export function useSituationalSpeakingPlay(): UseSituationalSpeakingPlayResult {
     }
     pauseStartedAtRef.current = null;
     setIsPaused(false);
+    if (!isQuestionReadyRef.current) {
+      playProblemAudio(currentProblem);
+      return;
+    }
     startTotalTimer();
     roundTimeoutRef.current = setTimeout(() => {
       completeRoundRef.current();
     }, Math.max(roundRemainingMsRef.current, 0));
     roundTimerStartedAtRef.current = Date.now();
-  }, [phase, sessionEnded, startTotalTimer]);
+  }, [currentProblem, phase, playProblemAudio, sessionEnded, startTotalTimer]);
+
+  useEffect(() => {
+    const pauseForAppBackground = () => {
+      pauseGame();
+    };
+
+    const stateSubscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState !== 'active') {
+        pauseForAppBackground();
+      }
+    });
+    const blurSubscription = AppState.addEventListener('blur', pauseForAppBackground);
+
+    return () => {
+      stateSubscription.remove();
+      blurSubscription.remove();
+    };
+  }, [pauseGame]);
 
   return {
     choices,
@@ -696,6 +651,8 @@ function readBackendSituationalSession(): SituationalSpeakingSession {
     throw new Error('SOCIAL_SKILL: backend questions are empty.');
   }
 
+  logSituationalBackendAudioUrls(problems);
+
   return {
     problems,
     totalTimeLimitMs:
@@ -703,6 +660,42 @@ function readBackendSituationalSession(): SituationalSpeakingSession {
         ? totalSessionSeconds * 1000
         : problems.reduce((sum, problem) => sum + problem.answerTimeMs, 0),
   };
+}
+
+function logSituationalBackendAudioUrls(problems: readonly SituationalSpeakingProblem[]) {
+  if (!__DEV__) {
+    return;
+  }
+
+  // eslint-disable-next-line no-console -- Temporary debug log requested to diagnose device-specific audio issues.
+  console.log(
+    '[student-app][situational-speaking] backend audio urls',
+    problems.map((problem, index) => ({
+      audioUrl: problem.audioUrl,
+      id: problem.id,
+      problemIndex: index,
+      situation: problem.situation,
+      speakerALine: problem.speakerALine,
+    })),
+  );
+}
+
+function logSituationalCurrentBackendAudio(
+  problem: SituationalSpeakingProblem,
+  problemIndex: number,
+) {
+  if (!__DEV__) {
+    return;
+  }
+
+  // eslint-disable-next-line no-console -- Temporary debug log requested to diagnose device-specific audio issues.
+  console.log('[student-app][situational-speaking] current backend audio', {
+    audioUrl: problem.audioUrl,
+    id: problem.id,
+    problemIndex,
+    situation: problem.situation,
+    speakerALine: problem.speakerALine,
+  });
 }
 
 function toSituationalProblem(
@@ -852,18 +845,6 @@ function readDifficultyLevel(value: number): SituationalSpeakingLevel {
     [1, 2, 3, 4, 5] as const,
     'SOCIAL_SKILL.difficultyLevel',
   );
-}
-
-function readAudioSourceForLog(source: SituationalAudioSource) {
-  if (typeof source === 'string') {
-    return source;
-  }
-
-  if (typeof source === 'number') {
-    return `local-asset:${source}`;
-  }
-
-  return source.uri ?? `local-asset:${source.assetId ?? 'unknown'}`;
 }
 
 async function preloadSituationalImages(problems: readonly SituationalSpeakingProblem[]) {

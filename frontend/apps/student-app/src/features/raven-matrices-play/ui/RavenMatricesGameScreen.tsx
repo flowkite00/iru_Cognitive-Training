@@ -71,6 +71,7 @@ function RavenMatricesGameContent() {
       activeGameId="raven-matrices"
       areaId="problem-solving"
       immersivePlayArea
+      mainBgmPlaybackMode="game-play"
       isAttentionMonitoringActive={
         ravenMatricesState.phase === 'play' &&
         !ravenMatricesState.isPaused &&

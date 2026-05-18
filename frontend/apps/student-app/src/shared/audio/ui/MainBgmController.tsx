@@ -1,66 +1,39 @@
-import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
-import { usePathname } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { setAudioModeAsync } from 'expo-audio';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
 
-import mainBgmSource from '@/assets/sounds/bgm/paper-moon-garden.mp3';
-
-import { useMainBgmPlaybackMode } from '../model/mainBgmPlaybackMode';
-
-const MAIN_BGM_VOLUME = 0.35;
-const PLAYBACK_START_DELAY_MS = 150;
+import {
+  releaseMainBgmRuntime,
+  setMainBgmAppActive,
+  startMainBgmRuntime,
+} from '../model/mainBgmRuntime';
 
 export function MainBgmController() {
-  const pathname = usePathname();
-  const playbackMode = useMainBgmPlaybackMode();
-  const player = useMemo(() => {
-    const audioPlayer = createAudioPlayer(mainBgmSource, {
-      downloadFirst: true,
-      keepAudioSessionActive: true,
-    });
-
-    audioPlayer.loop = true;
-    audioPlayer.volume = MAIN_BGM_VOLUME;
-
-    return audioPlayer;
-  }, []);
-  const shouldPlayBgm = playbackMode !== 'game-play';
-
-  useEffect(() => {
-    console.warn('[student-app bgm] route changed', {
-      pathname,
-      playbackMode,
-      shouldPlayBgm,
-    });
-  }, [pathname, playbackMode, shouldPlayBgm]);
-
   useEffect(() => {
     void setAudioModeAsync({
       interruptionMode: 'mixWithOthers',
       playsInSilentMode: true,
     });
-  }, []);
+    startMainBgmRuntime();
 
-  useEffect(() => {
-    if (shouldPlayBgm) {
-      const playbackTimer = setTimeout(() => {
-        if (!player.playing) {
-          player.play();
-        }
-      }, PLAYBACK_START_DELAY_MS);
+    const appStateSubscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState === 'active') {
+        void setAudioModeAsync({
+          interruptionMode: 'mixWithOthers',
+          playsInSilentMode: true,
+        });
+        setMainBgmAppActive(true);
+        return;
+      }
 
-      return () => clearTimeout(playbackTimer);
-    }
+      setMainBgmAppActive(false);
+    });
 
-    if (player.playing) {
-      player.pause();
-    }
-  }, [player, shouldPlayBgm]);
-
-  useEffect(() => {
     return () => {
-      player.remove();
+      appStateSubscription.remove();
+      releaseMainBgmRuntime();
     };
-  }, [player]);
+  }, []);
 
   return null;
 }

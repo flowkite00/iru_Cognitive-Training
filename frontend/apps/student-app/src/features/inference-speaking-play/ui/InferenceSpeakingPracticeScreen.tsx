@@ -1,10 +1,4 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
@@ -63,6 +57,7 @@ type PracticeFeedback = {
 };
 
 const INFERENCE_SPEAKING_GAME_ROUTE = '/games/language/inference-speaking' as Href;
+const INSTRUCTION_AUDIO_FALLBACK_MS = 6000;
 
 const P01_FACE_QUESTION_AUDIO: AudioSource = p01FaceQuestionAudio;
 const P02_FEELING_QUESTION_AUDIO: AudioSource = p02FeelingQuestionAudio;
@@ -249,15 +244,6 @@ export function InferenceSpeakingPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(currentQuestion.instructionAudio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
     let hasCompletedInstruction = false;
     const completeInstruction = () => {
       if (hasCompletedInstruction) {
@@ -267,27 +253,21 @@ export function InferenceSpeakingPracticeScreen() {
       hasCompletedInstruction = true;
       setCompletedInstructionQuestionId(currentQuestion.id);
     };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
-      },
-    );
 
+    const { cleanup, player } = playAudioSourceWithCompletion(currentQuestion.instructionAudio, {
+      downloadFirst: true,
+      fallbackMs: INSTRUCTION_AUDIO_FALLBACK_MS,
+      onComplete: completeInstruction,
+      updateInterval: 200,
+      warnLabel: 'inference speaking practice instruction audio',
+    });
     instructionAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
-      subscription.remove();
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [currentQuestion, phase]);
 
@@ -447,29 +427,6 @@ export function InferenceSpeakingPracticeScreen() {
           </View>
         ) : null}
 
-        {phase === 'complete' && false ? (
-          <View style={styles.centerContent}>
-            <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
-            <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>
-            <Text style={styles.description}>
-              {keepKoreanWordsTogether(KOREAN_TEXT.completeBody)}
-            </Text>
-            <View style={styles.actionRow}>
-              <Pressable
-                onPress={restartPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.secondaryButtonText}>{KOREAN_TEXT.retry}</Text>
-              </Pressable>
-              <Pressable
-                onPress={returnToGame}
-                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.primaryButtonText}>{KOREAN_TEXT.goToGame}</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
       </View>
     </GameLayout>
   );

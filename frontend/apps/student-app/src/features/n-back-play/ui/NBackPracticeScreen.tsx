@@ -28,6 +28,7 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
+import { PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './NBackPracticeScreen.styles';
@@ -485,45 +486,14 @@ export function NBackPracticeScreen() {
             </View>
           </View>
         ) : phase === 'complete' ? (
-          <View style={styles.modalOverlay}>
-            <Image
-              blurRadius={8}
-              cachePolicy="memory-disk"
-              contentFit="cover"
-              pointerEvents="none"
-              source={snackBoothBackgroundImage}
-              style={styles.modalBlurBackground}
-              transition={0}
-            />
-            <View pointerEvents="none" style={styles.modalTint} />
-            <View style={[styles.feedbackPanel, styles.correctPanel, styles.completePanel]}>
-              <Text style={[styles.feedbackTitle, styles.correctText]}>
-                {KOREAN_TEXT.completeTitle}
-              </Text>
-              <View style={styles.introButtonRow}>
-                <Pressable
-                  onPress={restartPractice}
-                  style={({ pressed }) => [
-                    styles.practiceButton,
-                    styles.completeSecondaryButton,
-                    pressed && styles.buttonPressed,
-                  ]}
-                >
-                  <Text style={styles.practiceButtonText}>{KOREAN_TEXT.retry}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={returnToGame}
-                  style={({ pressed }) => [
-                    styles.startButton,
-                    styles.completePrimaryButton,
-                    pressed && styles.buttonPressed,
-                  ]}
-                >
-                  <Text style={styles.startButtonText}>{KOREAN_TEXT.goToGame}</Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
+          <PracticeCompletionOverlay
+            backgroundSource={snackBoothBackgroundImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel={KOREAN_TEXT.retry}
+            returnToGameLabel={KOREAN_TEXT.goToGame}
+            title={KOREAN_TEXT.completeTitle}
+          />
         ) : undefined
       }
       totalTimer={undefined}
