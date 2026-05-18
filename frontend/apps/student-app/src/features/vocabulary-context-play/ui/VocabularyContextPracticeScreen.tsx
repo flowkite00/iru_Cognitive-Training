@@ -10,7 +10,6 @@ import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ImageBackground,
   Pressable,
   Text,
   View,
@@ -322,26 +321,140 @@ export function VocabularyContextPracticeScreen() {
     };
   }, [feedback?.audio, phase]);
 
+  useEffect(() => {
+    if (
+      phase !== 'feedback' ||
+      feedback?.isCorrect !== true ||
+      !isFeedbackAudioComplete
+    ) {
+      return undefined;
+    }
+
+    const timeout = setTimeout(() => {
+      completePractice();
+    }, 300);
+
+    return () => clearTimeout(timeout);
+  }, [completePractice, feedback?.isCorrect, isFeedbackAudioComplete, phase]);
+
   return (
     <GameLayout
       activeGameId="vocabulary-context"
       areaId="language"
+      immersivePlayArea
       isAttentionMonitoringActive={false}
+      isStageBackgroundReady
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
       practiceExitLabel="실제 게임으로 갈까요?"
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
       softenChrome
+      stageBackground={
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          priority="high"
+          source={vocabularyContextBackgroundImage}
+          style={styles.backgroundImage}
+          transition={0}
+        />
+      }
+      stageOverlay={
+        phase === 'feedback' && feedback ? (
+          <View style={styles.modalOverlay}>
+            <Image
+              blurRadius={8}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              pointerEvents="none"
+              source={vocabularyContextBackgroundImage}
+              style={styles.modalBlurBackground}
+              transition={0}
+            />
+            <View pointerEvents="none" style={styles.modalTint} />
+            <View
+              style={[
+                styles.feedbackPanel,
+                feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.feedbackTitle,
+                  feedback.isCorrect ? styles.correctText : styles.wrongText,
+                ]}
+              >
+                {feedback.isCorrect ? KOREAN_TEXT.correctTitle : KOREAN_TEXT.wrongTitle}
+              </Text>
+              {feedback.isCorrect ? (
+                <Text style={styles.autoAdvanceText}>{'\uC5F0\uC2B5 \uB05D'}</Text>
+              ) : (
+                <Pressable
+                  disabled={!isFeedbackAudioComplete}
+                  onPress={retryQuestion}
+                  style={({ pressed }) => [
+                    styles.secondaryButton,
+                    !isFeedbackAudioComplete && styles.primaryButtonDisabled,
+                    pressed && isFeedbackAudioComplete && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    {'\uB2E4\uC2DC \uD574\uBCFC\uAC8C\uC694'}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        ) : phase === 'complete' ? (
+          <View style={styles.modalOverlay}>
+            <Image
+              blurRadius={8}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              pointerEvents="none"
+              source={vocabularyContextBackgroundImage}
+              style={styles.modalBlurBackground}
+              transition={0}
+            />
+            <View pointerEvents="none" style={styles.modalTint} />
+            <View style={[styles.feedbackPanel, styles.correctPanel, styles.completePanel]}>
+              <Text style={[styles.feedbackTitle, styles.correctText]}>
+                {'\uC5F0\uC2B5 \uC644\uB8CC'}
+              </Text>
+              <View style={styles.actionRow}>
+                <Pressable
+                  onPress={restartPractice}
+                  style={({ pressed }) => [
+                    styles.secondaryButton,
+                    styles.completeSecondaryButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    {'\uB2E4\uC2DC \uD574\uBCFC\uAC8C\uC694'}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={returnToGame}
+                  style={({ pressed }) => [
+                    styles.primaryButton,
+                    styles.completePrimaryButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.primaryButtonText}>
+                    {'\uC2E4\uC81C \uAC8C\uC784 \uD558\uAE30'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       <ImageMountGate source={vocabularyContextBackgroundImage} style={styles.container}>
-        <ImageBackground
-          imageStyle={styles.backgroundImage}
-          resizeMode="cover"
-          source={vocabularyContextBackgroundImage}
-          style={styles.container}
-        >
         {phase === 'question' ? (
           <View style={styles.questionContent}>
             <View style={styles.promptCard}>
@@ -393,79 +506,6 @@ export function VocabularyContextPracticeScreen() {
             </View>
           </View>
         ) : null}
-
-        {phase === 'feedback' && feedback ? (
-          <View style={styles.centerContent}>
-            <View
-              style={[
-                styles.feedbackPanel,
-                feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.feedbackTitle,
-                  feedback.isCorrect ? styles.correctText : styles.wrongText,
-                ]}
-              >
-                {feedback.isCorrect ? KOREAN_TEXT.correctTitle : KOREAN_TEXT.wrongTitle}
-              </Text>
-              <Text style={styles.feedbackMessage}>
-                {keepKoreanWordsTogether(feedback.message)}
-              </Text>
-              {feedback.isCorrect ? (
-                <Pressable
-                  disabled={!isFeedbackAudioComplete}
-                  onPress={completePractice}
-                  style={({ pressed }) => [
-                    styles.primaryButton,
-                    !isFeedbackAudioComplete && styles.primaryButtonDisabled,
-                    pressed && isFeedbackAudioComplete && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.primaryButtonText}>{KOREAN_TEXT.completeTitle}</Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  disabled={!isFeedbackAudioComplete}
-                  onPress={retryQuestion}
-                  style={({ pressed }) => [
-                    styles.primaryButton,
-                    !isFeedbackAudioComplete && styles.primaryButtonDisabled,
-                    pressed && isFeedbackAudioComplete && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.primaryButtonText}>{KOREAN_TEXT.tryAgain}</Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-        ) : null}
-
-        {phase === 'complete' ? (
-          <View style={styles.centerContent}>
-            <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
-            <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>
-            <Text style={styles.description}>
-              {keepKoreanWordsTogether(KOREAN_TEXT.completeBody)}
-            </Text>
-            <View style={styles.actionRow}>
-              <Pressable
-                onPress={restartPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.secondaryButtonText}>{KOREAN_TEXT.retry}</Text>
-              </Pressable>
-              <Pressable
-                onPress={returnToGame}
-                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.primaryButtonText}>{KOREAN_TEXT.goToGame}</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
-        </ImageBackground>
       </ImageMountGate>
     </GameLayout>
   );

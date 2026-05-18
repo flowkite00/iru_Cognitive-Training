@@ -20,6 +20,7 @@ import {
 import './LearningRecordChart.css';
 
 type LearningRecordChartProps = {
+  onRecordSelect?: (record: LearningRecordDatum) => void;
   records: LearningRecordDatum[];
 };
 
@@ -43,7 +44,12 @@ function LearningRecordGameChip({ game }: { game: LearningRecordGame }) {
   );
 }
 
-export function LearningRecordChart({ records }: LearningRecordChartProps) {
+export function LearningRecordChart({
+  onRecordSelect,
+  records,
+}: LearningRecordChartProps) {
+  const isInteractive = Boolean(onRecordSelect);
+
   return (
     <Card aria-label="훈련 내역표" className="model-card learning-record-card">
       <CardHeader className="learning-record-header">
@@ -82,7 +88,26 @@ export function LearningRecordChart({ records }: LearningRecordChartProps) {
             </thead>
             <tbody>
               {records.map((record) => (
-                <tr key={record.id}>
+                <tr
+                  className={isInteractive ? 'is-clickable' : undefined}
+                  key={record.id}
+                  onClick={isInteractive ? () => onRecordSelect?.(record) : undefined}
+                  onKeyDown={
+                    isInteractive
+                      ? (event) => {
+                          if (event.key !== 'Enter' && event.key !== ' ') {
+                            return;
+                          }
+
+                          event.preventDefault();
+                          onRecordSelect?.(record);
+                        }
+                      : undefined
+                  }
+                  role={isInteractive ? 'button' : undefined}
+                  tabIndex={isInteractive ? 0 : undefined}
+                  title={isInteractive ? '일자 데이터 보기' : undefined}
+                >
                   <th scope="row">{formatCompactDate(record.date)}</th>
                   <td>
                     <span className={getRecordTypeClassName(record.type)}>

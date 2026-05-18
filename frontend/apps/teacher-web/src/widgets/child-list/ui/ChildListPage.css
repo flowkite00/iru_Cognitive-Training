@@ -25,9 +25,18 @@
 }
 
 .child-create-button {
-  min-width: 8rem;
-  gap: 0.45rem;
-  font-size: 1rem;
+  min-width: 10.25rem;
+  min-height: 3.625rem;
+  gap: 0.625rem;
+  padding: 0 1.625rem;
+  font-size: 1.2rem;
+  font-weight: 850;
+}
+
+.child-create-button svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: 0 0 auto;
 }
 
 .child-management-card {
@@ -354,11 +363,26 @@
 
 .child-row-dashboard-button {
   min-width: 5.75rem;
+  border-color: #ded7c8;
+  background: #fffdfa;
+  color: var(--text-h);
   font-size: 1rem;
   font-weight: 900;
+  box-shadow: none;
+}
+
+.child-row-dashboard-button:hover:not(:disabled),
+.child-row-dashboard-button:focus-visible:not(:disabled) {
+  border-color: #9fb8a5;
+  background: #edf5ee;
+  color: #243526;
+  box-shadow: 0 6px 16px rgb(49 78 53 / 0.08);
 }
 
 .child-row-dashboard-button:disabled {
+  border-color: var(--border);
+  background: var(--muted-surface);
+  color: var(--muted-weak);
   cursor: not-allowed;
 }
 

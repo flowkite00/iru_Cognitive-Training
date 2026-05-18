@@ -96,16 +96,6 @@ export function AuthPage({
     setCheckedEmail('');
   }, [defaultMode]);
 
-  const skipLogin = () => {
-    onAuthenticated({
-      issuedAt: new Date().toISOString(),
-      user: {
-        id: 'guest-counselor',
-        loginId: 'guest',
-      },
-    });
-  };
-
   const updateField = (field: keyof FormValues, value: string) => {
     setValues((current) => ({
       ...current,
@@ -241,14 +231,6 @@ export function AuthPage({
           <p className="auth-summary__text">
             아이 내역 확인을 위해 상담사 계정으로 접속해주세요.
           </p>
-          <div className="auth-progress" aria-label="진입 흐름">
-            <span className="auth-progress__item is-active">계정</span>
-            <span className="auth-progress__item">아이 선택</span>
-            <span className="auth-progress__item">내역 확인</span>
-          </div>
-          <button className="auth-skip-button" onClick={skipLogin} type="button">
-            로그인 건너뛰고 패널 보기
-          </button>
         </div>
 
         <section className="auth-card" aria-labelledby={`${formId}-title`}>

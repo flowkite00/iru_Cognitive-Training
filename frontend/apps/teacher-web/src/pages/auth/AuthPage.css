@@ -52,66 +52,6 @@
   line-height: 1.7;
 }
 
-.auth-progress {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding-top: 0.75rem;
-}
-
-.auth-progress__item {
-  display: inline-flex;
-  min-height: 2.25rem;
-  align-items: center;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-weight: 800;
-  line-height: 1;
-  padding: 0 0.875rem;
-  white-space: nowrap;
-}
-
-.auth-progress__item.is-active {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
-.auth-skip-button {
-  display: inline-flex;
-  width: fit-content;
-  min-height: 2.875rem;
-  align-items: center;
-  justify-content: center;
-  margin-top: 0.25rem;
-  padding: 0 1.125rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text-h);
-  font: inherit;
-  font-size: 0.9375rem;
-  font-weight: 850;
-  line-height: 1;
-  cursor: pointer;
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms ease;
-}
-
-.auth-skip-button:hover {
-  border-color: var(--primary);
-  background: var(--muted-surface);
-  box-shadow: 0 10px 24px rgb(25 25 25 / 0.08);
-  transform: translateY(-1px);
-}
-
 .auth-card {
   display: grid;
   min-width: 0;
@@ -287,7 +227,6 @@
 }
 
 .auth-submit:focus-visible,
-.auth-skip-button:focus-visible,
 .auth-check-button:focus-visible,
 .auth-switch button:focus-visible {
   outline: 2px solid var(--ring);
@@ -364,19 +303,6 @@
     gap: 1rem;
   }
 
-  .auth-progress {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-
-  .auth-progress__item {
-    justify-content: center;
-  }
-
-  .auth-skip-button {
-    width: 100%;
-  }
-
   .auth-field__control {
     grid-template-columns: 1fr;
   }
@@ -392,13 +318,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .auth-field input,
-  .auth-submit,
-  .auth-skip-button {
+  .auth-submit {
     transition: none;
   }
 
-  .auth-submit:hover:not(:disabled),
-  .auth-skip-button:hover {
+  .auth-submit:hover:not(:disabled) {
     transform: none;
   }
 }

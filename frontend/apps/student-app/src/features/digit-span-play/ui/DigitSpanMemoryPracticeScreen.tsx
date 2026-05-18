@@ -35,7 +35,7 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
-import { ImageMountGate } from '@/src/shared/ui';
+import { ImageMountGate, PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './DigitSpanMemoryShared.styles';
@@ -378,6 +378,18 @@ export function DigitSpanMemoryPracticeScreen() {
       remainingQuestionCount={remainingCount}
       showTimer={false}
       softenChrome
+      stageOverlay={
+        phase === 'complete' ? (
+          <PracticeCompletionOverlay
+            backgroundSource={digitSpanBackgroundImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel={KOREAN_TEXT.retry}
+            returnToGameLabel={KOREAN_TEXT.returnToGame}
+            title={KOREAN_TEXT.completeTitle}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
@@ -540,7 +552,7 @@ export function DigitSpanMemoryPracticeScreen() {
         </ImageMountGate>
       ) : null}
 
-      {phase === 'complete' ? (
+      {phase === 'complete' && false ? (
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>기억력</Text>
           <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>

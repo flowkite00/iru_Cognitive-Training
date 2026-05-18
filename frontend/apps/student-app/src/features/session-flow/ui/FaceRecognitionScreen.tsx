@@ -33,6 +33,8 @@ const DEFAULT_REMAINING_SECONDS = 4;
 const DEFAULT_STATUS_TEXT = '얼굴을 화면에 맞춰주세요.';
 const FACE_GUIDE_AUDIO_REPEAT_MS = 5200;
 const FACE_GUIDE_IMAGE_IDS = ['right-ear', 'left-ear', 'nose'] as const;
+// Temporarily hide the face-recognition skip button. Flip back to true to restore it.
+const SHOW_FACE_SKIP_BUTTON = false;
 
 type FaceGuideState = {
   centerX: number;
@@ -383,18 +385,20 @@ export function FaceRecognitionScreen() {
             <Text style={styles.rotateButtonText}>회전 {displayRotationDegrees}°</Text>
           </Pressable>
 
-          <Pressable
-            accessibilityLabel="Skip face check"
-            accessibilityRole="button"
-            disabled={isEnteringMainPage}
-            onPress={handleConfirm}
-            style={({ pressed }) => [
-              styles.skipButton,
-              pressed && !isEnteringMainPage && styles.skipButtonPressed,
-            ]}
-          >
-            <Text style={styles.skipButtonText}>Skip</Text>
-          </Pressable>
+          {SHOW_FACE_SKIP_BUTTON ? (
+            <Pressable
+              accessibilityLabel="Skip face check"
+              accessibilityRole="button"
+              disabled={isEnteringMainPage}
+              onPress={handleConfirm}
+              style={({ pressed }) => [
+                styles.skipButton,
+                pressed && !isEnteringMainPage && styles.skipButtonPressed,
+              ]}
+            >
+              <Text style={styles.skipButtonText}>Skip</Text>
+            </Pressable>
+          ) : null}
 
           <View style={styles.starLeft}>
             <Text style={styles.starText}>★</Text>

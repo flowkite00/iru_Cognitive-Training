@@ -8,7 +8,7 @@ import {
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   Text,
@@ -34,7 +34,7 @@ import {
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
-import { ImageMountGate } from '@/src/shared/ui';
+import { ImageMountGate, PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './SituationalSpeakingShared.styles';
@@ -462,9 +462,21 @@ export function SituationalSpeakingPracticeScreen() {
           />
         ) : undefined
       }
+      stageOverlay={
+        phase === 'complete' ? (
+          <PracticeCompletionOverlay
+            backgroundSource={situationalSpeakingBackgroundImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel={KOREAN_TEXT.retry}
+            returnToGameLabel={KOREAN_TEXT.returnToGame}
+            title={KOREAN_TEXT.completeTitle}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
-      {phase === 'complete' ? (
+      {phase === 'complete' && false ? (
         <View style={styles.centerContent}>
           <Text style={styles.areaText}>언어</Text>
           <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>

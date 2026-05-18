@@ -20,6 +20,7 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
+import { PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { RavenMatricesPlay } from './RavenMatricesPlay';
@@ -224,6 +225,18 @@ export function RavenMatricesPracticeScreen() {
           />
         ) : undefined
       }
+      stageOverlay={
+        phase === 'complete' ? (
+          <PracticeCompletionOverlay
+            backgroundSource={ravenMatricesBackgroundImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel={KOREAN_TEXT.retry}
+            returnToGameLabel={KOREAN_TEXT.goToGame}
+            title={KOREAN_TEXT.completeTitle}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
@@ -284,7 +297,7 @@ export function RavenMatricesPracticeScreen() {
         </View>
       ) : null}
 
-      {phase === 'complete' ? (
+      {phase === 'complete' && false ? (
         <View style={styles.practiceCenterContent}>
           <Text style={styles.practiceTitle}>{KOREAN_TEXT.completeTitle}</Text>
           <Text style={styles.practiceDescription}>{KOREAN_TEXT.completeBody}</Text>

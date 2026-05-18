@@ -105,6 +105,20 @@
   padding-top: 1.15rem;
 }
 
+.learning-record-table tbody tr.is-clickable {
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.learning-record-table tbody tr.is-clickable:hover,
+.learning-record-table tbody tr.is-clickable:focus-visible {
+  background: var(--muted-surface);
+  box-shadow: inset 3px 0 0 var(--primary);
+  outline: none;
+}
+
 .learning-record-type {
   display: inline-flex;
   min-height: 2.1rem;

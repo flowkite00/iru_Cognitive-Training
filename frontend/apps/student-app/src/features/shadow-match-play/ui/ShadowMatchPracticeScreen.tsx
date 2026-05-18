@@ -39,6 +39,7 @@ import {
   playAudioSourceWithCompletion,
   stopAndRemoveAudioPlayer,
 } from '@/src/shared/audio';
+import { PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './ShadowMatchShared.styles';
@@ -344,6 +345,18 @@ export function ShadowMatchPracticeScreen() {
           />
         ) : undefined
       }
+      stageOverlay={
+        phase === 'complete' ? (
+          <PracticeCompletionOverlay
+            backgroundSource={shadowMatchBackgroundImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel={KOREAN_TEXT.retry}
+            returnToGameLabel={KOREAN_TEXT.returnToGame}
+            title={KOREAN_TEXT.completeTitle}
+          />
+        ) : undefined
+      }
       totalTimer={undefined}
     >
       {phase !== 'complete' ? (
@@ -473,7 +486,7 @@ export function ShadowMatchPracticeScreen() {
         </View>
       ) : null}
 
-      {phase === 'complete' ? (
+      {phase === 'complete' && false ? (
         <View style={styles.practiceCenterContent}>
           <Text style={styles.practiceTitle}>{KOREAN_TEXT.completeTitle}</Text>
           <Text style={styles.practiceDescription}>{practiceLevel.completeBody}</Text>
