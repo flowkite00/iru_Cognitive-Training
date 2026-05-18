@@ -160,7 +160,7 @@ public class SessionAnalysisSnapshotService {
             Optional<AttentionSummaryRecord> attentionSummary,
             AttentionQualityResponse attentionQuality
     ) {
-        return storedReportService.findCompletedReport(session.trainingSessionId())
+        return storedReportService.findCompletedReportOrRefreshFallback(session.trainingSessionId())
                 .orElseGet(() -> pendingReport(gameMetrics, attentionSummary, attentionQuality));
     }
 

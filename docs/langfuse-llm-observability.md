@@ -39,7 +39,7 @@ LANGFUSE_JUDGE_ENABLED=true
 LANGFUSE_JUDGE_CHAT_URL=https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions
 LANGFUSE_JUDGE_API_KEY=...
 LANGFUSE_JUDGE_MODEL=gpt-5.2
-LANGFUSE_JUDGE_MAX_TOKENS=300
+LANGFUSE_JUDGE_MAX_TOKENS=1800
 ```
 
 Use `LANGFUSE_CAPTURE_PAYLOAD=false` for production unless the Langfuse instance is private and the team has agreed to store raw prompts.
@@ -123,6 +123,40 @@ If LLM output is still `fallback`, inspect the trace metadata:
 - `maxTokens`
 - `statusMessage`
 - `contextType`
+
+## Retry Stored Fallback From Browser Console
+
+When a counselor opens the AI analysis page, stored `metric-fallback` reports are retried through the LLM path. To trigger the same flow manually from the teacher web browser console, run:
+
+```js
+const trainingSessionId = 737;
+const saved = JSON.parse(localStorage.getItem('teacher-web-auth-session'));
+const session = saved?.state?.session;
+
+if (!session?.accessToken) {
+  throw new Error('teacher-web-auth-session access token was not found. Log in again first.');
+}
+
+fetch(`/api/v1/counselor/training-sessions/${trainingSessionId}/ai-analysis`, {
+  headers: {
+    Authorization: `${session.tokenType ?? 'Bearer'} ${session.accessToken}`,
+  },
+})
+  .then((res) => res.json())
+  .then((payload) => {
+    console.log('status:', payload?.data?.status);
+    console.log('report source:', payload?.data?.report?.source);
+    console.log(payload);
+  });
+```
+
+Expected result after the retry succeeds:
+
+```text
+report source: live_llm
+```
+
+If it still prints `metric_fallback` or `metric-fallback`, the LLM retry failed and the backend intentionally returned the existing fallback report.
 
 ## Review Follow-ups
 

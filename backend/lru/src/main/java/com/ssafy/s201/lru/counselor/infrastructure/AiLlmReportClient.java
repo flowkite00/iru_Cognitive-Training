@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,8 @@ public class AiLlmReportClient {
     private final Duration timeout;
     private final double temperature;
     private final int maxTokens;
+    private final int gameMetricLimit;
+    private final int factLimit;
     private final LangfuseTraceClient langfuseTraceClient;
     private final LlmJudgeClient llmJudgeClient;
 
@@ -59,7 +62,9 @@ public class AiLlmReportClient {
             @Value("${ai.llm.model:lru-qwen3-4b-lora}") String model,
             @Value("${ai.llm.timeout-seconds:8}") long timeoutSeconds,
             @Value("${ai.llm.temperature:0.2}") double temperature,
-            @Value("${ai.llm.max-tokens:900}") int maxTokens
+            @Value("${ai.llm.max-tokens:900}") int maxTokens,
+            @Value("${ai.llm.report.game-metric-limit:8}") int gameMetricLimit,
+            @Value("${ai.llm.report.fact-limit:8}") int factLimit
     ) {
         this.objectMapper = llmObjectMapper(objectMapper);
         this.langfuseTraceClient = langfuseTraceClient;
@@ -71,6 +76,8 @@ public class AiLlmReportClient {
         this.timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
         this.temperature = temperature;
         this.maxTokens = Math.max(256, maxTokens);
+        this.gameMetricLimit = Math.max(1, gameMetricLimit);
+        this.factLimit = Math.max(1, factLimit);
         this.httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(this.timeout)
@@ -216,11 +223,164 @@ public class AiLlmReportClient {
     ) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("session", session);
-        payload.put("gameMetrics", gameMetrics);
+        payload.put("gameMetricSummary", gameMetricSummary(gameMetrics));
+        payload.put("gameMetrics", compactGameMetrics(gameMetrics));
         payload.put("attentionSummary", attentionSummary.orElse(null));
         payload.put("attentionQuality", attentionQuality);
-        payload.put("facts", fallbackFacts);
+        payload.put("facts", limitedStrings(fallbackFacts, factLimit));
+        payload.put("compressionPolicy", Map.of(
+                "rawGameMetricCount", gameMetrics == null ? 0 : gameMetrics.size(),
+                "includedGameMetricLimit", gameMetricLimit,
+                "includedFactLimit", factLimit,
+                "selection", "weakest, strongest, highest too-fast wrong, slowest average duration, then original order"
+        ));
         return payload;
+    }
+
+    private Map<String, Object> gameMetricSummary(List<GameMetricRecord> gameMetrics) {
+        List<GameMetricRecord> metrics = gameMetrics == null ? List.of() : gameMetrics;
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("gameMetricCount", metrics.size());
+        summary.put("problemCount", metrics.stream()
+                .map(GameMetricRecord::problemCount)
+                .filter(value -> value != null)
+                .mapToInt(Integer::intValue)
+                .sum());
+        summary.put("avgAccuracy", average(metrics.stream().map(GameMetricRecord::accuracy).toList()));
+        summary.put("avgDurationMs", average(metrics.stream().map(GameMetricRecord::avgDurationMs).toList()));
+        summary.put("tooFastWrongCount", metrics.stream()
+                .map(GameMetricRecord::tooFastWrongCount)
+                .filter(value -> value != null)
+                .mapToInt(Integer::intValue)
+                .sum());
+        summary.put("domains", domainSummaries(metrics));
+        return summary;
+    }
+
+    private List<Map<String, Object>> compactGameMetrics(List<GameMetricRecord> gameMetrics) {
+        if (gameMetrics == null || gameMetrics.isEmpty()) {
+            return List.of();
+        }
+        List<GameMetricRecord> selected = representativeMetrics(gameMetrics);
+        return selected.stream()
+                .map(this::gameMetricPayload)
+                .toList();
+    }
+
+    private List<GameMetricRecord> representativeMetrics(List<GameMetricRecord> metrics) {
+        if (metrics.size() <= gameMetricLimit) {
+            return List.copyOf(metrics);
+        }
+
+        List<GameMetricRecord> selected = new ArrayList<>();
+        addCandidate(selected, metrics.stream()
+                .filter(metric -> metric.accuracy() != null)
+                .min(Comparator.comparingDouble(GameMetricRecord::accuracy))
+                .orElse(null));
+        addCandidate(selected, metrics.stream()
+                .filter(metric -> metric.accuracy() != null)
+                .max(Comparator.comparingDouble(GameMetricRecord::accuracy))
+                .orElse(null));
+        addCandidate(selected, metrics.stream()
+                .filter(metric -> metric.tooFastWrongCount() != null)
+                .max(Comparator.comparingInt(GameMetricRecord::tooFastWrongCount))
+                .orElse(null));
+        addCandidate(selected, metrics.stream()
+                .filter(metric -> metric.avgDurationMs() != null)
+                .max(Comparator.comparingDouble(GameMetricRecord::avgDurationMs))
+                .orElse(null));
+
+        for (GameMetricRecord metric : metrics) {
+            if (selected.size() >= gameMetricLimit) {
+                break;
+            }
+            addCandidate(selected, metric);
+        }
+        return List.copyOf(selected);
+    }
+
+    private void addCandidate(List<GameMetricRecord> selected, GameMetricRecord candidate) {
+        if (candidate != null && selected.stream().noneMatch(existing -> sameMetric(existing, candidate))) {
+            selected.add(candidate);
+        }
+    }
+
+    private boolean sameMetric(GameMetricRecord left, GameMetricRecord right) {
+        if (left.sessionGameId() != null && right.sessionGameId() != null) {
+            return left.sessionGameId().equals(right.sessionGameId());
+        }
+        return left.equals(right);
+    }
+
+    private Map<String, Object> gameMetricPayload(GameMetricRecord metric) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("domainCode", metric.domainCode());
+        payload.put("domainName", metric.domainName());
+        payload.put("gameCode", metric.gameCode());
+        payload.put("gameName", metric.gameName());
+        payload.put("problemCount", metric.problemCount());
+        payload.put("accuracy", metric.accuracy());
+        payload.put("avgDurationMs", metric.avgDurationMs());
+        payload.put("answerChangeCount", metric.answerChangeCount());
+        payload.put("tooFastWrongCount", metric.tooFastWrongCount());
+        payload.put("difficultyLevel", metric.difficultyLevel());
+        payload.put("correctCount", metric.correctCount());
+        payload.put("wrongCount", metric.wrongCount());
+        payload.put("avgFocusScore", metric.avgFocusScore());
+        payload.put("focusedRatio", metric.focusedRatio());
+        payload.put("awayRatio", metric.awayRatio());
+        payload.put("drowsyRatio", metric.drowsyRatio());
+        return payload;
+    }
+
+    private List<Map<String, Object>> domainSummaries(List<GameMetricRecord> metrics) {
+        Map<String, List<GameMetricRecord>> byDomain = new LinkedHashMap<>();
+        for (GameMetricRecord metric : metrics) {
+            String key = hasText(metric.domainName()) ? metric.domainName() : safe(metric.domainCode());
+            byDomain.computeIfAbsent(key, ignored -> new ArrayList<>()).add(metric);
+        }
+
+        return byDomain.entrySet().stream()
+                .map(entry -> {
+                    List<GameMetricRecord> domainMetrics = entry.getValue();
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("domainName", entry.getKey());
+                    item.put("gameMetricCount", domainMetrics.size());
+                    item.put("problemCount", domainMetrics.stream()
+                            .map(GameMetricRecord::problemCount)
+                            .filter(value -> value != null)
+                            .mapToInt(Integer::intValue)
+                            .sum());
+                    item.put("avgAccuracy", average(domainMetrics.stream().map(GameMetricRecord::accuracy).toList()));
+                    item.put("avgDurationMs", average(domainMetrics.stream().map(GameMetricRecord::avgDurationMs).toList()));
+                    item.put("tooFastWrongCount", domainMetrics.stream()
+                            .map(GameMetricRecord::tooFastWrongCount)
+                            .filter(value -> value != null)
+                            .mapToInt(Integer::intValue)
+                            .sum());
+                    return item;
+                })
+                .toList();
+    }
+
+    private Double average(List<Double> values) {
+        List<Double> validValues = values.stream()
+                .filter(value -> value != null && Double.isFinite(value))
+                .toList();
+        if (validValues.isEmpty()) {
+            return null;
+        }
+        return validValues.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+    }
+
+    private List<String> limitedStrings(List<String> values, int limit) {
+        if (values == null || values.isEmpty()) {
+            return List.of();
+        }
+        return values.stream()
+                .filter(this::hasText)
+                .limit(limit)
+                .toList();
     }
 
     private LlmRequestPayload buildRequestPayload(

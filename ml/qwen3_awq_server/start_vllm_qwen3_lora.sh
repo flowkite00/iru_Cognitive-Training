@@ -19,7 +19,7 @@ require_command() {
 BASE_MODEL="${LRU_BASE_MODEL:-$REPO_ROOT/ml/models/Qwen3-4B-Instruct-2507}"
 LORA_PATH="${LRU_LORA_PATH:-$REPO_ROOT/ml/fine_tuning/artifacts/qwen3-4b-instruct-2507-qna-report-codex-reviewed-lora-8gb}"
 LORA_MODEL_NAME="${LRU_LORA_MODEL_NAME:-lru-qwen3-4b-lora}"
-MAX_MODEL_LEN="${LRU_MAX_MODEL_LEN:-4096}"
+MAX_MODEL_LEN="${LRU_MAX_MODEL_LEN:-8192}"
 GPU_MEMORY_UTILIZATION="${LRU_GPU_MEMORY_UTILIZATION:-0.90}"
 VLLM_HOST="${LRU_VLLM_HOST:-127.0.0.1}"
 MAX_LORA_RANK="${LRU_MAX_LORA_RANK:-16}"
@@ -76,4 +76,3 @@ if [[ -n "$ATTENTION_BACKEND" ]]; then
 fi
 
 exec vllm "${VLLM_ARGS[@]}"
-

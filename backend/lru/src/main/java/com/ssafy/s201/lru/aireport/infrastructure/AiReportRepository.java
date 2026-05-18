@@ -391,6 +391,48 @@ public class AiReportRepository {
         );
     }
 
+    public int replaceCompletedFallbackReport(
+            long aiReportId,
+            long aiInputSummaryId,
+            String modelProvider,
+            String modelName,
+            String overallSummary,
+            Object overallStrengths,
+            Object overallWeaknesses,
+            String counselorRecommendation,
+            String rawResponseJson
+    ) {
+        return jdbcTemplate.update(
+                """
+                        UPDATE public.training_session_ai_reports
+                        SET ai_input_summary_id = :aiInputSummaryId,
+                            status = 'COMPLETED',
+                            model_provider = :modelProvider,
+                            model_name = :modelName,
+                            overall_summary = :overallSummary,
+                            overall_strengths = CAST(:overallStrengths AS jsonb),
+                            overall_weaknesses = CAST(:overallWeaknesses AS jsonb),
+                            counselor_recommendation = :counselorRecommendation,
+                            raw_response_json = CAST(:rawResponseJson AS jsonb),
+                            error_message = NULL,
+                            updated_at = now()
+                        WHERE ai_report_id = :aiReportId
+                          AND status = 'COMPLETED'
+                          AND COALESCE(raw_response_json ->> 'source', '') <> 'live_llm'
+                        """,
+                new MapSqlParameterSource()
+                        .addValue("aiReportId", aiReportId)
+                        .addValue("aiInputSummaryId", aiInputSummaryId)
+                        .addValue("modelProvider", modelProvider)
+                        .addValue("modelName", modelName)
+                        .addValue("overallSummary", overallSummary)
+                        .addValue("overallStrengths", writeJson(overallStrengths))
+                        .addValue("overallWeaknesses", writeJson(overallWeaknesses))
+                        .addValue("counselorRecommendation", counselorRecommendation)
+                        .addValue("rawResponseJson", rawResponseJson)
+        );
+    }
+
     public Optional<AiReportResponse> findReportWithDomains(long trainingSessionId) {
         return findReport(trainingSessionId, null);
     }

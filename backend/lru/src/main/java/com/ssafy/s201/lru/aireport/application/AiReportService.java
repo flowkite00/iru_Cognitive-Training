@@ -28,6 +28,83 @@ public class AiReportService {
 
     private static final String REPORT_VERSION = "v1";
     private static final String PROMPT_VERSION = "v1";
+    private static final int MAX_DOMAIN_SUMMARY_ROWS = 12;
+    private static final int MAX_GAME_SUMMARY_ROWS = 12;
+    private static final int MAX_TEXT_FIELD_LENGTH = 200;
+    private static final List<String> SESSION_SUMMARY_FIELDS = List.of(
+            "training_session_id",
+            "child_id",
+            "child_name",
+            "child_age",
+            "measured_at",
+            "status",
+            "session_started_at",
+            "session_ended_at",
+            "total_problem_count",
+            "total_correct_count",
+            "total_wrong_count",
+            "accuracy_rate",
+            "avg_duration_ms",
+            "avg_answer_change_count",
+            "avg_focus_score",
+            "avg_engagement_score",
+            "focused_ratio",
+            "wandering_ratio",
+            "drowsy_ratio",
+            "away_ratio",
+            "max_away_duration_ms",
+            "total_away_duration_ms"
+    );
+    private static final List<String> DOMAIN_SUMMARY_FIELDS = List.of(
+            "domain_id",
+            "domain_code",
+            "domain_name",
+            "game_count",
+            "completed_game_count",
+            "problem_count",
+            "correct_count",
+            "wrong_count",
+            "accuracy_rate",
+            "avg_duration_ms",
+            "avg_answer_change_count",
+            "avg_game_score",
+            "avg_focus_score",
+            "avg_engagement_score",
+            "focused_ratio",
+            "wandering_ratio",
+            "drowsy_ratio",
+            "away_ratio",
+            "max_away_duration_ms",
+            "total_away_duration_ms"
+    );
+    private static final List<String> GAME_SUMMARY_FIELDS = List.of(
+            "session_game_id",
+            "domain_code",
+            "domain_name",
+            "game_code",
+            "game_name",
+            "game_order",
+            "difficulty_level_snapshot",
+            "game_status",
+            "game_duration_ms",
+            "problem_count",
+            "correct_count",
+            "wrong_count",
+            "accuracy_rate",
+            "avg_duration_ms",
+            "avg_answer_change_count",
+            "avg_game_score",
+            "avg_focus_score",
+            "avg_engagement_score",
+            "focused_ratio",
+            "wandering_ratio",
+            "drowsy_ratio",
+            "away_ratio",
+            "max_away_duration_ms",
+            "total_away_duration_ms",
+            "game_attention_class",
+            "game_attention_confidence"
+    );
 
     private final AiReportRepository repository;
     private final AiReportLlmClient llmClient;
@@ -151,10 +228,112 @@ public class AiReportService {
             List<Map<String, Object>> gameSummaries
     ) {
         ObjectNode input = objectMapper.createObjectNode();
-        input.set("session_summary", objectMapper.valueToTree(sessionSummary));
-        input.set("domain_summaries", objectMapper.valueToTree(domainSummaries));
-        input.set("game_summaries", objectMapper.valueToTree(gameSummaries));
+        input.set("session_summary", objectMapper.valueToTree(compactRow(sessionSummary, SESSION_SUMMARY_FIELDS)));
+        input.set("domain_summaries", objectMapper.valueToTree(compactRows(
+                domainSummaries,
+                DOMAIN_SUMMARY_FIELDS,
+                MAX_DOMAIN_SUMMARY_ROWS
+        )));
+        input.set("game_summaries", objectMapper.valueToTree(compactRows(
+                representativeGameSummaries(gameSummaries),
+                GAME_SUMMARY_FIELDS,
+                MAX_GAME_SUMMARY_ROWS
+        )));
+        input.set("compression_policy", objectMapper.valueToTree(Map.of(
+                "raw_domain_summary_count", domainSummaries == null ? 0 : domainSummaries.size(),
+                "raw_game_summary_count", gameSummaries == null ? 0 : gameSummaries.size(),
+                "included_domain_summary_limit", MAX_DOMAIN_SUMMARY_ROWS,
+                "included_game_summary_limit", MAX_GAME_SUMMARY_ROWS,
+                "text_field_limit", MAX_TEXT_FIELD_LENGTH,
+                "game_selection", "weakest, strongest, slowest average duration, then original order"
+        )));
         return input;
+    }
+
+    private List<Map<String, Object>> representativeGameSummaries(List<Map<String, Object>> rows) {
+        if (rows == null || rows.size() <= MAX_GAME_SUMMARY_ROWS) {
+            return rows == null ? List.of() : rows;
+        }
+
+        java.util.ArrayList<Map<String, Object>> selected = new java.util.ArrayList<>();
+        addRowCandidate(selected, rows.stream()
+                .filter(row -> numberValue(row.get("accuracy_rate")) != null)
+                .min(java.util.Comparator.comparingDouble(row -> numberValue(row.get("accuracy_rate"))))
+                .orElse(null));
+        addRowCandidate(selected, rows.stream()
+                .filter(row -> numberValue(row.get("accuracy_rate")) != null)
+                .max(java.util.Comparator.comparingDouble(row -> numberValue(row.get("accuracy_rate"))))
+                .orElse(null));
+        addRowCandidate(selected, rows.stream()
+                .filter(row -> numberValue(row.get("avg_duration_ms")) != null)
+                .max(java.util.Comparator.comparingDouble(row -> numberValue(row.get("avg_duration_ms"))))
+                .orElse(null));
+
+        for (Map<String, Object> row : rows) {
+            if (selected.size() >= MAX_GAME_SUMMARY_ROWS) {
+                break;
+            }
+            addRowCandidate(selected, row);
+        }
+        return List.copyOf(selected);
+    }
+
+    private void addRowCandidate(List<Map<String, Object>> selected, Map<String, Object> candidate) {
+        if (candidate == null) {
+            return;
+        }
+        Object candidateId = candidate.get("session_game_id");
+        boolean exists = selected.stream().anyMatch(row -> {
+            Object rowId = row.get("session_game_id");
+            if (candidateId != null && rowId != null) {
+                return candidateId.equals(rowId);
+            }
+            return row.equals(candidate);
+        });
+        if (!exists) {
+            selected.add(candidate);
+        }
+    }
+
+    private List<Map<String, Object>> compactRows(
+            List<Map<String, Object>> rows,
+            List<String> allowedFields,
+            int limit
+    ) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        return rows.stream()
+                .limit(Math.max(1, limit))
+                .map(row -> compactRow(row, allowedFields))
+                .toList();
+    }
+
+    private Map<String, Object> compactRow(Map<String, Object> row, List<String> allowedFields) {
+        Map<String, Object> compact = new java.util.LinkedHashMap<>();
+        if (row == null) {
+            return compact;
+        }
+        for (String field : allowedFields) {
+            if (row.containsKey(field)) {
+                compact.put(field, compactValue(row.get(field)));
+            }
+        }
+        return compact;
+    }
+
+    private Object compactValue(Object value) {
+        if (value instanceof String text) {
+            String normalized = text.replaceAll("\\s+", " ").trim();
+            return normalized.length() <= MAX_TEXT_FIELD_LENGTH
+                    ? normalized
+                    : normalized.substring(0, MAX_TEXT_FIELD_LENGTH) + "...";
+        }
+        return value;
+    }
+
+    private Double numberValue(Object value) {
+        return value instanceof Number number ? number.doubleValue() : null;
     }
 
     private Long resolveDomainId(String domainCode, List<Map<String, Object>> domainSummaries) {
