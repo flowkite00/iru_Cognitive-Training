@@ -160,18 +160,18 @@ public class StoredAiSessionReportService {
                 windowQuality
         );
 
-        Optional<AiSessionReportResponse> liveReport = reportService.createLiveReport(
-                session,
-                gameMetrics,
-                attentionSummary,
-                attentionQuality
-        );
-        if (liveReport.isEmpty()) {
-            return Optional.empty();
-        }
-
-        AiSessionReportResponse report = liveReport.get();
         try {
+            Optional<AiSessionReportResponse> liveReport = reportService.createLiveReport(
+                    session,
+                    gameMetrics,
+                    attentionSummary,
+                    attentionQuality
+            );
+            if (liveReport.isEmpty()) {
+                return Optional.empty();
+            }
+
+            AiSessionReportResponse report = liveReport.get();
             JsonNode inputJson = buildInputJson(session, gameMetrics, attentionSummary, attentionQuality);
             String inputJsonText = writeJson(inputJson);
             long inputSummaryId = reportRepository.insertAiInputSummary(

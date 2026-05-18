@@ -16,7 +16,7 @@ backend:test:
   script:
     - cd "$BACKEND_DIR"
     - chmod +x mvnw
-    - ./mvnw -q -DskipTests compile
+    - ./mvnw -q test
   rules:
     - if: '$CI_COMMIT_BRANCH'
 
@@ -39,71 +39,33 @@ backend:deploy:
     - sudo cp "$JAR_PATH" "$DEPLOY_DIR/app.jar"
     - sudo chown -R ubuntu:ubuntu "$DEPLOY_DIR/docker-compose.prod.yml" "$DEPLOY_DIR/Dockerfile.prod" "$DEPLOY_DIR/nginx" "$DEPLOY_DIR/web" "$DEPLOY_DIR/app.jar"
     - |
-      ENV_TMP="$(mktemp)"
-      if [ -f "$DEPLOY_DIR/.env" ]; then
-        sudo cp "$DEPLOY_DIR/.env" "$ENV_TMP"
-        sudo chown "$(id -u):$(id -g)" "$ENV_TMP"
-      else
-        : > "$ENV_TMP"
-      fi
-
-      upsert_env() {
-        key="$1"
-        value="$2"
-        awk -v key="$key" -v value="$value" '
+      if [ -n "${AI_LLM_BASE_URL:-}" ]; then
+        ENV_TMP="$(mktemp)"
+        if [ -f "$DEPLOY_DIR/.env" ]; then
+          sudo cp "$DEPLOY_DIR/.env" "$ENV_TMP"
+          sudo chown "$(id -u):$(id -g)" "$ENV_TMP"
+        else
+          : > "$ENV_TMP"
+        fi
+        awk -v value="$AI_LLM_BASE_URL" '
           BEGIN { found = 0 }
-          $0 ~ "^" key "=" {
-            print key "=" value
+          /^AI_LLM_BASE_URL=/ {
+            print "AI_LLM_BASE_URL=" value
             found = 1
             next
           }
           { print }
           END {
             if (!found) {
-              print key "=" value
+              print "AI_LLM_BASE_URL=" value
             }
           }
         ' "$ENV_TMP" > "$ENV_TMP.next"
         mv "$ENV_TMP.next" "$ENV_TMP"
-      }
-
-      if [ -n "${AI_LLM_BASE_URL:-}" ]; then
-        upsert_env "AI_LLM_BASE_URL" "$AI_LLM_BASE_URL"
+        sudo cp "$ENV_TMP" "$DEPLOY_DIR/.env"
+        sudo chown ubuntu:ubuntu "$DEPLOY_DIR/.env"
+        rm -f "$ENV_TMP"
       fi
-
-      upsert_env_if_set() {
-        key="$1"
-        value="$2"
-        if [ -n "$value" ]; then
-          upsert_env "$key" "$value"
-        fi
-      }
-
-      append_env_default_if_missing() {
-        key="$1"
-        value="$2"
-        if ! grep -q "^${key}=" "$ENV_TMP"; then
-          printf '%s=%s\n' "$key" "$value" >> "$ENV_TMP"
-        fi
-      }
-
-      upsert_env_if_set "AI_LLM_MAX_TOKENS" "${AI_LLM_MAX_TOKENS:-}"
-      upsert_env_if_set "AI_LLM_REPORT_GAME_METRIC_LIMIT" "${AI_LLM_REPORT_GAME_METRIC_LIMIT:-}"
-      upsert_env_if_set "AI_LLM_REPORT_FACT_LIMIT" "${AI_LLM_REPORT_FACT_LIMIT:-}"
-      upsert_env_if_set "AI_LLM_ASSISTANT_MAX_TOKENS" "${AI_LLM_ASSISTANT_MAX_TOKENS:-}"
-      upsert_env_if_set "AI_LLM_CONTEXT_GAME_METRIC_LIMIT" "${AI_LLM_CONTEXT_GAME_METRIC_LIMIT:-}"
-      upsert_env_if_set "LANGFUSE_JUDGE_MAX_TOKENS" "${LANGFUSE_JUDGE_MAX_TOKENS:-}"
-
-      append_env_default_if_missing "AI_LLM_MAX_TOKENS" "1800"
-      append_env_default_if_missing "AI_LLM_REPORT_GAME_METRIC_LIMIT" "8"
-      append_env_default_if_missing "AI_LLM_REPORT_FACT_LIMIT" "8"
-      append_env_default_if_missing "AI_LLM_ASSISTANT_MAX_TOKENS" "1800"
-      append_env_default_if_missing "AI_LLM_CONTEXT_GAME_METRIC_LIMIT" "8"
-      append_env_default_if_missing "LANGFUSE_JUDGE_MAX_TOKENS" "1800"
-
-      sudo cp "$ENV_TMP" "$DEPLOY_DIR/.env"
-      sudo chown ubuntu:ubuntu "$DEPLOY_DIR/.env"
-      rm -f "$ENV_TMP"
     - cd "$DEPLOY_DIR"
     - docker compose --env-file .env -f docker-compose.prod.yml build app
     - docker rm -f lru-app || true
