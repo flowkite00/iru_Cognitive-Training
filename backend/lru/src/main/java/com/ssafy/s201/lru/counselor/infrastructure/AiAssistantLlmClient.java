@@ -6,7 +6,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationIds;
 import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationScore;
 import com.ssafy.s201.lru.counselor.infrastructure.LangfuseTraceClient.GenerationTrace;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -18,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -105,6 +109,201 @@ public class AiAssistantLlmClient {
             log.warn("AI assistant request failed.", exception);
             return Optional.empty();
         }
+    }
+
+    public Optional<AssistantLlmAnswer> answerStream(
+            String question,
+            Map<String, Object> context,
+            Consumer<String> deltaConsumer
+    ) {
+        if (!enabled || !hasText(baseUrl)) {
+            return Optional.empty();
+        }
+
+        try {
+            LlmRequestResult result = requestAnswerStream(question, context, maxTokens, deltaConsumer);
+
+            if (result.answer().isPresent()) {
+                return result.answer();
+            }
+
+            if (result.retryableContextLengthError() && maxTokens > CONTEXT_RETRY_MAX_TOKENS) {
+                return requestAnswerStream(question, context, CONTEXT_RETRY_MAX_TOKENS, deltaConsumer).answer();
+            }
+
+            return Optional.empty();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            log.warn("AI assistant streaming request interrupted.", exception);
+            return Optional.empty();
+        } catch (IllegalArgumentException | IOException exception) {
+            log.warn("AI assistant streaming request failed.", exception);
+            return Optional.empty();
+        }
+    }
+
+    private LlmRequestResult requestAnswerStream(
+            String question,
+            Map<String, Object> context,
+            int tokenBudget,
+            Consumer<String> deltaConsumer
+    ) throws IOException, InterruptedException {
+        Instant startedAt = Instant.now();
+        String systemPrompt = systemPrompt(contextType(context));
+        String userPrompt = userPrompt(question, context);
+        int systemPromptBytes = systemPrompt.getBytes(StandardCharsets.UTF_8).length;
+        int userPromptBytes = userPrompt.getBytes(StandardCharsets.UTF_8).length;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", model);
+        body.put("temperature", temperature);
+        body.put("max_tokens", tokenBudget);
+        body.put("response_format", Map.of("type", "json_object"));
+        body.put("stream", true);
+        body.put("messages", List.of(
+                Map.of("role", "system", "content", systemPrompt),
+                Map.of("role", "user", "content", userPrompt)
+        ));
+        String requestBody = objectMapper.writeValueAsString(body);
+        int requestBodyBytes = requestBody.getBytes(StandardCharsets.UTF_8).length;
+        String url = chatCompletionsUrl();
+        log.info(
+                "AI assistant streaming request. url={}, model={}, maxTokens={}, requestBodyBytes={}, systemPromptBytes={}, userPromptBytes={}",
+                url,
+                model,
+                tokenBudget,
+                requestBodyBytes,
+                systemPromptBytes,
+                userPromptBytes
+        );
+
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .version(HttpClient.Version.HTTP_1_1)
+                .timeout(timeout)
+                .header("Accept", "text/event-stream")
+                .header("Content-Type", "application/json; charset=utf-8")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(requestBody.getBytes(StandardCharsets.UTF_8)));
+
+        if (hasText(apiKey)) {
+            requestBuilder.header("Authorization", "Bearer " + apiKey);
+        }
+
+        HttpResponse<InputStream> response = httpClient.send(
+                requestBuilder.build(),
+                HttpResponse.BodyHandlers.ofInputStream()
+        );
+
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            String responseBody = readBody(response.body());
+            boolean retryable = isContextLengthError(responseBody) && tokenBudget > CONTEXT_RETRY_MAX_TOKENS;
+            log.warn(
+                    "AI assistant streaming request failed. status={}, maxTokens={}, retryableContextLengthError={}, body={}",
+                    response.statusCode(),
+                    tokenBudget,
+                    retryable,
+                    truncate(responseBody)
+            );
+            traceLangfuse(
+                    question,
+                    context,
+                    tokenBudget,
+                    1,
+                    1,
+                    requestBodyBytes,
+                    systemPromptBytes,
+                    userPromptBytes,
+                    null,
+                    List.of(),
+                    usage(responseBody),
+                    startedAt,
+                    Instant.now(),
+                    false,
+                    statusKind(response.statusCode(), responseBody),
+                    false
+            );
+            return new LlmRequestResult(Optional.empty(), retryable);
+        }
+
+        StringBuilder streamedContent = new StringBuilder();
+        int emittedAnswerLength = 0;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.startsWith("data:")) {
+                    continue;
+                }
+
+                String data = line.substring(5).trim();
+                if (data.isBlank() || "[DONE]".equals(data)) {
+                    continue;
+                }
+
+                JsonNode root = objectMapper.readTree(data);
+                String delta = extractDeltaContent(root);
+                if (!hasText(delta)) {
+                    continue;
+                }
+
+                streamedContent.append(delta);
+                String answerPrefix = extractAnswerPrefix(streamedContent.toString());
+                if (answerPrefix.length() > emittedAnswerLength) {
+                    deltaConsumer.accept(answerPrefix.substring(emittedAnswerLength));
+                    emittedAnswerLength = answerPrefix.length();
+                }
+            }
+        }
+
+        ParsedAnswerContent parsed = parseAnswerContent(streamedContent.toString());
+        String answer = text(parsed.root(), "answer");
+        if (!hasText(answer)) {
+            traceLangfuse(
+                    question,
+                    context,
+                    tokenBudget,
+                    1,
+                    1,
+                    requestBodyBytes,
+                    systemPromptBytes,
+                    userPromptBytes,
+                    null,
+                    List.of(),
+                    Map.of(),
+                    startedAt,
+                    Instant.now(),
+                    false,
+                    "empty_streamed_answer",
+                    parsed.schemaValid()
+            );
+            return new LlmRequestResult(Optional.empty(), false);
+        }
+
+        if (answer.length() > emittedAnswerLength) {
+            deltaConsumer.accept(answer.substring(emittedAnswerLength));
+        }
+
+        List<String> evidence = strings(parsed.root().path("evidence"));
+        traceLangfuse(
+                question,
+                context,
+                tokenBudget,
+                1,
+                1,
+                requestBodyBytes,
+                systemPromptBytes,
+                userPromptBytes,
+                answer,
+                evidence,
+                Map.of(),
+                startedAt,
+                Instant.now(),
+                true,
+                null,
+                parsed.schemaValid()
+        );
+        return new LlmRequestResult(
+                Optional.of(new AssistantLlmAnswer(answer, evidence)),
+                false
+        );
     }
 
     private LlmRequestResult requestAnswer(
@@ -426,6 +625,72 @@ public class AiAssistantLlmClient {
         return content.asText();
     }
 
+    private String extractDeltaContent(JsonNode root) {
+        JsonNode content = root.path("choices").path(0).path("delta").path("content");
+        return content.isTextual() ? content.asText() : "";
+    }
+
+    private String extractAnswerPrefix(String content) {
+        int keyStart = content.indexOf("\"answer\"");
+        if (keyStart < 0) {
+            return "";
+        }
+
+        int colon = content.indexOf(':', keyStart + "\"answer\"".length());
+        if (colon < 0) {
+            return "";
+        }
+
+        int quoteStart = -1;
+        for (int index = colon + 1; index < content.length(); index++) {
+            if (!Character.isWhitespace(content.charAt(index))) {
+                quoteStart = content.charAt(index) == '"' ? index : -1;
+                break;
+            }
+        }
+        if (quoteStart < 0) {
+            return "";
+        }
+
+        StringBuilder answer = new StringBuilder();
+        for (int index = quoteStart + 1; index < content.length(); index++) {
+            char current = content.charAt(index);
+            if (current == '"') {
+                break;
+            }
+            if (current != '\\') {
+                answer.append(current);
+                continue;
+            }
+            if (index + 1 >= content.length()) {
+                break;
+            }
+            char escaped = content.charAt(++index);
+            switch (escaped) {
+                case '"', '\\', '/' -> answer.append(escaped);
+                case 'b' -> answer.append('\b');
+                case 'f' -> answer.append('\f');
+                case 'n' -> answer.append('\n');
+                case 'r' -> answer.append('\r');
+                case 't' -> answer.append('\t');
+                case 'u' -> {
+                    if (index + 4 >= content.length()) {
+                        return answer.toString();
+                    }
+                    String hex = content.substring(index + 1, index + 5);
+                    try {
+                        answer.append((char) Integer.parseInt(hex, 16));
+                        index += 4;
+                    } catch (NumberFormatException exception) {
+                        return answer.toString();
+                    }
+                }
+                default -> answer.append(escaped);
+            }
+        }
+        return answer.toString();
+    }
+
     private String extractJsonObject(String content) {
         String text = content
                 .replaceFirst("(?is)<think>.*?</think>", "")
@@ -514,6 +779,12 @@ public class AiAssistantLlmClient {
             return payload;
         } catch (JsonProcessingException exception) {
             return Map.of();
+        }
+    }
+
+    private String readBody(InputStream inputStream) throws IOException {
+        try (inputStream) {
+            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 

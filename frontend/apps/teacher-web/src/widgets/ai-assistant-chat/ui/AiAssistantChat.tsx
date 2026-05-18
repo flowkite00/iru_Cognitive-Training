@@ -96,7 +96,7 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
               </article>
             ) : null}
 
-            {assistant.isLoading ? (
+            {assistant.isLoading && !assistant.answer ? (
               <article className="ai-assistant__message ai-assistant__message--assistant">
                 <span className="ai-assistant__message-icon" aria-hidden="true">
                   <Sparkles />
@@ -114,7 +114,12 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
                   <Sparkles />
                 </span>
                 <div className="ai-assistant__bubble">
-                  <p className="ai-assistant__answer-text">{assistant.answer.answer}</p>
+                  <p className="ai-assistant__answer-text">
+                    {assistant.answer.answer}
+                    {assistant.isLoading ? (
+                      <span className="ai-assistant__stream-cursor" aria-hidden="true" />
+                    ) : null}
+                  </p>
 
                   {assistant.answer.evidence.length ? (
                     <ul className="ai-assistant__evidence" aria-label="답변 근거">
@@ -161,7 +166,7 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
                 className="ai-assistant__textarea"
                 onChange={(event) => assistant.setQuestion(event.target.value)}
                 placeholder={`${childName}의 최근 주의 흐름과 다음 훈련 방향`}
-                rows={2}
+                rows={3}
                 value={assistant.question}
               />
             </label>

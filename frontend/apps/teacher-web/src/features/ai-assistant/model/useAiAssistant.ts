@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 
-import { askAiAssistant } from '../api';
+import { askAiAssistantStream } from '../api';
 import type { AssistantQueryResponse } from '../types';
 
 type UseAiAssistantParams = {
@@ -41,12 +41,30 @@ export function useAiAssistant({ childId, childName }: UseAiAssistantParams) {
 
     setIsLoading(true);
     setError('');
+    setAnswer(null);
 
     try {
-      const response = await askAiAssistant({
+      const request = {
         childId,
         childName,
         question: trimmedQuestion,
+      };
+
+      const response = await askAiAssistantStream(request, {
+        onDelta: (_delta, accumulatedAnswer) => {
+          setAnswer({
+            answer: accumulatedAnswer,
+            contextType: null,
+            evidence: [],
+            fromDate: null,
+            sessions: [],
+            source: 'llm',
+            toDate: null,
+          });
+        },
+        onFinal: (finalResponse) => {
+          setAnswer(finalResponse);
+        },
       });
 
       setAnswer(response);
