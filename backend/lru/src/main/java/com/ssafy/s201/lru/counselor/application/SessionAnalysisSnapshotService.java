@@ -160,8 +160,22 @@ public class SessionAnalysisSnapshotService {
             Optional<AttentionSummaryRecord> attentionSummary,
             AttentionQualityResponse attentionQuality
     ) {
-        return storedReportService.findCompletedReportOrRefreshFallback(session.trainingSessionId())
-                .orElseGet(() -> pendingReport(gameMetrics, attentionSummary, attentionQuality));
+        Optional<AiSessionReportResponse> existing =
+                storedReportService.findCompletedReportOrRefreshFallback(session.trainingSessionId());
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+
+        try {
+            return storedReportService.getOrCreateReport(session.trainingSessionId());
+        } catch (RuntimeException exception) {
+            log.warn(
+                    "Failed to create stored v2 AI report while building analysis snapshot. trainingSessionId={}",
+                    session.trainingSessionId(),
+                    exception
+            );
+            return pendingReport(gameMetrics, attentionSummary, attentionQuality);
+        }
     }
 
     private AiSessionReportResponse pendingReport(
