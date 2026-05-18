@@ -23,6 +23,9 @@ import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -1034,6 +1037,128 @@ public class CounselorAssistantService {
                 periodScope == null ? null : periodScope.toDate(),
                 "fallback"
         );
+    }
+
+    @Transactional(readOnly = true)
+    public void queryStream(
+            AssistantQueryRequest request,
+            HttpServletRequest httpServletRequest,
+            OutputStream outputStream
+    ) throws IOException {
+        SseWriter writer = new SseWriter(outputStream);
+        validateRequest(request);
+        AuthenticatedCounselor counselor = currentCounselorProvider.get(httpServletRequest);
+        ChildRecord child = resolveChild(request, counselor.counselorId());
+        Optional<String> mismatchedChildName = mismatchedRequestedChildName(
+                request,
+                child,
+                assistantRepository.findChildrenByCounselor(counselor.counselorId())
+        );
+        if (mismatchedChildName.isPresent()) {
+            writer.finalResponse(childScopeMismatchResponse(child, mismatchedChildName.get()));
+            writer.done();
+            return;
+        }
+        LocalDate requestedDate = resolveRequestedDate(request);
+        AssistantContextType contextType = resolveContextType(request, requestedDate);
+        PeriodScope periodScope = contextType == AssistantContextType.PERIOD_TREND
+                ? resolvePeriodScope(request)
+                : null;
+        List<SessionRecord> sessions = resolveSessions(child.childId(), requestedDate, contextType, periodScope);
+        if (sessions.isEmpty()) {
+            AssistantQueryResponse response = noSessionResponse(child, requestedDate, contextType, periodScope);
+            streamFallbackAnswer(response.answer(), writer);
+            writer.finalResponse(response);
+            writer.done();
+            return;
+        }
+
+        List<SessionContext> contexts = contextType == AssistantContextType.PERIOD_TREND
+                ? buildSessionContextsBatch(sessions)
+                : sessions.stream().map(this::buildSessionContext).toList();
+        List<AssistantEvidenceResponse> evidence = buildEvidence(contexts);
+        Map<String, Object> llmContext = buildLlmContext(
+                child,
+                requestedDate,
+                contextType,
+                periodScope,
+                request.question(),
+                contexts,
+                evidence
+        );
+
+        boolean[] streamedAnyDelta = {false};
+        Optional<AssistantLlmAnswer> llmAnswer = llmClient.answerStream(
+                request.question().trim(),
+                llmContext,
+                delta -> {
+                    if (!hasText(delta)) {
+                        return;
+                    }
+                    streamedAnyDelta[0] = true;
+                    try {
+                        writer.delta(delta);
+                    } catch (IOException exception) {
+                        throw new UncheckedIOException(exception);
+                    }
+                }
+        );
+
+        String answer = llmAnswer
+                .map(AssistantLlmAnswer::answer)
+                .orElseGet(() -> fallbackAnswer(child, requestedDate, contextType, periodScope, contexts));
+        String source = llmAnswer.isPresent() ? "llm" : "fallback";
+        if (!streamedAnyDelta[0]) {
+            streamFallbackAnswer(answer, writer);
+        }
+
+        AssistantQueryResponse response = new AssistantQueryResponse(
+                answer,
+                evidence,
+                contexts.stream().map(context -> toSessionResponse(context.session())).toList(),
+                contextType.name(),
+                periodScope == null ? null : periodScope.fromDate(),
+                periodScope == null ? null : periodScope.toDate(),
+                source
+        );
+        writer.finalResponse(response);
+        writer.done();
+    }
+
+    private void streamFallbackAnswer(String answer, SseWriter writer) throws IOException {
+        if (!hasText(answer)) {
+            return;
+        }
+        for (int index = 0; index < answer.length(); index += 6) {
+            writer.delta(answer.substring(index, Math.min(index + 6, answer.length())));
+        }
+    }
+
+    private class SseWriter {
+        private final OutputStream outputStream;
+
+        SseWriter(OutputStream outputStream) {
+            this.outputStream = outputStream;
+        }
+
+        void delta(String delta) throws IOException {
+            write(Map.of("type", "delta", "delta", delta));
+        }
+
+        void finalResponse(AssistantQueryResponse response) throws IOException {
+            write(Map.of("type", "final", "response", response));
+        }
+
+        void done() throws IOException {
+            outputStream.write("data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8));
+            outputStream.flush();
+        }
+
+        private void write(Map<String, Object> payload) throws IOException {
+            String body = "data: " + objectMapper.writeValueAsString(payload) + "\n\n";
+            outputStream.write(body.getBytes(StandardCharsets.UTF_8));
+            outputStream.flush();
+        }
     }
 
     private AssistantQueryResponse childScopeMismatchResponse(ChildRecord child, String requestedChildName) {

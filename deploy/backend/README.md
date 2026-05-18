@@ -90,23 +90,32 @@ docker compose --env-file .env -f docker-compose.prod.yml build app
 docker compose --env-file .env -f docker-compose.prod.yml up -d app
 ```
 
-The deploy job keeps the server `.env` file. It adds the default LLM token
-budgets when a key is missing, and only overwrites existing values when the
-matching GitLab CI variable is set:
+The deploy job keeps the server `.env` file. It only inserts or overwrites an
+LLM-related value when the matching GitLab CI variable is set. Set these GitLab
+CI/CD variables when the backend should call the GPU LLM server:
 
 ```env
+AI_LLM_ENABLED=true
+AI_LLM_BASE_URL=http://<GPU_SERVER_PRIVATE_IP>:8000/v1
+AI_LLM_API_KEY=<same value as LRU_LLM_API_KEY on the GPU wrapper>
+AI_LLM_MODEL=lru-qwen3-4b-lora
+AI_LLM_TIMEOUT_SECONDS=30
 AI_LLM_MAX_TOKENS=1800
+AI_LLM_ASSISTANT_MAX_TOKENS=1800
 AI_LLM_REPORT_GAME_METRIC_LIMIT=8
 AI_LLM_REPORT_FACT_LIMIT=8
-AI_LLM_ASSISTANT_MAX_TOKENS=1800
 AI_LLM_CONTEXT_GAME_METRIC_LIMIT=8
+AI_REPORT_REFRESH_FALLBACK_ON_READ=true
 LANGFUSE_JUDGE_MAX_TOKENS=1800
 ```
+
+If a GitLab variable is not set, the existing value in `/home/ubuntu/lru/.env`
+is preserved. The deploy job does not create production secrets by itself.
 
 After deployment, verify the running container:
 
 ```bash
-docker exec lru-app printenv | grep -E 'AI_LLM_MAX_TOKENS|AI_LLM_REPORT_GAME_METRIC_LIMIT|AI_LLM_REPORT_FACT_LIMIT|AI_LLM_ASSISTANT_MAX_TOKENS|AI_LLM_CONTEXT_GAME_METRIC_LIMIT|LANGFUSE_JUDGE_MAX_TOKENS'
+docker exec lru-app printenv | grep -E 'AI_LLM_ENABLED|AI_LLM_BASE_URL|AI_LLM_MODEL|AI_LLM_TIMEOUT_SECONDS|AI_LLM_MAX_TOKENS|AI_LLM_REPORT_GAME_METRIC_LIMIT|AI_LLM_REPORT_FACT_LIMIT|AI_LLM_ASSISTANT_MAX_TOKENS|AI_LLM_CONTEXT_GAME_METRIC_LIMIT|AI_REPORT_REFRESH_FALLBACK_ON_READ|LANGFUSE_JUDGE_MAX_TOKENS'
 ```
 
 ## GitLab Runner bootstrap

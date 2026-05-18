@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 
-import { askAiAssistant } from '../api';
+import { askAiAssistantStream } from '../api';
 import type { AssistantQueryResponse } from '../types';
 
 type UseAiAssistantParams = {
@@ -11,6 +11,7 @@ type UseAiAssistantParams = {
 export function useAiAssistant({ childId, childName }: UseAiAssistantParams) {
   const [answer, setAnswer] = useState<AssistantQueryResponse | null>(null);
   const [error, setError] = useState('');
+  const [isFallbackLoading, setIsFallbackLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [question, setQuestion] = useState('');
 
@@ -40,20 +41,45 @@ export function useAiAssistant({ childId, childName }: UseAiAssistantParams) {
     }
 
     setIsLoading(true);
+    setIsFallbackLoading(false);
     setError('');
+    setAnswer(null);
 
     try {
-      const response = await askAiAssistant({
+      const request = {
         childId,
         childName,
         question: trimmedQuestion,
+      };
+
+      const response = await askAiAssistantStream(request, {
+        onDelta: (_delta, accumulatedAnswer) => {
+          setAnswer({
+            answer: accumulatedAnswer,
+            contextType: null,
+            evidence: [],
+            fromDate: null,
+            sessions: [],
+            source: 'llm',
+            toDate: null,
+          });
+          setIsFallbackLoading(false);
+        },
+        onFallbackStart: () => {
+          setIsFallbackLoading(true);
+        },
+        onFinal: (finalResponse) => {
+          setAnswer(finalResponse);
+          setIsFallbackLoading(false);
+        },
       });
 
       setAnswer(response);
     } catch (requestError) {
-      setAnswer(null);
+      setAnswer((currentAnswer) => (currentAnswer?.answer ? currentAnswer : null));
       setError(requestError instanceof Error ? requestError.message : 'AI 답변을 불러오지 못했습니다.');
     } finally {
+      setIsFallbackLoading(false);
       setIsLoading(false);
     }
   };
@@ -62,6 +88,7 @@ export function useAiAssistant({ childId, childName }: UseAiAssistantParams) {
     answer,
     canSubmit,
     error,
+    isFallbackLoading,
     isLoading,
     question,
     setQuestion,

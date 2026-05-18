@@ -2,6 +2,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 
 from .backends import ChatBackend, create_backend
 from .schemas import ChatCompletionRequest, ModelCard, ModelListResponse, chat_completion_response
@@ -56,11 +57,19 @@ async def chat_completions(
     request: ChatCompletionRequest,
     current_settings: Settings = Depends(get_settings),
     chat_backend: ChatBackend = Depends(lambda: backend),
-) -> dict[str, Any]:
-    if request.stream:
-        raise HTTPException(status_code=400, detail="Streaming is not supported by this wrapper.")
+) -> dict[str, Any] | StreamingResponse:
     if not request.messages:
         raise HTTPException(status_code=400, detail="messages must not be empty.")
+
+    if request.stream:
+        return StreamingResponse(
+            chat_backend.stream(request),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     try:
         content = await chat_backend.complete(request)

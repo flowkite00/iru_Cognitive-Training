@@ -19,6 +19,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -107,27 +108,29 @@ public class AiReportService {
     );
 
     private final AiReportRepository repository;
+    private final AiReportRunTransactionService reportRunTransactionService;
     private final AiReportLlmClient llmClient;
     private final ObjectMapper objectMapper;
     private final CurrentCounselorProvider currentCounselorProvider;
 
     public AiReportService(
             AiReportRepository repository,
+            AiReportRunTransactionService reportRunTransactionService,
             AiReportLlmClient llmClient,
             ObjectMapper objectMapper,
             CurrentCounselorProvider currentCounselorProvider
     ) {
         this.repository = repository;
+        this.reportRunTransactionService = reportRunTransactionService;
         this.llmClient = llmClient;
         this.objectMapper = objectMapper;
         this.currentCounselorProvider = currentCounselorProvider;
     }
 
-    @Transactional
     public AiReportResponse getOrCreateReport(Long trainingSessionId, HttpServletRequest httpServletRequest) {
         long sessionId = validateTrainingSessionId(trainingSessionId);
         validateTrainingSessionOwnership(sessionId, currentCounselorProvider.get(httpServletRequest).counselorId());
-        return repository.findLatestCompletedReport(sessionId)
+        return repository.findCompletedReport(sessionId, REPORT_VERSION, PROMPT_VERSION)
                 .orElseGet(() -> generateReport(sessionId));
     }
 
@@ -139,11 +142,10 @@ public class AiReportService {
                 .orElse(new AiReportStatusResponse(sessionId, "NOT_CREATED", null));
     }
 
-    @Transactional
     public AiReportResponse retryReport(Long trainingSessionId, HttpServletRequest httpServletRequest) {
         long sessionId = validateTrainingSessionId(trainingSessionId);
         validateTrainingSessionOwnership(sessionId, currentCounselorProvider.get(httpServletRequest).counselorId());
-        return repository.findLatestCompletedReport(sessionId)
+        return repository.findCompletedReport(sessionId, REPORT_VERSION, PROMPT_VERSION)
                 .orElseGet(() -> generateReport(sessionId));
     }
 
@@ -160,7 +162,7 @@ public class AiReportService {
             );
         }
         if (repository.existsCompletedReport(trainingSessionId, REPORT_VERSION, PROMPT_VERSION)) {
-            return repository.findLatestCompletedReport(trainingSessionId)
+            return repository.findCompletedReport(trainingSessionId, REPORT_VERSION, PROMPT_VERSION)
                     .orElseThrow(() -> new IllegalStateException("Completed report exists but cannot be loaded"));
         }
 
@@ -170,16 +172,10 @@ public class AiReportService {
                 repository.findGameSummaries(trainingSessionId)
         );
         String inputJsonText = writeJson(inputJson);
-        long inputSummaryId = repository.insertAiInputSummary(
+        long aiReportId = reportRunTransactionService.createRunningReport(
                 trainingSessionId,
                 inputJsonText,
                 sha256(inputJsonText),
-                REPORT_VERSION,
-                PROMPT_VERSION
-        );
-        long aiReportId = repository.insertAiReportRunning(
-                trainingSessionId,
-                inputSummaryId,
                 REPORT_VERSION,
                 PROMPT_VERSION,
                 llmClient.modelProvider(),
@@ -213,12 +209,22 @@ public class AiReportService {
                             ))
                             .toList()
             );
+        } catch (DataIntegrityViolationException exception) {
+            return repository.findCompletedReport(trainingSessionId, REPORT_VERSION, PROMPT_VERSION)
+                    .map(report -> {
+                        reportRunTransactionService.markFailed(aiReportId, "SUPERSEDED_BY_CONCURRENT_COMPLETED_REPORT");
+                        return report;
+                    })
+                    .orElseThrow(() -> {
+                        reportRunTransactionService.markFailed(aiReportId, exception.getMessage());
+                        return exception;
+                    });
         } catch (RuntimeException exception) {
-            repository.updateAiReportFailed(aiReportId, exception.getMessage());
+            reportRunTransactionService.markFailed(aiReportId, exception.getMessage());
             throw exception;
         }
 
-        return repository.findReportWithDomains(trainingSessionId)
+        return repository.findReportWithDomains(trainingSessionId, REPORT_VERSION, PROMPT_VERSION)
                 .orElseThrow(() -> new IllegalStateException("AI report was generated but cannot be loaded"));
     }
 

@@ -12,6 +12,22 @@ type AiAssistantChatProps = {
   childName: string;
 };
 
+function getAssistantStatusLabel(isFallbackLoading: boolean, sourceLabel: string) {
+  if (isFallbackLoading) {
+    return '재시도 중';
+  }
+
+  if (sourceLabel === '대기') {
+    return '대기 중';
+  }
+
+  if (sourceLabel === 'AI 답변' || sourceLabel === '응답 거부') {
+    return sourceLabel;
+  }
+
+  return '데이터 요약';
+}
+
 export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [lastQuestion, setLastQuestion] = useState('');
@@ -19,14 +35,7 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
     childId,
     childName,
   });
-  const statusLabel =
-    assistant.sourceLabel === '대기'
-      ? '대기 중'
-      : assistant.sourceLabel === 'AI 답변'
-        ? 'AI 답변'
-        : assistant.sourceLabel === '응답 거부'
-          ? '응답 거부'
-        : '데이터 요약';
+  const statusLabel = getAssistantStatusLabel(assistant.isFallbackLoading, assistant.sourceLabel);
 
   const submitQuestion = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -96,13 +105,13 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
               </article>
             ) : null}
 
-            {assistant.isLoading ? (
+            {assistant.isLoading && !assistant.answer ? (
               <article className="ai-assistant__message ai-assistant__message--assistant">
                 <span className="ai-assistant__message-icon" aria-hidden="true">
                   <Sparkles />
                 </span>
                 <div className="ai-assistant__bubble ai-assistant__bubble--loading">
-                  답변을 정리하는 중입니다
+                  {assistant.isFallbackLoading ? '응답을 다시 확인하는 중입니다' : '답변을 정리하는 중입니다'}
                   <span aria-hidden="true" />
                 </div>
               </article>
@@ -114,7 +123,18 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
                   <Sparkles />
                 </span>
                 <div className="ai-assistant__bubble">
-                  <p className="ai-assistant__answer-text">{assistant.answer.answer}</p>
+                  <p className="ai-assistant__answer-text">
+                    {assistant.answer.answer}
+                    {assistant.isLoading ? (
+                      <span className="ai-assistant__stream-cursor" aria-hidden="true" />
+                    ) : null}
+                  </p>
+
+                  {assistant.isFallbackLoading ? (
+                    <p className="ai-assistant__fallback-note">
+                      응답을 다시 확인하는 중입니다.
+                    </p>
+                  ) : null}
 
                   {assistant.answer.evidence.length ? (
                     <ul className="ai-assistant__evidence" aria-label="답변 근거">
@@ -161,7 +181,7 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
                 className="ai-assistant__textarea"
                 onChange={(event) => assistant.setQuestion(event.target.value)}
                 placeholder={`${childName}의 최근 주의 흐름과 다음 훈련 방향`}
-                rows={2}
+                rows={3}
                 value={assistant.question}
               />
             </label>
