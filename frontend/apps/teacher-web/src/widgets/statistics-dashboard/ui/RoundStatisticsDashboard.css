@@ -365,7 +365,7 @@
 
 .dashboard-content--round {
   align-items: stretch;
-  grid-template-columns: minmax(0, 1.12fr) minmax(18rem, 0.88fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--round-dashboard-gap);
   max-width: 100%;
   overflow-x: clip;
@@ -555,7 +555,7 @@
 .wrong-game-card {
   align-content: start;
   grid-template-rows: auto minmax(0, 1fr);
-  height: clamp(38rem, 78vh, 54rem);
+  height: clamp(30rem, 58vh, 42rem);
 }
 
 .wrong-game-scroll {
