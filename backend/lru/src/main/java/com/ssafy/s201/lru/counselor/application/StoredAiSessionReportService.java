@@ -36,7 +36,7 @@ public class StoredAiSessionReportService {
     private static final Logger log = LoggerFactory.getLogger(StoredAiSessionReportService.class);
 
     public static final String REPORT_VERSION = "v2";
-    public static final String PROMPT_VERSION = "external_llm_v1";
+    public static final String PROMPT_VERSION = "external_llm_v2";
 
     private static final String FALLBACK_REASON = "LLM_UNAVAILABLE_OR_INVALID";
 

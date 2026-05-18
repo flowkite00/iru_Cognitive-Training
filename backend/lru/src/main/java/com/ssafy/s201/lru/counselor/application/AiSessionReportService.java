@@ -143,8 +143,48 @@ public class AiSessionReportService {
                         generated.cautions(),
                         generated.facts(),
                         generated.source(),
-                        gameAnalyses
+                        mergeGameAnalyses(gameAnalyses, generated.gameAnalyses())
                 ));
+    }
+
+    private List<GameAnalysisResponse> mergeGameAnalyses(
+            List<GameAnalysisResponse> localAnalyses,
+            List<GameAnalysisResponse> generatedAnalyses
+    ) {
+        if (generatedAnalyses == null || generatedAnalyses.isEmpty()) {
+            return localAnalyses;
+        }
+
+        return localAnalyses.stream()
+                .map(local -> generatedAnalyses.stream()
+                        .filter(generated -> local.sessionGameId() != null
+                                && local.sessionGameId().equals(generated.sessionGameId()))
+                        .findFirst()
+                        .map(generated -> new GameAnalysisResponse(
+                                local.sessionGameId(),
+                                local.domainId(),
+                                local.domainName(),
+                                local.gameId(),
+                                local.gameName(),
+                                local.difficultyLevel(),
+                                local.problemCount(),
+                                local.correctCount(),
+                                local.wrongCount(),
+                                local.accuracyPercent(),
+                                local.avgDurationMs(),
+                                local.answerChangeCount(),
+                                local.tooFastWrongCount(),
+                                local.avgFocusScore(),
+                                local.focusedRatio(),
+                                local.awayRatio(),
+                                local.drowsyRatio(),
+                                hasText(generated.observation()) ? generated.observation() : local.observation(),
+                                hasText(generated.concern()) ? generated.concern() : local.concern(),
+                                hasText(generated.recommendation()) ? generated.recommendation() : local.recommendation(),
+                                hasText(generated.evidence()) ? generated.evidence() : local.evidence()
+                        ))
+                        .orElse(local))
+                .toList();
     }
 
     private List<GameAnalysisResponse> gameAnalyses(List<GameMetricRecord> gameMetrics) {
@@ -213,7 +253,7 @@ public class AiSessionReportService {
     private String gameEvidence(GameMetricRecord metric) {
         return "정답률 " + percent(metric.accuracy())
                 + ", " + safeInt(metric.correctCount()) + "/" + safeInt(metric.problemCount()) + "문항"
-                + ", 평균 " + rounded(metric.avgDurationMs()) + "ms"
+                + ", 평균 " + seconds(metric.avgDurationMs())
                 + ", 빠른 오답 " + safeInt(metric.tooFastWrongCount()) + "건"
                 + ", 답변 변경 " + safeInt(metric.answerChangeCount()) + "건";
     }
@@ -227,7 +267,7 @@ public class AiSessionReportService {
                 .limit(4)
                 .map(metric -> label(metric.domainName(), metric.gameName())
                         + " 정답률 " + percent(metric.accuracy())
-                        + ", 평균 반응 시간 " + rounded(metric.avgDurationMs()) + "ms")
+                        + ", 평균 반응 시간 " + seconds(metric.avgDurationMs()))
                 .toList();
 
         String attentionFact = attentionSummary
@@ -403,6 +443,10 @@ public class AiSessionReportService {
 
     private String rounded(Double value) {
         return value == null || !Double.isFinite(value) ? "N/A" : String.format("%.1f", value);
+    }
+
+    private String seconds(Double milliseconds) {
+        return milliseconds == null || !Double.isFinite(milliseconds) ? "N/A" : rounded(milliseconds / 1000.0) + "초";
     }
 
     private double safeDouble(Double value) {
