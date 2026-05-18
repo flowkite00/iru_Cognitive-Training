@@ -101,6 +101,11 @@ export async function askAiAssistantStream(
 
     if (!contentType.includes('text/event-stream') && !contentType.includes('application/x-ndjson')) {
       const responseText = await response.text().catch(() => '');
+
+      if (looksLikeSseStream(responseText)) {
+        return readAssistantStreamText(responseText, handlers);
+      }
+
       const payload = parseJson(responseText);
       const normalizedResponse = normalizeAssistantResponse(
         isApiSuccessResponse<unknown>(payload) ? payload.data : payload,
@@ -247,6 +252,66 @@ async function readAssistantStream(
   return response;
 }
 
+function readAssistantStreamText(
+  responseText: string,
+  handlers: AssistantStreamHandlers,
+): AssistantQueryResponse {
+  return readAssistantStreamMessages(parseSseMessages(responseText), handlers);
+}
+
+function readAssistantStreamMessages(
+  messages: string[],
+  handlers: AssistantStreamHandlers,
+): AssistantQueryResponse {
+  let accumulatedAnswer = '';
+  let finalResponse: AssistantQueryResponse | null = null;
+
+  for (const message of messages) {
+    if (message === '[DONE]') {
+      continue;
+    }
+
+    const parsedMessage = parseJson(message);
+
+    if (isRecord(parsedMessage)) {
+      const delta =
+        readAssistantText(parsedMessage.delta) ??
+        readAssistantText(parsedMessage.token) ??
+        readAssistantText(parsedMessage.content) ??
+        readOpenAiDelta(parsedMessage);
+
+      if (delta) {
+        accumulatedAnswer += delta;
+        handlers.onDelta?.(delta, accumulatedAnswer);
+      }
+
+      if (parsedMessage.done === true || parsedMessage.type === 'final') {
+        finalResponse = normalizeAssistantResponse(parsedMessage.response ?? parsedMessage.data ?? parsedMessage);
+        handlers.onFinal?.(finalResponse);
+      }
+    } else if (typeof parsedMessage === 'string' && parsedMessage.trim()) {
+      accumulatedAnswer += parsedMessage;
+      handlers.onDelta?.(parsedMessage, accumulatedAnswer);
+    }
+  }
+
+  if (!finalResponse && !accumulatedAnswer.trim()) {
+    throw new Error('AI assistant stream ended without an answer.');
+  }
+
+  const response =
+    finalResponse ??
+    normalizeAssistantResponse({
+      answer: accumulatedAnswer,
+      evidence: [],
+      sessions: [],
+      source: 'llm',
+    });
+
+  handlers.onFinal?.(response);
+  return response;
+}
+
 function parseStreamMessage(part: string) {
   const lines = part
     .split('\n')
@@ -261,6 +326,21 @@ function parseStreamMessage(part: string) {
   }
 
   return lines.map((line) => line.trim()).filter(Boolean);
+}
+
+function parseSseMessages(responseText: string) {
+  return responseText
+    .replace(/\r\n/g, '\n')
+    .split('\n\n')
+    .flatMap(parseStreamMessage)
+    .filter(Boolean);
+}
+
+function looksLikeSseStream(responseText: string) {
+  return responseText
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .some((line) => line.startsWith('data:'));
 }
 
 function readOpenAiDelta(payload: Record<string, unknown>) {

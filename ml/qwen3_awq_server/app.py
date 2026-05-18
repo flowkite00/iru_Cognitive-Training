@@ -52,12 +52,12 @@ def models(current_settings: Settings = Depends(get_settings)) -> ModelListRespo
     return ModelListResponse(data=[ModelCard(id=current_settings.model)])
 
 
-@app.post("/v1/chat/completions", dependencies=[Depends(require_api_key)])
+@app.post("/v1/chat/completions", dependencies=[Depends(require_api_key)], response_model=None)
 async def chat_completions(
     request: ChatCompletionRequest,
     current_settings: Settings = Depends(get_settings),
     chat_backend: ChatBackend = Depends(lambda: backend),
-) -> dict[str, Any] | StreamingResponse:
+) -> Any:
     if not request.messages:
         raise HTTPException(status_code=400, detail="messages must not be empty.")
 
