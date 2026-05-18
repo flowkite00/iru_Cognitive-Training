@@ -1950,7 +1950,7 @@
 
 @media (max-width: 1180px) {
   .statistics-app-header {
-    grid-template-columns: auto minmax(20rem, 1fr) minmax(12rem, 20rem) auto;
+    grid-template-columns: auto minmax(0, 1fr) minmax(12rem, 20rem) auto;
     gap: 0.75rem;
   }
 
@@ -1964,6 +1964,41 @@
 
   .statistics-app-profile__name {
     max-width: 9rem;
+  }
+}
+
+@media (max-width: 1100px) {
+  .statistics-app-header {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    padding-block: 0.875rem;
+  }
+
+  .statistics-app-brand-cluster {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .statistics-top-tab-list {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-left: 0;
+  }
+
+  .statistics-child-dashboard-search {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    max-width: none;
+    justify-self: stretch;
+  }
+
+  .statistics-child-dashboard-search__menu {
+    width: 100%;
+  }
+
+  .statistics-app-profile-menu {
+    grid-column: 3;
+    grid-row: 1;
   }
 }
 
@@ -2198,6 +2233,185 @@
     padding-bottom: 7.25rem;
   }
 
+}
+
+@media (max-width: 900px) {
+  .statistics-tabs,
+  .statistics-tabs.is-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .statistics-navbar-shell {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 70;
+    width: 100%;
+    height: calc(5.5rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    border-right: 0;
+    box-shadow: 0 -16px 36px rgb(25 25 25 / 0.1);
+  }
+
+  .statistics-navbar,
+  .statistics-tabs.is-collapsed .statistics-navbar {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.625rem;
+    height: 100%;
+    overflow: auto hidden;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    scrollbar-width: none;
+  }
+
+  .statistics-navbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .statistics-tabs .statistics-navbar-brand,
+  .statistics-tabs .statistics-nav-section-title,
+  .statistics-tabs .statistics-active-child__body,
+  .statistics-tabs .statistics-active-child__chevron,
+  .statistics-tabs .statistics-dashboard-disabled-card__body,
+  .statistics-tabs .statistics-sidebar-child-list-button span,
+  .statistics-tabs .statistics-navbar-account,
+  .statistics-tabs .statistics-nav-label {
+    display: none;
+  }
+
+  .statistics-tabs .statistics-nav-section {
+    display: flex;
+    width: auto;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .statistics-tabs .statistics-child-profile-section {
+    display: flex;
+  }
+
+  .statistics-tabs .statistics-child-profile-card {
+    display: flex;
+    width: auto;
+    flex-direction: row;
+    gap: 0.625rem;
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .statistics-tabs .statistics-child-profile-content,
+  .statistics-tabs.is-collapsed .statistics-child-profile-card,
+  .statistics-tabs.is-collapsed .statistics-child-profile-content,
+  .statistics-tabs.is-collapsed .statistics-child-profile-facts,
+  .statistics-tabs .statistics-child-profile-facts {
+    display: flex;
+    width: auto;
+    flex-direction: row;
+    gap: 0.625rem;
+    padding: 0;
+  }
+
+  .statistics-tabs.is-collapsed .statistics-child-profile-card {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .statistics-tabs .statistics-child-profile-header,
+  .statistics-tabs.is-collapsed .statistics-child-profile-header,
+  .statistics-tabs .statistics-child-serial-card,
+  .statistics-tabs.is-collapsed .statistics-child-serial-card,
+  .statistics-tabs .statistics-child-profile-fact,
+  .statistics-tabs.is-collapsed .statistics-child-profile-fact,
+  .statistics-tabs .statistics-child-profile-memo,
+  .statistics-tabs.is-collapsed .statistics-child-profile-memo,
+  .statistics-tabs .statistics-active-child,
+  .statistics-tabs .statistics-dashboard-disabled-card,
+  .statistics-tabs .statistics-sidebar-child-list-button,
+  .statistics-tabs .statistics-nav-button {
+    display: grid;
+    width: 3.75rem;
+    height: 3.75rem;
+    min-height: 3.75rem;
+    flex: 0 0 3.75rem;
+    grid-template-columns: 1fr;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text-h);
+    box-shadow: 0 5px 14px rgb(25 25 25 / 0.04);
+  }
+
+  .statistics-tabs .statistics-sidebar-child-list-button[data-slot='button'] {
+    width: 3.75rem;
+    height: 3.75rem;
+    min-height: 3.75rem;
+    padding: 0;
+  }
+
+  .statistics-tabs .statistics-child-profile-avatar,
+  .statistics-tabs .statistics-child-serial-card__icon,
+  .statistics-tabs .statistics-child-profile-fact__icon,
+  .statistics-tabs .statistics-child-profile-memo__icon {
+    display: grid;
+    width: 1.4rem;
+    height: 1.4rem;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: currentColor;
+  }
+
+  .statistics-tabs .statistics-child-profile-avatar svg,
+  .statistics-tabs .statistics-child-serial-card__icon svg,
+  .statistics-tabs .statistics-child-profile-fact__icon svg,
+  .statistics-tabs .statistics-child-profile-memo__icon svg {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+
+  .statistics-tabs .statistics-child-profile-heading,
+  .statistics-tabs .statistics-child-serial-card__body,
+  .statistics-tabs .statistics-child-profile-fact__label,
+  .statistics-tabs .statistics-child-profile-fact strong,
+  .statistics-tabs .statistics-child-profile-memo > span:not(.statistics-child-profile-memo__icon),
+  .statistics-tabs .statistics-child-profile-memo p,
+  .statistics-tabs .statistics-child-serial-actions {
+    display: none;
+  }
+
+  .statistics-child-profile-popover {
+    position: fixed;
+    top: auto !important;
+    right: 1rem;
+    bottom: calc(6.25rem + env(safe-area-inset-bottom));
+    left: 1rem;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+
+  .statistics-child-profile-popover.has-actions,
+  .statistics-child-profile-popover.has-memo {
+    width: auto;
+    max-width: none;
+  }
+
+  .statistics-child-profile-popover::before {
+    display: none;
+  }
+
+  .statistics-panels {
+    padding-bottom: calc(7rem + env(safe-area-inset-bottom));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
