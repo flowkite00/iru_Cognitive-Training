@@ -24,6 +24,7 @@ export function PracticeCompletionOverlay({
         blurRadius={8}
         cachePolicy="memory-disk"
         contentFit="cover"
+        contentPosition="bottom center"
         pointerEvents="none"
         source={backgroundSource}
         style={styles.modalBlurBackground}
@@ -126,7 +127,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.34)',
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.8,
     transform: [{ scale: 0.98 }],
   },
   primaryButton: {

@@ -123,7 +123,7 @@ export function DigitSpanMemoryPlay({
             <Pressable
               accessibilityLabel="start digit span session"
               accessibilityRole="button"
-              onPress={startGame}
+              onPress={() => startGame()}
               style={({ pressed }) => [
                 styles.arrowButton,
                 pressed && styles.buttonPressed,

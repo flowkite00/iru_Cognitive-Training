@@ -1,12 +1,7 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer } from 'expo-audio';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityInfo, AppState, Platform } from 'react-native';
 
 import {
   getPayloadLevels,
@@ -32,6 +27,7 @@ import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
 } from '@/src/features/session-flow/types';
+import { playAudioSourceWithCompletion, stopAndRemoveAudioPlayer } from '@/src/shared/audio';
 
 import type { GameMode, Problem, RoundOutcome, SessionProblems, Stage } from './types';
 
@@ -50,12 +46,17 @@ type SpeechRuntime = {
 const TRANSITION_SECONDS = 2;
 const DIGIT_SPEECH_GAP_MS = 720;
 const DIGIT_AUDIO_STATUS_UPDATE_INTERVAL_MS = 100;
+const MIN_DIGIT_AUDIO_FALLBACK_MS = 7000;
 const HIGHLIGHT_HOLD_MS = 180;
 const ADVANCE_AFTER_ANSWER_MS = 450;
 
 type DigitSpanSession = {
   problems: SessionProblems;
   totalTimeLimitMs: number;
+};
+
+type StartDigitSpanGameOptions = {
+  startPaused?: boolean;
 };
 
 export type UseDigitSpanMemoryPlayResult = {
@@ -75,9 +76,9 @@ export type UseDigitSpanMemoryPlayResult = {
   pressedDigit: number | null;
   remainingCount: number;
   pauseGame: () => void;
-  resetSession: () => void;
+  resetSession: (options?: StartDigitSpanGameOptions) => void;
   resumeGame: () => void;
-  startGame: () => void;
+  startGame: (options?: StartDigitSpanGameOptions) => void;
   startTransitionRound: () => void;
   stage: Stage;
   transitionRemainingSeconds: number;
@@ -102,6 +103,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   const sessionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speechTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const audioPlayerRef = useRef<AudioPlayer | null>(null);
+  const audioCleanupRef = useRef<(() => void) | null>(null);
   const audioStatusSubscriptionRef = useRef<{ remove: () => void } | null>(null);
   const pressedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const roundSettledRef = useRef(false);
@@ -136,6 +138,14 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   useEffect(() => {
     isInputReadyRef.current = isInputReady;
   }, [isInputReady]);
+
+  useEffect(() => {
+    if (stage !== 'playing') {
+      return;
+    }
+
+    logDigitSpanCurrentBackendAnswer(currentProblem, problemIndex);
+  }, [currentProblem, problemIndex, stage]);
 
   const clearRoundTimer = useCallback(() => {
     if (roundTimerRef.current) {
@@ -213,12 +223,15 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
 
     audioStatusSubscriptionRef.current?.remove();
     audioStatusSubscriptionRef.current = null;
+    const audioCleanup = audioCleanupRef.current;
+    audioCleanupRef.current = null;
 
-    if (audioPlayerRef.current) {
-      audioPlayerRef.current.pause();
-      audioPlayerRef.current.remove();
-      audioPlayerRef.current = null;
+    if (audioCleanup) {
+      audioCleanup();
+    } else {
+      stopAndRemoveAudioPlayer(audioPlayerRef.current);
     }
+    audioPlayerRef.current = null;
 
     const runtime = globalThis as SpeechRuntime;
     runtime.speechSynthesis?.cancel();
@@ -245,7 +258,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     }
   }, []);
 
-  const resetSession = useCallback(() => {
+  const resetSession = useCallback((options: StartDigitSpanGameOptions = {}) => {
     clearRoundTimer();
     clearAdvanceTimer();
     clearSessionTimer();
@@ -269,7 +282,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     setTransitionRemainingSeconds(TRANSITION_SECONDS);
     setOutcome(null);
     setPressedDigit(null);
-    setIsPaused(false);
+    setIsPaused(options.startPaused === true);
   }, [
     clearAdvanceTimer,
     clearPressedTimer,
@@ -303,24 +316,19 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
       };
 
       if (Platform.OS !== 'web' && problem.audioUrl) {
-        void setAudioModeAsync({
-          playsInSilentMode: true,
-          shouldPlayInBackground: false,
-        });
-        const player = createAudioPlayer(problem.audioUrl, {
-          keepAudioSessionActive: true,
+        const { cleanup, player } = playAudioSourceWithCompletion(problem.audioUrl, {
+          downloadFirst: true,
+          fallbackMs: Math.max(
+            sequence.length * DIGIT_SPEECH_GAP_MS + 1200,
+            MIN_DIGIT_AUDIO_FALLBACK_MS,
+          ),
+          onComplete: finishSpeechPlayback,
           updateInterval: DIGIT_AUDIO_STATUS_UPDATE_INTERVAL_MS,
+          warnLabel: 'digit span problem audio',
         });
+
+        audioCleanupRef.current = cleanup;
         audioPlayerRef.current = player;
-        audioStatusSubscriptionRef.current = player.addListener(
-          'playbackStatusUpdate',
-          (status: AudioStatus) => {
-            if (status.didJustFinish) {
-              finishSpeechPlayback();
-            }
-          },
-        );
-        player.play();
         return;
       } else if (Platform.OS === 'web' && runtime.speechSynthesis && Utterance) {
         sequence.forEach((digit, index) => {
@@ -490,6 +498,9 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     pauseRoundTimer();
     clearAdvanceTimer();
     clearPressedTimer();
+    if (!isInputReady) {
+      clearSpeech();
+    }
     pauseTotalTimer();
     setPressedDigit(null);
     pauseStartedAtRef.current = Date.now();
@@ -497,6 +508,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   }, [
     clearAdvanceTimer,
     clearPressedTimer,
+    clearSpeech,
     isInputReady,
     isPaused,
     outcome,
@@ -546,6 +558,24 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     stage,
     startTotalTimer,
   ]);
+
+  useEffect(() => {
+    const pauseForAppBackground = () => {
+      pauseGame();
+    };
+
+    const stateSubscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState !== 'active') {
+        pauseForAppBackground();
+      }
+    });
+    const blurSubscription = AppState.addEventListener('blur', pauseForAppBackground);
+
+    return () => {
+      stateSubscription.remove();
+      blurSubscription.remove();
+    };
+  }, [pauseGame]);
 
   const handleDeletePress = () => {
     if (inputLocked || enteredDigits.length === 0) {
@@ -718,6 +748,8 @@ function readBackendDigitSpanSession(): DigitSpanSession {
     throw new Error('DIGIT_SPAN: backend questions are empty.');
   }
 
+  logDigitSpanBackendAnswers(problems);
+
   return {
     problems,
     totalTimeLimitMs:
@@ -754,6 +786,43 @@ function toDigitSpanProblem(
     order,
     sequence,
   };
+}
+
+function logDigitSpanBackendAnswers(problems: readonly Problem[]) {
+  if (!__DEV__) {
+    return;
+  }
+
+  // eslint-disable-next-line no-console -- Temporary debug log requested to verify backend answers.
+  console.log(
+    '[student-app][digit-span] backend answers',
+    problems.map((problem, index) => ({
+      answerSequence: problem.answerSequence,
+      audioUrl: problem.audioUrl,
+      digitSequence: problem.sequence,
+      id: problem.id,
+      mode: problem.mode,
+      order: problem.order,
+      problemIndex: index,
+    })),
+  );
+}
+
+function logDigitSpanCurrentBackendAnswer(problem: Problem, problemIndex: number) {
+  if (!__DEV__) {
+    return;
+  }
+
+  // eslint-disable-next-line no-console -- Temporary debug log requested to verify backend answers.
+  console.log('[student-app][digit-span] current backend answer', {
+    answerSequence: problem.answerSequence,
+    audioUrl: problem.audioUrl,
+    digitSequence: problem.sequence,
+    id: problem.id,
+    mode: problem.mode,
+    order: problem.order,
+    problemIndex,
+  });
 }
 
 function toDigitSpanProblemResult({

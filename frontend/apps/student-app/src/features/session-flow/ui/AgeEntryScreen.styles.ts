@@ -6,6 +6,12 @@ export const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
   },
+  keyboardDismissArea: {
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'center',
+    width: '100%',
+  },
   stage: {
     aspectRatio: 16 / 9,
     backgroundColor: 'transparent',

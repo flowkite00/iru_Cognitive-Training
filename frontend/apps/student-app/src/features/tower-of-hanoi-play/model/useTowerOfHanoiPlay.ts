@@ -24,6 +24,7 @@ import type {
 import {
   POLE_IDS,
   createPuzzleFromConfig,
+  getPoleCenterX,
   getPoleFromPoint,
   isValidMove,
 } from './puzzle';
@@ -42,7 +43,7 @@ export type UseTowerOfHanoiPlayResult = {
   boardRef: RefObject<View | null>;
   draggingDiskId: string | null;
   dragPosition: Animated.ValueXY;
-  finishDrag: (moveX: number, moveY: number) => void;
+  finishDrag: (moveX: number, moveY: number, translationX?: number) => void;
   handleBoardLayout: (event: LayoutChangeEvent) => void;
   diskCount: number;
   isPaused: boolean;
@@ -118,22 +119,22 @@ export function useTowerOfHanoiPlay(
 
     boardRef.current?.measureInWindow((x, y, measuredWidth, measuredHeight) => {
       const nextBounds = {
-        height: Math.round(measuredHeight || height),
-        layoutHeight: Math.round(height),
-        layoutWidth: Math.round(width),
-        width: Math.round(measuredWidth || width),
-        x: Math.round(x),
-        y: Math.round(y),
+        height: measuredHeight || height,
+        layoutHeight: height,
+        layoutWidth: width,
+        width: measuredWidth || width,
+        x,
+        y,
       };
 
       setBoardBounds((current) =>
         current &&
-        current.height === nextBounds.height &&
-        current.layoutHeight === nextBounds.layoutHeight &&
-        current.layoutWidth === nextBounds.layoutWidth &&
-        current.width === nextBounds.width &&
-        current.x === nextBounds.x &&
-        current.y === nextBounds.y
+        Math.abs(current.height - nextBounds.height) < 0.5 &&
+        Math.abs(current.layoutHeight - nextBounds.layoutHeight) < 0.5 &&
+        Math.abs(current.layoutWidth - nextBounds.layoutWidth) < 0.5 &&
+        Math.abs(current.width - nextBounds.width) < 0.5 &&
+        Math.abs(current.x - nextBounds.x) < 0.5 &&
+        Math.abs(current.y - nextBounds.y) < 0.5
           ? current
           : nextBounds,
       );
@@ -147,7 +148,7 @@ export function useTowerOfHanoiPlay(
     const targetTop = toStack[toStack.length - 1];
 
     if (!movingDisk) {
-      return;
+      return false;
     }
 
     if (guidedMoves) {
@@ -159,7 +160,7 @@ export function useTowerOfHanoiPlay(
       ) {
         invalidMoveCountRef.current += 1;
         setWarningMessage(GUIDED_MOVE_MESSAGE);
-        return;
+        return false;
       }
     }
 
@@ -168,7 +169,7 @@ export function useTowerOfHanoiPlay(
       setWarningMessage(
         config.mode === 'forward' ? INVALID_FORWARD_MOVE : INVALID_REVERSE_MOVE,
       );
-      return;
+      return false;
     }
 
     setWarningMessage(null);
@@ -188,27 +189,44 @@ export function useTowerOfHanoiPlay(
     }));
     setMoveCount((current) => current + 1);
     setPhaseCleared(nextPoles[config.targetPeg].length === config.diskCount);
+    return true;
   };
 
-  const finishDrag = (moveX: number, moveY: number) => {
+  const finishDrag = (moveX: number, moveY: number, translationX?: number) => {
     const sourcePole = dragSourcePole;
 
     dragPosition.stopAnimation();
-    dragPosition.setValue({ x: 0, y: 0 });
-    setDraggingDiskId(null);
-    setDragSourcePole(null);
 
     if (isPaused || !hasStarted || !canMove || !sourcePole || !boardBounds) {
+      dragPosition.setValue({ x: 0, y: 0 });
+      setDraggingDiskId(null);
+      setDragSourcePole(null);
       return;
     }
 
-    const targetPole = getPoleFromPoint(moveX, moveY, boardBounds);
+    const dropX =
+      translationX == null ? moveX : getPoleCenterX(sourcePole, boardBounds) + translationX;
+    const targetPole = getPoleFromPoint(dropX, moveY, boardBounds);
 
     if (!targetPole || targetPole === sourcePole) {
+      dragPosition.setValue({ x: 0, y: 0 });
+      setDraggingDiskId(null);
+      setDragSourcePole(null);
       return;
     }
 
-    completeMove(sourcePole, targetPole);
+    const didMove = completeMove(sourcePole, targetPole);
+
+    if (!didMove) {
+      dragPosition.setValue({ x: 0, y: 0 });
+    } else {
+      requestAnimationFrame(() => {
+        dragPosition.setValue({ x: 0, y: 0 });
+      });
+    }
+
+    setDraggingDiskId(null);
+    setDragSourcePole(null);
   };
 
   const startGame = useCallback(() => {

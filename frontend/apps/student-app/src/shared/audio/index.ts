@@ -6,6 +6,8 @@ export {
   useMainBgmPlaybackMode,
   useMainBgmPlaybackModeRequest,
 } from './model/mainBgmPlaybackMode';
+export type { MainBgmPlaybackMode } from './model/mainBgmPlaybackMode';
+export { setMainBgmMuted, useMainBgmMute } from './model/mainBgmRuntime';
 export { stopAndRemoveAudioPlayer } from './model/stopAndRemoveAudioPlayer';
 export {
   PRACTICE_CORRECT_FEEDBACK_AUDIO,

@@ -1,10 +1,4 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
@@ -16,7 +10,11 @@ import hanoiBigToTargetAudio from '@/assets/sounds/practice/tower-of-hanoi/big-t
 import hanoiRuleGuideAudio from '@/assets/sounds/practice/tower-of-hanoi/rule-guide.mp3';
 import hanoiSmallToMiddleAudio from '@/assets/sounds/practice/tower-of-hanoi/small-to-middle.mp3';
 import hanoiSmallToTargetAudio from '@/assets/sounds/practice/tower-of-hanoi/small-to-target.mp3';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import {
+  playAudioSourceWithCompletion,
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { TowerOfHanoiPlay } from './TowerOfHanoiPlay';
@@ -30,6 +28,8 @@ const HANOI_RULE_GUIDE_AUDIO: AudioSource = hanoiRuleGuideAudio;
 const HANOI_MOVE_SMALL_TO_MIDDLE_AUDIO: AudioSource = hanoiSmallToMiddleAudio;
 const HANOI_MOVE_BIG_TO_TARGET_AUDIO: AudioSource = hanoiBigToTargetAudio;
 const HANOI_MOVE_SMALL_TO_TARGET_AUDIO: AudioSource = hanoiSmallToTargetAudio;
+const HANOI_RULE_GUIDE_AUDIO_FALLBACK_MS = 12000;
+const HANOI_INSTRUCTION_AUDIO_FALLBACK_MS = 5200;
 const PRACTICE_COMPLETE_TEXT = {
   completeTitle: '연습 완료',
   goToGame: '실제 게임 하기',
@@ -94,6 +94,7 @@ export function TowerOfHanoiPracticeScreen() {
   >({});
   const guideAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const guideAudioSubscriptionRef = useRef<{ remove: () => void } | null>(null);
+  const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -102,6 +103,8 @@ export function TowerOfHanoiPracticeScreen() {
         guideAudioSubscriptionRef.current = null;
         stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
         guideAudioPlayerRef.current = null;
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+        feedbackAudioPlayerRef.current = null;
       };
     }, []),
   );
@@ -127,6 +130,8 @@ export function TowerOfHanoiPracticeScreen() {
     hanoiState.phase === 'playing' && instructionKey !== 'rule' && isInstructionComplete;
   const isPracticeComplete = hanoiState.phase === 'cleared' || hanoiState.phase === 'timed-out';
   const startPracticeGame = useCallback(() => {
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     setCompletedInstructionKeys({});
     startGame();
   }, [startGame]);
@@ -135,6 +140,8 @@ export function TowerOfHanoiPracticeScreen() {
     guideAudioSubscriptionRef.current = null;
     stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
     guideAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     router.replace(TOWER_OF_HANOI_GAME_ROUTE);
   }, []);
 
@@ -148,15 +155,6 @@ export function TowerOfHanoiPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(currentInstruction.audio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
     let hasCompletedInstruction = false;
     const completeInstruction = () => {
       if (hasCompletedInstruction) {
@@ -172,19 +170,18 @@ export function TowerOfHanoiPracticeScreen() {
       }));
     };
 
-    guideAudioSubscriptionRef.current = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
-      },
-    );
+    const { cleanup, player } = playAudioSourceWithCompletion(currentInstruction.audio, {
+      downloadFirst: true,
+      fallbackMs:
+        instructionKey === 'rule'
+          ? HANOI_RULE_GUIDE_AUDIO_FALLBACK_MS
+          : HANOI_INSTRUCTION_AUDIO_FALLBACK_MS,
+      onComplete: completeInstruction,
+      updateInterval: 200,
+      warnLabel: 'tower of hanoi practice instruction audio',
+    });
+
     guideAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
       guideAudioSubscriptionRef.current?.remove();
@@ -192,9 +189,33 @@ export function TowerOfHanoiPracticeScreen() {
       if (guideAudioPlayerRef.current === player) {
         guideAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [currentInstruction.audio, hanoiState.phase, instructionKey]);
+
+  useEffect(() => {
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
+
+    if (hanoiState.phase !== 'cleared') {
+      return undefined;
+    }
+
+    const { cleanup, player } = playAudioSourceWithCompletion(PRACTICE_CORRECT_FEEDBACK_AUDIO, {
+      downloadFirst: true,
+      onComplete: () => undefined,
+      warnLabel: 'tower of hanoi practice complete feedback audio',
+    });
+
+    feedbackAudioPlayerRef.current = player;
+
+    return () => {
+      if (feedbackAudioPlayerRef.current === player) {
+        feedbackAudioPlayerRef.current = null;
+      }
+      cleanup();
+    };
+  }, [hanoiState.phase]);
 
   return (
     <GameLayout

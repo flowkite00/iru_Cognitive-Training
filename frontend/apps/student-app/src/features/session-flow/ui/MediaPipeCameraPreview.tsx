@@ -94,6 +94,7 @@ type MediaPipeCameraPreviewProps = {
     remainingSeconds: number;
     size: number;
   }) => void;
+  onPermissionStateChange?: (hasPermission: boolean) => void;
   onPreviewReady?: () => void;
   onRecognized: (result: { confidence: number; source: 'mediapipe' }) => void;
   onStatusTextChange?: (statusText: string) => void;
@@ -531,6 +532,7 @@ const toMediaPipeFaceResult = (
 export function MediaPipeCameraPreview({
   isRecognized,
   onFaceGuideChange,
+  onPermissionStateChange,
   onPreviewReady,
   onRecognized,
   onStatusTextChange,
@@ -577,7 +579,11 @@ export function MediaPipeCameraPreview({
   );
 
   useEffect(() => {
-    if (!hasPermission || device == null) {
+    onPermissionStateChange?.(hasPermission);
+  }, [hasPermission, onPermissionStateChange]);
+
+  useEffect(() => {
+    if (hasPermission && device == null) {
       onPreviewReady?.();
     }
   }, [device, hasPermission, onPreviewReady]);
@@ -913,7 +919,15 @@ export function MediaPipeCameraPreview({
   if (!hasPermission) {
     return (
       <View style={styles.fallback}>
-        <Pressable onPress={handleRequestPermission} style={styles.permissionButton}>
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={16}
+          onPress={handleRequestPermission}
+          style={({ pressed }) => [
+            styles.permissionButton,
+            pressed && styles.permissionButtonPressed,
+          ]}
+        >
           <Text style={styles.permissionButtonText}>카메라 허용하기</Text>
         </Pressable>
       </View>
@@ -993,14 +1007,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#020617',
     justifyContent: 'center',
+    zIndex: 2,
   },
   permissionButton: {
     alignItems: 'center',
     backgroundColor: '#ffffff',
     borderRadius: 999,
+    elevation: 8,
     minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 22,
+    zIndex: 3,
+  },
+  permissionButtonPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.98 }],
   },
   permissionButtonText: {
     color: '#111827',

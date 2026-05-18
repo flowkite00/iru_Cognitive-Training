@@ -1,6 +1,7 @@
 import { type AudioPlayer } from 'expo-audio';
 import { Image as ExpoImage } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import {
   getPayloadLevels,
@@ -64,6 +65,10 @@ type InferenceSession = {
   totalTimeLimitMs: number;
 };
 
+type StartInferenceSpeakingGameOptions = {
+  startPaused?: boolean;
+};
+
 type SttCompletionTarget = 'done' | 'next';
 
 export type UseInferenceSpeakingPlayResult = {
@@ -81,7 +86,7 @@ export type UseInferenceSpeakingPlayResult = {
   sttSecondsLeft: number;
   sttText: string;
   totalCount: number;
-  startGame: () => void;
+  startGame: (options?: StartInferenceSpeakingGameOptions) => void;
   selectOption: (optionId: string) => void;
   finishSttStep: () => void;
 };
@@ -125,6 +130,14 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'question' || !currentQuestion) {
+      return;
+    }
+
+    logInferenceCurrentBackendAudio(currentQuestion, currentIndex);
+  }, [currentIndex, currentQuestion, phase]);
 
   useEffect(() => {
     setActiveAttentionResultOrderNo(
@@ -252,7 +265,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     [clearTimer, session.sttSeconds, stopQuestionAudio],
   );
 
-  const startGame = () => {
+  const startGame = (options: StartInferenceSpeakingGameOptions = {}) => {
     if (isPreparingAssets) {
       return;
     }
@@ -266,7 +279,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       setSttSecondsLeft(session.sttSeconds);
       setSelectedOptionId(null);
       setCompletedAudioQuestionId(null);
-      setIsPaused(false);
+      setIsPaused(options.startPaused === true);
       setResponses([]);
       resultHistoryRef.current = [];
       saveAssignedTrainingGameResults('language', []);
@@ -390,6 +403,24 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     pauseStartedAtRef.current = null;
     setIsPaused(false);
   }, [phase]);
+
+  useEffect(() => {
+    const pauseForAppBackground = () => {
+      pauseGame();
+    };
+
+    const stateSubscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState !== 'active') {
+        pauseForAppBackground();
+      }
+    });
+    const blurSubscription = AppState.addEventListener('blur', pauseForAppBackground);
+
+    return () => {
+      stateSubscription.remove();
+      blurSubscription.remove();
+    };
+  }, [pauseGame]);
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
@@ -659,6 +690,8 @@ function readBackendInferenceSession(): InferenceSession {
     throw new Error('REASONING_SPEECH: backend questions are empty.');
   }
 
+  logInferenceBackendAudioUrls(questions);
+
   const questionTimeMs = requirePositiveNumber(
     payloadLevels[0].payload,
     'answerTimeMs',
@@ -675,6 +708,37 @@ function readBackendInferenceSession(): InferenceSession {
     sttTimeMs,
     totalTimeLimitMs: questions.length * (questionTimeMs + sttTimeMs),
   };
+}
+
+function logInferenceBackendAudioUrls(questions: readonly InferenceQuestion[]) {
+  if (!__DEV__) {
+    return;
+  }
+
+  // eslint-disable-next-line no-console -- Temporary debug log requested to diagnose device-specific audio issues.
+  console.log(
+    '[student-app][inference-speaking] backend audio urls',
+    questions.map((question, index) => ({
+      audioUrl: question.audioUrl,
+      id: question.id,
+      problemIndex: index,
+      question: question.question,
+    })),
+  );
+}
+
+function logInferenceCurrentBackendAudio(question: InferenceQuestion, problemIndex: number) {
+  if (!__DEV__) {
+    return;
+  }
+
+  // eslint-disable-next-line no-console -- Temporary debug log requested to diagnose device-specific audio issues.
+  console.log('[student-app][inference-speaking] current backend audio', {
+    audioUrl: question.audioUrl,
+    id: question.id,
+    problemIndex,
+    question: question.question,
+  });
 }
 
 function toInferenceQuestion(

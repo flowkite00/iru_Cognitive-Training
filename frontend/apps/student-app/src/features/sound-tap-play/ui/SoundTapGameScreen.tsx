@@ -34,7 +34,7 @@ function SoundTapGameContent() {
     isStageReady: isPlayBackgroundReady,
     pauseGame: soundTapState.pauseGame,
     resumeGame: soundTapState.resumeGame,
-    startGame: soundTapState.startGame,
+    startGame: () => soundTapState.startGame({ startPaused: true }),
   });
   const startPractice = useCallback(() => {
     router.push(SOUND_TAP_PRACTICE_ROUTE);
@@ -107,6 +107,7 @@ function SoundTapGameContent() {
       onPausePress={soundTapState.pauseGame}
       onResumePress={soundTapState.resumeGame}
       immersivePlayArea
+      mainBgmPlaybackMode="game-play"
       pauseBackdropBackground={soundTapBackgroundImage}
       questionTimer={soundTapState.layoutTimer.question}
       remainingQuestionCount={soundTapState.remainingCount}

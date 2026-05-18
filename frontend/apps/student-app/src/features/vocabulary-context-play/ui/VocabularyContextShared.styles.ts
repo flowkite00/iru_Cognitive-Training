@@ -189,6 +189,9 @@ export const sharedVocabularyContextStyles = {
     backgroundColor: '#fff1a8',
     color: '#242424',
     fontWeight: '900',
+    textDecorationColor: '#242424',
+    textDecorationLine: 'underline',
+    textDecorationStyle: 'solid',
   },
   title: {
     color: '#242424',

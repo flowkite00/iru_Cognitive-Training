@@ -1,6 +1,7 @@
 import { type AudioPlayer, type AudioSource } from 'expo-audio';
 import { Image as ExpoImage } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import vocabularyContextQuestionGuideAudio from '@/assets/sounds/vocabulary-context/question-guide.mp3';
 import {
@@ -67,6 +68,10 @@ type VocabularySession = {
   totalTimeLimitMs: number;
 };
 
+type StartVocabularyContextGameOptions = {
+  startPaused?: boolean;
+};
+
 type SttCompletionTarget = 'done' | 'next';
 
 export type UseVocabularyContextPlayResult = {
@@ -84,7 +89,7 @@ export type UseVocabularyContextPlayResult = {
   sttText: string;
   totalCount: number;
   isQuestionReady: boolean;
-  startGame: () => void;
+  startGame: (options?: StartVocabularyContextGameOptions) => void;
   selectOption: (optionId: string) => void;
   finishSttStep: () => void;
 };
@@ -128,6 +133,14 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'question' || !currentQuestion) {
+      return;
+    }
+
+    logVocabularyCurrentBackendAudio(currentQuestion, currentIndex);
+  }, [currentIndex, currentQuestion, phase]);
 
   useEffect(() => {
     const activeOrderNo =
@@ -253,7 +266,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     setPhase('question');
   }, [currentIndex, session.answerSeconds, totalCount]);
 
-  const startGame = () => {
+  const startGame = (options: StartVocabularyContextGameOptions = {}) => {
     if (isPreparingAssets) {
       return;
     }
@@ -267,6 +280,7 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
       resultHistoryRef.current = [];
       saveAssignedTrainingGameResults('language', []);
       setSelectedOptionId(null);
+      setIsPaused(options.startPaused === true);
       setCompletedAudioQuestionId(null);
       setAnswerSecondsLeft(session.answerSeconds);
       setSttSecondsLeft(session.sttSeconds);
@@ -388,6 +402,24 @@ export function useVocabularyContextPlay(): UseVocabularyContextPlayResult {
     pauseStartedAtRef.current = null;
     setIsPaused(false);
   }, [phase]);
+
+  useEffect(() => {
+    const pauseForAppBackground = () => {
+      pauseGame();
+    };
+
+    const stateSubscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState !== 'active') {
+        pauseForAppBackground();
+      }
+    });
+    const blurSubscription = AppState.addEventListener('blur', pauseForAppBackground);
+
+    return () => {
+      stateSubscription.remove();
+      blurSubscription.remove();
+    };
+  }, [pauseGame]);
 
   useEffect(() => {
     stopQuestionAudio();
@@ -858,6 +890,8 @@ function readBackendVocabularySession(): VocabularySession {
     throw new Error('VOCABULARY_COMPREHENSION: backend questions are empty.');
   }
 
+  logVocabularyBackendAudioUrls(parsedQuestions);
+
   const firstPayload = payloadLevels[0].payload;
   const answerTimeMs = requirePositiveNumber(
     firstPayload,
@@ -882,6 +916,39 @@ function readBackendVocabularySession(): VocabularySession {
         ? totalSessionTimeSeconds * 1000
         : parsedQuestions.length * (answerTimeMs + sttTimeMs),
   };
+}
+
+function logVocabularyBackendAudioUrls(questions: readonly VocabularyQuestion[]) {
+  if (!__DEV__) {
+    return;
+  }
+
+  // eslint-disable-next-line no-console -- Temporary debug log requested to diagnose device-specific audio issues.
+  console.log(
+    '[student-app][vocabulary-context] backend audio urls',
+    questions.map((question, index) => ({
+      audioUrl: question.audioUrl,
+      id: question.id,
+      problemIndex: index,
+      question: question.question,
+      targetWord: question.targetWord,
+    })),
+  );
+}
+
+function logVocabularyCurrentBackendAudio(question: VocabularyQuestion, problemIndex: number) {
+  if (!__DEV__) {
+    return;
+  }
+
+  // eslint-disable-next-line no-console -- Temporary debug log requested to diagnose device-specific audio issues.
+  console.log('[student-app][vocabulary-context] current backend audio', {
+    audioUrl: question.audioUrl,
+    id: question.id,
+    problemIndex,
+    question: question.question,
+    targetWord: question.targetWord,
+  });
 }
 
 function toVocabularyQuestion(

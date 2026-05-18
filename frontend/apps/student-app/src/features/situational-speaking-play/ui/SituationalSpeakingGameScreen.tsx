@@ -26,14 +26,11 @@ function SituationalSpeakingGameContent() {
   const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const startGate = useGameStartGate({
     isGameActive:
-      situationalSpeakingState.phase === 'playing' &&
-      situationalSpeakingState.isQuestionReady &&
-      situationalSpeakingState.selectedChoiceId === null &&
-      !situationalSpeakingState.sessionEnded,
+      situationalSpeakingState.phase === 'playing' && !situationalSpeakingState.sessionEnded,
     isStageReady: isPlayBackgroundReady,
     pauseGame: situationalSpeakingState.pauseGame,
     resumeGame: situationalSpeakingState.resumeGame,
-    startGame: situationalSpeakingState.startGame,
+    startGame: () => situationalSpeakingState.startGame({ startPaused: true }),
   });
   const startPractice = () => {
     router.push('/games/language/situational-speaking-practice');
@@ -72,6 +69,7 @@ function SituationalSpeakingGameContent() {
       activeGameId="situational-speaking"
       areaId="language"
       immersivePlayArea
+      mainBgmPlaybackMode="game-play"
       isAttentionMonitoringActive={
         !situationalSpeakingState.isPaused &&
         !startGate.isStartGateActive &&

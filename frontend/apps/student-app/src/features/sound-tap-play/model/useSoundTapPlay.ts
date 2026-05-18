@@ -2,7 +2,7 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import nonTargetBeepSource from '@/assets/sounds/sound-tap/non-target-beep.wav';
 import targetBeepSource from '@/assets/sounds/sound-tap/target-beep.wav';
@@ -52,6 +52,10 @@ type NativeBeepPlayers = {
   nonTarget: AudioPlayer;
 };
 
+type StartSoundTapGameOptions = {
+  startPaused?: boolean;
+};
+
 type SoundTapSession = {
   responseTimeMs: number;
   totalTimeLimitMs: number;
@@ -88,7 +92,7 @@ export type UseSoundTapPlayResult = {
   isGoSignal: boolean;
   isPaused: boolean;
   summary: SoundTapSummary;
-  startGame: () => void;
+  startGame: (options?: StartSoundTapGameOptions) => void;
   handleTap: () => void;
   pauseGame: () => void;
   resumeGame: () => void;
@@ -139,23 +143,42 @@ const disposeNativeBeepPlayers = (players: NativeBeepPlayers | null) => {
   stopAndRemoveAudioPlayer(players?.nonTarget);
 };
 
-const playNativeSignal = (go: boolean, players: NativeBeepPlayers | null) => {
+const playNativeSignal = (
+  go: boolean,
+  players: NativeBeepPlayers | null,
+  canPlay: () => boolean,
+) => {
   const player = go ? players?.target : players?.nonTarget;
 
   if (!player) {
-    Haptics.impactAsync(go ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Soft);
+    if (canPlay()) {
+      Haptics.impactAsync(go ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Soft);
+    }
     return;
   }
 
   player.pause();
   void player.seekTo(0).then(() => {
+    if (!canPlay()) {
+      return;
+    }
+
     player.play();
   }).catch(() => {
     // The route may blur and dispose the player while a signal is being rewound.
   });
 };
 
-const playSignal = (go: boolean, audioContext: AudioContext | null, nativePlayers: NativeBeepPlayers | null) => {
+const playSignal = (
+  go: boolean,
+  audioContext: AudioContext | null,
+  nativePlayers: NativeBeepPlayers | null,
+  canPlay: () => boolean,
+) => {
+  if (!canPlay()) {
+    return;
+  }
+
   if (audioContext) {
     void audioContext.resume();
 
@@ -178,7 +201,7 @@ const playSignal = (go: boolean, audioContext: AudioContext | null, nativePlayer
     return;
   }
 
-  playNativeSignal(go, nativePlayers);
+  playNativeSignal(go, nativePlayers, canPlay);
 };
 
 const createSummary = (results: SoundTapTrialResult[]): SoundTapSummary => {
@@ -229,6 +252,8 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
   const hasRespondedRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const nativeBeepPlayersRef = useRef<NativeBeepPlayers | null>(null);
+  const isPausedRef = useRef(false);
+  const signalPlaybackTokenRef = useRef(0);
 
   useFocusEffect(
     useCallback(() => {
@@ -245,6 +270,10 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
   useEffect(() => {
     currentIndexRef.current = currentIndex;
   }, [currentIndex]);
+
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
 
   useEffect(() => {
     const activeOrderNo =
@@ -332,8 +361,9 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     setPhase('transition');
   };
 
-  const startGame = () => {
+  const startGame = (startOptions: StartSoundTapGameOptions = {}) => {
     clearScheduledStep();
+    signalPlaybackTokenRef.current += 1;
     if (Platform.OS === 'web' && !audioContextRef.current) {
       audioContextRef.current = createAudioContext();
     }
@@ -351,7 +381,9 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     setCurrentIndex(0);
     setResults([]);
     setLastFeedback(null);
-    setIsPaused(false);
+    const shouldStartPaused = startOptions.startPaused === true;
+    isPausedRef.current = shouldStartPaused;
+    setIsPaused(shouldStartPaused);
     if (persistResults) {
       saveAssignedTrainingGameResults('attention', []);
     }
@@ -431,18 +463,19 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     setPhase('done');
   };
 
-  const pauseGame = () => {
+  const pauseGame = useCallback(() => {
     if (isPaused || phase === 'intro' || phase === 'done') {
       return;
     }
 
     pauseScheduledStep();
+    signalPlaybackTokenRef.current += 1;
     nativeBeepPlayersRef.current?.target.pause();
     nativeBeepPlayersRef.current?.nonTarget.pause();
     void audioContextRef.current?.suspend?.();
     pauseStartedAtRef.current = Date.now();
     setIsPaused(true);
-  };
+  }, [isPaused, phase]);
 
   const resumeGame = () => {
     if (phase === 'intro' || phase === 'done') {
@@ -466,6 +499,24 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     pauseStartedAtRef.current = null;
     setIsPaused(false);
   };
+
+  useEffect(() => {
+    const pauseForAppBackground = () => {
+      pauseGame();
+    };
+
+    const stateSubscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState !== 'active') {
+        pauseForAppBackground();
+      }
+    });
+    const blurSubscription = AppState.addEventListener('blur', pauseForAppBackground);
+
+    return () => {
+      stateSubscription.remove();
+      blurSubscription.remove();
+    };
+  }, [pauseGame]);
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
@@ -502,9 +553,15 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
       signalStartedAtRef.current = null;
       trialStartedAtRef.current = Date.now();
       timeoutRef.current = setTimeout(() => {
+        const playbackToken = signalPlaybackTokenRef.current;
         signalStartedAtRef.current = Date.now();
         setPhase('signal');
-        playSignal(currentTrial.go, audioContextRef.current, nativeBeepPlayersRef.current);
+        playSignal(
+          currentTrial.go,
+          audioContextRef.current,
+          nativeBeepPlayersRef.current,
+          () => signalPlaybackTokenRef.current === playbackToken && !isPausedRef.current,
+        );
       }, readStepDuration(`${currentIndexRef.current}:waiting`, currentTrial.jitterMs));
       stepStartedAtRef.current = Date.now();
     }
@@ -538,6 +595,8 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     }
 
     return clearScheduledStep;
+    // Timers intentionally capture the current trial snapshot for the scheduled phase.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrial, disableResponseLimit, isPaused, phase, transitionMs]);
 
   useEffect(() => {

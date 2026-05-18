@@ -269,7 +269,6 @@ export function RewardMapScreen() {
 
   const handleHomePress = () => {
     clearSessionFlow();
-    router.dismissAll();
     router.replace('/age');
   };
 
@@ -318,36 +317,38 @@ export function RewardMapScreen() {
           style={styles.characterImage}
         />
 
-        <Pressable
-          accessibilityLabel={buttonText}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: isStartButtonDisabled }}
-          disabled={isStartButtonDisabled}
-          onPress={handleStartPress}
-          style={({ pressed }) => [
-            styles.startButton,
-            isStartButtonDisabled && styles.startButtonDisabled,
-            pressed && !isStartButtonDisabled && styles.startButtonPressed,
-          ]}
-        >
-          <Text style={styles.startButtonText}>
-            {isStartButtonDisabled ? '준비 중...' : buttonText}
-          </Text>
-        </Pressable>
+        <View style={styles.actionButtonRow}>
+          <Pressable
+            accessibilityLabel={HOME_BUTTON_TEXT}
+            accessibilityRole="button"
+            onPress={handleHomePress}
+            style={({ pressed }) => [
+              styles.homeButton,
+              pressed && styles.homeButtonPressed,
+            ]}
+          >
+            <Text style={styles.homeButtonText}>{HOME_BUTTON_TEXT}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityLabel={buttonText}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isStartButtonDisabled }}
+            disabled={isStartButtonDisabled}
+            onPress={handleStartPress}
+            style={({ pressed }) => [
+              styles.startButton,
+              isStartButtonDisabled && styles.startButtonDisabled,
+              pressed && !isStartButtonDisabled && styles.startButtonPressed,
+            ]}
+          >
+            <Text style={styles.startButtonText}>
+              {isStartButtonDisabled ? '준비 중...' : buttonText}
+            </Text>
+          </Pressable>
+        </View>
         <Text style={[styles.feedbackText, !errorMessage && styles.feedbackTextHidden]}>
           {errorMessage ?? ' '}
         </Text>
-        <Pressable
-          accessibilityLabel={HOME_BUTTON_TEXT}
-          accessibilityRole="button"
-          onPress={handleHomePress}
-          style={({ pressed }) => [
-            styles.homeButton,
-            pressed && styles.homeButtonPressed,
-          ]}
-        >
-          <Text style={styles.homeButtonText}>{HOME_BUTTON_TEXT}</Text>
-        </Pressable>
       </ResponsiveStage>
       {!areImagesReady ? <AssetLoadingOverlay /> : null}
     </View>

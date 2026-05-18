@@ -61,6 +61,9 @@ export function SoundTapPlay({
     () => INTRO_IMAGE_IDS.every((imageId) => loadedIntroImageIds.has(imageId)),
     [loadedIntroImageIds],
   );
+  const handleStartGamePress = useCallback(() => {
+    startGame();
+  }, [startGame]);
   const handleIntroImageLoaded = useCallback((imageId: string) => {
     setLoadedIntroImageIds((currentImageIds) => {
       if (currentImageIds.has(imageId)) {
@@ -130,7 +133,7 @@ export function SoundTapPlay({
               </Pressable>
             ) : null}
             <Pressable
-              onPress={startGame}
+              onPress={handleStartGamePress}
               style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
             >
               <Image
@@ -155,7 +158,7 @@ export function SoundTapPlay({
           <Text style={styles.description}>{PRACTICE_TEXT.completeBody}</Text>
           <View style={styles.actionRow}>
             <Pressable
-              onPress={startGame}
+              onPress={handleStartGamePress}
               style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
             >
               <Text style={styles.secondaryButtonText}>{PRACTICE_TEXT.retry}</Text>

@@ -32,7 +32,6 @@ import { resetCompletedRewardProgress } from '@/src/features/reward/model/reward
 import { reconcileActiveTrainingSession } from '@/src/features/session-flow/model/activeTrainingSessionGuard';
 import { preloadTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
 import {
-  clearSessionFlow,
   getAssignedTrainingGame,
   useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
@@ -432,12 +431,6 @@ export function MainPage() {
     );
   }, []);
 
-  const handleStartScreenPress = useCallback(() => {
-    clearSessionFlow();
-    router.dismissAll();
-    router.replace('/age');
-  }, []);
-
   const handleImageLoaded = useCallback((imageId: string) => {
     setLoadedImageIds((currentImageIds) => {
       if (currentImageIds.has(imageId)) {
@@ -482,19 +475,6 @@ export function MainPage() {
           source={backgroundImage}
           style={[styles.map, !areVisibleImagesReady && styles.mapHidden]}
         >
-          <Pressable
-            accessibilityLabel={MAIN_PAGE_TEXT.startScreen}
-            accessibilityRole="button"
-            disabled={!areVisibleImagesReady || isStartingGame}
-            onPress={handleStartScreenPress}
-            style={({ pressed }) => [
-              styles.startScreenButton,
-              pressed && styles.startScreenButtonPressed,
-            ]}
-          >
-            <Text style={styles.startScreenButtonText}>{MAIN_PAGE_TEXT.startScreen}</Text>
-          </Pressable>
-
           <Animated.View
             pointerEvents="none"
             style={[

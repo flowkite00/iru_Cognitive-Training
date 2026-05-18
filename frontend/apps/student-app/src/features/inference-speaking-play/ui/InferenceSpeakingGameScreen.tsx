@@ -32,7 +32,7 @@ function InferenceSpeakingGameContent() {
     isStageReady: isPlayBackgroundReady,
     pauseGame: inferenceState.pauseGame,
     resumeGame: inferenceState.resumeGame,
-    startGame: inferenceState.startGame,
+    startGame: () => inferenceState.startGame({ startPaused: true }),
   });
   const startPractice = useCallback(() => {
     router.push(INFERENCE_SPEAKING_PRACTICE_ROUTE);
@@ -71,6 +71,7 @@ function InferenceSpeakingGameContent() {
       activeGameId="inference-speaking"
       areaId="language"
       immersivePlayArea
+      mainBgmPlaybackMode="game-play"
       isAttentionMonitoringActive={
         !inferenceState.isPaused &&
         !startGate.isStartGateActive &&

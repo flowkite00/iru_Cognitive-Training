@@ -85,9 +85,8 @@ export function playAudioSourceWithCompletion(
     }
 
     hasCompleted = true;
-    clearFallbackTimeout();
-    onComplete();
     cleanupResources();
+    onComplete();
   };
 
   const subscription = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {

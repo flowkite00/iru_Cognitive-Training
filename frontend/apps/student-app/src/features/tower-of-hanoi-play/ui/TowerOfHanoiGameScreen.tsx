@@ -27,7 +27,7 @@ export function TowerOfHanoiGameScreen() {
 }
 
 function TowerOfHanoiGameContent() {
-  const hanoiState = useTowerOfHanoiPlay();
+  const hanoiState = useTowerOfHanoiPlay({ disableTimeLimit: true });
   const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const startGate = useGameStartGate({
     isGameActive: hanoiState.phase === 'playing',
@@ -98,6 +98,7 @@ function TowerOfHanoiGameContent() {
       activeGameId="tower-of-hanoi"
       areaId="problem-solving"
       immersivePlayArea
+      mainBgmPlaybackMode="game-play"
       isAttentionMonitoringActive={
         !hanoiState.isPaused &&
         !startGate.isStartGateActive &&

@@ -49,7 +49,7 @@ type DraggableDiskProps = {
   draggingDiskId: string | null;
   isPracticeHint?: boolean;
   level: Level;
-  onDragEnd: (moveX: number, moveY: number) => void;
+  onDragEnd: (moveX: number, moveY: number, translationX?: number) => void;
   onDragStart: () => void;
   phaseCleared: boolean;
   positionIndex: number;
@@ -61,10 +61,10 @@ const RESPONSIVE_BASE_BOARD_WIDTH = 1000;
 const MIN_UI_SCALE = 0.66;
 const MAX_UI_SCALE = 1.22;
 const DISK_TOUCH_HIT_SLOP = {
-  bottom: 18,
-  left: 28,
-  right: 28,
-  top: 18,
+  bottom: 34,
+  left: 46,
+  right: 46,
+  top: 34,
 } as const;
 const SOFT_DISK_COLORS = ['#8fd6a0', '#c98be2', '#f29a7b', '#76cfd8'] as const;
 const HANOI_DISK_IMAGE_SOURCES: Record<number, ImageSourcePropType> = {
@@ -267,6 +267,15 @@ export function TowerOfHanoiPlay({
           >
             <Text style={[styles.warningText, responsiveStyles.warningText]}>{warningMessage}</Text>
           </View>
+        ) : null}
+
+        {introMode === 'practice' ? (
+          <PracticePlayingGuide
+            guideText={practiceGuideText}
+            moveCount={moveCount}
+            stepNumber={practiceGuideStep}
+            title={practiceGuideTitle}
+          />
         ) : null}
 
         <Image
@@ -580,10 +589,10 @@ function DraggableDisk({
           });
         },
         onPanResponderRelease: (_event, gestureState) => {
-          onDragEnd(gestureState.moveX, gestureState.moveY);
+          onDragEnd(gestureState.moveX, gestureState.moveY, gestureState.dx);
         },
         onPanResponderTerminate: (_event, gestureState) => {
-          onDragEnd(gestureState.moveX, gestureState.moveY);
+          onDragEnd(gestureState.moveX, gestureState.moveY, gestureState.dx);
         },
       }),
     [canDrag, dragScale, onDragEnd, onDragStart, phaseCleared, sharedDragPosition],

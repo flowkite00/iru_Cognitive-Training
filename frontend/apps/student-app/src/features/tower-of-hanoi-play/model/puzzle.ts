@@ -39,10 +39,10 @@ const BOARD_LAYOUT = {
 } as const;
 
 const DROP_AREA = {
-  bottom: 0.84,
-  left: 0.11,
-  right: 0.92,
-  top: 0.31,
+  bottom: 0.96,
+  left: 0.04,
+  right: 0.98,
+  top: 0.2,
 } as const;
 
 const DISK_WIDTHS = [96, 134, 172, 210, 248] as const;
@@ -153,6 +153,10 @@ export function getPoleFromPoint(moveX: number, moveY: number, bounds: BoardBoun
 
     return nextDistance < nearestDistance ? poleId : nearestPoleId;
   }, POLE_IDS[0]);
+}
+
+export function getPoleCenterX(poleId: PoleId, bounds: BoardBounds) {
+  return bounds.x + bounds.width * BOARD_LAYOUT.poles[poleId].dropCenter;
 }
 
 function shuffle<T>(items: T[], seed: number) {

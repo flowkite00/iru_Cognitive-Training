@@ -51,6 +51,7 @@ export function FaceRecognitionScreen() {
   const [isIntroAudioComplete, setIsIntroAudioComplete] = useState(false);
   const [isEnteringMainPage, setIsEnteringMainPage] = useState(false);
   const [isCameraPreviewReady, setIsCameraPreviewReady] = useState(false);
+  const [hasCameraPermission, setHasCameraPermission] = useState(false);
   const [loadedFaceGuideImageIds, setLoadedFaceGuideImageIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -77,6 +78,10 @@ export function FaceRecognitionScreen() {
     loadedFaceGuideImageIds.has(imageId),
   );
   const isFaceRecognitionViewReady = areFaceGuideImagesReady && isCameraPreviewReady;
+  const shouldShowFaceRecognitionOverlay =
+    hasCameraPermission && isFaceRecognitionViewReady;
+  const shouldShowLoadingOverlay =
+    hasCameraPermission && !isFaceRecognitionViewReady;
 
   const handleFaceGuideImageLoaded = useCallback((imageId: string) => {
     setLoadedFaceGuideImageIds((currentImageIds) => {
@@ -93,6 +98,15 @@ export function FaceRecognitionScreen() {
 
   const handleCameraPreviewReady = useCallback(() => {
     setIsCameraPreviewReady(true);
+  }, []);
+
+  const handleCameraPermissionStateChange = useCallback((nextHasPermission: boolean) => {
+    setHasCameraPermission(nextHasPermission);
+
+    if (!nextHasPermission) {
+      setIsCameraPreviewReady(false);
+      setIsIntroAudioComplete(false);
+    }
   }, []);
 
   const stopPromptAudio = useCallback(() => {
@@ -184,6 +198,17 @@ export function FaceRecognitionScreen() {
   }, []);
 
   useEffect(() => {
+    if (
+      !hasCameraPermission ||
+      !isFaceRecognitionViewReady ||
+      isEnteringMainPage ||
+      isRecognized
+    ) {
+      stopPrimaryAudio();
+      stopPromptAudio();
+      return;
+    }
+
     playPrimaryAudio(faceCheckIntroAudio, 'face check intro audio', () => {
       setIsIntroAudioComplete(true);
     });
@@ -192,7 +217,15 @@ export function FaceRecognitionScreen() {
       stopPrimaryAudio();
       stopPromptAudio();
     };
-  }, [playPrimaryAudio, stopPrimaryAudio, stopPromptAudio]);
+  }, [
+    hasCameraPermission,
+    isEnteringMainPage,
+    isFaceRecognitionViewReady,
+    isRecognized,
+    playPrimaryAudio,
+    stopPrimaryAudio,
+    stopPromptAudio,
+  ]);
 
   useEffect(() => {
     if (!isRecognized || hasPlayedSuccessAudioRef.current) {
@@ -205,7 +238,13 @@ export function FaceRecognitionScreen() {
   }, [isRecognized, playPrimaryAudio, stopPromptAudio]);
 
   useEffect(() => {
-    if (!isIntroAudioComplete || isRecognized || isEnteringMainPage) {
+    if (
+      !hasCameraPermission ||
+      !isFaceRecognitionViewReady ||
+      !isIntroAudioComplete ||
+      isRecognized ||
+      isEnteringMainPage
+    ) {
       return;
     }
 
@@ -232,7 +271,9 @@ export function FaceRecognitionScreen() {
   }, [
     cameraStatusText,
     faceGuide.facePresent,
+    hasCameraPermission,
     isEnteringMainPage,
+    isFaceRecognitionViewReady,
     isIntroAudioComplete,
     isRecognized,
   ]);
@@ -360,6 +401,7 @@ export function FaceRecognitionScreen() {
           <MediaPipeCameraPreview
             isRecognized={isRecognized}
             onFaceGuideChange={setFaceGuide}
+            onPermissionStateChange={handleCameraPermissionStateChange}
             onPreviewReady={handleCameraPreviewReady}
             onRecognized={recognizeFace}
             onStatusTextChange={setCameraStatusText}
@@ -369,8 +411,11 @@ export function FaceRecognitionScreen() {
         </View>
 
         <View
-          style={[styles.overlay, !isFaceRecognitionViewReady && styles.overlayHidden]}
-          pointerEvents={isFaceRecognitionViewReady ? 'box-none' : 'none'}
+          style={[
+            styles.overlay,
+            !shouldShowFaceRecognitionOverlay && styles.overlayHidden,
+          ]}
+          pointerEvents={shouldShowFaceRecognitionOverlay ? 'box-none' : 'none'}
         >
           <Pressable
             accessibilityLabel="카메라 화면 90도 회전"
@@ -477,7 +522,7 @@ export function FaceRecognitionScreen() {
           </View>
 
         </View>
-        {!isFaceRecognitionViewReady ? (
+        {shouldShowLoadingOverlay ? (
           <>
             <View style={styles.loadingBlocker} />
             <AssetLoadingOverlay />

@@ -7,7 +7,7 @@ import { playAudioSourceWithCompletion } from './playAudioSourceWithCompletion';
 
 type StartGameHandler = () => void | Promise<void>;
 
-const GAME_START_ANNOUNCEMENT_FALLBACK_MS = 3000;
+const GAME_START_ANNOUNCEMENT_FALLBACK_MS = 5000;
 
 export function useGameStartAnnouncement(startGame: StartGameHandler) {
   const [isAnnouncing, setIsAnnouncing] = useState(false);

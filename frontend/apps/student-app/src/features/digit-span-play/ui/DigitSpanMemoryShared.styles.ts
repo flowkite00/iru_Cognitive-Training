@@ -233,7 +233,7 @@ export const styles = StyleSheet.create({
     shadowOffset: { height: 4, width: 0 },
     shadowOpacity: 0.18,
     shadowRadius: 7,
-    width: KEYPAD_GRID_WIDTH,
+    width: CONTROL_BUTTON_WIDTH,
   },
   deleteButtonText: {
     color: '#31536d',
@@ -273,13 +273,33 @@ export const styles = StyleSheet.create({
   practiceControlRow: {
     flexDirection: 'row',
     gap: KEYPAD_GAP,
-    width: CONTROL_BUTTON_WIDTH,
+    width: KEYPAD_GRID_WIDTH,
+  },
+  practiceAssetLoadingScreen: {
+    backgroundColor: '#fff6e6',
+    flex: 1,
+    position: 'relative',
   },
   gameShell: {
     flex: 1,
     overflow: 'hidden',
     padding: 10,
     position: 'relative',
+  },
+  hiddenAssetImage: {
+    height: 2,
+    opacity: 0,
+    width: 2,
+  },
+  hiddenAssetLayer: {
+    height: 2,
+    left: 0,
+    opacity: 0,
+    overflow: 'hidden',
+    position: 'absolute',
+    top: 0,
+    width: 2,
+    zIndex: 0,
   },
   introArea: {
     color: '#6d91ad',

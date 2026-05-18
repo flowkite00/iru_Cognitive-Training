@@ -1,14 +1,14 @@
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Image,
   ImageBackground,
   Keyboard,
+  type GestureResponderEvent,
   Pressable,
   Text,
   TextInput,
-  TouchableWithoutFeedback,
   View,
 } from 'react-native';
 
@@ -79,6 +79,7 @@ function getSerialEntryErrorMessage(error: unknown) {
 }
 
 export function AgeEntryScreen() {
+  const serialInputRef = useRef<TextInput>(null);
   const [serialInput, setSerialInput] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSerialInputFocused, setIsSerialInputFocused] = useState(false);
@@ -93,6 +94,11 @@ export function AgeEntryScreen() {
   const handleSerialChange = (value: string) => {
     setSerialInput(sanitizeSerialInput(value));
     setErrorMessage(null);
+  };
+
+  const handleInputShellPress = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+    serialInputRef.current?.focus();
   };
 
   const handleSubmit = async () => {
@@ -140,14 +146,14 @@ export function AgeEntryScreen() {
   };
 
   return (
-    <TouchableWithoutFeedback accessible={false} onPress={Keyboard.dismiss}>
-      <ImageBackground
-        onError={() => markImageLoaded('background')}
-        onLoad={() => markImageLoaded('background')}
-        resizeMode="cover"
-        source={backgroundImage}
-        style={styles.screen}
-      >
+    <ImageBackground
+      onError={() => markImageLoaded('background')}
+      onLoad={() => markImageLoaded('background')}
+      resizeMode="cover"
+      source={backgroundImage}
+      style={styles.screen}
+    >
+      <Pressable accessible={false} onPress={Keyboard.dismiss} style={styles.keyboardDismissArea}>
         <ResponsiveStage
           height={ONBOARDING_STAGE_HEIGHT}
           stageStyle={[styles.stage, !areImagesReady && styles.stageHidden]}
@@ -193,13 +199,18 @@ export function AgeEntryScreen() {
           <View style={styles.formRow}>
             <View style={styles.inputCard}>
               <View style={styles.inputGroup}>
-                <View style={[styles.inputShell, errorMessage && styles.inputError]}>
+                <Pressable
+                  accessible={false}
+                  onPress={handleInputShellPress}
+                  style={[styles.inputShell, errorMessage && styles.inputError]}
+                >
                   {!serialInput && !isSerialInputFocused ? (
                     <Text pointerEvents="none" style={styles.inputPlaceholder}>
                       {SCREEN_TEXT.serialPlaceholder}
                     </Text>
                   ) : null}
                   <TextInput
+                    ref={serialInputRef}
                     accessibilityLabel={SCREEN_TEXT.accessibilitySerial}
                     autoCapitalize="characters"
                     autoCorrect={false}
@@ -215,7 +226,7 @@ export function AgeEntryScreen() {
                     textContentType="none"
                     value={serialInput}
                   />
-                </View>
+                </Pressable>
 
                 <Text style={[styles.feedbackText, !errorMessage && styles.feedbackTextHidden]}>
                   {errorMessage ?? ' '}
@@ -240,7 +251,7 @@ export function AgeEntryScreen() {
           </View>
         </ResponsiveStage>
         {!areImagesReady ? <AssetLoadingOverlay /> : null}
-      </ImageBackground>
-    </TouchableWithoutFeedback>
+      </Pressable>
+    </ImageBackground>
   );
 }

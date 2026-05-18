@@ -5,7 +5,6 @@ import { AccessibilityInfo, Animated, Easing, Pressable, Text, View } from 'reac
 
 import leftArrowImage from '@/assets/images/left_arrow.png';
 import nightImage from '@/assets/images/night.png';
-import rightArrowImage from '@/assets/images/right_arrow.png';
 import starElephantImage from '@/assets/images/star-elephant.png';
 import endAudio from '@/assets/sounds/end.mp3';
 import { useImageLoadGate } from '@/src/shared/assets';
@@ -20,7 +19,6 @@ import {
 import { styles } from './CompleteScreen.styles';
 import { flushPendingAttentionUploads } from '../model/attentionUploadQueue';
 import {
-  clearLearningSessionSelection,
   clearSessionFlow,
   enqueueStoredAttentionUploadPayload,
   useSessionFlowStore,
@@ -36,7 +34,7 @@ const COMPLETE_TEXT = {
   uploadRetryGuide: '네트워크를 확인한 뒤 다시 저장해 주세요.',
   uploadSaving: '결과를 저장하고 있어요.',
 } as const;
-const COMPLETE_IMAGE_IDS = ['background', 'elephant', 'left-arrow', 'right-arrow'] as const;
+const COMPLETE_IMAGE_IDS = ['background', 'elephant', 'left-arrow'] as const;
 
 const CONFETTI_COLORS = ['#f6bf4f', '#f29f8f', '#83b8d9', '#86c77a', '#d98abb'] as const;
 
@@ -75,6 +73,8 @@ function resetAnimation(animation: Animated.Value) {
 
 export function CompleteScreen() {
   const uploadStartedRef = useRef(false);
+  const isNavigatingHomeRef = useRef(false);
+  const isMountedRef = useRef(true);
   const [attentionUploadState, setAttentionUploadState] = useState<'failed' | 'idle' | 'uploading'>('idle');
   const { areImagesReady, markImageLoaded } = useImageLoadGate(COMPLETE_IMAGE_IDS);
   const hasAttentionUploadsToRetry = useSessionFlowStore(state =>
@@ -97,20 +97,32 @@ export function CompleteScreen() {
 
   const submitAttentionUpload = useCallback(async () => {
     if (!hasAttentionUploadsToRetry) {
-      setAttentionUploadState('idle');
+      if (isMountedRef.current) {
+        setAttentionUploadState('idle');
+      }
       return;
     }
 
-    setAttentionUploadState('uploading');
+    if (isMountedRef.current) {
+      setAttentionUploadState('uploading');
+    }
 
     try {
       enqueueStoredAttentionUploadPayload(null);
       const queueResult = await flushPendingAttentionUploads({ force: true });
-      setAttentionUploadState(queueResult.failed > 0 ? 'failed' : 'idle');
+      if (isMountedRef.current) {
+        setAttentionUploadState(queueResult.failed > 0 ? 'failed' : 'idle');
+      }
     } catch {
-      setAttentionUploadState('failed');
+      if (isMountedRef.current) {
+        setAttentionUploadState('failed');
+      }
     }
   }, [hasAttentionUploadsToRetry]);
+
+  useEffect(() => () => {
+    isMountedRef.current = false;
+  }, []);
 
   useEffect(() => {
     const { cleanup } = playAudioSourceWithCompletion(endAudio, {
@@ -210,15 +222,14 @@ export function CompleteScreen() {
   }, [burstAnimations, confettiAnimations, shouldAnimate, sparkleAnimations]);
 
   const handleRestartPress = () => {
+    if (isNavigatingHomeRef.current) {
+      return;
+    }
+
+    isNavigatingHomeRef.current = true;
     enqueueStoredAttentionUploadPayload(null);
     clearSessionFlow();
     router.replace('/age');
-  };
-
-  const handleSessionSelectPress = () => {
-    enqueueStoredAttentionUploadPayload(null);
-    clearLearningSessionSelection();
-    router.replace('/reward');
   };
 
   return (
@@ -447,21 +458,6 @@ export function CompleteScreen() {
                 style={styles.arrowButtonImage}
               />
               <Text style={styles.arrowButtonLabel}>{COMPLETE_TEXT.backToStart}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityLabel={COMPLETE_TEXT.sessionSelect}
-              accessibilityRole="button"
-              onPress={handleSessionSelectPress}
-              style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
-            >
-              <Image
-                contentFit="contain"
-                onError={() => markImageLoaded('right-arrow')}
-                onLoad={() => markImageLoaded('right-arrow')}
-                source={rightArrowImage}
-                style={styles.arrowButtonImage}
-              />
-              <Text style={styles.arrowButtonLabel}>스탬프</Text>
             </Pressable>
           </View>
         </View>
