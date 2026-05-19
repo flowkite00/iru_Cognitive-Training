@@ -242,6 +242,7 @@ public class AiAssistantLlmClient {
 
         StringBuilder streamedContent = new StringBuilder();
         Instant firstDeltaReceivedAt = null;
+        int emittedAnswerLength = 0;
         boolean lengthFinished = false;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
             String line;
@@ -276,6 +277,11 @@ public class AiAssistantLlmClient {
                     );
                 }
                 streamedContent.append(delta);
+                String answerPrefix = localizeUserFacingText(extractAnswerPrefix(streamedContent.toString()));
+                if (answerPrefix.length() > emittedAnswerLength) {
+                    deltaConsumer.accept(answerPrefix.substring(emittedAnswerLength));
+                    emittedAnswerLength = answerPrefix.length();
+                }
             }
         }
         Instant streamCompletedAt = Instant.now();
@@ -335,7 +341,9 @@ public class AiAssistantLlmClient {
             return new LlmRequestResult(Optional.empty(), false);
         }
 
-        deltaConsumer.accept(answer);
+        if (answer.length() > emittedAnswerLength) {
+            deltaConsumer.accept(answer.substring(emittedAnswerLength));
+        }
 
         List<String> evidence = strings(parsed.root().path("evidence")).stream()
                 .map(this::localizeUserFacingText)
