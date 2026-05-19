@@ -32,7 +32,7 @@ export function createMockAssistantResponse(
     sessions: [
       {
         childId: request.childId,
-        childName: request.childName,
+        childName: request.childName ?? null,
         measuredAt: '2026-05-11T10:30:00',
         status: 'COMPLETED',
         trainingSessionId: 431,

@@ -49,35 +49,6 @@ public class CounselorAssistantService {
     private static final int RECOMMENDATION_RECENT_SESSION_LIMIT = 5;
     private static final Pattern FULL_DATE_PATTERN = Pattern.compile("(20\\d{2})[-./](\\d{1,2})[-./](\\d{1,2})");
     private static final Pattern MONTH_DAY_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:월|[-./])\\s*(\\d{1,2})\\s*(?:일)?");
-    private static final Pattern LEADING_KOREAN_NAME_PATTERN =
-            Pattern.compile("^\\s*([가-힣]{2,6}?)(?:\\s|$|[의은는이가을를])");
-    private static final List<String> NON_NAME_QUESTION_STARTS = List.of(
-            "최근",
-            "이번",
-            "다음",
-            "오늘",
-            "어제",
-            "지난",
-            "전체",
-            "현재",
-            "문제",
-            "문제해결",
-            "주의",
-            "주의력",
-            "기억력",
-            "언어",
-            "훈련",
-            "오답",
-            "정답",
-            "약한",
-            "강한",
-            "취약",
-            "결과",
-            "분석",
-            "요약",
-            "알려줘",
-            "추천해줘"
-    );
 
     private final CounselorAssistantRepository assistantRepository;
     private final AiAnalysisRepository aiAnalysisRepository;
@@ -165,6 +136,33 @@ public class CounselorAssistantService {
         );
     }
 
+    @Transactional(readOnly = true)
+    public AssistantQueryResponse query(
+            long childId,
+            AssistantQueryRequest request,
+            HttpServletRequest httpServletRequest
+    ) {
+        return query(scopedRequest(childId, request), httpServletRequest);
+    }
+
+    private AssistantQueryRequest scopedRequest(long childId, AssistantQueryRequest request) {
+        if (request == null) {
+            throw validationError("body", "required");
+        }
+        if (childId <= 0) {
+            throw validationError("childId", "must_be_positive");
+        }
+        return new AssistantQueryRequest(
+                childId,
+                null,
+                request.date(),
+                request.contextType(),
+                request.fromDate(),
+                request.toDate(),
+                request.question()
+        );
+    }
+
     private void validateRequest(AssistantQueryRequest request) {
         if (request == null) {
             throw validationError("body", "required");
@@ -214,34 +212,7 @@ public class CounselorAssistantService {
             ChildRecord child,
             List<ChildRecord> assignedChildren
     ) {
-        if (hasText(request.childName()) && !refersToSameChild(request.childName(), child.name())) {
-            return Optional.of(request.childName().trim());
-        }
-
-        Optional<String> explicitName = explicitQuestionChildName(request.question())
-                .filter(questionChildName -> !refersToSameChild(questionChildName, child.name()));
-        if (explicitName.isPresent()) {
-            return explicitName;
-        }
-
         return assignedChildNameMentionedInQuestion(request.question(), child, assignedChildren);
-    }
-
-    private Optional<String> explicitQuestionChildName(String question) {
-        if (!hasText(question)) {
-            return Optional.empty();
-        }
-
-        Matcher matcher = LEADING_KOREAN_NAME_PATTERN.matcher(question.trim());
-        if (!matcher.find()) {
-            return Optional.empty();
-        }
-
-        String candidate = normalizeChildName(matcher.group(1));
-        if (!hasText(candidate) || NON_NAME_QUESTION_STARTS.contains(candidate)) {
-            return Optional.empty();
-        }
-        return Optional.of(candidate);
     }
 
     private Optional<String> assignedChildNameMentionedInQuestion(
@@ -260,16 +231,6 @@ public class CounselorAssistantService {
                 .filter(this::hasText)
                 .filter(assignedChildName -> normalizedQuestion.contains(normalizeChildName(assignedChildName)))
                 .findFirst();
-    }
-
-    private boolean refersToSameChild(String requestedName, String dashboardChildName) {
-        String normalizedRequestedName = normalizeChildName(requestedName);
-        String normalizedDashboardName = normalizeChildName(dashboardChildName);
-        if (!hasText(normalizedRequestedName) || !hasText(normalizedDashboardName)) {
-            return true;
-        }
-        return normalizedDashboardName.equals(normalizedRequestedName)
-                || normalizedDashboardName.endsWith(normalizedRequestedName);
     }
 
     private String normalizeChildName(String value) {
@@ -1123,6 +1084,16 @@ public class CounselorAssistantService {
         );
         writer.finalResponse(response);
         writer.done();
+    }
+
+    @Transactional(readOnly = true)
+    public void queryStream(
+            long childId,
+            AssistantQueryRequest request,
+            HttpServletRequest httpServletRequest,
+            OutputStream outputStream
+    ) throws IOException {
+        queryStream(scopedRequest(childId, request), httpServletRequest, outputStream);
     }
 
     private void streamFallbackAnswer(String answer, SseWriter writer) throws IOException {

@@ -20,7 +20,7 @@ export type ApiResponse<T> =
 
 export type AssistantQueryRequest = {
   childId: number;
-  childName: string;
+  childName?: string;
   contextType?:
     | 'RECENT_SUMMARY'
     | 'DATE_SUMMARY'
