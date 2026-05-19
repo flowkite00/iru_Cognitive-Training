@@ -20,7 +20,6 @@ import {
 import {
   areaDetailMeta,
   areaGameFilters,
-  buildAreaDetailData,
   buildAreaRobustSummary,
   getAreaDifficultyTransitions,
   getAreaGameFilterLabel,
@@ -42,7 +41,7 @@ import './AreaDetailCharts.css';
 const areaDetailChartConfig = {
   accuracy: {
     color: '#6675dd',
-    label: '정오답률',
+    label: '정답률',
   },
   concentration: {
     color: '#55783e',
@@ -79,6 +78,17 @@ const difficultyTransitionStrokeByLevel = {
   4: 'rgb(25 25 25 / 0.46)',
   5: 'rgb(25 25 25 / 0.54)',
 } as const;
+
+const emptyChartData = Array.from({ length: 6 }, (_, index) => ({
+  accuracy: 0,
+  awayCount: 0,
+  concentration: 0,
+  focusDropCount: 0,
+  questionCount: 0,
+  reactionTime: 0,
+  round: String(index + 1),
+  tooFastResponseCount: 0,
+})) satisfies AreaDetailDatum[];
 
 type AreaRoundTooltipProps = {
   active?: boolean;
@@ -182,6 +192,7 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
   const [availableGames, setAvailableGames] = useState<DomainGame[]>([]);
   const [statistics, setStatistics] = useState<DomainGameStatisticsResponse | null>(null);
   const [statisticsError, setStatisticsError] = useState('');
+  const [isStatisticsLoading, setIsStatisticsLoading] = useState(false);
   const areaMeta = areaDetailMeta[areaId];
   const domainId = domainIdByAreaId[areaId];
   const currentStatistics =
@@ -193,16 +204,18 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
   const selectedGameId = getSelectedGameId(activeGame, displayedGames);
   const chartData = useMemo(
     () =>
-      currentStatistics && currentStatistics.rounds.length > 0
+      !isStatisticsLoading && currentStatistics && currentStatistics.rounds.length > 0
         ? toAreaDetailData(currentStatistics)
-        : buildAreaDetailData(areaId, activeGame),
-    [activeGame, areaId, currentStatistics],
+        : [],
+    [currentStatistics, isStatisticsLoading],
   );
   const difficultyTransitions = useMemo(
-    () => getAreaDifficultyTransitions(areaId, activeGame),
-    [activeGame, areaId],
+    () => (chartData.length > 0 ? getAreaDifficultyTransitions(areaId, activeGame) : []),
+    [activeGame, areaId, chartData.length],
   );
   const robustSummary = useMemo(() => buildAreaRobustSummary(chartData), [chartData]);
+  const hasChartData = chartData.length > 0;
+  const visibleChartData = hasChartData ? chartData : emptyChartData;
   const gameFilterLabelById = useMemo(
     () =>
       areaGameFilters.reduce<Record<AreaGameFilterId, string>>((labels, filter) => {
@@ -223,11 +236,16 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
 
   useEffect(() => {
     if (childId === null) {
+      setStatistics(null);
+      setAvailableGames([]);
+      setStatisticsError('');
+      setIsStatisticsLoading(false);
       return;
     }
 
     let isCurrentRequest = true;
 
+    setIsStatisticsLoading(true);
     getDomainGameStatistics(childId, domainId, selectedGameId)
       .then((response) => {
         if (!isCurrentRequest) {
@@ -247,7 +265,12 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
 
         console.error('Failed to load domain game statistics', error);
         setStatistics(null);
-        setStatisticsError('누적 데이터를 불러오지 못해 임시 그래프를 표시하고 있어요.');
+        setStatisticsError('누적 데이터를 불러오지 못해 임시 그래프를 표시하고 있습니다.');
+      })
+      .finally(() => {
+        if (isCurrentRequest) {
+          setIsStatisticsLoading(false);
+        }
       });
 
     return () => {
@@ -289,7 +312,7 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
       <div className="area-detail__charts">
         <Card
           className="area-chart-card area-chart-card--wide area-chart-card--combined"
-          aria-label="정오답률과 집중도 통합 추이"
+          aria-label="정답률과 집중도 통합 추이"
         >
           <CardContent className="area-chart-card__content">
             <div className="area-chart-card__top">
@@ -328,8 +351,12 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
               </div>
             </div>
 
-            <ChartContainer config={areaDetailChartConfig} className="area-line-chart">
-              <LineChart data={chartData} margin={{ bottom: 8, left: 8, right: 30, top: 18 }}>
+
+            <ChartContainer
+              config={areaDetailChartConfig}
+              className="area-line-chart"
+            >
+              <LineChart data={visibleChartData} margin={{ bottom: 8, left: 8, right: 30, top: 18 }}>
                 <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
                 <XAxis
                   axisLine={false}
@@ -372,7 +399,7 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
                     x={transition.round}
                   />
                 ))}
-                {robustSummary.concentrationOutlier ? (
+                {hasChartData && robustSummary.concentrationOutlier ? (
                   <ReferenceDot
                     fill="var(--surface)"
                     r={5}
@@ -382,20 +409,24 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
                     y={robustSummary.concentrationOutlier.concentration ?? 0}
                   />
                 ) : null}
-                <Line
-                  dataKey="accuracy"
-                  dot={{ r: 3 }}
-                  stroke="var(--color-accuracy)"
-                  strokeWidth={2.4}
-                  type="monotone"
-                />
-                <Line
-                  dataKey="concentration"
-                  dot={{ r: 3 }}
-                  stroke="var(--color-concentration)"
-                  strokeWidth={2.4}
-                  type="monotone"
-                />
+                {hasChartData ? (
+                  <>
+                    <Line
+                      dataKey="accuracy"
+                      dot={{ r: 3 }}
+                      stroke="var(--color-accuracy)"
+                      strokeWidth={2.4}
+                      type="monotone"
+                    />
+                    <Line
+                      dataKey="concentration"
+                      dot={{ r: 3 }}
+                      stroke="var(--color-concentration)"
+                      strokeWidth={2.4}
+                      type="monotone"
+                    />
+                  </>
+                ) : null}
               </LineChart>
             </ChartContainer>
 
@@ -413,8 +444,11 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
                   <span>200ms 이하 {robustSummary.tooFastResponseCount}회</span>
                 </div>
               </div>
-              <ChartContainer config={areaDetailChartConfig} className="area-response-chart area-response-chart--stacked">
-                <AreaChart data={chartData} margin={{ bottom: 4, left: 4, right: 16, top: 8 }}>
+              <ChartContainer
+                config={areaDetailChartConfig}
+                className="area-response-chart area-response-chart--stacked"
+              >
+                <AreaChart data={visibleChartData} margin={{ bottom: 4, left: 4, right: 16, top: 8 }}>
                   <defs>
                     <linearGradient id="reactionTimeFill" x1="0" x2="0" y1="0" y2="1">
                       <stop offset="5%" stopColor="var(--color-reactionTime)" stopOpacity={0.16} />
@@ -438,22 +472,26 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
                     tickLine={false}
                     width={38}
                   />
-                  <ReferenceLine
-                    stroke="var(--text-h)"
-                    strokeDasharray="4 4"
-                    strokeOpacity={0.32}
-                    strokeWidth={1}
-                    y={robustSummary.meanReactionTime}
-                  />
-                  <Area
-                    activeDot={false}
-                    dataKey="reactionTime"
-                    fill="url(#reactionTimeFill)"
-                    stroke="var(--color-reactionTime)"
-                    strokeOpacity={0.86}
-                    strokeWidth={1.8}
-                    type="monotone"
-                  />
+                  {hasChartData ? (
+                    <>
+                      <ReferenceLine
+                        stroke="var(--text-h)"
+                        strokeDasharray="4 4"
+                        strokeOpacity={0.32}
+                        strokeWidth={1}
+                        y={robustSummary.meanReactionTime}
+                      />
+                      <Area
+                        activeDot={false}
+                        dataKey="reactionTime"
+                        fill="url(#reactionTimeFill)"
+                        stroke="var(--color-reactionTime)"
+                        strokeOpacity={0.86}
+                        strokeWidth={1.8}
+                        type="monotone"
+                      />
+                    </>
+                  ) : null}
                 </AreaChart>
               </ChartContainer>
             </section>

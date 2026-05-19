@@ -378,7 +378,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
             ? guardianPhoneErrorMessage
             : error instanceof Error
             ? error.message
-            : '?ê¾©ì” ç‘œ???ì„ì ™? ï§ì‚µë»½?ë“¬ë•²??',
+            : '아동 정보를 수정하지 못했습니다.',
         );
       }
       return;
@@ -400,7 +400,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
           ? guardianPhoneErrorMessage
           : error instanceof Error
           ? error.message
-          : '아이를 생성하지 못했습니다.',
+          : '아동 정보를 생성하지 못했습니다.',
       );
     }
   };
@@ -456,7 +456,7 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
       setChildListError(
         error instanceof Error
           ? error.message
-          : '임시 시리얼 번호를 발급하지 못했습니다.',
+          : '숙제 시리얼 번호를 발급하지 못했습니다.',
       );
     }
   };
@@ -491,8 +491,8 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
         ),
       );
       showToast({
-        description: '임시 시리얼 번호가 폐기되었습니다.',
-        title: '임시 시리얼이 폐기되었습니다',
+        description: '숙제 시리얼 번호가 폐기되었습니다.',
+        title: '숙제 시리얼이 폐기되었습니다',
         tone: 'success',
       });
     } catch (error) {
@@ -500,14 +500,14 @@ export function useChildManagement(options: UseChildManagementOptions = {}) {
         description:
           error instanceof Error
             ? error.message
-            : '임시 시리얼 번호를 폐기하지 못했습니다.',
-        title: '임시 시리얼 폐기에 실패했습니다',
+            : '숙제 시리얼 번호를 폐기하지 못했습니다.',
+        title: '숙제 시리얼 폐기에 실패했습니다',
         tone: 'error',
       });
       setChildListError(
         error instanceof Error
           ? error.message
-          : '임시 시리얼 번호를 폐기하지 못했습니다.',
+          : '숙제 시리얼 번호를 폐기하지 못했습니다.',
       );
     }
   };
@@ -744,7 +744,7 @@ function calculateValidDays(selectedDate: string) {
   const validDays = Math.ceil((selected.getTime() - today.getTime()) / DAY_IN_MS);
 
   if (validDays < 1 || validDays > MAX_TEMP_SERIAL_VALID_DAYS) {
-    throw new Error('임시 시리얼 유효기간은 오늘부터 1~3일 이내로 선택해 주세요.');
+    throw new Error('숙제 시리얼 유효기간은 오늘부터 1~3일 이내로 선택해 주세요.');
   }
 
   return validDays;

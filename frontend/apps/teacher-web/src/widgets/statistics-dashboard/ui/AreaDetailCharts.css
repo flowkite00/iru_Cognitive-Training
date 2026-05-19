@@ -1,4 +1,4 @@
-.area-detail {
+﻿.area-detail {
   display: grid;
   min-width: 0;
   gap: 0.625rem;
@@ -139,6 +139,7 @@
   font-size: 0.75rem;
   font-weight: 800;
 }
+
 
 .area-metric-strip {
   display: grid;

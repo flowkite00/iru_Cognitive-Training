@@ -125,7 +125,7 @@ export function ChildListPage({
               아동 목록
             </Typography>
             <Typography as="p" variant="muted">
-              이름으로 아이를 찾고, 등록 정보와 임시 시리얼 번호를 관리하세요.
+              이름으로 아이를 찾고, 등록 정보와 숙제 시리얼 번호를 관리하세요.
             </Typography>
           </div>
 
@@ -319,7 +319,7 @@ export function ChildListPage({
                             <dd>{profile.externalSerialNumber}</dd>
                           </div>
                           <div>
-                            <dt>임시 시리얼 번호</dt>
+                            <dt>숙제 시리얼 번호</dt>
                             <dd>{profile.serialNumber || '설정 전'}</dd>
                           </div>
                           <div>
@@ -345,7 +345,7 @@ export function ChildListPage({
                           {!isInactive ? (
                             <ShadButton onClick={() => onOpenSerialModal(profile)} type="button" variant="outline">
                               <KeyRound aria-hidden="true" />
-                              임시 시리얼 발급
+                              숙제 시리얼 발급
                             </ShadButton>
                           ) : null}
                           {!isInactive && profile.serialNumber ? (
@@ -356,7 +356,7 @@ export function ChildListPage({
                               variant="outline"
                             >
                               <Trash2 aria-hidden="true" />
-                              임시 시리얼 폐기
+                              숙제 시리얼 폐기
                             </ShadButton>
                           ) : null}
                           {isInactive ? (

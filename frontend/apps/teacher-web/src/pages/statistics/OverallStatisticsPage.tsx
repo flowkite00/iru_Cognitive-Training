@@ -1,6 +1,10 @@
 import { ChevronDown, LogOut, Search, X } from 'lucide-react';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
+import type {
+  CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent,
+} from 'react';
 
 import './OverallStatisticsPage.css';
 import './ui/StatisticsDashboard.css';
@@ -16,12 +20,10 @@ import type { ChildProfile } from '@/entities/student';
 import {
   NextDifficultyPlanner,
   difficultyGameOptions,
-  getGameDifficulty,
   getMaxDifficultyForGame,
-  type DifficultySettingState,
 } from '@/features/difficulty-planner';
 import { TemporarySerialModal, useChildManagement } from '@/features/student-mgmt';
-import { Typography } from '@/shared/ui';
+import { Button, Typography } from '@/shared/ui';
 import {
   Tabs,
   TabsContent,
@@ -29,6 +31,7 @@ import {
   TabsTrigger,
 } from '@/shared/ui/primitives/tabs';
 import { AiAssistantChat } from '@/widgets/ai-assistant-chat';
+import type { ChildGameStagesResponse } from '@/widgets/statistics-dashboard/api';
 import {
   AreaNavigation,
   statisticsTabs,
@@ -114,6 +117,13 @@ type MainStageSummaryItem = {
   }[];
 };
 
+const mainStageAreaIdByDomainId: Record<number, AreaId> = {
+  1: 'attention',
+  2: 'memory',
+  3: 'language',
+  4: 'problem-solving',
+};
+
 function getLatestAreaGame(
   records: LearningRecordDatum[],
   areaId: AreaId,
@@ -138,24 +148,60 @@ function getLatestAreaGame(
 
 function buildMainStageSummary(
   records: LearningRecordDatum[],
-  settings: DifficultySettingState,
 ): MainStageSummaryItem[] {
   return difficultyGameOptions.map((area) => ({
     areaId: area.id,
     areaLabel: area.areaLabel,
-    games: area.games.map((gameName, gameIndex) => {
+    games: area.games.map((gameName) => {
       const latestGame = getLatestAreaGame(records, area.id, gameName);
-      const stage =
-        latestGame?.stage ??
-        Number.parseInt(getGameDifficulty(area.id, gameName, gameIndex, settings), 10);
 
       return {
         gameName,
         maxStage: getMaxDifficultyForGame(gameName),
-        stage: Number.isFinite(stage) && stage > 0 ? stage : 1,
+        stage: latestGame?.stage ?? 0,
       };
     }),
   }));
+}
+
+function normalizeStageValue(value: number | null | undefined) {
+  return Number.isFinite(value) && value !== null && value !== undefined
+    ? Math.max(0, Math.trunc(value))
+    : 0;
+}
+
+function normalizeMaxStageValue(gameName: string, value: number | null | undefined) {
+  return Number.isFinite(value) && value !== null && value !== undefined && value > 0
+    ? Math.trunc(value)
+    : getMaxDifficultyForGame(gameName);
+}
+
+function buildMainStageSummaryFromApi(
+  gameStages: ChildGameStagesResponse | null,
+): MainStageSummaryItem[] | null {
+  if (!gameStages || !Array.isArray(gameStages.domains)) {
+    return null;
+  }
+
+  return gameStages.domains
+    .map((domain) => {
+      const areaId = mainStageAreaIdByDomainId[domain.domainId];
+
+      if (!areaId) {
+        return null;
+      }
+
+      return {
+        areaId,
+        areaLabel: domain.domainName,
+        games: domain.games.map((game) => ({
+          gameName: game.gameName,
+          maxStage: normalizeMaxStageValue(game.gameName, game.maxDifficultyLevel),
+          stage: normalizeStageValue(game.difficultyLevel),
+        })),
+      };
+    })
+    .filter((item): item is MainStageSummaryItem => item !== null);
 }
 
 function MainStageCards({ items }: { items: MainStageSummaryItem[] }) {
@@ -165,14 +211,29 @@ function MainStageCards({ items }: { items: MainStageSummaryItem[] }) {
         <article className="main-stage-card" key={item.areaId}>
           <span className="main-stage-card__eyebrow">{item.areaLabel}</span>
           <div className="main-stage-card__games" aria-label={`${item.areaLabel} 게임 단계`}>
-            {item.games.map((game) => (
+            {item.games.map((game) => {
+              const progress =
+                game.maxStage > 0
+                  ? Math.min(100, Math.max(0, (game.stage / game.maxStage) * 100))
+                  : 0;
+              const progressStyle = {
+                '--stage-progress': `${progress}%`,
+              } as CSSProperties;
+
+              return (
               <div className="main-stage-card__game-row" key={game.gameName}>
                 <strong className="main-stage-card__game">{game.gameName}</strong>
-                <span className="main-stage-card__stage">
+                <span className="main-stage-card__stage" style={progressStyle}>
+                  <span className="main-stage-card__stage-text">
                   {game.stage}/{game.maxStage}단계
+                  </span>
+                  <span className="main-stage-card__stage-track" aria-hidden="true">
+                    <span className="main-stage-card__stage-fill" />
+                  </span>
                 </span>
               </div>
-            ))}
+              );
+            })}
           </div>
         </article>
       ))}
@@ -218,13 +279,19 @@ export function OverallStatisticsPage({
     [childManagement.childListProps.profiles, normalizedChildDashboardSearch],
   );
   const mainStageSummary = useMemo(
-    () =>
-      buildMainStageSummary(
-        statisticsDashboard.learningRecordProps.records,
-        statisticsDashboard.learningOverviewProps.settings,
-      ),
+    () => {
+      const apiSummary = buildMainStageSummaryFromApi(
+        statisticsDashboard.gameStageProps.stages,
+      );
+
+      if (apiSummary) {
+        return apiSummary;
+      }
+
+      return buildMainStageSummary(statisticsDashboard.learningRecordProps.records);
+    },
     [
-      statisticsDashboard.learningOverviewProps.settings,
+      statisticsDashboard.gameStageProps.stages,
       statisticsDashboard.learningRecordProps.records,
     ],
   );
@@ -421,10 +488,15 @@ export function OverallStatisticsPage({
           }`}
         >
           <div className="statistics-app-brand-cluster">
-            <div className="statistics-app-brand" aria-label="E-roun">
+            <button
+              className="statistics-app-brand"
+              aria-label="아동 목록으로 이동"
+              onClick={childManagement.openChildList}
+              type="button"
+            >
               <span className="statistics-app-brand__mark">E</span>
               <span className="statistics-app-brand__name">E-roun</span>
-            </div>
+            </button>
           </div>
 
           {!childManagement.isChildListOpen ? (
@@ -768,6 +840,48 @@ export function OverallStatisticsPage({
           </div>
         ) : null}
 
+        {statisticsDashboard.deleteTrainingConfirmProps.isOpen ? (
+          <div className="child-confirm-backdrop" role="presentation">
+            <section
+              aria-labelledby="training-delete-confirm-title"
+              aria-modal="true"
+              className="child-confirm-modal"
+              role="dialog"
+            >
+              <header className="child-confirm-modal__header">
+                <div>
+                  <p className="child-confirm-modal__eyebrow">훈련 일정 삭제</p>
+                  <h2 id="training-delete-confirm-title">
+                    훈련 일정을 삭제하시겠습니까?
+                  </h2>
+                </div>
+              </header>
+
+              <p className="child-confirm-modal__description">
+                {statisticsDashboard.deleteTrainingConfirmProps.label} 일정이 삭제됩니다.
+                삭제 후에는 다시 복구할 수 없습니다.
+              </p>
+
+              <footer className="child-confirm-modal__actions">
+                <Button
+                  onClick={statisticsDashboard.deleteTrainingConfirmProps.onCancel}
+                  type="button"
+                  variant="outline"
+                >
+                  취소
+                </Button>
+                <Button
+                  className="child-confirm-modal__confirm"
+                  onClick={statisticsDashboard.deleteTrainingConfirmProps.onConfirm}
+                  type="button"
+                >
+                  확인
+                </Button>
+              </footer>
+            </section>
+          </div>
+        ) : null}
+
         {!childManagement.isChildListOpen && childManagement.selectedChildApiId !== null ? (
           <AiAssistantChat
             childId={childManagement.selectedChildApiId}
@@ -809,7 +923,7 @@ export function OverallStatisticsPage({
               <span>{childManagement.childListProps.toast.description}</span>
             </div>
             <button
-              aria-label="?뚮┝ ?リ린"
+              aria-label="알림 닫기"
               className="statistics-toast__close"
               onClick={childManagement.childListProps.onDismissToast}
               type="button"

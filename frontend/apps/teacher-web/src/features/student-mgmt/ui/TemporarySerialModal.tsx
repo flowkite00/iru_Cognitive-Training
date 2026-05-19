@@ -38,9 +38,9 @@ export function TemporarySerialModal({
       >
         <header className="temporary-serial-modal__header">
           <div>
-            <p className="temporary-serial-modal__eyebrow">임시 시리얼 발급</p>
+            <p className="temporary-serial-modal__eyebrow">숙제 시리얼 발급</p>
             <h2 id="temporary-serial-modal-title">
-              {childName ? `${childName} 임시 시리얼 설정` : '임시 시리얼 설정'}
+              {childName ? `${childName} 숙제 시리얼 설정` : '숙제 시리얼 설정'}
             </h2>
           </div>
           <Button

@@ -657,6 +657,414 @@ public class CounselorDashboardRepository {
         );
     }
 
+    public List<ProblemResultRow> findProblemResultRows(
+            long trainingSessionId,
+            Long domainId,
+            Long gameId
+    ) {
+        StringBuilder sql = new StringBuilder("""
+                WITH session_games AS (
+                    SELECT
+                        tsg.session_game_id,
+                        tsg.domain_id,
+                        tsg.game_id,
+                        gd.name_ko AS domain_name,
+                        g.name_ko AS game_name
+                    FROM public.training_session_games tsg
+                    LEFT JOIN public.game_domains gd
+                        ON gd.domain_id = tsg.domain_id
+                    LEFT JOIN public.games g
+                        ON g.game_id = tsg.game_id
+                    WHERE tsg.training_session_id = :trainingSessionId
+                """);
+
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("trainingSessionId", trainingSessionId);
+        if (domainId != null) {
+            sql.append("      AND tsg.domain_id = :domainId\n");
+            params.addValue("domainId", domainId);
+        }
+        if (gameId != null) {
+            sql.append("      AND tsg.game_id = :gameId\n");
+            params.addValue("gameId", gameId);
+        }
+
+        sql.append("""
+                ),
+                target_items AS (
+                    SELECT
+                        sg.session_game_id,
+                        sg.domain_id,
+                        sg.game_id,
+                        sg.domain_name,
+                        sg.game_name,
+                        pr.problem_result_id,
+                        pr.problem_id,
+                        pr.order_no,
+                        pr.started_at,
+                        pr.submitted_at,
+                        COALESCE(pr.duration_ms, (EXTRACT(EPOCH FROM (pr.submitted_at - pr.started_at)) * 1000)::int) AS duration_ms,
+                        (pr.is_correct = 1) AS is_correct,
+                        pr.selected_answer,
+                        pr.presented_payload AS presented_payload,
+                        pr.result_payload AS result_payload
+                    FROM public.training_session_problem_results pr
+                    INNER JOIN session_games sg
+                        ON sg.session_game_id = pr.session_game_id
+                    WHERE pr.game_id IN (%s)
+                      AND pr.started_at IS NOT NULL
+                      AND pr.submitted_at IS NOT NULL
+                    UNION ALL
+                    SELECT
+                        sg.session_game_id,
+                        sg.domain_id,
+                        sg.game_id,
+                        sg.domain_name,
+                        sg.game_name,
+                        pr.problem_result_id,
+                        pr.problem_id,
+                        pr.order_no,
+                        pr.started_at,
+                        pr.submitted_at,
+                        COALESCE(pr.duration_ms, (EXTRACT(EPOCH FROM (pr.submitted_at - pr.started_at)) * 1000)::int) AS duration_ms,
+                        (pr.is_correct = 1) AS is_correct,
+                        pr.selected_answer,
+                        pr.presented_payload AS presented_payload,
+                        pr.result_payload AS result_payload
+                    FROM public.training_session_problem_results pr
+                    INNER JOIN session_games sg
+                        ON sg.session_game_id = pr.session_game_id
+                    WHERE pr.game_id IN (%s)
+                      AND jsonb_typeof(pr.result_payload -> 'trials') IS DISTINCT FROM 'array'
+                      AND pr.started_at IS NOT NULL
+                      AND pr.submitted_at IS NOT NULL
+                    UNION ALL
+                    SELECT
+                        sg.session_game_id,
+                        sg.domain_id,
+                        sg.game_id,
+                        sg.domain_name,
+                        sg.game_name,
+                        pr.problem_result_id,
+                        pr.problem_id,
+                        COALESCE((trial.value ->> 'orderNo')::int, pr.order_no) AS order_no,
+                        CAST(NULLIF(trial.value ->> 'orderStartedAt', '') AS timestamp) AS started_at,
+                        CAST(NULLIF(trial.value ->> 'orderSubmittedAt', '') AS timestamp) AS submitted_at,
+                        NULLIF(trial.value ->> 'durationMs', '')::int AS duration_ms,
+                        CASE
+                            WHEN LOWER(NULLIF(trial.value ->> 'isCorrect', '')) IN ('true', 't', '1', 'yes', 'y')
+                                THEN true
+                            WHEN LOWER(NULLIF(trial.value ->> 'isCorrect', '')) IN ('false', 'f', '0', 'no', 'n')
+                                THEN false
+                            ELSE NULL
+                        END AS is_correct,
+                        trial.value ->> 'selectedAnswer' AS selected_answer,
+                        trial.value -> 'presentedPayload' AS presented_payload,
+                        trial.value -> 'resultPayload' AS result_payload
+                    FROM public.training_session_problem_results pr
+                    INNER JOIN session_games sg
+                        ON sg.session_game_id = pr.session_game_id
+                    CROSS JOIN LATERAL jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(pr.result_payload -> 'trials') = 'array'
+                                THEN pr.result_payload -> 'trials'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS trial(value)
+                    WHERE pr.game_id IN (%s)
+                      AND pr.result_type <> 'SPLIT_SOURCE'
+                      AND NULLIF(trial.value ->> 'orderStartedAt', '') IS NOT NULL
+                      AND NULLIF(trial.value ->> 'orderSubmittedAt', '') IS NOT NULL
+                ),
+                scored_items AS (
+                    SELECT
+                        item.session_game_id,
+                        item.domain_id,
+                        item.game_id,
+                        item.domain_name,
+                        item.game_name,
+                        item.problem_result_id,
+                        item.problem_id,
+                        item.order_no,
+                        item.started_at,
+                        item.submitted_at,
+                        item.duration_ms,
+                        item.is_correct,
+                        item.selected_answer,
+                        item.presented_payload,
+                        item.result_payload,
+                        AVG(w.engagement_score) AS attention_score
+                    FROM target_items item
+                    LEFT JOIN public.training_session_attention_windows w
+                        ON w.session_game_id = item.session_game_id
+                       AND w.window_started_at < item.submitted_at
+                       AND w.window_ended_at > item.started_at
+                    GROUP BY
+                        item.session_game_id,
+                        item.domain_id,
+                        item.game_id,
+                        item.domain_name,
+                        item.game_name,
+                        item.problem_result_id,
+                        item.problem_id,
+                        item.order_no,
+                        item.started_at,
+                        item.submitted_at,
+                        item.duration_ms,
+                        item.is_correct,
+                        item.selected_answer,
+                        item.presented_payload,
+                        item.result_payload
+                )
+                SELECT
+                    item.order_no,
+                    item.domain_id,
+                    item.game_name,
+                    COALESCE(
+                        NULLIF(BTRIM(p.question_text), ''),
+                        NULLIF(BTRIM(p.stem_text), ''),
+                        NULLIF(BTRIM(p.title), '')
+                    ) AS problem_text,
+                    problem_assets.problem_assets_json::text AS problem_assets_json,
+                    choices.choices_text,
+                    choice_assets.choice_assets_json::text AS choice_assets_json,
+                    COALESCE(
+                        selected_choice.choice_no::text,
+                        (
+                            SELECT STRING_AGG((slot.value::int + 1)::text, ', ' ORDER BY slot.ordinality)
+                            FROM jsonb_array_elements_text(
+                                CASE
+                                    WHEN jsonb_typeof(item.result_payload -> 'selectedSlotIndices') = 'array'
+                                        THEN item.result_payload -> 'selectedSlotIndices'
+                                    ELSE '[]'::jsonb
+                                END
+                            ) WITH ORDINALITY AS slot(value, ordinality)
+                            WHERE slot.value ~ '^-?[0-9]+$'
+                        ),
+                        item.selected_answer,
+                        item.result_payload ->> 'selectedAnswer'
+                    ) AS selected_answer,
+                    COALESCE(
+                        choices.correct_answer,
+                        item.result_payload ->> 'correctAnswer',
+                        item.result_payload ->> 'correct_answer',
+                        item.result_payload ->> 'answer',
+                        item.result_payload ->> 'answerText',
+                        item.result_payload ->> 'answerChoice',
+                        item.result_payload ->> 'answerSentence',
+                        item.result_payload ->> 'answerAssetId',
+                        item.result_payload ->> 'answerSequence',
+                        item.result_payload ->> 'targetAnswer',
+                        (
+                            SELECT STRING_AGG((slot.value::int + 1)::text, ', ' ORDER BY slot.ordinality)
+                            FROM jsonb_array_elements_text(
+                                CASE
+                                    WHEN jsonb_typeof(item.result_payload -> 'targetSlotIndices') = 'array'
+                                        THEN item.result_payload -> 'targetSlotIndices'
+                                    ELSE '[]'::jsonb
+                                END
+                            ) WITH ORDINALITY AS slot(value, ordinality)
+                            WHERE slot.value ~ '^-?[0-9]+$'
+                        ),
+                        item.presented_payload ->> 'correctAnswer',
+                        item.presented_payload ->> 'correct_answer',
+                        item.presented_payload ->> 'answer',
+                        item.presented_payload ->> 'answerText',
+                        item.presented_payload ->> 'answerChoice',
+                        item.presented_payload ->> 'answerSentence',
+                        item.presented_payload ->> 'answerAssetId',
+                        item.presented_payload ->> 'answerSequence',
+                        item.presented_payload ->> 'targetAnswer',
+                        (
+                            SELECT STRING_AGG((slot.value::int + 1)::text, ', ' ORDER BY slot.ordinality)
+                            FROM jsonb_array_elements_text(
+                                CASE
+                                    WHEN jsonb_typeof(item.presented_payload -> 'targetSlotIndices') = 'array'
+                                        THEN item.presented_payload -> 'targetSlotIndices'
+                                    ELSE '[]'::jsonb
+                                END
+                            ) WITH ORDINALITY AS slot(value, ordinality)
+                            WHERE slot.value ~ '^-?[0-9]+$'
+                        ),
+                        CASE
+                            WHEN UPPER(NULLIF(item.result_payload ->> 'stimulusType', '')) = 'GO'
+                                THEN 'TAP'
+                            WHEN UPPER(NULLIF(item.result_payload ->> 'stimulusType', '')) IN ('NOGO', 'NO_GO', 'NO-GO')
+                                THEN 'NONE'
+                            ELSE NULL
+                        END,
+                        CASE
+                            WHEN UPPER(NULLIF(item.presented_payload ->> 'stimulusType', '')) = 'GO'
+                                THEN 'TAP'
+                            WHEN UPPER(NULLIF(item.presented_payload ->> 'stimulusType', '')) IN ('NOGO', 'NO_GO', 'NO-GO')
+                                THEN 'NONE'
+                            ELSE NULL
+                        END,
+                        CASE
+                            WHEN LOWER(NULLIF(item.result_payload ->> 'isTarget', '')) IN ('true', 't', '1', 'yes', 'y')
+                                THEN 'TAP'
+                            WHEN LOWER(NULLIF(item.result_payload ->> 'isTarget', '')) IN ('false', 'f', '0', 'no', 'n')
+                                THEN 'NONE'
+                            ELSE NULL
+                        END,
+                        CASE
+                            WHEN LOWER(NULLIF(item.presented_payload ->> 'isTarget', '')) IN ('true', 't', '1', 'yes', 'y')
+                                THEN 'TAP'
+                            WHEN LOWER(NULLIF(item.presented_payload ->> 'isTarget', '')) IN ('false', 'f', '0', 'no', 'n')
+                                THEN 'NONE'
+                            ELSE NULL
+                        END,
+                        CASE
+                            WHEN LOWER(NULLIF(item.result_payload ->> 'go', '')) IN ('true', 't', '1', 'yes', 'y')
+                                THEN 'TAP'
+                            WHEN LOWER(NULLIF(item.result_payload ->> 'go', '')) IN ('false', 'f', '0', 'no', 'n')
+                                THEN 'NONE'
+                            ELSE NULL
+                        END,
+                        CASE
+                            WHEN LOWER(NULLIF(item.presented_payload ->> 'go', '')) IN ('true', 't', '1', 'yes', 'y')
+                                THEN 'TAP'
+                            WHEN LOWER(NULLIF(item.presented_payload ->> 'go', '')) IN ('false', 'f', '0', 'no', 'n')
+                                THEN 'NONE'
+                            ELSE NULL
+                        END
+                    ) AS correct_answer,
+                    item.is_correct,
+                    item.attention_score,
+                    (EXTRACT(EPOCH FROM (item.submitted_at - item.started_at)) * 1000)::int AS reaction_ms,
+                    CASE
+                        WHEN item.game_id = 10 THEN jsonb_strip_nulls(jsonb_build_object(
+                            'totalMoves', CASE
+                                WHEN NULLIF(item.result_payload ->> 'totalMoves', '') ~ '^[0-9]+$'
+                                    THEN (item.result_payload ->> 'totalMoves')::int
+                                WHEN NULLIF(item.result_payload ->> 'moveCount', '') ~ '^[0-9]+$'
+                                    THEN (item.result_payload ->> 'moveCount')::int
+                                ELSE NULL
+                            END,
+                            'minMoves', CASE
+                                WHEN NULLIF(item.result_payload ->> 'minMoves', '') ~ '^[0-9]+$'
+                                    THEN (item.result_payload ->> 'minMoves')::int
+                                WHEN NULLIF(item.presented_payload ->> 'minMoves', '') ~ '^[0-9]+$'
+                                    THEN (item.presented_payload ->> 'minMoves')::int
+                                WHEN NULLIF(item.presented_payload ->> 'min_moves', '') ~ '^[0-9]+$'
+                                    THEN (item.presented_payload ->> 'min_moves')::int
+                                ELSE NULL
+                            END,
+                            'invalidMoveCount', CASE
+                                WHEN NULLIF(item.result_payload ->> 'invalidMoveCount', '') ~ '^[0-9]+$'
+                                    THEN (item.result_payload ->> 'invalidMoveCount')::int
+                                ELSE NULL
+                            END,
+                            'initialRtMs', CASE
+                                WHEN NULLIF(item.result_payload ->> 'initialRtMs', '') ~ '^[0-9]+$'
+                                    THEN (item.result_payload ->> 'initialRtMs')::int
+                                ELSE NULL
+                            END,
+                            'elapsedTimeMs', CASE
+                                WHEN NULLIF(item.result_payload ->> 'elapsedTimeMs', '') ~ '^[0-9]+$'
+                                    THEN (item.result_payload ->> 'elapsedTimeMs')::int
+                                ELSE NULL
+                            END,
+                            'isSuccess', CASE
+                                WHEN LOWER(NULLIF(item.result_payload ->> 'isSuccess', '')) IN ('true', 't', '1', 'yes', 'y')
+                                    THEN true
+                                WHEN LOWER(NULLIF(item.result_payload ->> 'isSuccess', '')) IN ('false', 'f', '0', 'no', 'n')
+                                    THEN false
+                                ELSE NULL
+                            END
+                        ))::text
+                        ELSE '{}'::jsonb::text
+                    END AS metrics_json
+                FROM scored_items item
+                LEFT JOIN public.problems p
+                    ON p.problem_id = item.problem_id
+                LEFT JOIN LATERAL (
+                    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                        'problemAssetId', pa.problem_asset_id,
+                        'assetId', pa.asset_id,
+                        'assetType', a.asset_type,
+                        'assetRole', pa.asset_role,
+                        'bucketName', av.bucket_name,
+                        'objectKey', av.object_key
+                    ) ORDER BY pa.problem_asset_id ASC), '[]'::jsonb) AS problem_assets_json
+                    FROM public.problem_assets pa
+                    JOIN public.assets a
+                        ON a.asset_id = pa.asset_id
+                    LEFT JOIN public.asset_versions av
+                        ON av.asset_version_id = a.current_version_id
+                    WHERE pa.problem_id = item.problem_id
+                      AND a.asset_type = 'IMAGE'
+                ) problem_assets ON true
+                LEFT JOIN LATERAL (
+                    SELECT
+                        STRING_AGG(
+                            CONCAT(pc.choice_no, '. ', NULLIF(pc.choice_text, '')),
+                            ' / ' ORDER BY pc.choice_no ASC, pc.choice_id ASC
+                        ) AS choices_text,
+                        STRING_AGG(
+                            CONCAT(pc.choice_no, '. ', NULLIF(pc.choice_text, '')),
+                            ' / ' ORDER BY pc.choice_no ASC, pc.choice_id ASC
+                        ) FILTER (WHERE pc.is_correct = 1) AS correct_answer
+                    FROM public.problem_choices pc
+                    WHERE pc.problem_id = item.problem_id
+                ) choices ON true
+                LEFT JOIN LATERAL (
+                    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                        'choiceAssetId', ca.choice_asset_id,
+                        'choiceId', ca.choice_id,
+                        'choiceNo', pc.choice_no,
+                        'assetId', ca.asset_id,
+                        'assetType', a.asset_type,
+                        'assetRole', ca.asset_role,
+                        'bucketName', av.bucket_name,
+                        'objectKey', av.object_key
+                    ) ORDER BY pc.choice_no ASC, ca.choice_asset_id ASC), '[]'::jsonb) AS choice_assets_json
+                    FROM public.problem_choices pc
+                    JOIN public.choice_assets ca
+                        ON ca.choice_id = pc.choice_id
+                    JOIN public.assets a
+                        ON a.asset_id = ca.asset_id
+                    LEFT JOIN public.asset_versions av
+                        ON av.asset_version_id = a.current_version_id
+                    WHERE pc.problem_id = item.problem_id
+                      AND a.asset_type = 'IMAGE'
+                ) choice_assets ON true
+                LEFT JOIN LATERAL (
+                    SELECT pc.choice_no
+                    FROM public.problem_choices pc
+                    LEFT JOIN public.choice_assets ca
+                        ON ca.choice_id = pc.choice_id
+                    WHERE pc.problem_id = item.problem_id
+                      AND (
+                          pc.choice_id::text = item.selected_answer
+                          OR pc.choice_no::text = item.selected_answer
+                          OR pc.choice_text = item.selected_answer
+                          OR ca.choice_asset_id::text = item.selected_answer
+                          OR ca.asset_id::text = item.selected_answer
+                      )
+                    ORDER BY pc.choice_no ASC, pc.choice_id ASC
+                    LIMIT 1
+                ) selected_choice ON true
+                ORDER BY item.started_at ASC, item.order_no ASC, item.problem_result_id ASC
+                """.formatted(DIRECT_RESULT_GAME_IDS, GENERATED_GAME_IDS, GENERATED_GAME_IDS));
+
+        return jdbcTemplate.query(sql.toString(), params, (rs, rowNum) -> new ProblemResultRow(
+                nullableInteger(rs, "order_no"),
+                nullableLong(rs, "domain_id"),
+                rs.getString("game_name"),
+                rs.getString("problem_text"),
+                readPayload(rs.getString("problem_assets_json")),
+                rs.getString("choices_text"),
+                readPayload(rs.getString("choice_assets_json")),
+                rs.getString("selected_answer"),
+                rs.getString("correct_answer"),
+                nullableBoolean(rs, "is_correct"),
+                nullableDouble(rs, "attention_score"),
+                nullableInteger(rs, "reaction_ms"),
+                readPayload(rs.getString("metrics_json"))
+        ));
+    }
+
     private Map<Long, List<TrainingSessionHistoryAssignmentItemResponse>> findHistoryAssignmentItems(
             List<Long> assignmentIds
     ) {
@@ -966,6 +1374,23 @@ public class CounselorDashboardRepository {
             Long domainId,
             Long gameId,
             String gameName
+    ) {
+    }
+
+    public record ProblemResultRow(
+            Integer orderNo,
+            Long domainId,
+            String gameName,
+            String problemText,
+            Object problemAssets,
+            String choicesText,
+            Object choiceAssets,
+            String selectedAnswer,
+            String correctAnswer,
+            Boolean isCorrect,
+            Double attentionScore,
+            Integer reactionMs,
+            Object metrics
     ) {
     }
 

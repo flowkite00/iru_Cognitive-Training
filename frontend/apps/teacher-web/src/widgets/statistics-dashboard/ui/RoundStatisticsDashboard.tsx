@@ -3,7 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 
 import {
+  getTrainingSessionProblemResults,
   getTrainingSessionProblemGraph,
+  type TrainingSessionProblemResultAsset,
+  type TrainingSessionProblemResultRow,
+  type TrainingSessionProblemResultsResponse,
   type TrainingSessionProblemGraphPoint,
   type TrainingSessionProblemGraphResponse,
 } from '../api';
@@ -12,7 +16,9 @@ import { areaTabs } from '../model/navigation';
 import {
   aiAnalysisSpecItems,
   buildRoundGameStats,
+  isSameCalendarDay,
   type AreaId,
+  type PlannedTrainingStatus,
   type RoundGameStats,
   type TrainingCalendarMark,
   type WrongGameItem,
@@ -48,6 +54,18 @@ const domainIdByAreaId: Record<AreaId, number> = {
   language: 3,
   memory: 2,
   'problem-solving': 4,
+};
+
+const areaLabelByDomainId: Record<number, string> = {
+  1: '주의력',
+  2: '기억력',
+  3: '언어',
+  4: '문제해결',
+};
+
+const trainingStatusTitleLabel: Record<PlannedTrainingStatus, string> = {
+  center: '상담센터',
+  homework: '숙제',
 };
 
 const roundScoreChartConfig = {
@@ -471,9 +489,6 @@ function WrongGameCard({ items }: { items: readonly WrongGameItem[] }) {
     <AppCard aria-label="오답 게임" className="wrong-game-card">
       <div className="wrong-game-header">
         <div>
-          <Typography as="p" className="round-card-eyebrow" variant="small">
-            오답게임
-          </Typography>
           <Typography as="h2" className="round-card-title" variant="h2">
             {title}
           </Typography>
@@ -494,23 +509,415 @@ function WrongGameCard({ items }: { items: readonly WrongGameItem[] }) {
   );
 }
 
+void WrongGameCard;
+
+function ProblemAssetList({
+  assets,
+  label,
+  renderEmpty = true,
+  showChoiceNo = false,
+}: {
+  assets: readonly TrainingSessionProblemResultAsset[];
+  label: string;
+  renderEmpty?: boolean;
+  showChoiceNo?: boolean;
+}) {
+  if (assets.length === 0) {
+    return renderEmpty ? <span>-</span> : null;
+  }
+
+  return (
+    <div className="problem-result-assets" aria-label={label}>
+      {assets.map((asset, index) => (
+        <a
+          href={asset.assetUrl}
+          key={`${asset.assetId ?? asset.assetUrl}-${index}`}
+          rel="noreferrer"
+          target="_blank"
+          title={`assetId: ${asset.assetId ?? '-'}${
+            showChoiceNo ? ` / 선택지: ${asset.choiceNo ?? '-'}` : ''
+          }`}
+        >
+          <img alt={`${label} ${index + 1}`} src={asset.assetUrl} />
+          {showChoiceNo && asset.choiceNo !== null && asset.choiceNo !== undefined ? (
+            <span>{asset.choiceNo}번</span>
+          ) : null}
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function getVisibleProblemAssetsForGame(
+  assets: readonly TrainingSessionProblemResultAsset[],
+  gameName: string,
+) {
+  if (!gameName.includes('그림자 찾기')) {
+    return assets;
+  }
+
+  const visibleAssets = assets.filter((asset) => {
+    const objectKey = asset.objectKey?.toLowerCase() ?? '';
+    const assetUrl = asset.assetUrl.toLowerCase();
+    const assetText = `${objectKey} ${assetUrl}`;
+
+    return !/(rotate|rotation|angle|degree|(?:^|[-_/])(?:0|90|180|270)(?:deg|degree)?(?:[-_.?/]|$)|(?:0|90|180|270)도)/.test(
+      assetText,
+    );
+  });
+
+  return visibleAssets.length > 0 ? visibleAssets : assets;
+}
+
+function ChoiceCell({
+  assets,
+  choicesText,
+}: {
+  assets: readonly TrainingSessionProblemResultAsset[];
+  choicesText: string;
+}) {
+  const shouldShowChoicesText =
+    assets.length === 0 &&
+    choicesText &&
+    choicesText !== '-' &&
+    !/^(?:\s*\d+\.\s*(?:\/\s*)?)+$/.test(choicesText);
+  const choiceLines = shouldShowChoicesText
+    ? choicesText.split(/\s*\/\s*/).filter((choice) => choice.trim().length > 0)
+    : [];
+
+  return (
+    <div className="problem-result-choice-cell">
+      {choiceLines.length > 0 ? (
+        <ul className="problem-result-choice-list">
+          {choiceLines.map((choice, index) => (
+            <li key={`${choice}-${index}`}>{choice.trim()}</li>
+          ))}
+        </ul>
+      ) : null}
+      <ProblemAssetList assets={assets} label="선택지 이미지" renderEmpty={false} showChoiceNo />
+    </div>
+  );
+}
+
+function formatSelectedAnswer(value: string, gameName = '') {
+  if (!value || value === '-') {
+    return '-';
+  }
+
+  const compactValue = value.trim();
+
+  if (isNumberMemoryGame(gameName)) {
+    const digits = compactValue.match(/\d/g);
+
+    return digits && digits.length > 0 ? digits.join(', ') : value;
+  }
+
+  if (compactValue.includes('->')) {
+    return compactValue;
+  }
+
+  if (gameName.includes('별 위치')) {
+    const digits = compactValue.match(/\d+/g);
+
+    if (!digits || digits.length === 0) {
+      return value;
+    }
+
+    if (compactValue.includes('번') || compactValue.includes('->')) {
+      return digits.join(', ');
+    }
+
+    return digits.map((choice) => String(Number(choice) + 1)).join(', ');
+  }
+
+  const jsonArrayChoice = compactValue.match(/^\[(.*)\]$/);
+
+  if (jsonArrayChoice) {
+    const choices = jsonArrayChoice[1]
+      .split(',')
+      .map((choice) => Number(choice.trim()))
+      .filter((choice) => Number.isFinite(choice))
+      .map((choice) => `${choice + 1}번`);
+
+    return choices.length > 0 ? choices.join(', ') : '-';
+  }
+
+  if (/^\d+(?:\s*,\s*\d+)+$/.test(compactValue)) {
+    return compactValue
+      .split(',')
+      .map((choice) => `${Number(choice.trim()) + 1}번`)
+      .join(', ');
+  }
+
+  const numericChoice = compactValue.match(/^(\d+)(?:\.|\s|$)/);
+
+  return numericChoice ? `${numericChoice[1]}번` : value;
+}
+
+function formatProblemResultMetric(row: TrainingSessionProblemResultRow) {
+  const metrics = row.metrics;
+
+  if (!metrics || Object.keys(metrics).length === 0) {
+    return '-';
+  }
+
+  if (isHanoiGame(row.gameName)) {
+    return (
+      <div className="problem-result-metrics">
+        <span>최소 이동 횟수: {metrics.minMoves ?? '-'}회</span>
+        <span>움직인 횟수: {metrics.totalMoves ?? '-'}회</span>
+      </div>
+    );
+  }
+
+  const values = [
+    metrics.totalMoves !== undefined ? `이동 ${metrics.totalMoves}회` : null,
+    metrics.minMoves !== undefined ? `최소 ${metrics.minMoves}회` : null,
+    metrics.invalidMoveCount !== undefined ? `무효 ${metrics.invalidMoveCount}회` : null,
+    metrics.elapsedTimeMs !== undefined ? `소요 ${metrics.elapsedTimeMs}ms` : null,
+  ].filter(Boolean);
+
+  return values.length > 0 ? values.join(' · ') : '-';
+}
+
+function getMetricColumnTitle(rows: readonly TrainingSessionProblemResultRow[]) {
+  return rows.length > 0 && rows.every((row) => isHanoiGame(row.gameName))
+    ? '하노이탑 지표'
+    : '추가 지표';
+}
+
+function isHanoiGame(gameName: string) {
+  return gameName.includes('하노이');
+}
+
+function isGoNoGoGame(gameName: string) {
+  const normalizedName = gameName.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
+
+  return (
+    normalizedName.includes('gonogo') ||
+    normalizedName.includes('gono') ||
+    normalizedName.includes('nback') ||
+    normalizedName.includes('소리나면탭하기') ||
+    gameName.includes('소리 나면 탭하기')
+  );
+}
+
+function isStarPositionGame(gameName: string) {
+  return gameName.includes('별 위치');
+}
+
+function isNumberMemoryGame(gameName: string) {
+  const normalizedName = gameName.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
+
+  return (
+    normalizedName.includes('digit') ||
+    normalizedName.includes('numbermemory') ||
+    normalizedName.includes('숫자기억') ||
+    normalizedName.includes('숫자순서기억')
+  );
+}
+
+function formatMoveCount(value: number | undefined) {
+  return value === undefined ? '-' : `${value}회`;
+}
+
+function ProblemResultsCard({
+  areaLabel,
+  error,
+  isLoading,
+  rows,
+}: {
+  areaLabel: string;
+  error: string;
+  isLoading: boolean;
+  rows: readonly TrainingSessionProblemResultRow[];
+}) {
+  const isHanoiTable = rows.length > 0 && rows.every((row) => isHanoiGame(row.gameName));
+  const isCompactAnswerTable =
+    rows.length > 0 &&
+    rows.every(
+      (row) =>
+        isGoNoGoGame(row.gameName) ||
+        isStarPositionGame(row.gameName) ||
+        isNumberMemoryGame(row.gameName),
+    );
+
+  return (
+    <AppCard aria-label="문항별 풀이 결과" className="wrong-game-card problem-results-card">
+      <div className="wrong-game-header">
+        <div>
+          <Typography as="h2" className="round-card-title" variant="h2">
+            {areaLabel} 문항별 풀이 결과
+          </Typography>
+        </div>
+        <Badge className="wrong-game-count" variant="outline">
+          {rows.length}개 문항
+        </Badge>
+      </div>
+
+      {isLoading ? (
+        <p className="problem-results-message">문항별 풀이 결과를 불러오고 있습니다.</p>
+      ) : null}
+
+      {error ? (
+        <p className="problem-results-message">문항별 풀이 결과를 불러오지 못했습니다.</p>
+      ) : null}
+
+      {!isLoading && !error && rows.length === 0 ? (
+        <p className="problem-results-message">선택한 영역의 문항별 풀이 결과가 없습니다.</p>
+      ) : null}
+
+      {!isLoading && !error && rows.length > 0 ? (
+        <div className="wrong-game-scroll problem-results-scroll">
+          <table
+            className={`problem-results-table ${
+              isCompactAnswerTable ? 'problem-results-table--compact' : ''
+            }`}
+          >
+            <thead>
+              {isHanoiTable ? (
+                <tr>
+                  <th>문항</th>
+                  <th>게임명</th>
+                  <th>최소 이동 횟수</th>
+                  <th>움직임 횟수</th>
+                  <th>결과</th>
+                  <th>집중도</th>
+                  <th>반응속도(ms)</th>
+                  <th>추가 지표</th>
+                </tr>
+              ) : isCompactAnswerTable ? (
+                <tr>
+                  <th>문항</th>
+                  <th>게임명</th>
+                  <th>선택한 답</th>
+                  <th>정답/기준 답</th>
+                  <th>결과</th>
+                  <th>집중도</th>
+                  <th>반응속도(ms)</th>
+                  <th>추가 지표</th>
+                </tr>
+              ) : (
+                <tr>
+                  <th>문항</th>
+                  <th>게임명</th>
+                  <th>문제</th>
+                  <th>문제 이미지</th>
+                  <th>선택지</th>
+                  <th>선택한 답</th>
+                  <th>정답/기준 답</th>
+                  <th>결과</th>
+                  <th>집중도</th>
+                  <th>반응속도(ms)</th>
+                  <th>{getMetricColumnTitle(rows)}</th>
+                </tr>
+              )}
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                isHanoiTable ? (
+                  <tr key={`${row.gameName}-${row.orderNo ?? index}-${index}`}>
+                    <td>{row.orderNo ?? '-'}</td>
+                    <td>{row.gameName || '-'}</td>
+                    <td>{formatMoveCount(row.metrics?.minMoves)}</td>
+                    <td>{formatMoveCount(row.metrics?.totalMoves)}</td>
+                    <td>
+                      <Badge
+                        className={`wrong-game-result-badge ${
+                          row.result === '정답' ? 'is-correct' : row.result === '오답' ? 'is-wrong' : ''
+                        }`}
+                        variant="outline"
+                      >
+                        {row.result || '-'}
+                      </Badge>
+                    </td>
+                    <td>{row.attentionScore || '-'}</td>
+                    <td>{row.reactionMs || '-'}</td>
+                    <td>{formatProblemResultMetric(row)}</td>
+                  </tr>
+                ) : isCompactAnswerTable ? (
+                  <tr key={`${row.gameName}-${row.orderNo ?? index}-${index}`}>
+                    <td>{row.orderNo ?? '-'}</td>
+                    <td>{row.gameName || '-'}</td>
+                    <td>{formatSelectedAnswer(row.selectedAnswer, row.gameName)}</td>
+                    <td>{formatSelectedAnswer(row.correctAnswer, row.gameName)}</td>
+                    <td>
+                      <Badge
+                        className={`wrong-game-result-badge ${
+                          row.result === '정답' ? 'is-correct' : row.result === '오답' ? 'is-wrong' : ''
+                        }`}
+                        variant="outline"
+                      >
+                        {row.result || '-'}
+                      </Badge>
+                    </td>
+                    <td>{row.attentionScore || '-'}</td>
+                    <td>{row.reactionMs || '-'}</td>
+                    <td>{formatProblemResultMetric(row)}</td>
+                  </tr>
+                ) : (
+                  <tr key={`${row.gameName}-${row.orderNo ?? index}-${index}`}>
+                    <td>{row.orderNo ?? '-'}</td>
+                    <td>{row.gameName || '-'}</td>
+                    <td>{row.problemText || '-'}</td>
+                    <td>
+                      <ProblemAssetList
+                        assets={getVisibleProblemAssetsForGame(
+                          row.problemAssets ?? [],
+                          row.gameName,
+                        )}
+                        label="문제 이미지"
+                      />
+                    </td>
+                    <td>
+                      <ChoiceCell assets={row.choiceAssets ?? []} choicesText={row.choicesText} />
+                    </td>
+                    <td>{formatSelectedAnswer(row.selectedAnswer, row.gameName)}</td>
+                    <td>{formatSelectedAnswer(row.correctAnswer, row.gameName)}</td>
+                    <td>
+                      <Badge
+                        className={`wrong-game-result-badge ${
+                          row.result === '정답' ? 'is-correct' : row.result === '오답' ? 'is-wrong' : ''
+                        }`}
+                        variant="outline"
+                      >
+                        {row.result || '-'}
+                      </Badge>
+                    </td>
+                    <td>{row.attentionScore || '-'}</td>
+                    <td>{row.reactionMs || '-'}</td>
+                    <td>{formatProblemResultMetric(row)}</td>
+                  </tr>
+                )
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </AppCard>
+  );
+}
+
 type RoundStatisticsDashboardProps = {
   aiAnalysis: AiAnalysisDashboard | null;
   aiError: string;
+  calendarActionMarks: TrainingCalendarMark[];
   calendarMarks: TrainingCalendarMark[];
   calendarMonth: Date;
   childId: number | null;
   difficultySettings: DifficultySettingState;
   isAiLoading: boolean;
   onCalendarMonthChange: (month: Date) => void;
-  onCalendarSelect: (date: Date) => boolean;
+  onCalendarSelect: (date: Date, trainingStatus?: PlannedTrainingStatus) => boolean;
   selectedDate: Date;
+  trainingStatus: PlannedTrainingStatus;
   trainingSessionId: number | null;
 };
 
 export function RoundStatisticsDashboard({
   aiAnalysis,
   aiError,
+  calendarActionMarks,
   calendarMarks,
   calendarMonth,
   childId,
@@ -519,6 +926,7 @@ export function RoundStatisticsDashboard({
   onCalendarMonthChange,
   onCalendarSelect,
   selectedDate,
+  trainingStatus,
   trainingSessionId,
 }: RoundStatisticsDashboardProps) {
   const [activeRoundArea, setActiveRoundArea] = useState<AreaId>(areaTabs[0].id);
@@ -526,10 +934,15 @@ export function RoundStatisticsDashboard({
     Partial<Record<AreaId, RoundProblemGraphPair>> | null
   >(null);
   const [problemGraphError, setProblemGraphError] = useState('');
+  const [problemResults, setProblemResults] =
+    useState<TrainingSessionProblemResultsResponse | null>(null);
+  const [problemResultsError, setProblemResultsError] = useState('');
   const overallReport = getOverallReport(aiAnalysis);
   const activeDifficulty = difficultySettings[activeRoundArea].difficulty;
   const isProblemGraphLoading =
     childId !== null && trainingSessionId !== null && problemGraphsByArea === null && !problemGraphError;
+  const isProblemResultsLoading =
+    childId !== null && trainingSessionId !== null && problemResults === null && !problemResultsError;
   const hasActiveRoundData = hasProblemGraphPoints(problemGraphsByArea?.[activeRoundArea]);
   const hasAllAnalysisData = hasEveryAreaProblemGraphPoints(problemGraphsByArea);
   const canShowRoundData =
@@ -563,6 +976,15 @@ export function RoundStatisticsDashboard({
     [difficultySettings, problemGraphsByArea],
   );
   const roundStats = roundStatsByArea[activeRoundArea];
+  const activeProblemResultRows = useMemo(() => {
+    const activeDomainId = domainIdByAreaId[activeRoundArea];
+
+    return (problemResults?.rows ?? []).filter((row) => row.domainId === activeDomainId);
+  }, [activeRoundArea, problemResults]);
+  const activeAreaLabel =
+    areaLabelByDomainId[domainIdByAreaId[activeRoundArea]] ??
+    areaTabs.find((area) => area.id === activeRoundArea)?.label ??
+    '영역';
   const analysisAreaCards = useMemo(
     () => buildAnalysisAreaCards(aiAnalysis, roundStatsByArea, difficultySettings),
     [aiAnalysis, difficultySettings, roundStatsByArea],
@@ -611,13 +1033,54 @@ export function RoundStatisticsDashboard({
     };
   }, [childId, trainingSessionId]);
 
+  useEffect(() => {
+    if (childId === null || trainingSessionId === null) {
+      setProblemResults(null);
+      setProblemResultsError('');
+      return;
+    }
+
+    let isMounted = true;
+
+    setProblemResults(null);
+    setProblemResultsError('');
+
+    getTrainingSessionProblemResults(trainingSessionId)
+      .then((response) => {
+        if (isMounted) {
+          setProblemResults(response);
+          setProblemResultsError('');
+        }
+      })
+      .catch((error: unknown) => {
+        if (isMounted) {
+          setProblemResults(null);
+          setProblemResultsError(
+            error instanceof Error ? error.message : '문항별 풀이 결과를 불러오지 못했습니다.',
+          );
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [childId, trainingSessionId]);
+
   return (
     <section className="overall-dashboard round-dashboard" aria-labelledby="latest-round-title">
       <header className="dashboard-header round-dashboard-header">
         <div className="dashboard-title-group">
           <Typography as="h1" className="dashboard-title" id="latest-round-title" variant="h1">
-            일자 데이터
+            {formatCompactDate(selectedDate)} {trainingStatusTitleLabel[trainingStatus]} 훈련 내역
           </Typography>
+          <RoundDateNavigator
+            calendarActionMarks={calendarActionMarks}
+            calendarMarks={calendarMarks}
+            month={calendarMonth}
+            onMonthChange={onCalendarMonthChange}
+            onSelect={onCalendarSelect}
+            selectedDate={selectedDate}
+          />
         </div>
         <div className="round-dashboard-actions">
           <ToggleGroup
@@ -638,17 +1101,10 @@ export function RoundStatisticsDashboard({
               key={area.id}
               value={area.id}
             >
-              {area.label}
-            </ToggleGroupItem>
-          ))}
+            {area.label}
+          </ToggleGroupItem>
+        ))}
           </ToggleGroup>
-          <RoundDateNavigator
-            calendarMarks={calendarMarks}
-            month={calendarMonth}
-            onMonthChange={onCalendarMonthChange}
-            onSelect={onCalendarSelect}
-            selectedDate={selectedDate}
-          />
         </div>
       </header>
 
@@ -684,7 +1140,12 @@ export function RoundStatisticsDashboard({
               roundStats={roundStats}
               selectedDate={selectedDate}
             />
-            <WrongGameCard items={roundStats.wrongItems} />
+            <ProblemResultsCard
+              areaLabel={activeAreaLabel}
+              error={problemResultsError}
+              isLoading={isProblemResultsLoading}
+              rows={activeProblemResultRows}
+            />
           </div>
         ) : null}
       </div>
@@ -773,14 +1234,16 @@ export function RoundStatisticsDashboard({
 }
 
 type RoundDateNavigatorProps = {
+  calendarActionMarks: TrainingCalendarMark[];
   calendarMarks: TrainingCalendarMark[];
   month: Date;
   onMonthChange: (month: Date) => void;
-  onSelect: (date: Date) => boolean;
+  onSelect: (date: Date, trainingStatus?: PlannedTrainingStatus) => boolean;
   selectedDate: Date;
 };
 
 function RoundDateNavigator({
+  calendarActionMarks,
   calendarMarks,
   month,
   onMonthChange,
@@ -788,6 +1251,7 @@ function RoundDateNavigator({
   selectedDate,
 }: RoundDateNavigatorProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [activeDate, setActiveDate] = useState(selectedDate);
   const pickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -816,8 +1280,24 @@ function RoundDateNavigator({
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (isOpen) {
+      setActiveDate(selectedDate);
+    }
+  }, [isOpen, selectedDate]);
+
+  const completedTrainingOptions = calendarActionMarks.filter(
+    (mark) =>
+      isSameCalendarDay(mark.date, activeDate) &&
+      (mark.status === 'center' || mark.status === 'homework'),
+  );
+
   const handleDateSelect = (date: Date) => {
-    const didNavigate = onSelect(date);
+    setActiveDate(date);
+  };
+
+  const handleTrainingSelect = (status: PlannedTrainingStatus) => {
+    const didNavigate = onSelect(activeDate, status);
 
     if (didNavigate) {
       setIsOpen(false);
@@ -844,8 +1324,27 @@ function RoundDateNavigator({
             month={month}
             onMonthChange={onMonthChange}
             onSelect={handleDateSelect}
-            selected={selectedDate}
+            selected={activeDate}
           />
+          <div className="round-date-training-options" aria-label="훈련 유형 선택">
+            {completedTrainingOptions.length > 0 ? (
+              completedTrainingOptions.map((mark) => {
+                const status = mark.status as PlannedTrainingStatus;
+
+                return (
+                  <button
+                    key={`${mark.date.toISOString()}-${status}-${mark.trainingSessionId ?? 'session'}`}
+                    onClick={() => handleTrainingSelect(status)}
+                    type="button"
+                  >
+                    {trainingStatusTitleLabel[status]} 훈련 내역 보기
+                  </button>
+                );
+              })
+            ) : (
+              <span>선택한 날짜에는 완료된 상담센터/숙제 훈련이 없어요.</span>
+            )}
+          </div>
           <p className="round-date-popover__hint">
             센터 완료 또는 숙제 완료 날짜만 일자 데이터로 이동할 수 있어요.
           </p>
