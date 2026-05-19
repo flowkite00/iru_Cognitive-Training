@@ -44,7 +44,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CounselorAssistantService {
@@ -88,7 +87,6 @@ public class CounselorAssistantService {
         this.currentCounselorProvider = currentCounselorProvider;
     }
 
-    @Transactional(readOnly = true)
     public AssistantQueryResponse query(AssistantQueryRequest request, HttpServletRequest httpServletRequest) {
         validateRequest(request);
         Instant dbStartedAt = Instant.now();
@@ -166,7 +164,6 @@ public class CounselorAssistantService {
         );
     }
 
-    @Transactional(readOnly = true)
     public AssistantQueryResponse query(
             long childId,
             AssistantQueryRequest request,
@@ -1030,7 +1027,6 @@ public class CounselorAssistantService {
         );
     }
 
-    @Transactional(readOnly = true)
     public void queryStream(
             AssistantQueryRequest request,
             HttpServletRequest httpServletRequest,
@@ -1038,6 +1034,7 @@ public class CounselorAssistantService {
     ) throws IOException {
         SseWriter writer = new SseWriter(outputStream);
         validateRequest(request);
+        writer.status("accepted");
         Instant dbStartedAt = Instant.now();
         AuthenticatedCounselor counselor = currentCounselorProvider.get(httpServletRequest);
         ChildRecord child = resolveChild(request, counselor.counselorId());
@@ -1080,6 +1077,7 @@ public class CounselorAssistantService {
                 dbEndedAt,
                 elapsedMs(dbStartedAt, dbEndedAt)
         );
+        writer.status("context_loaded");
         if (contextType == AssistantContextType.LEVEL_RECOMMENDATION) {
             String answer = levelRecommendationAnswer(child, contexts);
             streamFallbackAnswer(answer, writer);
@@ -1106,21 +1104,33 @@ public class CounselorAssistantService {
                 evidence
         );
         boolean[] streamedAnyDelta = {false};
-        Optional<AssistantLlmAnswer> llmAnswer = llmClient.answerStream(
-                request.question().trim(),
-                llmContext,
-                delta -> {
-                    if (!hasText(delta)) {
-                        return;
+        Optional<AssistantLlmAnswer> llmAnswer;
+        try {
+            writer.status("llm_started");
+            llmAnswer = llmClient.answerStream(
+                    request.question().trim(),
+                    llmContext,
+                    delta -> {
+                        if (!hasText(delta)) {
+                            return;
+                        }
+                        streamedAnyDelta[0] = true;
+                        try {
+                            writer.delta(delta);
+                        } catch (IOException exception) {
+                            throw new UncheckedIOException(exception);
+                        }
                     }
-                    streamedAnyDelta[0] = true;
-                    try {
-                        writer.delta(delta);
-                    } catch (IOException exception) {
-                        throw new UncheckedIOException(exception);
-                    }
-                }
-        );
+            );
+        } catch (UncheckedIOException exception) {
+            log.warn(
+                    "AI assistant stream client connection closed before response completed. childId={}, contextType={}",
+                    child.childId(),
+                    contextType.name(),
+                    exception
+            );
+            return;
+        }
 
         String answer = llmAnswer
                 .map(AssistantLlmAnswer::answer)
@@ -1143,7 +1153,6 @@ public class CounselorAssistantService {
         writer.done();
     }
 
-    @Transactional(readOnly = true)
     public void queryStream(
             long childId,
             AssistantQueryRequest request,
@@ -1245,6 +1254,10 @@ public class CounselorAssistantService {
 
         void delta(String delta) throws IOException {
             write(Map.of("type", "delta", "delta", delta));
+        }
+
+        void status(String status) throws IOException {
+            write(Map.of("type", "status", "status", status));
         }
 
         void finalResponse(AssistantQueryResponse response) throws IOException {

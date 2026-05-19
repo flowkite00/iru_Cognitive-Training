@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,6 +34,8 @@ public class AiAssistantLlmClient {
     private static final Logger log = LoggerFactory.getLogger(AiAssistantLlmClient.class);
     private static final int MIN_MAX_TOKENS = 128;
     private static final int CONTEXT_RETRY_MAX_TOKENS = 256;
+    private static final Pattern MILLISECOND_VALUE_PATTERN =
+            Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*ms\\b", Pattern.CASE_INSENSITIVE);
 
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
@@ -149,7 +152,7 @@ public class AiAssistantLlmClient {
             Consumer<String> deltaConsumer
     ) throws IOException, InterruptedException {
         Instant startedAt = Instant.now();
-        String systemPrompt = systemPrompt(contextType(context));
+        String systemPrompt = streamingSystemPrompt(contextType(context));
         String userPrompt = userPrompt(question, context);
         int systemPromptBytes = systemPrompt.getBytes(StandardCharsets.UTF_8).length;
         int userPromptBytes = userPrompt.getBytes(StandardCharsets.UTF_8).length;
@@ -157,7 +160,6 @@ public class AiAssistantLlmClient {
         body.put("model", model);
         body.put("temperature", temperature);
         body.put("max_tokens", tokenBudget);
-        body.put("response_format", Map.of("type", "json_object"));
         body.put("stream", true);
         body.put("messages", List.of(
                 Map.of("role", "system", "content", systemPrompt),
@@ -275,7 +277,9 @@ public class AiAssistantLlmClient {
                             elapsedMs(requestSendStartedAt, firstDeltaReceivedAt)
                     );
                 }
-                streamedContent.append(delta);
+                String localizedDelta = localizeUserFacingText(delta);
+                streamedContent.append(localizedDelta);
+                deltaConsumer.accept(localizedDelta);
             }
         }
         Instant streamCompletedAt = Instant.now();
@@ -289,7 +293,8 @@ public class AiAssistantLlmClient {
                 utf8Bytes(streamedContent.toString())
         );
 
-        if (lengthFinished) {
+        String answer = localizeUserFacingText(streamedContent.toString().strip());
+        if (!hasText(answer)) {
             traceLangfuse(
                     question,
                     context,
@@ -305,41 +310,13 @@ public class AiAssistantLlmClient {
                     startedAt,
                     Instant.now(),
                     false,
-                    "stream_length_finish",
-                    false
+                    lengthFinished ? "stream_length_finish" : "empty_streamed_answer",
+                    true
             );
             return new LlmRequestResult(Optional.empty(), false);
         }
 
-        ParsedAnswerContent parsed = parseAnswerContent(streamedContent.toString(), false);
-        String answer = localizeUserFacingText(text(parsed.root(), "answer"));
-        if (!hasText(answer) || !parsed.schemaValid()) {
-            traceLangfuse(
-                    question,
-                    context,
-                    tokenBudget,
-                    1,
-                    1,
-                    requestBodyBytes,
-                    systemPromptBytes,
-                    userPromptBytes,
-                    null,
-                    List.of(),
-                    Map.of(),
-                    startedAt,
-                    Instant.now(),
-                    false,
-                    "empty_streamed_answer",
-                    parsed.schemaValid()
-            );
-            return new LlmRequestResult(Optional.empty(), false);
-        }
-
-        deltaConsumer.accept(answer);
-
-        List<String> evidence = strings(parsed.root().path("evidence")).stream()
-                .map(this::localizeUserFacingText)
-                .toList();
+        List<String> evidence = List.of();
         traceLangfuse(
                 question,
                 context,
@@ -355,8 +332,8 @@ public class AiAssistantLlmClient {
                 startedAt,
                 Instant.now(),
                 true,
-                null,
-                parsed.schemaValid()
+                lengthFinished ? "stream_length_finish" : null,
+                true
         );
         return new LlmRequestResult(
                 Optional.of(new AssistantLlmAnswer(answer, evidence)),
@@ -663,6 +640,28 @@ public class AiAssistantLlmClient {
         return new GenerationScore(name, value == null ? 0.0 : value.doubleValue(), "NUMERIC", comment);
     }
 
+    private String streamingSystemPrompt(String contextType) {
+        return """
+                You are a Korean counselor-support assistant for child training data.
+                Answer in Korean plain text only. Do not return JSON, markdown, code fences, keys, field names,
+                English metric labels, or English units.
+
+                Use only the provided context. Do not diagnose, infer causes, invent facts, or generalize
+                from one session/game/metric. Keep the answer concise but useful for a counselor.
+
+                Mandatory wording rules:
+                - Translate internal labels into natural Korean.
+                - Do not write ms, avgDurationMs, focusedRatio, awayRatio, problemCount, answerChangeCount,
+                  tooFastWrongCount, attentionQuality, qualityLevel, sessionGameId, or domainCode.
+                - Convert millisecond durations to seconds in Korean, for example 34740ms -> 약 34.7초.
+                - Use percentages and child/game/domain names only when they are present in the context.
+                - End with one concrete next observation or training check.
+
+                Context-specific focus:
+                %s
+                """.formatted(contextSpecificPrompt(contextType));
+    }
+
     private String systemPrompt(String contextType) {
         return """
                 You are a Korean counselor-support decision assistant for child training data.
@@ -884,7 +883,7 @@ public class AiAssistantLlmClient {
         if (value == null) {
             return null;
         }
-        return value
+        return localizeMetricUnits(value)
                 .replace("attentionQuality", "주의집중 신뢰도")
                 .replace("qualityLevel", "신뢰도 수준")
                 .replace("qualityScore", "신뢰도 점수")
@@ -922,6 +921,14 @@ public class AiAssistantLlmClient {
                 .replace("PERIOD_TREND", "기간 추세")
                 .replace("GROWTH_COMPARISON", "성장 비교")
                 .replace("LEVEL_RECOMMENDATION", "훈련 추천");
+    }
+
+    private String localizeMetricUnits(String value) {
+        return MILLISECOND_VALUE_PATTERN.matcher(value).replaceAll(match -> {
+            double milliseconds = Double.parseDouble(match.group(1));
+            double seconds = milliseconds / 1000.0;
+            return String.format(java.util.Locale.ROOT, "약 %.1f초", seconds);
+        });
     }
 
     private Map<String, Object> usage(String responseBody) {
