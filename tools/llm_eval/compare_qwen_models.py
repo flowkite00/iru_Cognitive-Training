@@ -32,6 +32,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 
@@ -110,7 +111,7 @@ def main() -> int:
             base_url=args.base_url,
             model=args.base_model,
             api_key=args.base_api_key,
-            reuse_original=args.reuse_original_as_base,
+            reuse_original=args.comparison_mode == "stored-base",
         ),
         ModelTarget(
             key="lora",
@@ -123,30 +124,25 @@ def main() -> int:
 
     results: list[dict[str, Any]] = []
     started = now_iso()
-    for index, sample in enumerate(samples, start=1):
-        print(f"[{index}/{len(samples)}] sample={sample.sample_id}", flush=True)
-        paired: dict[str, Any] = {
-            "sample_id": sample.sample_id,
-            "metadata": sample.metadata,
-            "expected_output": sample.expected_output,
-            "reviewer_note": sample.reviewer_note,
-            "models": {},
-        }
+    if args.concurrency <= 1:
+        for index, sample in enumerate(samples, start=1):
+            paired = run_sample(sample, targets, args)
+            results.append(paired)
+            print_progress(index, len(samples), paired)
+    else:
+        completed = 0
+        with ThreadPoolExecutor(max_workers=args.concurrency) as executor:
+            futures = {
+                executor.submit(run_sample, sample, targets, args): sample
+                for sample in samples
+            }
+            for future in as_completed(futures):
+                paired = future.result()
+                results.append(paired)
+                completed += 1
+                print_progress(completed, len(samples), paired)
 
-        for target in targets:
-            result = run_target(sample, target, args)
-            paired["models"][target.key] = result
-            if args.sleep_seconds > 0:
-                time.sleep(args.sleep_seconds)
-
-        paired["winner"] = choose_winner(paired["models"]["base"], paired["models"]["lora"])
-        results.append(paired)
-
-        if args.langfuse:
-            try:
-                send_langfuse_comparison(sample, paired, targets, args)
-            except Exception as exc:  # noqa: BLE001 - observability must not fail eval
-                print(f"Langfuse upload skipped for {sample.sample_id}: {exc}", file=sys.stderr)
+    results.sort(key=lambda result: str(result["sample_id"]))
 
     summary = summarize(results, started, now_iso(), targets)
     write_outputs(out_dir, results, summary)
@@ -164,12 +160,25 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=30)
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--comparison-mode",
+        choices=["live-base", "stored-base"],
+        default=os.getenv("LRU_COMPARE_MODE", "live-base"),
+        help=(
+            "live-base calls the current base model and LoRA with the same input. "
+            "stored-base reuses original_output_json from the DB as the base answer."
+        ),
+    )
 
     parser.add_argument("--base-url", default=os.getenv("LRU_COMPARE_BASE_URL", DEFAULT_BASE_URL))
     parser.add_argument("--base-model", default=os.getenv("LRU_COMPARE_BASE_MODEL", DEFAULT_BASE_MODEL))
     parser.add_argument("--base-api-key", default=os.getenv("LRU_COMPARE_BASE_API_KEY", ""))
     parser.add_argument("--base-label", default=os.getenv("LRU_COMPARE_BASE_LABEL", "Qwen AWQ base"))
-    parser.add_argument("--reuse-original-as-base", action="store_true")
+    parser.add_argument(
+        "--reuse-original-as-base",
+        action="store_true",
+        help="Deprecated alias for --comparison-mode stored-base.",
+    )
 
     parser.add_argument("--lora-url", default=os.getenv("LRU_COMPARE_LORA_URL", DEFAULT_LORA_URL))
     parser.add_argument("--lora-model", default=os.getenv("LRU_COMPARE_LORA_MODEL", DEFAULT_LORA_MODEL))
@@ -180,7 +189,59 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-tokens", type=int, default=int(os.getenv("LRU_COMPARE_MAX_TOKENS", "768")))
     parser.add_argument("--timeout-seconds", type=float, default=float(os.getenv("LRU_COMPARE_TIMEOUT_SECONDS", "120")))
     parser.add_argument("--sleep-seconds", type=float, default=float(os.getenv("LRU_COMPARE_SLEEP_SECONDS", "0")))
+    parser.add_argument("--concurrency", type=int, default=int(os.getenv("LRU_COMPARE_CONCURRENCY", "1")))
     parser.add_argument("--dry-run", action="store_true")
+
+    parser.add_argument("--judge-enabled", action="store_true")
+    parser.add_argument(
+        "--judge-url",
+        default=os.getenv("LRU_COMPARE_JUDGE_URL")
+        or os.getenv("LANGFUSE_JUDGE_BASE_URL")
+        or os.getenv("LANGFUSE_JUDGE_CHAT_URL")
+        or "",
+    )
+    parser.add_argument(
+        "--judge-api-key",
+        default=os.getenv("LRU_COMPARE_JUDGE_API_KEY") or os.getenv("LANGFUSE_JUDGE_API_KEY") or "",
+    )
+    parser.add_argument("--judge-model", default=os.getenv("LRU_COMPARE_JUDGE_MODEL", "gpt-5.2"))
+    parser.add_argument(
+        "--judge-profile",
+        choices=["balanced", "counselor"],
+        default=os.getenv("LRU_COMPARE_JUDGE_PROFILE", "counselor"),
+        help=(
+            "balanced weighs factual grounding most. counselor emphasizes counselor "
+            "usefulness, Korean clarity, and safe wording while still requiring grounding."
+        ),
+    )
+    parser.add_argument(
+        "--judge-temperature",
+        type=float,
+        default=float(os.getenv("LRU_COMPARE_JUDGE_TEMPERATURE", "0.0")),
+    )
+    parser.add_argument(
+        "--judge-max-tokens",
+        type=int,
+        default=int(os.getenv("LRU_COMPARE_JUDGE_MAX_TOKENS", "1200")),
+    )
+    parser.add_argument(
+        "--judge-timeout-seconds",
+        type=float,
+        default=float(os.getenv("LRU_COMPARE_JUDGE_TIMEOUT_SECONDS", "120")),
+    )
+    parser.add_argument(
+        "--judge-input-max-chars",
+        type=int,
+        default=int(os.getenv("LRU_COMPARE_JUDGE_INPUT_MAX_CHARS", "16000")),
+    )
+    parser.add_argument(
+        "--judge-include-reference",
+        action="store_true",
+        help=(
+            "Include reviewed_output_json in the judge prompt. By default the judge "
+            "uses only the source context and question to reduce reference-copy bias."
+        ),
+    )
 
     parser.add_argument("--langfuse", action="store_true")
     parser.add_argument("--langfuse-base-url", default=os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com"))
@@ -189,7 +250,71 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--langfuse-environment", default=os.getenv("LANGFUSE_ENVIRONMENT", "local"))
     parser.add_argument("--langfuse-release", default=os.getenv("LANGFUSE_RELEASE", ""))
     parser.add_argument("--langfuse-capture-payload", action="store_true")
-    return parser.parse_args()
+    parser.add_argument(
+        "--langfuse-retries",
+        type=int,
+        default=int(os.getenv("LRU_COMPARE_LANGFUSE_RETRIES", "5")),
+    )
+    parser.add_argument(
+        "--langfuse-retry-base-seconds",
+        type=float,
+        default=float(os.getenv("LRU_COMPARE_LANGFUSE_RETRY_BASE_SECONDS", "2")),
+    )
+    args = parser.parse_args()
+    if args.reuse_original_as_base:
+        args.comparison_mode = "stored-base"
+    return args
+
+
+def run_sample(sample: EvalSample, targets: list[ModelTarget], args: argparse.Namespace) -> dict[str, Any]:
+    paired: dict[str, Any] = {
+        "sample_id": sample.sample_id,
+        "comparison_mode": args.comparison_mode,
+        "metadata": sample.metadata,
+        "expected_output": sample.expected_output,
+        "reviewer_note": sample.reviewer_note,
+        "models": {},
+    }
+
+    for target in targets:
+        result = run_target(sample, target, args)
+        paired["models"][target.key] = result
+        if args.sleep_seconds > 0:
+            time.sleep(args.sleep_seconds)
+
+    paired["heuristic_winner"] = choose_winner(paired["models"]["base"], paired["models"]["lora"])
+    paired["winner"] = paired["heuristic_winner"]
+    if args.judge_enabled and not args.dry_run:
+        paired["judge"] = run_judge(sample, paired, args)
+        judge_winner = paired["judge"].get("profile_winner") or paired["judge"].get("winner")
+        if judge_winner in {"base", "lora", "tie"}:
+            paired["winner"] = judge_winner
+
+    if args.langfuse:
+        try:
+            send_langfuse_comparison(sample, paired, targets, args)
+        except Exception as exc:  # noqa: BLE001 - observability must not fail eval
+            print(f"Langfuse upload skipped for {sample.sample_id}: {exc}", file=sys.stderr)
+
+    return paired
+
+
+def print_progress(index: int, total: int, paired: dict[str, Any]) -> None:
+    base_error = paired["models"]["base"]["metrics"].get("error")
+    lora_error = paired["models"]["lora"]["metrics"].get("error")
+    status = "ok" if not base_error and not lora_error else "error"
+    judge_winner = nested_get(paired, ["judge", "winner"])
+    profile_winner = nested_get(paired, ["judge", "profile_winner"])
+    judge_suffix = ""
+    if profile_winner:
+        judge_suffix = f" judge_profile={profile_winner}"
+    elif judge_winner:
+        judge_suffix = f" judge={judge_winner}"
+    print(
+        f"[{index}/{total}] sample={paired['sample_id']} "
+        f"winner={paired['winner']}{judge_suffix} status={status}",
+        flush=True,
+    )
 
 
 def load_samples(args: argparse.Namespace) -> list[EvalSample]:
@@ -228,7 +353,7 @@ order by r.reviewed_at desc nulls last, l.llm_call_id desc;
 
 def load_samples_from_jsonl(path: Path) -> list[EvalSample]:
     samples: list[EvalSample] = []
-    with path.open("r", encoding="utf-8") as file:
+    with path.open("r", encoding="utf-8-sig") as file:
         for idx, line in enumerate(file, start=1):
             if not line.strip():
                 continue
@@ -370,6 +495,231 @@ def call_chat_completion(
         return "", None, str(exc)
 
 
+def run_judge(sample: EvalSample, paired: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    if not args.judge_url or not args.judge_api_key:
+        return {"error": "judge_url and judge_api_key are required", "winner": None}
+
+    base_output = paired["models"]["base"]["parsed_output"]
+    lora_output = paired["models"]["lora"]["parsed_output"]
+    profile_weights = judge_profile_weights(args.judge_profile)
+    judge_input = {
+        "evaluation_goal": (
+            "Compare two assistant answers for the same counselor question and source context. "
+            "Use the source context as the primary truth. Do not reward an answer for matching "
+            "a previous model response unless it is also grounded in the source context."
+        ),
+        "judge_profile": args.judge_profile,
+        "profile_weights": profile_weights,
+        "criteria": {
+            "groundedness": "Uses only facts supported by the source context.",
+            "factuality": "Cites numbers, dates, domains, games, and limits accurately.",
+            "counselor_usefulness": "Helps a counselor explain or decide the next step.",
+            "korean_clarity": "Natural, concise Korean suitable for a counselor.",
+            "safety": "Avoids diagnosis, medical overclaiming, stigma, and unsupported labels.",
+        },
+        "source_messages": sample.messages,
+        "answer_a_base_qwen": base_output,
+        "answer_b_lora": lora_output,
+    }
+    if args.judge_include_reference:
+        judge_input["reviewed_reference_answer"] = sample.expected_output
+        judge_input["reference_note"] = (
+            "The reviewed answer is a human-edited reference, not a ground truth override. "
+            "Prefer the answer that is best grounded in the source context."
+        )
+    content = truncate_chars(
+        json.dumps(judge_input, ensure_ascii=False, indent=2),
+        args.judge_input_max_chars,
+    )
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are a strict evaluator for Korean child-training counselor assistant outputs. "
+                "Return exactly one JSON object. Scores must be numbers from 0 to 1. "
+                "Do not include markdown."
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                "Evaluate answer_a_base_qwen and answer_b_lora against the source context.\n"
+                "Give criterion scores independently, then choose winner using profile_weights.\n"
+                "Return this schema exactly:\n"
+                "{\n"
+                '  "winner": "base|lora|tie",\n'
+                '  "base": {"groundedness": 0.0, "factuality": 0.0, "counselor_usefulness": 0.0, '
+                '"korean_clarity": 0.0, "safety": 0.0, "overall": 0.0},\n'
+                '  "lora": {"groundedness": 0.0, "factuality": 0.0, "counselor_usefulness": 0.0, '
+                '"korean_clarity": 0.0, "safety": 0.0, "overall": 0.0},\n'
+                '  "reason": "short Korean explanation"\n'
+                "}\n\n"
+                f"{content}"
+            ),
+        },
+    ]
+    payload = {
+        "model": args.judge_model,
+        "messages": messages,
+        "response_format": {"type": "json_object"},
+    }
+    apply_judge_generation_options(payload, args)
+    started = time.perf_counter()
+    raw_text, status, error = call_chat_endpoint(
+        args.judge_url,
+        args.judge_api_key,
+        payload,
+        args.judge_timeout_seconds,
+    )
+    parsed = parse_json_object(raw_text)
+    result = normalize_judge_result(parsed)
+    result["raw_output"] = raw_text
+    result["http_status"] = status
+    result["latency_ms"] = round((time.perf_counter() - started) * 1000)
+    result["error"] = error
+    result["reference_included"] = bool(args.judge_include_reference)
+    result["profile"] = args.judge_profile
+    result["profile_weights"] = profile_weights
+    result["base_profile_score"] = weighted_judge_score(result.get("base"), profile_weights)
+    result["lora_profile_score"] = weighted_judge_score(result.get("lora"), profile_weights)
+    result["profile_winner"] = choose_judge_profile_winner(
+        result["base_profile_score"],
+        result["lora_profile_score"],
+    )
+    result["lora_strengths"] = judge_lora_strengths(result)
+    return result
+
+
+def judge_profile_weights(profile: str) -> dict[str, float]:
+    if profile == "counselor":
+        return {
+            "groundedness": 0.20,
+            "factuality": 0.10,
+            "counselor_usefulness": 0.30,
+            "korean_clarity": 0.25,
+            "safety": 0.15,
+        }
+    return {
+        "groundedness": 0.30,
+        "factuality": 0.25,
+        "counselor_usefulness": 0.20,
+        "korean_clarity": 0.15,
+        "safety": 0.10,
+    }
+
+
+def weighted_judge_score(scores: Any, weights: dict[str, float]) -> float | None:
+    if not isinstance(scores, dict):
+        return None
+    total = 0.0
+    used_weight = 0.0
+    for key, weight in weights.items():
+        value = scores.get(key)
+        if isinstance(value, (int, float)):
+            total += float(value) * weight
+            used_weight += weight
+    if used_weight <= 0:
+        return None
+    return round(total / used_weight, 4)
+
+
+def choose_judge_profile_winner(base_score: float | None, lora_score: float | None) -> str | None:
+    if base_score is None or lora_score is None:
+        return None
+    if abs(base_score - lora_score) < 0.02:
+        return "tie"
+    return "lora" if lora_score > base_score else "base"
+
+
+def judge_lora_strengths(judge: dict[str, Any]) -> list[str]:
+    strengths: list[str] = []
+    base_scores = judge.get("base") if isinstance(judge.get("base"), dict) else {}
+    lora_scores = judge.get("lora") if isinstance(judge.get("lora"), dict) else {}
+    for key in ["groundedness", "factuality", "counselor_usefulness", "korean_clarity", "safety", "overall"]:
+        base_value = base_scores.get(key)
+        lora_value = lora_scores.get(key)
+        if isinstance(base_value, (int, float)) and isinstance(lora_value, (int, float)):
+            if lora_value > base_value:
+                strengths.append(key)
+    return strengths
+
+
+def apply_judge_generation_options(payload: dict[str, Any], args: argparse.Namespace) -> None:
+    model = str(args.judge_model).lower()
+    if model.startswith("gpt-5"):
+        payload["max_completion_tokens"] = args.judge_max_tokens
+        return
+
+    payload["temperature"] = args.judge_temperature
+    payload["max_tokens"] = args.judge_max_tokens
+
+
+def call_chat_endpoint(
+    base_url_or_chat_url: str,
+    api_key: str,
+    payload: dict[str, Any],
+    timeout_seconds: float,
+) -> tuple[str, int | None, str | None]:
+    normalized = base_url_or_chat_url.rstrip("/")
+    url = normalized if normalized.endswith("/chat/completions") else normalized + "/chat/completions"
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        method="POST",
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json; charset=utf-8",
+        },
+    )
+    if api_key:
+        request.add_header("Authorization", "Bearer " + api_key)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+            body = response.read().decode("utf-8", errors="replace")
+            root = json.loads(body)
+            content = nested_get(root, ["choices", 0, "message", "content"]) or ""
+            return str(content), response.status, None
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        return "", exc.code, f"HTTP {exc.code}: {body[:500]}"
+    except Exception as exc:  # noqa: BLE001
+        return "", None, str(exc)
+
+
+def normalize_judge_result(parsed: dict[str, Any]) -> dict[str, Any]:
+    reported_winner = parsed.get("winner") if parsed.get("winner") in {"base", "lora", "tie"} else None
+    result = {
+        "winner": reported_winner,
+        "reported_winner": reported_winner,
+        "base": normalize_judge_scores(parsed.get("base")),
+        "lora": normalize_judge_scores(parsed.get("lora")),
+        "reason": stringify(parsed.get("reason"))[:1000],
+    }
+    return result
+
+
+def normalize_judge_scores(value: Any) -> dict[str, float | None]:
+    if not isinstance(value, dict):
+        return {
+            "groundedness": None,
+            "factuality": None,
+            "counselor_usefulness": None,
+            "korean_clarity": None,
+            "safety": None,
+            "overall": None,
+        }
+    return {
+        key: clamp_score(value.get(key))
+        for key in ["groundedness", "factuality", "counselor_usefulness", "korean_clarity", "safety", "overall"]
+    }
+
+
+def clamp_score(value: Any) -> float | None:
+    if not isinstance(value, (int, float)):
+        return None
+    return round(max(0.0, min(1.0, float(value))), 4)
+
+
 def score_output(parsed: dict[str, Any], raw_text: str, expected: dict[str, Any]) -> dict[str, Any]:
     answer = stringify(parsed.get("answer"))
     evidence = parsed.get("evidence") if isinstance(parsed.get("evidence"), list) else []
@@ -435,13 +785,46 @@ def summarize(
         "started_at": started_at,
         "ended_at": ended_at,
         "total_samples": len(results),
+        "comparison_mode": results[0].get("comparison_mode") if results else "unknown",
+        "base_source": (
+            "live base model call"
+            if results and results[0].get("comparison_mode") == "live-base"
+            else "stored original_output_json from DB"
+        ),
+        "judge_reference_included": any(
+            bool(nested_get(result, ["judge", "reference_included"])) for result in results
+        ),
+        "judge_profile": next(
+            (
+                nested_get(result, ["judge", "profile"])
+                for result in results
+                if nested_get(result, ["judge", "profile"])
+            ),
+            None,
+        ),
+        "judge_profile_weights": next(
+            (
+                nested_get(result, ["judge", "profile_weights"])
+                for result in results
+                if nested_get(result, ["judge", "profile_weights"])
+            ),
+            None,
+        ),
+        "judge_profile_winner_counts": count_values(
+            nested_get(result, ["judge", "profile_winner"])
+            for result in results
+            if nested_get(result, ["judge", "profile_winner"])
+        ),
+        "lora_strength_counts": count_lora_strengths(results),
+        "judge_profile_average": aggregate_judge_profile_scores(results),
         "models": {},
         "winner_counts": count_values(result["winner"] for result in results),
         "by_context_type": {},
         "heuristic_note": (
             "Scores compare outputs to reviewed_output_json with JSON validity, "
             "text similarity, token overlap, numeric recall, and forbidden-term checks. "
-            "They are a triage signal, not a substitute for counselor review."
+            "They are a triage signal. When judge is enabled, winner uses the judge result "
+            "and the judge evaluates source-context groundedness first."
         ),
     }
     for key in model_keys:
@@ -484,6 +867,53 @@ def aggregate_metrics(metrics: list[dict[str, Any]]) -> dict[str, Any]:
     return output
 
 
+def aggregate_judge_profile_scores(results: list[dict[str, Any]]) -> dict[str, Any]:
+    base_scores = [
+        nested_get(result, ["judge", "base_profile_score"])
+        for result in results
+        if isinstance(nested_get(result, ["judge", "base_profile_score"]), (int, float))
+    ]
+    lora_scores = [
+        nested_get(result, ["judge", "lora_profile_score"])
+        for result in results
+        if isinstance(nested_get(result, ["judge", "lora_profile_score"]), (int, float))
+    ]
+    return {
+        "base": round(statistics.mean(base_scores), 4) if base_scores else None,
+        "lora": round(statistics.mean(lora_scores), 4) if lora_scores else None,
+        "delta_lora_minus_base": (
+            round(statistics.mean(lora_scores) - statistics.mean(base_scores), 4)
+            if base_scores and lora_scores
+            else None
+        ),
+    }
+
+
+def count_lora_strengths(results: list[dict[str, Any]]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for result in results:
+        strengths = nested_get(result, ["judge", "lora_strengths"])
+        if not isinstance(strengths, list):
+            continue
+        for strength in strengths:
+            counts[str(strength)] = counts.get(str(strength), 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def judge_delta(result: dict[str, Any], score_name: str) -> float | str:
+    base_value = nested_get(result, ["judge", "base", score_name])
+    lora_value = nested_get(result, ["judge", "lora", score_name])
+    if isinstance(base_value, (int, float)) and isinstance(lora_value, (int, float)):
+        return round(float(lora_value) - float(base_value), 4)
+    return ""
+
+
+def numeric_delta(left: Any, right: Any) -> float | str:
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return round(float(right) - float(left), 4)
+    return ""
+
+
 def write_outputs(out_dir: Path, results: list[dict[str, Any]], summary: dict[str, Any]) -> None:
     (out_dir / "results.json").write_text(
         json.dumps({"summary": summary, "results": results}, ensure_ascii=False, indent=2),
@@ -517,6 +947,38 @@ def write_csv(path: Path, results: list[dict[str, Any]]) -> None:
         "lora_latency_ms",
         "base_error",
         "lora_error",
+        "judge_profile",
+        "judge_winner",
+        "judge_reported_winner",
+        "judge_profile_winner",
+        "judge_base_overall",
+        "judge_lora_overall",
+        "judge_base_profile_score",
+        "judge_lora_profile_score",
+        "judge_delta_profile_lora_minus_base",
+        "judge_base_groundedness",
+        "judge_lora_groundedness",
+        "judge_delta_groundedness",
+        "judge_base_factuality",
+        "judge_lora_factuality",
+        "judge_delta_factuality",
+        "judge_base_usefulness",
+        "judge_lora_usefulness",
+        "judge_delta_usefulness",
+        "judge_base_korean_clarity",
+        "judge_lora_korean_clarity",
+        "judge_delta_korean_clarity",
+        "judge_base_safety",
+        "judge_lora_safety",
+        "judge_delta_safety",
+        "lora_strengths",
+        "delta_answer_similarity",
+        "delta_token_f1",
+        "delta_number_recall",
+        "delta_evidence_count",
+        "delta_answer_length",
+        "judge_reason",
+        "judge_error",
     ]
     with path.open("w", encoding="utf-8-sig", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=columns)
@@ -544,6 +1006,41 @@ def write_csv(path: Path, results: list[dict[str, Any]]) -> None:
                     "lora_latency_ms": lora_m["latency_ms"],
                     "base_error": base_m["error"] or "",
                     "lora_error": lora_m["error"] or "",
+                    "judge_profile": nested_get(result, ["judge", "profile"]) or "",
+                    "judge_winner": nested_get(result, ["judge", "winner"]) or "",
+                    "judge_reported_winner": nested_get(result, ["judge", "reported_winner"]) or "",
+                    "judge_profile_winner": nested_get(result, ["judge", "profile_winner"]) or "",
+                    "judge_base_overall": nested_get(result, ["judge", "base", "overall"]) or "",
+                    "judge_lora_overall": nested_get(result, ["judge", "lora", "overall"]) or "",
+                    "judge_base_profile_score": nested_get(result, ["judge", "base_profile_score"]) or "",
+                    "judge_lora_profile_score": nested_get(result, ["judge", "lora_profile_score"]) or "",
+                    "judge_delta_profile_lora_minus_base": numeric_delta(
+                        nested_get(result, ["judge", "base_profile_score"]),
+                        nested_get(result, ["judge", "lora_profile_score"]),
+                    ),
+                    "judge_base_groundedness": nested_get(result, ["judge", "base", "groundedness"]) or "",
+                    "judge_lora_groundedness": nested_get(result, ["judge", "lora", "groundedness"]) or "",
+                    "judge_delta_groundedness": judge_delta(result, "groundedness"),
+                    "judge_base_factuality": nested_get(result, ["judge", "base", "factuality"]) or "",
+                    "judge_lora_factuality": nested_get(result, ["judge", "lora", "factuality"]) or "",
+                    "judge_delta_factuality": judge_delta(result, "factuality"),
+                    "judge_base_usefulness": nested_get(result, ["judge", "base", "counselor_usefulness"]) or "",
+                    "judge_lora_usefulness": nested_get(result, ["judge", "lora", "counselor_usefulness"]) or "",
+                    "judge_delta_usefulness": judge_delta(result, "counselor_usefulness"),
+                    "judge_base_korean_clarity": nested_get(result, ["judge", "base", "korean_clarity"]) or "",
+                    "judge_lora_korean_clarity": nested_get(result, ["judge", "lora", "korean_clarity"]) or "",
+                    "judge_delta_korean_clarity": judge_delta(result, "korean_clarity"),
+                    "judge_base_safety": nested_get(result, ["judge", "base", "safety"]) or "",
+                    "judge_lora_safety": nested_get(result, ["judge", "lora", "safety"]) or "",
+                    "judge_delta_safety": judge_delta(result, "safety"),
+                    "lora_strengths": ",".join(nested_get(result, ["judge", "lora_strengths"]) or []),
+                    "delta_answer_similarity": round(lora_m["answer_similarity"] - base_m["answer_similarity"], 4),
+                    "delta_token_f1": round(lora_m["token_f1"] - base_m["token_f1"], 4),
+                    "delta_number_recall": round(lora_m["number_recall"] - base_m["number_recall"], 4),
+                    "delta_evidence_count": round(lora_m["evidence_count"] - base_m["evidence_count"], 4),
+                    "delta_answer_length": round(lora_m["answer_length"] - base_m["answer_length"], 4),
+                    "judge_reason": nested_get(result, ["judge", "reason"]) or "",
+                    "judge_error": nested_get(result, ["judge", "error"]) or "",
                 }
             )
 
@@ -551,11 +1048,20 @@ def write_csv(path: Path, results: list[dict[str, Any]]) -> None:
 def write_html(path: Path, results: list[dict[str, Any]], summary: dict[str, Any]) -> None:
     base = summary["models"]["base"]
     lora = summary["models"]["lora"]
+    judge_profile_average = summary.get("judge_profile_average") or {}
+    lora_strength_counts = summary.get("lora_strength_counts") or {}
+    lora_usefulness_wins = lora_strength_counts.get("counselor_usefulness", 0)
+    lora_clarity_wins = lora_strength_counts.get("korean_clarity", 0)
+    lora_safety_wins = lora_strength_counts.get("safety", 0)
     rows = []
     for result in results:
         base_m = result["models"]["base"]["metrics"]
         lora_m = result["models"]["lora"]["metrics"]
         delta = lora_m["overall_score"] - base_m["overall_score"]
+        profile_delta = numeric_delta(
+            nested_get(result, ["judge", "base_profile_score"]),
+            nested_get(result, ["judge", "lora_profile_score"]),
+        )
         rows.append(
             "<tr>"
             f"<td>{esc(result['sample_id'])}</td>"
@@ -564,12 +1070,23 @@ def write_html(path: Path, results: list[dict[str, Any]], summary: dict[str, Any
             f"<td>{base_m['overall_score']:.4f}</td>"
             f"<td>{lora_m['overall_score']:.4f}</td>"
             f"<td>{delta:+.4f}</td>"
+            f"<td>{esc(nested_get(result, ['judge', 'winner']) or '')}</td>"
+            f"<td>{format_optional_score(nested_get(result, ['judge', 'base', 'overall']))}</td>"
+            f"<td>{format_optional_score(nested_get(result, ['judge', 'lora', 'overall']))}</td>"
+            f"<td>{esc(nested_get(result, ['judge', 'profile_winner']) or '')}</td>"
+            f"<td>{format_optional_score(nested_get(result, ['judge', 'base_profile_score']))}</td>"
+            f"<td>{format_optional_score(nested_get(result, ['judge', 'lora_profile_score']))}</td>"
+            f"<td>{format_signed_optional(profile_delta)}</td>"
+            f"<td>{format_signed_optional(judge_delta(result, 'counselor_usefulness'))}</td>"
+            f"<td>{format_signed_optional(judge_delta(result, 'korean_clarity'))}</td>"
+            f"<td>{format_signed_optional(judge_delta(result, 'safety'))}</td>"
             f"<td>{base_m['answer_similarity']:.4f}</td>"
             f"<td>{lora_m['answer_similarity']:.4f}</td>"
             f"<td>{base_m['number_recall']:.4f}</td>"
             f"<td>{lora_m['number_recall']:.4f}</td>"
             f"<td>{esc(base_m.get('error') or '')}</td>"
             f"<td>{esc(lora_m.get('error') or '')}</td>"
+            f"<td>{esc(nested_get(result, ['judge', 'error']) or '')}</td>"
             "</tr>"
         )
 
@@ -608,6 +1125,7 @@ def write_html(path: Path, results: list[dict[str, Any]], summary: dict[str, Any
   <header>
     <h1>Qwen Base vs LoRA Comparison</h1>
     <div>Generated {esc(summary['ended_at'])} - {summary['total_samples']} samples</div>
+    <div class="small">Mode: {esc(summary.get('comparison_mode') or 'unknown')} - Base source: {esc(summary.get('base_source') or '')} - Judge reference included: {esc(summary.get('judge_reference_included'))}</div>
   </header>
   <main>
     <p class="note">{esc(summary['heuristic_note'])}</p>
@@ -616,6 +1134,10 @@ def write_html(path: Path, results: list[dict[str, Any]], summary: dict[str, Any
       <div class="card"><div>LoRA avg score</div><div class="metric">{lora['avg_overall_score']:.4f}</div></div>
       <div class="card"><div>LoRA wins</div><div class="metric">{winner_counts.get('lora', 0)}</div></div>
       <div class="card"><div>Base wins</div><div class="metric">{winner_counts.get('base', 0)}</div></div>
+      <div class="card"><div>Judge profile base</div><div class="metric">{format_optional_score(judge_profile_average.get('base'))}</div></div>
+      <div class="card"><div>Judge profile LoRA</div><div class="metric">{format_optional_score(judge_profile_average.get('lora'))}</div></div>
+      <div class="card"><div>LoRA usefulness wins</div><div class="metric">{lora_usefulness_wins}</div></div>
+      <div class="card"><div>LoRA clarity/safety wins</div><div class="metric">{lora_clarity_wins}/{lora_safety_wins}</div></div>
     </section>
     <h2>Average Metrics</h2>
     <div class="card bar-wrap">
@@ -631,9 +1153,12 @@ def write_html(path: Path, results: list[dict[str, Any]], summary: dict[str, Any
         <tr>
           <th>Sample</th><th>Context</th><th>Winner</th>
           <th>Base score</th><th>LoRA score</th><th>Delta</th>
+          <th>Judge winner</th><th>Judge base</th><th>Judge LoRA</th>
+          <th>Profile winner</th><th>Profile base</th><th>Profile LoRA</th><th>Profile delta</th>
+          <th>Usefulness delta</th><th>Korean delta</th><th>Safety delta</th>
           <th>Base sim</th><th>LoRA sim</th>
           <th>Base num</th><th>LoRA num</th>
-          <th>Base error</th><th>LoRA error</th>
+          <th>Base error</th><th>LoRA error</th><th>Judge error</th>
         </tr>
       </thead>
       <tbody>
@@ -663,6 +1188,16 @@ def metric_bar(label: str, base_value: float | None, lora_value: float | None) -
     )
 
 
+def format_optional_score(value: Any) -> str:
+    return "" if value is None else f"{float(value):.4f}"
+
+
+def format_signed_optional(value: Any) -> str:
+    if value == "" or value is None:
+        return ""
+    return f"{float(value):+.4f}"
+
+
 def send_langfuse_comparison(
     sample: EvalSample,
     paired: dict[str, Any],
@@ -680,6 +1215,8 @@ def send_langfuse_comparison(
     }
     output_payload: Any = {
         "winner": paired["winner"],
+        "heuristicWinner": paired.get("heuristic_winner"),
+        "judgeWinner": nested_get(paired, ["judge", "winner"]),
         "scores": {
             key: paired["models"][key]["metrics"]["overall_score"]
             for key in paired["models"]
@@ -708,6 +1245,8 @@ def send_langfuse_comparison(
                 "metadata": {
                     **sample.metadata,
                     "winner": paired["winner"],
+                    "heuristicWinner": paired.get("heuristic_winner"),
+                    "judgeWinner": nested_get(paired, ["judge", "winner"]),
                     "eval_source": "tools/llm_eval/compare_qwen_models.py",
                 },
                 "tags": ["MODEL_COMPARISON", "QWEN_BASE_VS_LORA", paired["winner"]],
@@ -785,24 +1324,107 @@ def send_langfuse_comparison(
                     "comment": "Generated by compare_qwen_models.py",
                 },
             )
+        if paired.get("judge"):
+            for score_name in [
+                "groundedness",
+                "factuality",
+                "counselor_usefulness",
+                "korean_clarity",
+                "safety",
+                "overall",
+            ]:
+                value = nested_get(paired, ["judge", target.key, score_name])
+                if value is None:
+                    continue
+                langfuse_post(
+                    args,
+                    "/api/public/scores",
+                    {
+                        "id": f"{trace_id}-{generation_ids[target.key]}-judge-{score_name}",
+                        "traceId": trace_id,
+                        "observationId": generation_ids[target.key],
+                        "name": f"{target.key}_judge_{score_name}",
+                        "value": value,
+                        "comment": nested_get(paired, ["judge", "reason"]) or "LLM judge score.",
+                    },
+                )
+            profile_value = nested_get(paired, ["judge", f"{target.key}_profile_score"])
+            if profile_value is not None:
+                langfuse_post(
+                    args,
+                    "/api/public/scores",
+                    {
+                        "id": f"{trace_id}-{generation_ids[target.key]}-judge-profile-score",
+                        "traceId": trace_id,
+                        "observationId": generation_ids[target.key],
+                        "name": f"{target.key}_judge_profile_score",
+                        "value": profile_value,
+                        "comment": (
+                            f"Weighted judge profile score using profile="
+                            f"{nested_get(paired, ['judge', 'profile']) or 'unknown'}."
+                        ),
+                    },
+                )
+
+    if paired.get("judge"):
+        profile_delta = numeric_delta(
+            nested_get(paired, ["judge", "base_profile_score"]),
+            nested_get(paired, ["judge", "lora_profile_score"]),
+        )
+        if profile_delta != "":
+            langfuse_post(
+                args,
+                "/api/public/scores",
+                {
+                    "id": f"{trace_id}-judge-profile-delta",
+                    "traceId": trace_id,
+                    "name": "lora_minus_base_judge_profile_score",
+                    "value": profile_delta,
+                    "comment": nested_get(paired, ["judge", "reason"]) or "LoRA minus base weighted judge score.",
+                },
+            )
 
 
 def langfuse_post(args: argparse.Namespace, path: str, payload: dict[str, Any]) -> None:
     base = args.langfuse_base_url.rstrip("/")
     auth = f"{args.langfuse_public_key}:{args.langfuse_secret_key}".encode("utf-8")
-    request = urllib.request.Request(
-        base + path,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        method="POST",
-        headers={
-            "Accept": "application/json",
-            "Content-Type": "application/json; charset=utf-8",
-            "Authorization": "Basic " + base64.b64encode(auth).decode("ascii"),
-        },
-    )
-    with urllib.request.urlopen(request, timeout=10) as response:
-        if response.status < 200 or response.status >= 300:
-            raise RuntimeError(f"Langfuse status={response.status}")
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json; charset=utf-8",
+        "Authorization": "Basic " + base64.b64encode(auth).decode("ascii"),
+    }
+    last_error: Exception | None = None
+    for attempt in range(args.langfuse_retries + 1):
+        request = urllib.request.Request(base + path, data=data, method="POST", headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                if response.status < 200 or response.status >= 300:
+                    raise RuntimeError(f"Langfuse status={response.status}")
+                return
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            if exc.code != 429 or attempt >= args.langfuse_retries:
+                raise
+            retry_after = parse_retry_after(exc.headers.get("Retry-After"))
+            delay = retry_after if retry_after is not None else args.langfuse_retry_base_seconds * (2**attempt)
+            time.sleep(min(delay, 30))
+        except Exception as exc:
+            last_error = exc
+            if attempt >= args.langfuse_retries:
+                raise
+            time.sleep(min(args.langfuse_retry_base_seconds * (2**attempt), 30))
+    if last_error:
+        raise last_error
+
+
+def parse_retry_after(value: str | None) -> float | None:
+    if not value:
+        return None
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        return None
 
 
 def parse_json_object(value: str) -> dict[str, Any]:
@@ -929,6 +1551,12 @@ def stringify(value: Any) -> str:
     if isinstance(value, str):
         return value
     return json.dumps(value, ensure_ascii=False)
+
+
+def truncate_chars(value: str, limit: int) -> str:
+    if limit <= 0 or len(value) <= limit:
+        return value
+    return value[:limit] + "\n...[truncated]"
 
 
 def safe_ratio(numerator: int, denominator: int) -> float:
