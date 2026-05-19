@@ -41,21 +41,38 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
     event.preventDefault();
     setLastQuestion(assistant.question.trim());
     void assistant.submitQuestion();
+    assistant.setQuestion('');
   };
 
   useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+
+      if (
+        !isOpen ||
+        target?.closest('.ai-assistant__panel') ||
+        target?.closest('.ai-assistant__launcher')
+      ) {
+        return;
+      }
+
+      setIsOpen(false);
+    };
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsOpen(false);
       }
     };
 
+    document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [isOpen]);
 
   return (
     <section className={`ai-assistant${isOpen ? ' is-open' : ''}`} aria-label="AI 상담 어시스턴트">
@@ -176,7 +193,6 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
 
           <form className="ai-assistant__form" onSubmit={submitQuestion}>
             <label className="ai-assistant__field">
-              <span className="ai-assistant__label">상담 질문</span>
               <textarea
                 className="ai-assistant__textarea"
                 onChange={(event) => assistant.setQuestion(event.target.value)}

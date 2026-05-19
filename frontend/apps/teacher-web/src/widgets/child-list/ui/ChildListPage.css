@@ -222,8 +222,9 @@
 .child-list-table {
   display: grid;
   min-width: 0;
-  max-height: min(58vh, 42rem);
-  overflow: auto;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: visible;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);

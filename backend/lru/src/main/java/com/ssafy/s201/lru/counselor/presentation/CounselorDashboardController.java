@@ -7,6 +7,7 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.Doma
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionCalendarResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionHistoryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemResultsResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -81,5 +82,15 @@ public class CounselorDashboardController {
             HttpServletRequest httpServletRequest
     ) {
         return service.getTrainingSessionProblemGraph(sessionId, domainId, gameId, mode, httpServletRequest);
+    }
+
+    @GetMapping("/training-sessions/{sessionId}/problem-results")
+    public TrainingSessionProblemResultsResponse getTrainingSessionProblemResults(
+            @PathVariable Long sessionId,
+            @RequestParam(required = false) Long domainId,
+            @RequestParam(required = false) Long gameId,
+            HttpServletRequest httpServletRequest
+    ) {
+        return service.getTrainingSessionProblemResults(sessionId, domainId, gameId, httpServletRequest);
     }
 }

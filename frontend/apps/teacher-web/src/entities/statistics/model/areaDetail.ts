@@ -1,4 +1,4 @@
-export type AreaId = 'attention' | 'memory' | 'language' | 'problem-solving';
+﻿export type AreaId = 'attention' | 'memory' | 'language' | 'problem-solving';
 export type AreaGameFilterId = 'all' | 'game-1' | 'game-2' | 'game-3';
 export type SpecificAreaGameFilterId = Exclude<AreaGameFilterId, 'all'>;
 
@@ -12,7 +12,7 @@ export const areaGameFilters = [
 const areaGameNames: Record<AreaId, Record<SpecificAreaGameFilterId, string>> = {
   attention: {
     'game-1': 'GO&NO-GO',
-    'game-2': '소리나면 탭하기',
+    'game-2': '소리 나면 탭하기',
     'game-3': '그림자 찾기',
   },
   memory: {
@@ -35,11 +35,11 @@ const areaGameNames: Record<AreaId, Record<SpecificAreaGameFilterId, string>> = 
 export const areaDetailMeta: Record<AreaId, { label: string; summary: string }> = {
   attention: {
     label: '주의력',
-    summary: '회차마다 50문항 평균을 계산해 정답률, 집중도, 반응 속도의 누적 변화를 봅니다.',
+    summary: '회차마다 평균을 계산해 정답률, 집중도, 반응 속도의 누적 변화를 봅니다.',
   },
   memory: {
     label: '기억력',
-    summary: '회차별 50문항 평균으로 기억 수행과 집중 흐름을 비교합니다.',
+    summary: '회차별 평균으로 기억 수행과 집중 흐름을 비교합니다.',
   },
   language: {
     label: '언어',
@@ -47,7 +47,7 @@ export const areaDetailMeta: Record<AreaId, { label: string; summary: string }> 
   },
   'problem-solving': {
     label: '문제해결',
-    summary: '추론 과제의 회차별 평균 수행과 주의 포인트를 함께 살펴봅니다.',
+    summary: '추론 과제의 회차별 평균 수행과 주의 지표를 함께 살펴봅니다.',
   },
 };
 
@@ -236,6 +236,19 @@ export function buildAreaDetailData(areaId: AreaId, gameId: AreaGameFilterId): A
 }
 
 export function buildAreaRobustSummary(data: AreaDetailDatum[]): AreaRobustSummary {
+  if (data.length === 0) {
+    return {
+      accuracyRate: 0,
+      awayCount: 0,
+      focusDropCount: 0,
+      meanConcentration: 0,
+      meanReactionTime: 0,
+      questionCount: 0,
+      roundCount: 0,
+      tooFastResponseCount: 0,
+    };
+  }
+
   const latest = data[data.length - 1];
   const concentrationOutlier = data.find((item) => item.focusDropCount >= 8);
 

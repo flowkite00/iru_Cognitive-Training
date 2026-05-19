@@ -120,6 +120,31 @@ public final class CounselorDashboardDtos {
     ) {
     }
 
+    public record TrainingSessionProblemResultsResponse(
+            Long trainingSessionId,
+            LocalDateTime startedAt,
+            LocalDateTime endedAt,
+            List<TrainingSessionProblemResultRowResponse> rows
+    ) {
+    }
+
+    public record TrainingSessionProblemResultRowResponse(
+            Integer orderNo,
+            Long domainId,
+            String gameName,
+            String problemText,
+            Object problemAssets,
+            String choicesText,
+            Object choiceAssets,
+            String selectedAnswer,
+            String correctAnswer,
+            String result,
+            String attentionScore,
+            String reactionMs,
+            Object metrics
+    ) {
+    }
+
     public record DomainGamesResponse(
             Long domainId,
             List<DomainGameResponse> games

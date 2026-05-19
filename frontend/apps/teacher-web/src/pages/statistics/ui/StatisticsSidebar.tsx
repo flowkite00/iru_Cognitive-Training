@@ -22,7 +22,6 @@ import type {
 
 import type { ChildProfile } from '@/entities/student';
 import { formatProfileDate } from '@/entities/student';
-import { Badge } from '@/shared/ui/primitives/badge';
 import { Button } from '@/shared/ui/primitives/button';
 import {
   Card,
@@ -274,15 +273,16 @@ export function StatisticsSidebar({
                     <span className="statistics-child-serial-card__label">
                       숙제 시리얼 번호
                     </span>
-                    <span className="statistics-child-serial-card__value-row">
-                      <Badge className="statistics-child-serial-badge" variant={activeChild.serialNumber ? 'default' : 'secondary'}>
-                        [ {activeChild.serialNumber ? '설정 완료' : '설정 전'} ]
-                      </Badge>
-                      <span className="statistics-child-serial-card__validity">
-                        ({activeChild.serialValidUntil
-                          ? `유효기간 ${formatProfileDate(activeChild.serialValidUntil)}`
-                          : '유효기간 설정 전'})
-                      </span>
+                    <strong
+                      className="statistics-child-serial-card__value"
+                      title={activeChild.serialNumber || '설정 전'}
+                    >
+                      {activeChild.serialNumber || '설정 전'}
+                    </strong>
+                    <span className="statistics-child-serial-card__validity">
+                      {activeChild.serialValidUntil
+                        ? `유효기간 ${formatProfileDate(activeChild.serialValidUntil)}`
+                        : '유효기간 설정 전'}
                     </span>
                   </span>
                 </ChildProfileDetailSurface>
@@ -563,7 +563,7 @@ function ChildProfileDetailPopover({
             variant="outline"
           >
             <KeyRound aria-hidden="true" />
-            임시 시리얼 발급
+            숙제 시리얼 발급
           </Button>
           {serialActionChild.serialNumber ? (
             <Button
@@ -577,7 +577,7 @@ function ChildProfileDetailPopover({
               variant="outline"
             >
               <Trash2 aria-hidden="true" />
-              임시 시리얼 폐기
+              숙제 시리얼 폐기
             </Button>
           ) : null}
         </div>

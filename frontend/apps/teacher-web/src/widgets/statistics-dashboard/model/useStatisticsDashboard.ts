@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   createTrainingAssignment,
+  deleteTrainingAssignment,
   getChildDashboard,
+  getChildGameStages,
   getTrainingAssignment,
   getTrainingAssignments,
   getTrainingSessionCalendar,
   getTrainingSessionHistory,
+  type ChildGameStagesResponse,
   type CreateTrainingAssignmentItem,
   type DashboardResponse,
   type TrainingAssignmentItemResponse,
@@ -70,6 +73,11 @@ type EditingTrainingPlan = {
   plannedStatus: PlannedTrainingStatus;
 };
 
+type DeletingTrainingPlan = {
+  mark: TrainingCalendarMark;
+  plannedStatus: PlannedTrainingStatus;
+};
+
 function getReadableRequestError(error: unknown, fallbackMessage: string) {
   const message = error instanceof Error ? error.message.trim() : '';
   const statusMatch = message.match(/(?:API request failed|request failed):\s*(\d{3})/i);
@@ -82,7 +90,7 @@ function getReadableRequestError(error: unknown, fallbackMessage: string) {
 
   switch (statusCode) {
     case '401':
-      return '로그인 정보가 만료되었습니다. 다시 로그인한 뒤 시도해 주세요. (오류 코드: 401)';
+      return '로그인 정보가 만료되었습니다. 다시 로그인한 후 시도해 주세요. (오류 코드: 401)';
     case '403':
       return '이 작업을 진행할 권한이 없습니다. 계정 권한을 확인해 주세요. (오류 코드: 403)';
     case '404':
@@ -184,6 +192,8 @@ export function useStatisticsDashboard(childId: number | null) {
   );
   const [editingTrainingPlan, setEditingTrainingPlan] =
     useState<EditingTrainingPlan | null>(null);
+  const [deletingTrainingPlan, setDeletingTrainingPlan] =
+    useState<DeletingTrainingPlan | null>(null);
   const [savedTrainingMarks, setSavedTrainingMarks] = useState<TrainingCalendarMark[]>([]);
   const [aiAnalysis, setAiAnalysis] = useState<AiAnalysisDashboard | null>(null);
   const [aiError, setAiError] = useState('');
@@ -191,6 +201,7 @@ export function useStatisticsDashboard(childId: number | null) {
   const [dashboardData, setDashboardData] = useState(learningRadarData);
   const [calendarApiMarks, setCalendarApiMarks] = useState<TrainingCalendarMark[]>([]);
   const [learningRecords, setLearningRecords] = useState<LearningRecordDatum[]>([]);
+  const [gameStages, setGameStages] = useState<ChildGameStagesResponse | null>(null);
   const [toast, setToast] = useState<DashboardToast | null>(null);
 
   const showToast = (nextToast: Omit<DashboardToast, 'id'>) => {
@@ -323,6 +334,7 @@ export function useStatisticsDashboard(childId: number | null) {
 
   useEffect(() => {
     if (childId === null) {
+      setGameStages(null);
       setLearningRecords([]);
       return;
     }
@@ -338,6 +350,31 @@ export function useStatisticsDashboard(childId: number | null) {
       .catch(() => {
         if (isMounted) {
           setLearningRecords([]);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [childId]);
+
+  useEffect(() => {
+    if (childId === null) {
+      setGameStages(null);
+      return;
+    }
+
+    let isMounted = true;
+
+    getChildGameStages(childId)
+      .then((stages) => {
+        if (isMounted) {
+          setGameStages(stages);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setGameStages(null);
         }
       });
 
@@ -496,21 +533,33 @@ export function useStatisticsDashboard(childId: number | null) {
     setActiveStatisticsTab('latest-round');
   };
 
-  const handleLatestRoundCalendarSelect = (date: Date) => {
-    const calendarMark = findCalendarMark(date, calendarMarks);
+  const handleLatestRoundCalendarSelect = (
+    date: Date,
+    trainingStatus?: PlannedTrainingStatus,
+  ) => {
+    const calendarMark = trainingStatus
+      ? findCalendarMarkByPlannedStatus(date, trainingStatus, rawCalendarMarks)
+      : findCalendarMark(date, calendarMarks);
     const hasRoundData = calendarMark?.status === 'center' || calendarMark?.status === 'homework';
 
     if (!hasRoundData) {
       showToast({
-        description: '센터 완료 또는 숙제 완료 날짜만 일자 데이터로 이동할 수 있어요.',
-        title: '이동할 일자 데이터가 없어요',
+        description: 'Only completed training dates can open round data.',
+        title: 'No round data available',
         tone: 'info',
       });
 
       return false;
     }
 
-    handleCalendarSelect(date);
+    if (trainingStatus) {
+      setSelectedDate(date);
+      setPlannedTrainingStatus(trainingStatus);
+      setSelectedTrainingSessionId(calendarMark.trainingSessionId ?? null);
+      setActiveStatisticsTab('latest-round');
+    } else {
+      handleCalendarSelect(date);
+    }
 
     return true;
   };
@@ -584,7 +633,7 @@ export function useStatisticsDashboard(childId: number | null) {
       editingTrainingPlan.plannedStatus === plannedTrainingStatus;
 
     if (currentTrainingStatusMark && !isEditingCurrentPlan) {
-      const duplicateMessage = `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련은 이 날짜에 이미 저장되어 있습니다. 하루에는 상담센터 훈련 1개, 숙제 훈련 1개까지만 저장할 수 있어요.`;
+      const duplicateMessage = `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련은 같은 날짜에 이미 저장되어 있습니다. 하루에는 상담센터 훈련 1개, 숙제 훈련 1개까지만 저장할 수 있습니다.`;
 
       setDifficultySaveMessage(duplicateMessage);
       showToast({
@@ -649,10 +698,10 @@ export function useStatisticsDashboard(childId: number | null) {
     });
     setEditingTrainingPlan(null);
     setDifficultySaveMessage(
-      `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련 배정을 저장했습니다. 같은 날짜 배정이 있으면 수정으로 반영됩니다. 완료 전까지 캘린더에는 ${visibleStatusLabel}으로 표시됩니다.`,
+      `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련 배정을 저장했습니다. 같은 날짜 배정이 있으면 수정 사항으로 반영됩니다. 완료 전까지 캘린더에 ${visibleStatusLabel}으로 표시됩니다.`,
     );
     showToast({
-      description: `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련 배정을 저장했습니다. 같은 날짜 배정이 있으면 수정으로 반영됩니다. 완료 전까지 캘린더에는 ${visibleStatusLabel}으로 표시됩니다.`,
+      description: `${plannedTrainingStatusLabel[plannedTrainingStatus]} 훈련 배정을 저장했습니다. 같은 날짜 배정이 있으면 수정 사항으로 반영됩니다. 완료 전까지 캘린더에 ${visibleStatusLabel}으로 표시됩니다.`,
       title: '훈련 배정 저장 완료',
       tone: 'success',
     });
@@ -663,8 +712,8 @@ export function useStatisticsDashboard(childId: number | null) {
 
     if (!mark || mark.status !== 'untrained') {
       showToast({
-        description: '훈련예정 상태의 일정만 수정할 수 있어요.',
-        title: '수정할 수 없는 일정입니다',
+        description: 'Only scheduled training can be edited.',
+        title: 'Edit unavailable',
         tone: 'info',
       });
       return;
@@ -685,19 +734,63 @@ export function useStatisticsDashboard(childId: number | null) {
 
     if (!mark || mark.status !== 'untrained') {
       showToast({
-        description: '훈련예정 상태의 일정만 삭제할 수 있어요.',
-        title: '삭제할 수 없는 일정입니다',
+        description: 'Only scheduled training can be deleted.',
+        title: 'Delete unavailable',
         tone: 'info',
       });
       return;
     }
 
-    if (!window.confirm('정말 삭제하시겠습니까?')) {
+    if (!mark.trainingAssignmentId) {
+      showToast({
+        description: 'Training assignment id is missing. Please refresh and try again.',
+        title: 'Delete unavailable',
+        tone: 'error',
+      });
       return;
     }
 
+    setDeletingTrainingPlan({
+      mark,
+      plannedStatus: status,
+    });
+  };
+
+  const cancelDeleteScheduledTraining = () => {
+    setDeletingTrainingPlan(null);
+  };
+
+  const confirmDeleteScheduledTraining = async () => {
+    if (!deletingTrainingPlan?.mark.trainingAssignmentId) {
+      showToast({
+        description: 'Training assignment id is missing. Please refresh and try again.',
+        title: 'Delete unavailable',
+        tone: 'error',
+      });
+      return;
+    }
+
+    const assignmentId = deletingTrainingPlan.mark.trainingAssignmentId;
+    const mark = deletingTrainingPlan.mark;
     const markKey = getTrainingMarkKey(mark);
 
+    try {
+      await deleteTrainingAssignment(assignmentId);
+    } catch (error) {
+      const errorToastDescription = getReadableRequestError(
+        error,
+        '훈련 일정을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      );
+
+      showToast({
+        description: errorToastDescription,
+        title: '훈련 일정 삭제 실패',
+        tone: 'error',
+      });
+      return;
+    }
+
+    setDeletingTrainingPlan(null);
     setDeletedTrainingMarkKeys((current) => {
       const next = new Set(current);
 
@@ -707,16 +800,19 @@ export function useStatisticsDashboard(childId: number | null) {
     setSavedTrainingMarks((current) =>
       current.filter((savedMark) => getTrainingMarkKey(savedMark) !== markKey),
     );
+    setCalendarApiMarks((current) =>
+      current.filter((apiMark) => getTrainingMarkKey(apiMark) !== markKey),
+    );
 
     if (
-      editingTrainingPlan?.dateKey === getTrainingPlanKey(date, status) &&
-      editingTrainingPlan.plannedStatus === status
+      editingTrainingPlan?.dateKey === getTrainingPlanKey(mark.date, deletingTrainingPlan.plannedStatus) &&
+      editingTrainingPlan.plannedStatus === deletingTrainingPlan.plannedStatus
     ) {
       setEditingTrainingPlan(null);
     }
 
     showToast({
-      description: `${plannedTrainingStatusLabel[status]} 훈련 일정이 삭제되었습니다.`,
+      description: `${plannedTrainingStatusLabel[deletingTrainingPlan.plannedStatus]} 훈련 일정을 삭제했습니다.`,
       title: '훈련 일정 삭제 완료',
       tone: 'success',
     });
@@ -747,7 +843,7 @@ export function useStatisticsDashboard(childId: number | null) {
   const applyAiRecommendation = () => {
     const recommendations = aiAnalysis?.trainingRecommendation.recommendations ?? [];
     const appliedMessage =
-      'AI 추천 난이도를 적용했습니다. 저장 전 한 번 더 확인해 주세요.';
+      'AI 추천 데이터를 적용했습니다. 저장하기 전에 내용을 확인해 주세요.';
     const emptyMessage =
       '아직 적용할 AI 추천 데이터가 없습니다. 훈련 완료 후 다시 확인해 주세요.';
 
@@ -790,8 +886,8 @@ export function useStatisticsDashboard(childId: number | null) {
   const viewLearningRecord = (record: LearningRecordDatum) => {
     if (record.status !== 'completed') {
       showToast({
-        description: '완료된 훈련만 일자 데이터로 이동할 수 있어요.',
-        title: '이동할 일자 데이터가 없어요',
+        description: 'Only completed training records can open round data.',
+        title: 'No round data available',
         tone: 'info',
       });
       return;
@@ -853,6 +949,14 @@ export function useStatisticsDashboard(childId: number | null) {
       settings: difficultySettings,
       trainingStatus: plannedTrainingStatus,
     },
+    deleteTrainingConfirmProps: {
+      isOpen: deletingTrainingPlan !== null,
+      label: deletingTrainingPlan
+        ? plannedTrainingStatusLabel[deletingTrainingPlan.plannedStatus]
+        : '',
+      onCancel: cancelDeleteScheduledTraining,
+      onConfirm: confirmDeleteScheduledTraining,
+    },
     dismissToast,
     prepareScheduledTraining,
     isNavbarCollapsed,
@@ -860,6 +964,7 @@ export function useStatisticsDashboard(childId: number | null) {
       aiAnalysis,
       aiError,
       calendarMarks,
+      calendarActionMarks: rawCalendarMarks,
       calendarMonth,
       childId,
       difficultySettings,
@@ -868,6 +973,7 @@ export function useStatisticsDashboard(childId: number | null) {
       onCalendarSelect: handleLatestRoundCalendarSelect,
       onBack: moveToOverall,
       selectedDate,
+      trainingStatus: plannedTrainingStatus,
       trainingSessionId: selectedTrainingSessionId ?? selectedCalendarMark?.trainingSessionId ?? null,
     },
     learningOverviewProps: {
@@ -877,6 +983,9 @@ export function useStatisticsDashboard(childId: number | null) {
     learningRecordProps: {
       onRecordSelect: viewLearningRecord,
       records: completedLearningRecords,
+    },
+    gameStageProps: {
+      stages: gameStages,
     },
     onAreaChange: openAreaDetail,
     onCloseAreaDetail: moveToOverall,

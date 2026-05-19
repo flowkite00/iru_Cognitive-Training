@@ -12,7 +12,6 @@ import { formatCompactDate } from '@/shared/lib/date';
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from '@/shared/ui/primitives/card';
@@ -54,12 +53,7 @@ export function LearningRecordChart({
     <Card aria-label="훈련 내역표" className="model-card learning-record-card">
       <CardHeader className="learning-record-header">
         <div className="learning-record-title-group">
-          <CardDescription className="learning-record-eyebrow">
-            훈련 내역
-          </CardDescription>
-          <CardTitle className="learning-record-title">
-            날짜별 게임 진행 단계
-          </CardTitle>
+          <CardTitle className="learning-record-title">훈련 내역</CardTitle>
         </div>
       </CardHeader>
 

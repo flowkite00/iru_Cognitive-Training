@@ -16,8 +16,8 @@ export function useAiAssistant({ childId }: UseAiAssistantParams) {
   const [question, setQuestion] = useState('');
 
   const canSubmit = useMemo(
-    () => !isLoading && question.trim().length > 0,
-    [isLoading, question],
+    () => !isLoading,
+    [isLoading],
   );
 
   const sourceLabel = useMemo(() => {

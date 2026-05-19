@@ -47,10 +47,10 @@ type CalendarContextMenu = {
 };
 
 const legendItems = [
-  ['center-completed', '센터 완료'],
-  ['center-progress', '센터 훈련중'],
-  ['center-untrained', '센터 훈련예정'],
-  ['center-incomplete', '센터 미완료'],
+  ['center-completed', '상담센터 완료'],
+  ['center-progress', '상담센터 훈련중'],
+  ['center-untrained', '상담센터 훈련예정'],
+  ['center-incomplete', '상담센터 미완료'],
   ['homework-completed', '숙제 완료'],
   ['homework-progress', '숙제 훈련중'],
   ['homework-untrained', '숙제 훈련예정'],
@@ -58,7 +58,7 @@ const legendItems = [
 ] as const;
 
 const plannedStatusLabel: Record<PlannedTrainingStatus, string> = {
-  center: '센터 훈련',
+  center: '상담센터 훈련',
   homework: '숙제 훈련',
 };
 
@@ -256,7 +256,7 @@ export function TrainingCalendarCard({
               {item.state === 'inProgress' ? (
                 <p className="calendar-context-menu__message">
                   <Info aria-hidden="true" size={16} />
-                  아동이 열심히 훈련중이에요
+                  아동이 해당 훈련을 진행 중이에요
                 </p>
               ) : null}
               {item.state === 'incomplete' ? (
