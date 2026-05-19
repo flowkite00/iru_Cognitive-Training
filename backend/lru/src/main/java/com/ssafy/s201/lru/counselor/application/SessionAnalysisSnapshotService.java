@@ -71,7 +71,7 @@ public class SessionAnalysisSnapshotService {
             return new AiAnalysisDashboardResponse(
                     childId,
                     null,
-                    "not_enough_data",
+                    "데이터 부족",
                     null,
                     new AiSessionReportResponse(
                             "완료된 훈련 회차가 없어 AI 분석 리포트를 만들 수 없습니다.",
@@ -79,8 +79,8 @@ public class SessionAnalysisSnapshotService {
                             List.of(),
                             List.of(),
                             List.of(),
-                            List.of("completed training session not found"),
-                            "not_enough_data",
+                            List.of("완료된 훈련 회차가 없습니다"),
+                            "데이터 부족",
                             List.of()
                     ),
                     attentionQualityService.evaluate(null, Optional.empty(), Optional.empty()),
@@ -188,7 +188,7 @@ public class SessionAnalysisSnapshotService {
                 List.of(new AiReportItemResponse(
                         "분석 대기",
                         "저장된 v2 AI 분석 결과가 아직 없습니다.",
-                        "training_session_ai_reports v2 report not found"
+                        "저장된 AI 분석 리포트가 아직 없습니다"
                 )),
                 List.of(),
                 List.of(),

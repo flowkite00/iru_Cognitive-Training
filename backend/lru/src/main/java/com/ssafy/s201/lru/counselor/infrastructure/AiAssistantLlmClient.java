@@ -188,9 +188,25 @@ public class AiAssistantLlmClient {
             requestBuilder.header("Authorization", "Bearer " + apiKey);
         }
 
+        Instant requestSendStartedAt = Instant.now();
+        log.info(
+                "AI assistant streaming request send started. url={}, model={}, maxTokens={}, startedAt={}",
+                url,
+                model,
+                tokenBudget,
+                requestSendStartedAt
+        );
         HttpResponse<InputStream> response = httpClient.send(
                 requestBuilder.build(),
                 HttpResponse.BodyHandlers.ofInputStream()
+        );
+        Instant responseHeadersAt = Instant.now();
+        log.info(
+                "AI assistant streaming response headers received. status={}, startedAt={}, receivedAt={}, elapsedMs={}",
+                response.statusCode(),
+                requestSendStartedAt,
+                responseHeadersAt,
+                elapsedMs(requestSendStartedAt, responseHeadersAt)
         );
 
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -225,7 +241,7 @@ public class AiAssistantLlmClient {
         }
 
         StringBuilder streamedContent = new StringBuilder();
-        int emittedAnswerLength = 0;
+        Instant firstDeltaReceivedAt = null;
         boolean lengthFinished = false;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
             String line;
@@ -248,14 +264,30 @@ public class AiAssistantLlmClient {
                     continue;
                 }
 
-                streamedContent.append(delta);
-                String answerPrefix = extractAnswerPrefix(streamedContent.toString());
-                if (answerPrefix.length() > emittedAnswerLength) {
-                    deltaConsumer.accept(answerPrefix.substring(emittedAnswerLength));
-                    emittedAnswerLength = answerPrefix.length();
+                if (firstDeltaReceivedAt == null) {
+                    firstDeltaReceivedAt = Instant.now();
+                    log.info(
+                            "AI assistant streaming first delta received. status={}, headersReceivedAt={}, firstDeltaAt={}, firstDeltaElapsedMs={}, totalElapsedMs={}",
+                            response.statusCode(),
+                            responseHeadersAt,
+                            firstDeltaReceivedAt,
+                            elapsedMs(responseHeadersAt, firstDeltaReceivedAt),
+                            elapsedMs(requestSendStartedAt, firstDeltaReceivedAt)
+                    );
                 }
+                streamedContent.append(delta);
             }
         }
+        Instant streamCompletedAt = Instant.now();
+        log.info(
+                "AI assistant streaming response completed. status={}, headersReceivedAt={}, completedAt={}, streamElapsedMs={}, totalElapsedMs={}, streamedContentBytes={}",
+                response.statusCode(),
+                responseHeadersAt,
+                streamCompletedAt,
+                elapsedMs(responseHeadersAt, streamCompletedAt),
+                elapsedMs(requestSendStartedAt, streamCompletedAt),
+                utf8Bytes(streamedContent.toString())
+        );
 
         if (lengthFinished) {
             traceLangfuse(
@@ -280,7 +312,7 @@ public class AiAssistantLlmClient {
         }
 
         ParsedAnswerContent parsed = parseAnswerContent(streamedContent.toString(), false);
-        String answer = text(parsed.root(), "answer");
+        String answer = localizeUserFacingText(text(parsed.root(), "answer"));
         if (!hasText(answer) || !parsed.schemaValid()) {
             traceLangfuse(
                     question,
@@ -303,11 +335,11 @@ public class AiAssistantLlmClient {
             return new LlmRequestResult(Optional.empty(), false);
         }
 
-        if (answer.length() > emittedAnswerLength) {
-            deltaConsumer.accept(answer.substring(emittedAnswerLength));
-        }
+        deltaConsumer.accept(answer);
 
-        List<String> evidence = strings(parsed.root().path("evidence"));
+        List<String> evidence = strings(parsed.root().path("evidence")).stream()
+                .map(this::localizeUserFacingText)
+                .toList();
         traceLangfuse(
                 question,
                 context,
@@ -380,9 +412,31 @@ public class AiAssistantLlmClient {
             requestBuilder.header("Authorization", "Bearer " + apiKey);
         }
 
+        Instant requestSendStartedAt = Instant.now();
+        log.info(
+                "AI assistant request send started. url={}, model={}, maxTokens={}, attempt={}/{}, startedAt={}",
+                url,
+                model,
+                tokenBudget,
+                attempt,
+                totalAttempts,
+                requestSendStartedAt
+        );
         HttpResponse<String> response = httpClient.send(
                 requestBuilder.build(),
                 HttpResponse.BodyHandlers.ofString()
+        );
+        Instant responseReceivedAt = Instant.now();
+        log.info(
+                "AI assistant response received. status={}, attempt={}/{}, startedAt={}, receivedAt={}, elapsedMs={}, responseBodyBytes={}, usage={}",
+                response.statusCode(),
+                attempt,
+                totalAttempts,
+                requestSendStartedAt,
+                responseReceivedAt,
+                elapsedMs(requestSendStartedAt, responseReceivedAt),
+                utf8Bytes(response.body()),
+                usage(response.body())
         );
 
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -441,7 +495,7 @@ public class AiAssistantLlmClient {
 
         String content = extractMessageContent(response.body());
         ParsedAnswerContent parsed = parseAnswerContent(content, false);
-        String answer = text(parsed.root(), "answer");
+        String answer = localizeUserFacingText(text(parsed.root(), "answer"));
         if (!hasText(answer)) {
             traceLangfuse(
                     question,
@@ -463,7 +517,9 @@ public class AiAssistantLlmClient {
             );
             return new LlmRequestResult(Optional.empty(), false);
         }
-        List<String> evidence = strings(parsed.root().path("evidence"));
+        List<String> evidence = strings(parsed.root().path("evidence")).stream()
+                .map(this::localizeUserFacingText)
+                .toList();
         traceLangfuse(
                 question,
                 context,
@@ -617,7 +673,10 @@ public class AiAssistantLlmClient {
                 {"answer":"상담사에게 보여줄 한국어 답변","evidence":["한국어로 쓴 구체적인 근거"]}
 
                 The JSON keys must remain answer and evidence, but every user-facing value must be Korean.
-                Do not expose English metric labels. Translate them as follows:
+                Do not expose English metric labels or internal JSON field names. Never write terms such as
+                attentionQuality, qualityLevel, low_confidence, focusedRatio, awayRatio, bucketTrend, domainTrends,
+                firstVsSecondHalf, overallAccuracy, problemCount, tooFastWrongCount, answerChangeCount,
+                sessionGameId, domainCode, or compressionPolicy in the user-facing answer. Translate them as follows:
                 accuracy=정답률, avg duration=평균 반응 시간, duration=반응 시간,
                 confidence=신뢰도, difficulty=난이도, problem count=문항 수,
                 fast wrong/too fast wrong=빠른 오답, maintain=유지, raise=상향,
@@ -821,6 +880,50 @@ public class AiAssistantLlmClient {
                 .toList();
     }
 
+    private String localizeUserFacingText(String value) {
+        if (value == null) {
+            return null;
+        }
+        return value
+                .replace("attentionQuality", "주의집중 신뢰도")
+                .replace("qualityLevel", "신뢰도 수준")
+                .replace("qualityScore", "신뢰도 점수")
+                .replace("low_confidence", "신뢰 낮음")
+                .replace("low confidence", "신뢰 낮음")
+                .replace("shouldExcludeFromTrend", "추세 해석 제외 권장")
+                .replace("overallAccuracy", "전체 정답률")
+                .replace("problemCount", "문항 수")
+                .replace("correctCount", "정답 수")
+                .replace("wrongCount", "오답 수")
+                .replace("tooFastWrongCount", "빠른 오답 수")
+                .replace("answerChangeCount", "답변 변경 횟수")
+                .replace("wanderingRatio", "주의 분산 비율")
+                .replace("drowsyRatio", "졸림 비율")
+                .replace("maxAwayDurationMs", "최대 화면 이탈 시간")
+                .replace("sessionGameId", "게임 회차 ID")
+                .replace("domainCode", "영역 코드")
+                .replace("ruleBasedRecommendation", "추천 기준")
+                .replace("gameMetricSummary", "게임 지표 요약")
+                .replace("compressionPolicy", "입력 축약 기준")
+                .replace("focusedRatio", "집중 유지 비율")
+                .replace("awayRatio", "화면 이탈 비율")
+                .replace("avgDurationMs", "평균 반응시간")
+                .replace("avgDuration", "평균 반응시간")
+                .replace("accuracyDelta", "정답률 변화")
+                .replace("focusedRatioDelta", "집중 유지 비율 변화")
+                .replace("avgDurationMsDelta", "평균 반응시간 변화")
+                .replace("bucketTrend", "구간별 추세")
+                .replace("domainTrends", "영역별 추세")
+                .replace("firstVsSecondHalf", "전반부와 후반부 비교")
+                .replace("contextType", "질문 유형")
+                .replace("RECENT_SUMMARY", "최근 요약")
+                .replace("DATE_SUMMARY", "날짜별 요약")
+                .replace("WRONG_PROBLEMS", "오답 분석")
+                .replace("PERIOD_TREND", "기간 추세")
+                .replace("GROWTH_COMPARISON", "성장 비교")
+                .replace("LEVEL_RECOMMENDATION", "훈련 추천");
+    }
+
     private Map<String, Object> usage(String responseBody) {
         if (!hasText(responseBody)) {
             return Map.of();
@@ -905,6 +1008,14 @@ public class AiAssistantLlmClient {
             return value;
         }
         return value.substring(0, 500) + "...";
+    }
+
+    private int utf8Bytes(String value) {
+        return value == null ? 0 : value.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private long elapsedMs(Instant startedAt, Instant endedAt) {
+        return Duration.between(startedAt, endedAt).toMillis();
     }
 
     private boolean isContextLengthError(String value) {

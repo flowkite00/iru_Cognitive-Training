@@ -367,7 +367,7 @@ public class AiSessionReportService {
     }
 
     private AiReportItemResponse emptyItem(String title, String detail) {
-        return new AiReportItemResponse(title, detail, "not_enough_data");
+        return new AiReportItemResponse(title, detail, "데이터 부족");
     }
 
     private List<AiReportItemResponse> gameSummaryItems(List<GameMetricRecord> gameMetrics) {

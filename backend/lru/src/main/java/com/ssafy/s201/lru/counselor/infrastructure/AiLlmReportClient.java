@@ -153,14 +153,31 @@ public class AiLlmReportClient {
                     requestBuilder.header("Authorization", "Bearer " + apiKey);
                 }
 
+                Instant requestSendStartedAt = Instant.now();
+                metadata.put("requestSendStartedAt", requestSendStartedAt.toString());
+                log.info(
+                        "LLM report request send started. url={}, model={}, attempt={}/{}, mode={}, startedAt={}",
+                        url,
+                        model,
+                        attemptIndex + 1,
+                        attempts.size(),
+                        attempt.mode(),
+                        requestSendStartedAt
+                );
                 HttpResponse<String> response = sendRequest(requestBuilder.build());
+                Instant responseReceivedAt = Instant.now();
+                metadata.put("responseReceivedAt", responseReceivedAt.toString());
+                metadata.put("llmHttpElapsedMs", elapsedMs(requestSendStartedAt, responseReceivedAt));
                 responseUsage = usage(response.body());
                 metadata.put("httpStatus", response.statusCode());
                 metadata.put("responseBodyBytes", utf8Bytes(response.body()));
                 putIfText(metadata, "finishReason", finishReason(response.body()));
                 log.info(
-                        "LLM report response. status={}, responseBodyBytes={}, usage={}",
+                        "LLM report response received. status={}, startedAt={}, receivedAt={}, elapsedMs={}, responseBodyBytes={}, usage={}",
                         response.statusCode(),
+                        requestSendStartedAt,
+                        responseReceivedAt,
+                        elapsedMs(requestSendStartedAt, responseReceivedAt),
                         utf8Bytes(response.body()),
                         usageSummary(response.body())
                 );
@@ -182,6 +199,27 @@ public class AiLlmReportClient {
                     );
                     if (attempt.retryOnFailure()
                             && (isRetryableStatus(response.statusCode()) || isContextLengthError(response.body()))) {
+                        continue;
+                    }
+                    return Optional.empty();
+                }
+
+                String finishReason = finishReason(response.body());
+                if ("length".equals(finishReason)) {
+                    putIfText(metadata, "statusReason", "length_finish");
+                    traceLangfuse(
+                            session,
+                            payload,
+                            null,
+                            responseUsage,
+                            requestBodyBytes,
+                            attemptStartedAt,
+                            Instant.now(),
+                            false,
+                            "length_finish",
+                            metadata
+                    );
+                    if (attempt.retryOnFailure()) {
                         continue;
                     }
                     return Optional.empty();
@@ -223,7 +261,30 @@ public class AiLlmReportClient {
                         metadata
                 );
                 return Optional.empty();
-            } catch (IllegalArgumentException | IOException exception) {
+            } catch (IllegalArgumentException | JsonProcessingException exception) {
+                log.warn(
+                        "LLM report request failed. attempt={}/{}, mode={}",
+                        attemptIndex + 1,
+                        attempts.size(),
+                        attempt.mode(),
+                        exception
+                );
+                putIfText(metadata, "exceptionClass", exception.getClass().getSimpleName());
+                putIfText(metadata, "exceptionMessage", truncate(exception.getMessage()));
+                traceLangfuse(
+                        session,
+                        payload,
+                        null,
+                        responseUsage,
+                        requestBodyBytes,
+                        attemptStartedAt,
+                        Instant.now(),
+                        false,
+                        exception.getClass().getSimpleName(),
+                        metadata
+                );
+                return Optional.empty();
+            } catch (IOException exception) {
                 log.warn(
                         "LLM report request failed. attempt={}/{}, mode={}",
                         attemptIndex + 1,
@@ -959,6 +1020,19 @@ public class AiLlmReportClient {
             return null;
         }
         return localizeMetricRatios(value)
+                .replace("attentionQuality", "주의집중 신뢰도")
+                .replace("qualityLevel", "신뢰도 수준")
+                .replace("qualityScore", "신뢰도 점수")
+                .replace("low_confidence", "신뢰 낮음")
+                .replace("low confidence", "신뢰 낮음")
+                .replace("shouldExcludeFromTrend", "추세 해석 제외 권장")
+                .replace("gameMetricSummary", "게임 지표 요약")
+                .replace("compressionPolicy", "입력 축약 기준")
+                .replace("includedGameMetricLimit", "포함된 게임 지표 수")
+                .replace("sessionGameId", "게임 회차 ID")
+                .replace("domainCode", "영역 코드")
+                .replace("ruleBasedRecommendation", "추천 기준")
+                .replace("not_enough_data", "데이터 부족")
                 .replace("answerChangeCount", "답변 변경 횟수")
                 .replace("tooFastWrongCount", "빠른 오답 수")
                 .replace("focusedRatio", "집중 유지 비율")
@@ -1054,7 +1128,7 @@ public class AiLlmReportClient {
                 items.add(new AiReportItemResponse(
                         item.asText(),
                         item.asText(),
-                        "LLM generated from provided facts"
+                        "제공된 지표를 근거로 생성됨"
                 ));
                 continue;
             }
@@ -1062,11 +1136,11 @@ public class AiLlmReportClient {
             String detail = text(item, "detail");
             String evidence = text(item, "evidence");
             if (hasText(title) || hasText(detail)) {
-                items.add(new AiReportItemResponse(
-                        hasText(title) ? title : "analysis item",
-                        hasText(detail) ? detail : "No additional detail was generated.",
-                        hasText(evidence) ? evidence : "LLM generated from provided facts"
-                ));
+            items.add(new AiReportItemResponse(
+                    hasText(title) ? title : "분석 항목",
+                    hasText(detail) ? detail : "추가 설명이 충분히 생성되지 않았습니다.",
+                    hasText(evidence) ? evidence : "제공된 지표를 근거로 생성됨"
+            ));
             }
         }
         return List.copyOf(items);
@@ -1203,6 +1277,10 @@ public class AiLlmReportClient {
 
     private int utf8Bytes(String value) {
         return value == null ? 0 : value.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private long elapsedMs(Instant startedAt, Instant endedAt) {
+        return Duration.between(startedAt, endedAt).toMillis();
     }
 
     private String usageSummary(String responseBody) {
