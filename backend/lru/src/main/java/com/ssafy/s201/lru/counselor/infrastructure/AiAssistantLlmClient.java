@@ -32,7 +32,7 @@ public class AiAssistantLlmClient {
 
     private static final Logger log = LoggerFactory.getLogger(AiAssistantLlmClient.class);
     private static final int MIN_MAX_TOKENS = 128;
-    private static final int CONTEXT_RETRY_MAX_TOKENS = 128;
+    private static final int CONTEXT_RETRY_MAX_TOKENS = 256;
 
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
@@ -56,7 +56,7 @@ public class AiAssistantLlmClient {
             @Value("${ai.llm.model:lru-qwen3-4b-lora}") String model,
             @Value("${ai.llm.timeout-seconds:8}") long timeoutSeconds,
             @Value("${ai.llm.temperature:0.2}") double temperature,
-            @Value("${ai.llm.assistant.max-tokens:${ai.llm.max-tokens:512}}") int maxTokens
+            @Value("${ai.llm.assistant.max-tokens:${ai.llm.max-tokens:768}}") int maxTokens
     ) {
         this.objectMapper = objectMapper;
         this.langfuseTraceClient = langfuseTraceClient;
@@ -416,8 +416,31 @@ public class AiAssistantLlmClient {
             return new LlmRequestResult(Optional.empty(), retryable);
         }
 
+        String finishReason = extractFinishReason(response.body());
+        if ("length".equals(finishReason)) {
+            traceLangfuse(
+                    question,
+                    context,
+                    tokenBudget,
+                    attempt,
+                    totalAttempts,
+                    requestBodyBytes,
+                    systemPromptBytes,
+                    userPromptBytes,
+                    null,
+                    List.of(),
+                    usage(response.body()),
+                    startedAt,
+                    Instant.now(),
+                    false,
+                    "length_finish",
+                    false
+            );
+            return new LlmRequestResult(Optional.empty(), false);
+        }
+
         String content = extractMessageContent(response.body());
-        ParsedAnswerContent parsed = parseAnswerContent(content);
+        ParsedAnswerContent parsed = parseAnswerContent(content, false);
         String answer = text(parsed.root(), "answer");
         if (!hasText(answer)) {
             traceLangfuse(
@@ -649,6 +672,11 @@ public class AiAssistantLlmClient {
             throw new IllegalArgumentException("LLM response content is empty.");
         }
         return content.asText();
+    }
+
+    private String extractFinishReason(String responseBody) throws JsonProcessingException {
+        JsonNode root = objectMapper.readTree(responseBody);
+        return text(root.path("choices").path(0), "finish_reason");
     }
 
     private String extractDeltaContent(JsonNode root) {

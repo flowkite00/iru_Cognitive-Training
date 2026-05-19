@@ -135,6 +135,7 @@ public class LangfuseTraceClient {
         }
         if (trace.usage() != null && !trace.usage().isEmpty()) {
             body.put("usage", trace.usage());
+            body.put("usageDetails", trace.usage());
         }
         return body;
     }

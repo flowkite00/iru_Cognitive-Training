@@ -29,6 +29,10 @@ export function useAiAssistant({ childId }: UseAiAssistantParams) {
       return '응답 거부';
     }
 
+    if (answer.source === 'rule_based') {
+      return '추천 기준';
+    }
+
     return answer.source === 'llm' ? 'AI 답변' : '데이터 요약';
   }, [answer]);
 

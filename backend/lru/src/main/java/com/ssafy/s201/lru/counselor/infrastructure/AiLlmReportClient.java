@@ -40,6 +40,9 @@ import org.springframework.stereotype.Component;
 public class AiLlmReportClient {
 
     private static final Logger log = LoggerFactory.getLogger(AiLlmReportClient.class);
+    private static final int COMPACT_RETRY_GAME_METRIC_LIMIT = 4;
+    private static final int COMPACT_RETRY_FACT_LIMIT = 4;
+    private static final int COMPACT_RETRY_MAX_TOKENS = 1200;
     private static final Pattern RATIO_METRIC_PATTERN =
             Pattern.compile("\\b(focusedRatio|awayRatio|drowsyRatio)\\s*가\\s*(null|\\d+(?:\\.\\d+)?)");
 
@@ -101,117 +104,154 @@ public class AiLlmReportClient {
         }
 
         Instant startedAt = Instant.now();
-        Map<String, Object> payload = reportPayload(
-                session,
-                gameMetrics,
-                attentionSummary,
-                attentionQuality,
-                fallbackFacts
-        );
-        int requestBodyBytes = 0;
-        Map<String, Object> responseUsage = Map.of();
-        try {
-            LlmRequestPayload requestPayload = buildRequestPayload(
+        List<LlmAttemptConfig> attempts = attemptConfigs();
+        for (int attemptIndex = 0; attemptIndex < attempts.size(); attemptIndex++) {
+            LlmAttemptConfig attempt = attempts.get(attemptIndex);
+            Instant attemptStartedAt = attemptIndex == 0 ? startedAt : Instant.now();
+            Map<String, Object> payload = reportPayload(
                     session,
                     gameMetrics,
                     attentionSummary,
                     attentionQuality,
-                    fallbackFacts
+                    fallbackFacts,
+                    attempt.gameMetricLimit(),
+                    attempt.factLimit(),
+                    attempt.compact()
             );
-            String requestBody = requestPayload.body();
-            requestBodyBytes = utf8Bytes(requestBody);
-            String url = chatCompletionsUrl();
-            log.info(
-                    "LLM report request. url={}, model={}, requestBodyBytes={}, systemPromptBytes={}, userPromptBytes={}",
-                    url,
-                    model,
-                    requestBodyBytes,
-                    utf8Bytes(requestPayload.systemPrompt()),
-                    utf8Bytes(requestPayload.userPrompt())
-            );
+            int requestBodyBytes = 0;
+            Map<String, Object> responseUsage = Map.of();
+            Map<String, Object> metadata = attemptMetadata(attempt, attemptIndex + 1, attempts.size());
 
-            HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .version(HttpClient.Version.HTTP_1_1)
-                    .timeout(timeout)
-                    .header("Accept", "application/json")
-                    .header("Content-Type", "application/json; charset=utf-8")
-                    .POST(HttpRequest.BodyPublishers.ofByteArray(requestBody.getBytes(StandardCharsets.UTF_8)));
+            try {
+                LlmRequestPayload requestPayload = buildRequestPayload(payload, attempt.maxTokens());
+                String requestBody = requestPayload.body();
+                requestBodyBytes = utf8Bytes(requestBody);
+                metadata.put("systemPromptBytes", utf8Bytes(requestPayload.systemPrompt()));
+                metadata.put("userPromptBytes", utf8Bytes(requestPayload.userPrompt()));
+                String url = chatCompletionsUrl();
+                log.info(
+                        "LLM report request. url={}, model={}, attempt={}/{}, mode={}, requestBodyBytes={}, systemPromptBytes={}, userPromptBytes={}",
+                        url,
+                        model,
+                        attemptIndex + 1,
+                        attempts.size(),
+                        attempt.mode(),
+                        requestBodyBytes,
+                        utf8Bytes(requestPayload.systemPrompt()),
+                        utf8Bytes(requestPayload.userPrompt())
+                );
 
-            if (hasText(apiKey)) {
-                requestBuilder.header("Authorization", "Bearer " + apiKey);
-            }
+                HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .version(HttpClient.Version.HTTP_1_1)
+                        .timeout(timeout)
+                        .header("Accept", "application/json")
+                        .header("Content-Type", "application/json; charset=utf-8")
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(requestBody.getBytes(StandardCharsets.UTF_8)));
 
-            HttpResponse<String> response = sendRequest(requestBuilder.build());
-            responseUsage = usage(response.body());
-            log.info(
-                    "LLM report response. status={}, responseBodyBytes={}, usage={}",
-                    response.statusCode(),
-                    utf8Bytes(response.body()),
-                    usageSummary(response.body())
-            );
+                if (hasText(apiKey)) {
+                    requestBuilder.header("Authorization", "Bearer " + apiKey);
+                }
 
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                log.warn("LLM report request failed. status={}, body={}", response.statusCode(), truncate(response.body()));
+                HttpResponse<String> response = sendRequest(requestBuilder.build());
+                responseUsage = usage(response.body());
+                metadata.put("httpStatus", response.statusCode());
+                metadata.put("responseBodyBytes", utf8Bytes(response.body()));
+                putIfText(metadata, "finishReason", finishReason(response.body()));
+                log.info(
+                        "LLM report response. status={}, responseBodyBytes={}, usage={}",
+                        response.statusCode(),
+                        utf8Bytes(response.body()),
+                        usageSummary(response.body())
+                );
+
+                if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                    log.warn("LLM report request failed. status={}, body={}", response.statusCode(), truncate(response.body()));
+                    putIfText(metadata, "responsePreview", truncate(response.body()));
+                    traceLangfuse(
+                            session,
+                            payload,
+                            null,
+                            responseUsage,
+                            requestBodyBytes,
+                            attemptStartedAt,
+                            Instant.now(),
+                            false,
+                            statusKind(response.statusCode(), response.body()),
+                            metadata
+                    );
+                    if (attempt.retryOnFailure()
+                            && (isRetryableStatus(response.statusCode()) || isContextLengthError(response.body()))) {
+                        continue;
+                    }
+                    return Optional.empty();
+                }
+
+                String content = extractMessageContent(response.body());
+                metadata.put("contentBytes", utf8Bytes(content));
+                putIfText(metadata, "rawOutputPreview", truncate(content));
+                log.info("LLM report message content. contentBytes={}", utf8Bytes(content));
+                AiSessionReportResponse report = parseReportContent(content, fallbackFacts);
+                traceLangfuse(
+                        session,
+                        payload,
+                        report,
+                        responseUsage,
+                        requestBodyBytes,
+                        attemptStartedAt,
+                        Instant.now(),
+                        true,
+                        null,
+                        metadata
+                );
+                return Optional.of(report);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                log.warn("LLM report request interrupted.", exception);
+                putIfText(metadata, "exceptionClass", exception.getClass().getSimpleName());
+                putIfText(metadata, "exceptionMessage", truncate(exception.getMessage()));
                 traceLangfuse(
                         session,
                         payload,
                         null,
                         responseUsage,
                         requestBodyBytes,
-                        startedAt,
+                        attemptStartedAt,
                         Instant.now(),
                         false,
-                        statusKind(response.statusCode(), response.body())
+                        "interrupted",
+                        metadata
                 );
                 return Optional.empty();
+            } catch (IllegalArgumentException | IOException exception) {
+                log.warn(
+                        "LLM report request failed. attempt={}/{}, mode={}",
+                        attemptIndex + 1,
+                        attempts.size(),
+                        attempt.mode(),
+                        exception
+                );
+                putIfText(metadata, "exceptionClass", exception.getClass().getSimpleName());
+                putIfText(metadata, "exceptionMessage", truncate(exception.getMessage()));
+                traceLangfuse(
+                        session,
+                        payload,
+                        null,
+                        responseUsage,
+                        requestBodyBytes,
+                        attemptStartedAt,
+                        Instant.now(),
+                        false,
+                        exception.getClass().getSimpleName(),
+                        metadata
+                );
+                if (attempt.retryOnFailure()) {
+                    continue;
+                }
+                return Optional.empty();
             }
-
-            String content = extractMessageContent(response.body());
-            log.info("LLM report message content. contentBytes={}", utf8Bytes(content));
-            AiSessionReportResponse report = parseReportContent(content, fallbackFacts);
-            traceLangfuse(
-                    session,
-                    payload,
-                    report,
-                    responseUsage,
-                    requestBodyBytes,
-                    startedAt,
-                    Instant.now(),
-                    true,
-                    null
-            );
-            return Optional.of(report);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            log.warn("LLM report request interrupted.", exception);
-            traceLangfuse(
-                    session,
-                    payload,
-                    null,
-                    responseUsage,
-                    requestBodyBytes,
-                    startedAt,
-                    Instant.now(),
-                    false,
-                    "interrupted"
-            );
-            return Optional.empty();
-        } catch (IllegalArgumentException | IOException exception) {
-            log.warn("LLM report request failed.", exception);
-            traceLangfuse(
-                    session,
-                    payload,
-                    null,
-                    responseUsage,
-                    requestBodyBytes,
-                    startedAt,
-                    Instant.now(),
-                    false,
-                    exception.getClass().getSimpleName()
-            );
-            return Optional.empty();
         }
+        return Optional.empty();
     }
 
     public String modelProvider() {
@@ -229,19 +269,51 @@ public class AiLlmReportClient {
             AttentionQualityResponse attentionQuality,
             List<String> fallbackFacts
     ) {
+        return reportPayload(
+                session,
+                gameMetrics,
+                attentionSummary,
+                attentionQuality,
+                fallbackFacts,
+                gameMetricLimit,
+                factLimit,
+                false
+        );
+    }
+
+    private Map<String, Object> reportPayload(
+            SessionRecord session,
+            List<GameMetricRecord> gameMetrics,
+            Optional<AttentionSummaryRecord> attentionSummary,
+            AttentionQualityResponse attentionQuality,
+            List<String> fallbackFacts,
+            int metricLimit,
+            int factLimit,
+            boolean compact
+    ) {
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("session", session);
+        payload.put("session", compact ? compactSessionPayload(session) : session);
         payload.put("gameMetricSummary", gameMetricSummary(gameMetrics));
-        payload.put("gameMetrics", compactGameMetrics(gameMetrics));
+        payload.put("gameMetrics", compactGameMetrics(gameMetrics, metricLimit, compact));
         payload.put("attentionSummary", attentionSummary.orElse(null));
         payload.put("attentionQuality", attentionQuality);
         payload.put("facts", limitedStrings(fallbackFacts, factLimit));
         payload.put("compressionPolicy", Map.of(
                 "rawGameMetricCount", gameMetrics == null ? 0 : gameMetrics.size(),
-                "includedGameMetricLimit", gameMetricLimit,
+                "includedGameMetricLimit", metricLimit,
                 "includedFactLimit", factLimit,
+                "compact", compact,
                 "selection", "weakest, strongest, highest too-fast wrong, slowest average duration, then original order"
         ));
+        return payload;
+    }
+
+    private Map<String, Object> compactSessionPayload(SessionRecord session) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("trainingSessionId", session.trainingSessionId());
+        payload.put("childId", session.childId());
+        payload.put("childName", session.childName());
+        payload.put("measuredAt", session.measuredAt());
         return payload;
     }
 
@@ -265,18 +337,52 @@ public class AiLlmReportClient {
         return summary;
     }
 
-    private List<Map<String, Object>> compactGameMetrics(List<GameMetricRecord> gameMetrics) {
+    private List<LlmAttemptConfig> attemptConfigs() {
+        return List.of(
+                new LlmAttemptConfig("full", gameMetricLimit, factLimit, maxTokens, false, true),
+                new LlmAttemptConfig(
+                        "compact_retry",
+                        Math.min(gameMetricLimit, COMPACT_RETRY_GAME_METRIC_LIMIT),
+                        Math.min(factLimit, COMPACT_RETRY_FACT_LIMIT),
+                        Math.min(maxTokens, COMPACT_RETRY_MAX_TOKENS),
+                        true,
+                        false
+                )
+        );
+    }
+
+    private Map<String, Object> attemptMetadata(
+            LlmAttemptConfig attempt,
+            int attemptNumber,
+            int totalAttempts
+    ) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("attempt", attemptNumber);
+        metadata.put("totalAttempts", totalAttempts);
+        metadata.put("payloadMode", attempt.mode());
+        metadata.put("compactPayload", attempt.compact());
+        metadata.put("attemptGameMetricLimit", attempt.gameMetricLimit());
+        metadata.put("attemptFactLimit", attempt.factLimit());
+        metadata.put("attemptMaxTokens", attempt.maxTokens());
+        return metadata;
+    }
+
+    private List<Map<String, Object>> compactGameMetrics(
+            List<GameMetricRecord> gameMetrics,
+            int metricLimit,
+            boolean compact
+    ) {
         if (gameMetrics == null || gameMetrics.isEmpty()) {
             return List.of();
         }
-        List<GameMetricRecord> selected = representativeMetrics(gameMetrics);
+        List<GameMetricRecord> selected = representativeMetrics(gameMetrics, metricLimit);
         return selected.stream()
-                .map(this::gameMetricPayload)
+                .map(metric -> compact ? compactGameMetricPayload(metric) : gameMetricPayload(metric))
                 .toList();
     }
 
-    private List<GameMetricRecord> representativeMetrics(List<GameMetricRecord> metrics) {
-        if (metrics.size() <= gameMetricLimit) {
+    private List<GameMetricRecord> representativeMetrics(List<GameMetricRecord> metrics, int metricLimit) {
+        if (metrics.size() <= metricLimit) {
             return List.copyOf(metrics);
         }
 
@@ -299,7 +405,7 @@ public class AiLlmReportClient {
                 .orElse(null));
 
         for (GameMetricRecord metric : metrics) {
-            if (selected.size() >= gameMetricLimit) {
+            if (selected.size() >= metricLimit) {
                 break;
             }
             addCandidate(selected, metric);
@@ -342,6 +448,24 @@ public class AiLlmReportClient {
         payload.put("focusedRatio", metric.focusedRatio());
         payload.put("awayRatio", metric.awayRatio());
         payload.put("drowsyRatio", metric.drowsyRatio());
+        return payload;
+    }
+
+    private Map<String, Object> compactGameMetricPayload(GameMetricRecord metric) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("sessionGameId", metric.sessionGameId());
+        payload.put("domainName", metric.domainName());
+        payload.put("gameName", metric.gameName());
+        payload.put("difficultyLevel", metric.difficultyLevel());
+        payload.put("problemCount", metric.problemCount());
+        payload.put("correctCount", metric.correctCount());
+        payload.put("wrongCount", metric.wrongCount());
+        payload.put("accuracy", metric.accuracy());
+        payload.put("avgDurationSeconds", metric.avgDurationMs() == null ? null : metric.avgDurationMs() / 1000.0);
+        payload.put("answerChangeCount", metric.answerChangeCount());
+        payload.put("tooFastWrongCount", metric.tooFastWrongCount());
+        payload.put("focusedRatio", metric.focusedRatio());
+        payload.put("awayRatio", metric.awayRatio());
         return payload;
     }
 
@@ -409,12 +533,19 @@ public class AiLlmReportClient {
                 attentionQuality,
                 fallbackFacts
         );
+        return buildRequestPayload(payload, maxTokens);
+    }
+
+    private LlmRequestPayload buildRequestPayload(
+            Map<String, Object> payload,
+            int tokenBudget
+    ) throws JsonProcessingException {
         String systemPrompt = strictReportSystemPrompt();
         String userPrompt = strictReportUserPrompt(payload);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("temperature", temperature);
-        body.put("max_tokens", maxTokens);
+        body.put("max_tokens", tokenBudget);
         body.put("response_format", Map.of("type", "json_object"));
         body.put("messages", List.of(
                 Map.of("role", "system", "content", systemPrompt),
@@ -490,6 +621,32 @@ public class AiLlmReportClient {
             boolean success,
             String statusMessage
     ) {
+        traceLangfuse(
+                session,
+                payload,
+                report,
+                usage,
+                requestBodyBytes,
+                startedAt,
+                endedAt,
+                success,
+                statusMessage,
+                Map.of()
+        );
+    }
+
+    private void traceLangfuse(
+            SessionRecord session,
+            Map<String, Object> payload,
+            AiSessionReportResponse report,
+            Map<String, Object> usage,
+            int requestBodyBytes,
+            Instant startedAt,
+            Instant endedAt,
+            boolean success,
+            String statusMessage,
+            Map<String, Object> extraMetadata
+    ) {
         Map<String, Object> modelParameters = new LinkedHashMap<>();
         modelParameters.put("temperature", temperature);
         modelParameters.put("max_tokens", maxTokens);
@@ -516,6 +673,9 @@ public class AiLlmReportClient {
         metadata.put("childId", session.childId());
         metadata.put("maxTokens", maxTokens);
         metadata.put("requestBodyBytes", requestBodyBytes);
+        if (extraMetadata != null) {
+            metadata.putAll(extraMetadata);
+        }
 
         GenerationIds ids = langfuseTraceClient.traceGeneration(new GenerationTrace(
                 null,
@@ -1069,6 +1229,21 @@ public class AiLlmReportClient {
         return value.isNumber() ? value.asText() : "unknown";
     }
 
+    private String finishReason(String responseBody) {
+        if (!hasText(responseBody)) {
+            return null;
+        }
+        try {
+            JsonNode finishReason = objectMapper.readTree(responseBody)
+                    .path("choices")
+                    .path(0)
+                    .path("finish_reason");
+            return finishReason.isTextual() ? finishReason.asText() : null;
+        } catch (JsonProcessingException exception) {
+            return null;
+        }
+    }
+
     private String statusKind(int statusCode, String responseBody) {
         if (isContextLengthError(responseBody)) {
             return "http_" + statusCode + "_context_length";
@@ -1087,6 +1262,16 @@ public class AiLlmReportClient {
                 || normalized.contains("input_tokens");
     }
 
+    private boolean isRetryableStatus(int statusCode) {
+        return statusCode == 429 || statusCode == 502 || statusCode == 503 || statusCode == 504;
+    }
+
+    private void putIfText(Map<String, Object> payload, String key, String value) {
+        if (hasText(value)) {
+            payload.put(key, value);
+        }
+    }
+
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
@@ -1095,6 +1280,16 @@ public class AiLlmReportClient {
             String body,
             String systemPrompt,
             String userPrompt
+    ) {
+    }
+
+    private record LlmAttemptConfig(
+            String mode,
+            int gameMetricLimit,
+            int factLimit,
+            int maxTokens,
+            boolean compact,
+            boolean retryOnFailure
     ) {
     }
 }
