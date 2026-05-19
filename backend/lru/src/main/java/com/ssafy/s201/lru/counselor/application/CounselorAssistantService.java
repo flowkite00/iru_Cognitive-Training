@@ -13,6 +13,7 @@ import com.ssafy.s201.lru.counselor.infrastructure.CounselorAssistantRepository;
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorAssistantRepository.ChildRecord;
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorAssistantRepository.WrongProblemRecord;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AttentionQualityResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.TrainingRecommendationItemResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.TrainingRecommendationResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantEvidenceResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantQueryRequest;
@@ -109,6 +110,19 @@ public class CounselorAssistantService {
                 ? buildSessionContextsBatch(sessions)
                 : sessions.stream().map(this::buildSessionContext).toList();
         List<AssistantEvidenceResponse> evidence = buildEvidence(contexts);
+        if (contextType == AssistantContextType.LEVEL_RECOMMENDATION) {
+            String answer = levelRecommendationAnswer(child, contexts);
+            return new AssistantQueryResponse(
+                    answer,
+                    evidence,
+                    contexts.stream().map(context -> toSessionResponse(context.session())).toList(),
+                    contextType.name(),
+                    periodScope == null ? null : periodScope.fromDate(),
+                    periodScope == null ? null : periodScope.toDate(),
+                    "rule_based"
+            );
+        }
+
         Map<String, Object> llmContext = buildLlmContext(
                 child,
                 requestedDate,
@@ -119,10 +133,9 @@ public class CounselorAssistantService {
                 evidence
         );
         Optional<AssistantLlmAnswer> llmAnswer = llmClient.answer(request.question().trim(), llmContext);
-
         String answer = llmAnswer
                 .map(AssistantLlmAnswer::answer)
-                .orElseGet(() -> fallbackAnswer(child, requestedDate, contextType, periodScope, contexts));
+                .orElseGet(() -> fallbackAnswerForContext(child, requestedDate, contextType, periodScope, contexts));
         String source = llmAnswer.isPresent() ? "llm" : "fallback";
 
         return new AssistantQueryResponse(
@@ -1038,6 +1051,22 @@ public class CounselorAssistantService {
                 ? buildSessionContextsBatch(sessions)
                 : sessions.stream().map(this::buildSessionContext).toList();
         List<AssistantEvidenceResponse> evidence = buildEvidence(contexts);
+        if (contextType == AssistantContextType.LEVEL_RECOMMENDATION) {
+            String answer = levelRecommendationAnswer(child, contexts);
+            streamFallbackAnswer(answer, writer);
+            writer.finalResponse(new AssistantQueryResponse(
+                    answer,
+                    evidence,
+                    contexts.stream().map(context -> toSessionResponse(context.session())).toList(),
+                    contextType.name(),
+                    periodScope == null ? null : periodScope.fromDate(),
+                    periodScope == null ? null : periodScope.toDate(),
+                    "rule_based"
+            ));
+            writer.done();
+            return;
+        }
+
         Map<String, Object> llmContext = buildLlmContext(
                 child,
                 requestedDate,
@@ -1047,7 +1076,6 @@ public class CounselorAssistantService {
                 contexts,
                 evidence
         );
-
         boolean[] streamedAnyDelta = {false};
         Optional<AssistantLlmAnswer> llmAnswer = llmClient.answerStream(
                 request.question().trim(),
@@ -1067,7 +1095,7 @@ public class CounselorAssistantService {
 
         String answer = llmAnswer
                 .map(AssistantLlmAnswer::answer)
-                .orElseGet(() -> fallbackAnswer(child, requestedDate, contextType, periodScope, contexts));
+                .orElseGet(() -> fallbackAnswerForContext(child, requestedDate, contextType, periodScope, contexts));
         String source = llmAnswer.isPresent() ? "llm" : "fallback";
         if (!streamedAnyDelta[0]) {
             streamFallbackAnswer(answer, writer);
@@ -1103,6 +1131,80 @@ public class CounselorAssistantService {
         for (int index = 0; index < answer.length(); index += 6) {
             writer.delta(answer.substring(index, Math.min(index + 6, answer.length())));
         }
+    }
+
+    private String fallbackAnswerForContext(
+            ChildRecord child,
+            LocalDate requestedDate,
+            AssistantContextType contextType,
+            PeriodScope periodScope,
+            List<SessionContext> contexts
+    ) {
+        if (contexts == null || contexts.isEmpty()) {
+            return noSessionResponse(child, requestedDate, contextType, periodScope).answer();
+        }
+        return switch (contextType) {
+            case WRONG_PROBLEMS -> wrongProblemsFallbackAnswer(child, requestedDate, periodScope, contexts);
+            case PERIOD_TREND -> periodTrendFallbackAnswer(child, periodScope, contexts);
+            case GROWTH_COMPARISON -> growthComparisonFallbackAnswer(child, contexts);
+            case LEVEL_RECOMMENDATION -> levelRecommendationAnswer(child, contexts);
+            case DATE_SUMMARY, RECENT_SUMMARY -> fallbackAnswer(child, requestedDate, contextType, periodScope, contexts);
+        };
+    }
+
+    private String wrongProblemsFallbackAnswer(
+            ChildRecord child,
+            LocalDate requestedDate,
+            PeriodScope periodScope,
+            List<SessionContext> contexts
+    ) {
+        SessionContext primary = contexts.get(0);
+        Optional<GameMetricRecord> weakest = primary.gameMetrics().stream()
+                .filter(metric -> metric.accuracy() != null)
+                .min(Comparator.comparingDouble(GameMetricRecord::accuracy));
+        String target = responseTarget(requestedDate, AssistantContextType.WRONG_PROBLEMS, periodScope) + " 기준";
+        String weakText = weakest
+                .map(metric -> label(metric.domainName(), metric.gameName())
+                        + "에서 정답률 " + percent(metric.accuracy())
+                        + ", 평균 반응시간 " + rounded(metric.avgDurationMs()) + "ms가 확인됩니다")
+                .orElse("게임별 오답 지표가 충분하지 않습니다");
+        return child.name() + "의 오답 관련 질문은 " + target + "으로 확인했습니다. "
+                + weakText + ". 현재 LLM 응답을 안정적으로 만들 수 없어 저장된 지표 중심으로만 답변합니다. "
+                + "상세 오답 문항이 필요하면 해당 회차의 오답 목록, 빠른 오답, 답변 변경 횟수를 함께 확인하는 것이 좋습니다.";
+    }
+
+    private String periodTrendFallbackAnswer(ChildRecord child, PeriodScope periodScope, List<SessionContext> contexts) {
+        Map<String, Object> trend = firstVsSecondHalf(contexts);
+        String target = periodScope == null
+                ? "선택한 기간"
+                : periodScope.fromDate() + "부터 " + periodScope.toDate() + "까지";
+        Double accuracyDelta = (Double) trend.get("deltaAccuracy");
+        Double focusedDelta = (Double) trend.get("deltaFocusedRatio");
+        String accuracyText = accuracyDelta == null
+                ? "정답률 변화는 계산하기 어렵습니다"
+                : "정답률은 전반 대비 " + signedPercent(accuracyDelta) + " 변화했습니다";
+        String focusText = focusedDelta == null
+                ? "집중 유지 비율 변화는 계산하기 어렵습니다"
+                : "집중 유지 비율은 " + signedPercent(focusedDelta * 100.0) + " 변화했습니다";
+        return child.name() + "의 기간 추세는 " + target + "의 완료 회차 " + contexts.size() + "개를 기준으로 요약했습니다. "
+                + accuracyText + ", " + focusText + ". "
+                + "LLM 응답 대신 대표 지표로만 계산한 결과라 회차별 게임 구성이 다르면 참고용으로 해석해야 합니다.";
+    }
+
+    private String growthComparisonFallbackAnswer(ChildRecord child, List<SessionContext> contexts) {
+        SessionContext first = contexts.get(contexts.size() - 1);
+        SessionContext recent = contexts.get(0);
+        Double accuracyDelta = delta(overallAccuracy(first), overallAccuracy(recent));
+        Double durationDelta = delta(overallAvgDuration(first), overallAvgDuration(recent));
+        String accuracyText = accuracyDelta == null
+                ? "정답률 변화는 계산하기 어렵습니다"
+                : "정답률은 첫 회차 대비 " + signedPercent(accuracyDelta) + " 변화했습니다";
+        String durationText = durationDelta == null
+                ? "반응시간 변화는 계산하기 어렵습니다"
+                : "평균 반응시간은 " + signedNumber(durationDelta) + "ms 변화했습니다";
+        return child.name() + "의 성장 비교는 첫 완료 회차와 최근 완료 회차를 기준으로 확인했습니다. "
+                + accuracyText + ", " + durationText + ". "
+                + "두 회차의 게임 구성이 다를 수 있으므로 단정적인 성장 판단보다는 변화 방향을 보는 참고 지표로 사용하는 것이 좋습니다.";
     }
 
     private class SseWriter {
@@ -1173,6 +1275,98 @@ public class CounselorAssistantService {
                 + weakText + ". LLM 응답을 사용할 수 없어 저장된 지표를 기준으로 답변했습니다.";
     }
 
+    private String levelRecommendationAnswer(ChildRecord child, List<SessionContext> contexts) {
+        AttentionQualityResponse attentionQuality = contexts.isEmpty()
+                ? attentionQualityService.evaluate(null, Optional.empty(), Optional.empty())
+                : contexts.get(0).attentionQuality();
+        TrainingRecommendationResponse recommendation = recommendationService.recommend(
+                child.childId(),
+                aiAnalysisRepository.findRecentGameMetrics(child.childId(), RECOMMENDATION_RECENT_SESSION_LIMIT),
+                aiAnalysisRepository.findActiveGames(),
+                attentionQuality
+        );
+
+        List<TrainingRecommendationItemResponse> items = recommendation.recommendations();
+        if (items == null || items.isEmpty()) {
+            return child.name() + "의 다음 훈련 추천을 만들 활성 게임 정보가 부족합니다. "
+                    + "먼저 사용 가능한 게임 설정과 최근 완료 회차가 있는지 확인해 주세요.";
+        }
+
+        String domains = String.join(", ", items.stream()
+                .map(TrainingRecommendationItemResponse::domainName)
+                .filter(this::hasText)
+                .distinct()
+                .toList());
+        StringBuilder answer = new StringBuilder();
+        answer.append(child.name()).append("의 다음 훈련은 ");
+        if (hasText(domains)) {
+            answer.append(domains).append(" 영역을 고르게 배치하는 방향이 좋습니다.");
+        } else {
+            answer.append("최근 추천 게임을 중심으로 안정적으로 구성하는 것이 좋습니다.");
+        }
+        answer.append(" 최근 수행 지표와 주의집중 신뢰도를 함께 보아 급격한 상향보다는 한 번 더 안정성을 확인하는 구성이 적절합니다.");
+
+        for (TrainingRecommendationItemResponse item : items) {
+            answer.append("\n- ")
+                    .append(recommendationTitle(item))
+                    .append(": 난이도 ")
+                    .append(safeInt(item.recommendedDifficulty()))
+                    .append(", ")
+                    .append(safeInt(item.problemCount()))
+                    .append("문항을 추천합니다. 신뢰도는 ")
+                    .append(confidenceLabel(item.confidence()))
+                    .append("입니다");
+
+            String evidence = conciseEvidence(item.evidence());
+            if (hasText(evidence)) {
+                answer.append("; 근거는 ").append(evidence).append("입니다");
+            }
+            if (hasText(item.reason())) {
+                answer.append(". ").append(item.reason());
+            } else {
+                answer.append(".");
+            }
+        }
+
+        answer.append("\n다음 회차 후에는 영역별 정답률, 평균 반응시간, 빠른 오답 수가 유지되는지 확인하고, 두 회차 연속 안정적이면 난이도나 문항 수 상향을 다시 검토하세요.");
+        return answer.toString();
+    }
+
+    private String recommendationTitle(TrainingRecommendationItemResponse item) {
+        String domain = item.domainName();
+        String game = item.gameName();
+        if (hasText(domain) && hasText(game)) {
+            return domain + " " + game;
+        }
+        if (hasText(game)) {
+            return game;
+        }
+        return hasText(domain) ? domain : "추천 게임";
+    }
+
+    private String conciseEvidence(List<String> evidence) {
+        if (evidence == null || evidence.isEmpty()) {
+            return "";
+        }
+        return String.join(", ", evidence.stream()
+                .filter(this::hasText)
+                .limit(3)
+                .toList());
+    }
+
+    private String confidenceLabel(String confidence) {
+        if ("high".equals(confidence)) {
+            return "높음";
+        }
+        if ("medium".equals(confidence)) {
+            return "중간";
+        }
+        if ("low".equals(confidence) || "low_confidence".equals(confidence)) {
+            return "낮음";
+        }
+        return "확인 필요";
+    }
+
     private String responseTarget(LocalDate requestedDate, AssistantContextType contextType, PeriodScope periodScope) {
         if (contextType == AssistantContextType.PERIOD_TREND && periodScope != null) {
             return periodScope.fromDate() + "부터 " + periodScope.toDate() + "까지";
@@ -1227,6 +1421,17 @@ public class CounselorAssistantService {
 
     private String percentRatio(Double value) {
         return value == null || !Double.isFinite(value) ? "N/A" : rounded(value * 100.0) + "%";
+    }
+
+    private String signedPercent(Double value) {
+        return signedNumber(value) + "%p";
+    }
+
+    private String signedNumber(Double value) {
+        if (value == null || !Double.isFinite(value)) {
+            return "N/A";
+        }
+        return (value > 0 ? "+" : "") + rounded(value);
     }
 
     private String rounded(Double value) {
