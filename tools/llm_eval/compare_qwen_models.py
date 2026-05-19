@@ -16,6 +16,7 @@ import argparse
 import base64
 import csv
 import datetime as dt
+import http.client
 import html
 import json
 import math
@@ -662,28 +663,100 @@ def call_chat_endpoint(
 ) -> tuple[str, int | None, str | None]:
     normalized = base_url_or_chat_url.rstrip("/")
     url = normalized if normalized.endswith("/chat/completions") else normalized + "/chat/completions"
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        method="POST",
-        headers={
-            "Accept": "application/json",
-            "Content-Type": "application/json; charset=utf-8",
-        },
-    )
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json; charset=utf-8",
+        "Connection": "close",
+    }
     if api_key:
-        request.add_header("Authorization", "Bearer " + api_key)
+        headers["Authorization"] = "Bearer " + api_key
+
+    last_error: str | None = None
+    last_status: int | None = None
+    last_partial_body = ""
+    for attempt in range(3):
+        request = urllib.request.Request(url, data=data, method="POST", headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+                body, read_error = read_http_body(response)
+                last_status = response.status
+                last_partial_body = body
+                content = extract_chat_content_from_response_body(body)
+                if content:
+                    return content, response.status, None
+                if read_error:
+                    last_error = read_error
+                    time.sleep(0.7 * (attempt + 1))
+                    continue
+                return "", response.status, "Judge response did not contain choices[0].message.content."
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            return "", exc.code, f"HTTP {exc.code}: {body[:500]}"
+        except http.client.IncompleteRead as exc:
+            partial = bytes(exc.partial or b"").decode("utf-8", errors="replace")
+            last_error = format_incomplete_read(exc)
+            last_partial_body = partial
+            content = extract_chat_content_from_response_body(partial)
+            if content:
+                return content, last_status, None
+            time.sleep(0.7 * (attempt + 1))
+        except Exception as exc:  # noqa: BLE001
+            last_error = str(exc)
+            time.sleep(0.7 * (attempt + 1))
+
+    content = extract_chat_content_from_response_body(last_partial_body)
+    if content:
+        return content, last_status, None
+    return "", last_status, last_error or "Judge request failed."
+
+
+def read_http_body(response: Any) -> tuple[str, str | None]:
     try:
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
-            body = response.read().decode("utf-8", errors="replace")
-            root = json.loads(body)
-            content = nested_get(root, ["choices", 0, "message", "content"]) or ""
-            return str(content), response.status, None
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        return "", exc.code, f"HTTP {exc.code}: {body[:500]}"
-    except Exception as exc:  # noqa: BLE001
-        return "", None, str(exc)
+        return response.read().decode("utf-8", errors="replace"), None
+    except http.client.IncompleteRead as exc:
+        return bytes(exc.partial or b"").decode("utf-8", errors="replace"), format_incomplete_read(exc)
+
+
+def format_incomplete_read(exc: http.client.IncompleteRead) -> str:
+    partial_len = len(exc.partial or b"")
+    expected = getattr(exc, "expected", None)
+    if expected is None:
+        return f"IncompleteRead({partial_len} bytes read)"
+    return f"IncompleteRead({partial_len} bytes read, {expected} more expected)"
+
+
+def extract_chat_content_from_response_body(body: str) -> str:
+    if not body:
+        return ""
+    try:
+        root = json.loads(body)
+        content = nested_get(root, ["choices", 0, "message", "content"]) or ""
+        return str(content)
+    except json.JSONDecodeError:
+        return extract_partial_chat_content(body)
+
+
+def extract_partial_chat_content(body: str) -> str:
+    message_index = body.find('"message"')
+    search_start = message_index if message_index >= 0 else 0
+    marker = '"content"'
+    marker_index = body.find(marker, search_start)
+    if marker_index < 0:
+        return ""
+    colon_index = body.find(":", marker_index + len(marker))
+    if colon_index < 0:
+        return ""
+    value_index = colon_index + 1
+    while value_index < len(body) and body[value_index].isspace():
+        value_index += 1
+    if value_index >= len(body) or body[value_index] != '"':
+        return ""
+    try:
+        value, _ = json.JSONDecoder().raw_decode(body[value_index:])
+        return value if isinstance(value, str) else ""
+    except json.JSONDecodeError:
+        return ""
 
 
 def normalize_judge_result(parsed: dict[str, Any]) -> dict[str, Any]:
