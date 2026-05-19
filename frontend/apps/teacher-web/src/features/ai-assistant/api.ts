@@ -30,12 +30,14 @@ type AssistantStreamHandlers = {
   onFinal?: (response: AssistantQueryResponse) => void;
 };
 
+type AssistantQueryBody = Omit<AssistantQueryRequest, 'childId' | 'childName'>;
+
 export async function askAiAssistant(
   request: AssistantQueryRequest,
 ): Promise<AssistantQueryResponse> {
   try {
-    const response = await fetch(`${API_BASE_URL}/counselor/assistant/query`, {
-      body: JSON.stringify(request),
+    const response = await fetch(`${API_BASE_URL}${assistantQueryPath(request.childId)}`, {
+      body: JSON.stringify(toAssistantQueryBody(request)),
       headers: requestHeaders(),
       method: 'POST',
     });
@@ -84,8 +86,8 @@ export async function askAiAssistantStream(
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}/counselor/assistant/query/stream`, {
-      body: JSON.stringify(request),
+    const response = await fetch(`${API_BASE_URL}${assistantQueryPath(request.childId)}/stream`, {
+      body: JSON.stringify(toAssistantQueryBody(request)),
       headers: {
         ...requestHeaders(),
         Accept: 'text/event-stream',
@@ -131,6 +133,16 @@ function askAiAssistantFallback(
 ) {
   handlers.onFallbackStart?.();
   return askAiAssistant(request);
+}
+
+function assistantQueryPath(childId: number) {
+  return `/counselor/children/${encodeURIComponent(String(childId))}/assistant/query`;
+}
+
+function toAssistantQueryBody(request: AssistantQueryRequest): AssistantQueryBody {
+  const { childId: _childId, childName: _childName, ...body } = request;
+
+  return body;
 }
 
 function requestHeaders() {

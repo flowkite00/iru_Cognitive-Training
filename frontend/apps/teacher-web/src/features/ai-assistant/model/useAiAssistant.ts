@@ -8,7 +8,7 @@ type UseAiAssistantParams = {
   childName: string;
 };
 
-export function useAiAssistant({ childId, childName }: UseAiAssistantParams) {
+export function useAiAssistant({ childId }: UseAiAssistantParams) {
   const [answer, setAnswer] = useState<AssistantQueryResponse | null>(null);
   const [error, setError] = useState('');
   const [isFallbackLoading, setIsFallbackLoading] = useState(false);
@@ -48,7 +48,6 @@ export function useAiAssistant({ childId, childName }: UseAiAssistantParams) {
     try {
       const request = {
         childId,
-        childName,
         question: trimmedQuestion,
       };
 
