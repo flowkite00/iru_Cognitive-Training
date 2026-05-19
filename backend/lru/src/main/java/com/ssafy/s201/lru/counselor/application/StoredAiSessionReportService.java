@@ -19,6 +19,8 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.Gam
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -77,6 +79,7 @@ public class StoredAiSessionReportService {
             return existing.get();
         }
 
+        Instant dbStartedAt = Instant.now();
         SessionRecord session = analysisRepository.findSession(trainingSessionId)
                 .orElseThrow(() -> new IllegalArgumentException("Training session not found: " + trainingSessionId));
         List<GameMetricRecord> gameMetrics = analysisRepository.findGameMetrics(trainingSessionId);
@@ -87,6 +90,18 @@ public class StoredAiSessionReportService {
                 trainingSessionId,
                 attentionSummary,
                 windowQuality
+        );
+        Instant dbEndedAt = Instant.now();
+        log.info(
+                "AI report DB context loaded. trainingSessionId={}, childId={}, gameMetricCount={}, hasAttentionSummary={}, hasWindowQuality={}, startedAt={}, endedAt={}, elapsedMs={}",
+                trainingSessionId,
+                session.childId(),
+                gameMetrics.size(),
+                attentionSummary.isPresent(),
+                windowQuality.isPresent(),
+                dbStartedAt,
+                dbEndedAt,
+                elapsedMs(dbStartedAt, dbEndedAt)
         );
 
         JsonNode inputJson = buildInputJson(session, gameMetrics, attentionSummary, attentionQuality);
@@ -175,6 +190,7 @@ public class StoredAiSessionReportService {
             AiSessionReportResponse existing
     ) {
         long trainingSessionId = existingRow.trainingSessionId();
+        Instant dbStartedAt = Instant.now();
         SessionRecord session = analysisRepository.findSession(trainingSessionId)
                 .orElseThrow(() -> new IllegalArgumentException("Training session not found: " + trainingSessionId));
         List<GameMetricRecord> gameMetrics = analysisRepository.findGameMetrics(trainingSessionId);
@@ -185,6 +201,18 @@ public class StoredAiSessionReportService {
                 trainingSessionId,
                 attentionSummary,
                 windowQuality
+        );
+        Instant dbEndedAt = Instant.now();
+        log.info(
+                "AI report refresh DB context loaded. trainingSessionId={}, childId={}, gameMetricCount={}, hasAttentionSummary={}, hasWindowQuality={}, startedAt={}, endedAt={}, elapsedMs={}",
+                trainingSessionId,
+                session.childId(),
+                gameMetrics.size(),
+                attentionSummary.isPresent(),
+                windowQuality.isPresent(),
+                dbStartedAt,
+                dbEndedAt,
+                elapsedMs(dbStartedAt, dbEndedAt)
         );
 
         try {
@@ -410,6 +438,20 @@ public class StoredAiSessionReportService {
             return null;
         }
         return localizeMetricRatios(value)
+                .replace("attentionQuality", "주의집중 신뢰도")
+                .replace("qualityLevel", "신뢰도 수준")
+                .replace("qualityScore", "신뢰도 점수")
+                .replace("low_confidence", "신뢰 낮음")
+                .replace("low confidence", "신뢰 낮음")
+                .replace("shouldExcludeFromTrend", "추세 해석 제외 권장")
+                .replace("gameMetricSummary", "게임 지표 요약")
+                .replace("compressionPolicy", "입력 축약 기준")
+                .replace("includedGameMetricLimit", "포함된 게임 지표 수")
+                .replace("sessionGameId", "게임 회차 ID")
+                .replace("domainCode", "영역 코드")
+                .replace("ruleBasedRecommendation", "추천 기준")
+                .replace("not_enough_data", "데이터 부족")
+                .replace("training_session_ai_reports v2 report not found", "저장된 AI 분석 리포트가 아직 없습니다")
                 .replace("answerChangeCount", "답변 변경 횟수")
                 .replace("tooFastWrongCount", "빠른 오답 수")
                 .replace("focusedRatio", "집중 유지 비율")
@@ -517,6 +559,10 @@ public class StoredAiSessionReportService {
 
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private long elapsedMs(Instant startedAt, Instant endedAt) {
+        return Duration.between(startedAt, endedAt).toMillis();
     }
 
     private String writeJson(Object value) {

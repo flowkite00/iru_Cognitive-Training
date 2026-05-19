@@ -27,7 +27,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -38,6 +40,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CounselorAssistantService {
 
+    private static final Logger log = LoggerFactory.getLogger(CounselorAssistantService.class);
     private static final int DEFAULT_RECENT_SESSION_LIMIT = 3;
     private static final int PERIOD_SESSION_LIMIT = 90;
     private static final int RECOMMENDATION_RECENT_SESSION_LIMIT = 5;
@@ -86,6 +91,7 @@ public class CounselorAssistantService {
     @Transactional(readOnly = true)
     public AssistantQueryResponse query(AssistantQueryRequest request, HttpServletRequest httpServletRequest) {
         validateRequest(request);
+        Instant dbStartedAt = Instant.now();
         AuthenticatedCounselor counselor = currentCounselorProvider.get(httpServletRequest);
         ChildRecord child = resolveChild(request, counselor.counselorId());
         Optional<String> mismatchedChildName = mismatchedRequestedChildName(
@@ -110,6 +116,17 @@ public class CounselorAssistantService {
                 ? buildSessionContextsBatch(sessions)
                 : sessions.stream().map(this::buildSessionContext).toList();
         List<AssistantEvidenceResponse> evidence = buildEvidence(contexts);
+        Instant dbEndedAt = Instant.now();
+        log.info(
+                "AI assistant DB context loaded. childId={}, contextType={}, sessionCount={}, evidenceCount={}, startedAt={}, endedAt={}, elapsedMs={}",
+                child.childId(),
+                contextType.name(),
+                sessions.size(),
+                evidence.size(),
+                dbStartedAt,
+                dbEndedAt,
+                elapsedMs(dbStartedAt, dbEndedAt)
+        );
         if (contextType == AssistantContextType.LEVEL_RECOMMENDATION) {
             String answer = levelRecommendationAnswer(child, contexts);
             return new AssistantQueryResponse(
@@ -1021,6 +1038,7 @@ public class CounselorAssistantService {
     ) throws IOException {
         SseWriter writer = new SseWriter(outputStream);
         validateRequest(request);
+        Instant dbStartedAt = Instant.now();
         AuthenticatedCounselor counselor = currentCounselorProvider.get(httpServletRequest);
         ChildRecord child = resolveChild(request, counselor.counselorId());
         Optional<String> mismatchedChildName = mismatchedRequestedChildName(
@@ -1051,6 +1069,17 @@ public class CounselorAssistantService {
                 ? buildSessionContextsBatch(sessions)
                 : sessions.stream().map(this::buildSessionContext).toList();
         List<AssistantEvidenceResponse> evidence = buildEvidence(contexts);
+        Instant dbEndedAt = Instant.now();
+        log.info(
+                "AI assistant stream DB context loaded. childId={}, contextType={}, sessionCount={}, evidenceCount={}, startedAt={}, endedAt={}, elapsedMs={}",
+                child.childId(),
+                contextType.name(),
+                sessions.size(),
+                evidence.size(),
+                dbStartedAt,
+                dbEndedAt,
+                elapsedMs(dbStartedAt, dbEndedAt)
+        );
         if (contextType == AssistantContextType.LEVEL_RECOMMENDATION) {
             String answer = levelRecommendationAnswer(child, contexts);
             streamFallbackAnswer(answer, writer);
@@ -1169,7 +1198,7 @@ public class CounselorAssistantService {
                         + ", 평균 반응시간 " + rounded(metric.avgDurationMs()) + "ms가 확인됩니다")
                 .orElse("게임별 오답 지표가 충분하지 않습니다");
         return child.name() + "의 오답 관련 질문은 " + target + "으로 확인했습니다. "
-                + weakText + ". 현재 LLM 응답을 안정적으로 만들 수 없어 저장된 지표 중심으로만 답변합니다. "
+                + weakText + ". 현재는 저장된 지표 중심으로만 답변합니다. "
                 + "상세 오답 문항이 필요하면 해당 회차의 오답 목록, 빠른 오답, 답변 변경 횟수를 함께 확인하는 것이 좋습니다.";
     }
 
@@ -1188,12 +1217,12 @@ public class CounselorAssistantService {
                 : "집중 유지 비율은 " + signedPercent(focusedDelta * 100.0) + " 변화했습니다";
         return child.name() + "의 기간 추세는 " + target + "의 완료 회차 " + contexts.size() + "개를 기준으로 요약했습니다. "
                 + accuracyText + ", " + focusText + ". "
-                + "LLM 응답 대신 대표 지표로만 계산한 결과라 회차별 게임 구성이 다르면 참고용으로 해석해야 합니다.";
+                + "대표 지표로 계산한 결과라 회차별 게임 구성이 다르면 참고용으로 해석해야 합니다.";
     }
 
     private String growthComparisonFallbackAnswer(ChildRecord child, List<SessionContext> contexts) {
-        SessionContext first = contexts.get(contexts.size() - 1);
-        SessionContext recent = contexts.get(0);
+        SessionContext first = contexts.get(0);
+        SessionContext recent = contexts.get(contexts.size() - 1);
         Double accuracyDelta = delta(overallAccuracy(first), overallAccuracy(recent));
         Double durationDelta = delta(overallAvgDuration(first), overallAvgDuration(recent));
         String accuracyText = accuracyDelta == null
@@ -1272,7 +1301,7 @@ public class CounselorAssistantService {
                 .orElse("영역별 정답률 데이터가 없습니다");
 
         return child.name() + "의 " + target + " 요약입니다. " + attentionText + ". "
-                + weakText + ". LLM 응답을 사용할 수 없어 저장된 지표를 기준으로 답변했습니다.";
+                + weakText + ". 저장된 지표를 기준으로 답변했습니다.";
     }
 
     private String levelRecommendationAnswer(ChildRecord child, List<SessionContext> contexts) {
@@ -1508,6 +1537,10 @@ public class CounselorAssistantService {
 
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private long elapsedMs(Instant startedAt, Instant endedAt) {
+        return Duration.between(startedAt, endedAt).toMillis();
     }
 
     private record SessionContext(

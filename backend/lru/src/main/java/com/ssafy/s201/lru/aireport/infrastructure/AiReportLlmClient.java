@@ -70,6 +70,10 @@ public class AiReportLlmClient {
 
         try {
             JsonNode response = requestChatCompletion(inputJson);
+            if ("length".equals(text(response.path("choices").path(0), "finish_reason"))) {
+                traceLangfuse(inputJson, null, usage(response), startedAt, Instant.now(), false, "length_finish");
+                throw new IllegalStateException("LLM response ended because of output token limit");
+            }
             String content = response.path("choices")
                     .path(0)
                     .path("message")
@@ -83,10 +87,10 @@ public class AiReportLlmClient {
 
             JsonNode reportJson = parseReportJson(content);
             AiReportGenerationResult result = new AiReportGenerationResult(
-                    text(reportJson, "overallSummary"),
-                    strings(reportJson, "overallStrengths"),
-                    strings(reportJson, "overallWeaknesses"),
-                    text(reportJson, "counselorRecommendation"),
+                    localizeUserFacingText(text(reportJson, "overallSummary")),
+                    localizeUserFacingTexts(strings(reportJson, "overallStrengths")),
+                    localizeUserFacingTexts(strings(reportJson, "overallWeaknesses")),
+                    localizeUserFacingText(text(reportJson, "counselorRecommendation")),
                     domainReports(reportJson.path("domainReports")),
                     Map.of(
                             "provider", modelProvider(),
@@ -398,14 +402,41 @@ public class AiReportLlmClient {
             reports.add(new AiDomainReportGenerationResult(
                     text(domain, "domainCode"),
                     text(domain, "domainName"),
-                    text(domain, "domainSummary"),
-                    strings(domain, "strengthPoints"),
-                    strings(domain, "weaknessPoints"),
-                    strings(domain, "observedPatterns"),
-                    text(domain, "recommendation")
+                    localizeUserFacingText(text(domain, "domainSummary")),
+                    localizeUserFacingTexts(strings(domain, "strengthPoints")),
+                    localizeUserFacingTexts(strings(domain, "weaknessPoints")),
+                    localizeUserFacingTexts(strings(domain, "observedPatterns")),
+                    localizeUserFacingText(text(domain, "recommendation"))
             ));
         }
         return reports;
+    }
+
+    private List<String> localizeUserFacingTexts(List<String> values) {
+        return values.stream()
+                .map(this::localizeUserFacingText)
+                .toList();
+    }
+
+    private String localizeUserFacingText(String value) {
+        if (value == null) {
+            return null;
+        }
+        return value
+                .replace("attentionQuality", "주의집중 신뢰도")
+                .replace("qualityLevel", "신뢰도 수준")
+                .replace("qualityScore", "신뢰도 점수")
+                .replace("low_confidence", "신뢰 낮음")
+                .replace("low confidence", "신뢰 낮음")
+                .replace("focusedRatio", "집중 유지 비율")
+                .replace("awayRatio", "화면 이탈 비율")
+                .replace("drowsyRatio", "졸림 비율")
+                .replace("avgDurationMs", "평균 반응 시간")
+                .replace("avgDurationSeconds", "평균 반응 시간")
+                .replace("answerChangeCount", "답변 변경 횟수")
+                .replace("tooFastWrongCount", "빠른 오답 수")
+                .replace("domainCode", "영역 코드")
+                .replace("not_enough_data", "데이터 부족");
     }
 
     private String text(JsonNode node, String field) {

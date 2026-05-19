@@ -246,18 +246,11 @@ async function readAssistantStream(
     }
   }
 
-  if (!finalResponse && !accumulatedAnswer.trim()) {
-    throw new Error('AI assistant stream ended without an answer.');
+  if (!finalResponse) {
+    throw new Error('AI assistant stream ended before the final response.');
   }
 
-  const response =
-    finalResponse ??
-    normalizeAssistantResponse({
-      answer: accumulatedAnswer,
-      evidence: [],
-      sessions: [],
-      source: 'llm',
-    });
+  const response = finalResponse;
 
   handlers.onFinal?.(response);
 
@@ -307,18 +300,11 @@ function readAssistantStreamMessages(
     }
   }
 
-  if (!finalResponse && !accumulatedAnswer.trim()) {
-    throw new Error('AI assistant stream ended without an answer.');
+  if (!finalResponse) {
+    throw new Error('AI assistant stream ended before the final response.');
   }
 
-  const response =
-    finalResponse ??
-    normalizeAssistantResponse({
-      answer: accumulatedAnswer,
-      evidence: [],
-      sessions: [],
-      source: 'llm',
-    });
+  const response = finalResponse;
 
   handlers.onFinal?.(response);
   return response;
