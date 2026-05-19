@@ -44,7 +44,7 @@
   gap: 0.5rem 1rem;
   padding-top: 0.125rem;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
   font-weight: 700;
 }
 
@@ -94,8 +94,6 @@
 
 .calendar-legend__badge--center-completed {
   --calendar-legend-color: var(--calendar-center-completed);
-
-  border: 1px solid var(--notion-black);
 }
 
 .calendar-legend__badge--center-progress {
@@ -113,8 +111,6 @@
 
 .calendar-legend__badge--homework-completed {
   --calendar-legend-color: var(--calendar-homework-completed);
-
-  border: 1px solid var(--notion-black);
 }
 
 .calendar-legend__badge--homework-progress {

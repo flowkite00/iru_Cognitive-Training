@@ -279,7 +279,7 @@
 .round-date-calendar .ui-calendar__day {
   min-height: 2.35rem;
   border-radius: 0.75rem;
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
 }
 
 .round-date-calendar .ui-calendar__day-number {
@@ -287,12 +287,12 @@
 }
 
 .round-date-calendar .ui-calendar__marker {
-  width: 0.82rem;
+  width: 1.05rem;
   height: 0.32rem;
 }
 
 .round-date-calendar .ui-calendar__markers {
-  bottom: 0.24rem;
+  bottom: 0.34rem;
 }
 
 .round-date-training-options {
@@ -484,7 +484,7 @@
   border-radius: 7px;
   background: transparent;
   color: var(--muted);
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 900;
   white-space: nowrap;
 }
@@ -516,13 +516,13 @@
 
 .round-stat-summary span {
   color: var(--muted);
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 900;
 }
 
 .round-stat-summary strong {
   color: var(--text-h);
-  font-size: 1.75rem;
+  font-size: 1.68rem;
   font-weight: 900;
   line-height: 1.1;
 }
@@ -531,7 +531,7 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--text);
-  font-size: 1.08rem;
+  font-size: 1.02rem;
   font-weight: 700;
   line-height: 1.5;
 }
@@ -546,7 +546,7 @@
 
 .round-card-eyebrow {
   color: var(--muted);
-  font-size: 1.08rem;
+  font-size: 1.02rem;
   font-weight: 900;
   line-height: 1.2;
 }
@@ -554,7 +554,7 @@
 .round-card-title {
   margin-top: 0.125rem;
   margin-bottom: 0;
-  font-size: clamp(1.6rem, 1.9vw, 1.85rem);
+  font-size: clamp(1.52rem, 1.82vw, 1.78rem);
   font-weight: 700;
   line-height: 1.32;
 }
@@ -572,7 +572,7 @@
   border-radius: 999px;
   background: var(--surface);
   color: var(--text-h);
-  font-size: 1.08rem;
+  font-size: 1.02rem;
   font-weight: 900;
   line-height: 1.25;
   text-align: left;
@@ -611,13 +611,13 @@
 
 .round-chart-mini__header span {
   color: var(--muted);
-  font-size: 1.12rem;
+  font-size: 1.05rem;
   font-weight: 900;
 }
 
 .round-chart-mini__header strong {
   color: var(--text-h);
-  font-size: 1.12rem;
+  font-size: 1.05rem;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
@@ -638,12 +638,12 @@
 
 .round-trend-chart .recharts-cartesian-axis-tick-value {
   fill: var(--muted);
-  font-size: 1rem;
+  font-size: 0.94rem;
   font-weight: 800;
 }
 
 .round-trend-chart .recharts-yAxis .recharts-cartesian-axis-tick-value {
-  font-size: 0.98rem;
+  font-size: 0.92rem;
   font-weight: 900;
 }
 

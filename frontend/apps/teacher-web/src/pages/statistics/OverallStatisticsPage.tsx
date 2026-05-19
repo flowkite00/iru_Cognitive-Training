@@ -692,12 +692,14 @@ export function OverallStatisticsPage({
                       </div>
                     </header>
 
-                    <MainStageCards items={mainStageSummary} />
+                    <div className="main-dashboard__topline">
+                      <div className="main-dashboard__overview">
+                        <Suspense fallback={<StatisticsPanelFallback />}>
+                          <LearningOverviewCard {...statisticsDashboard.learningOverviewProps} />
+                        </Suspense>
+                      </div>
 
-                    <div className="main-dashboard__overview">
-                      <Suspense fallback={<StatisticsPanelFallback />}>
-                        <LearningOverviewCard {...statisticsDashboard.learningOverviewProps} />
-                      </Suspense>
+                      <MainStageCards items={mainStageSummary} />
                     </div>
 
                     <section className="main-dashboard__cumulative" aria-labelledby="main-cumulative-title">

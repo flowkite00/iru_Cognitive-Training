@@ -292,13 +292,11 @@ function hasEveryAreaProblemGraphPoints(
 type RoundScoreChartCardProps = {
   difficulty: string;
   roundStats: RoundGameStats;
-  selectedDate: Date;
 };
 
 function RoundScoreChartCard({
   difficulty,
   roundStats,
-  selectedDate,
 }: RoundScoreChartCardProps) {
   const [chartMode, setChartMode] = useState<RoundChartMode>('both');
   const [activeChartProblem, setActiveChartProblem] = useState<string | null>(null);
@@ -332,7 +330,7 @@ function RoundScoreChartCard({
       <CardHeader className="round-stat-header">
         <div className="round-stat-heading">
           <CardDescription className="round-card-eyebrow">
-            {formatCompactDate(selectedDate)} · {roundStats.game} · {difficulty}
+            {roundStats.game} · {difficulty}
           </CardDescription>
           <CardTitle className="round-card-title">{chartTitle}</CardTitle>
         </div>
@@ -1203,7 +1201,6 @@ export function RoundStatisticsDashboard({
             <RoundScoreChartCard
               difficulty={latestDifficulty}
               roundStats={roundStats}
-              selectedDate={selectedDate}
             />
             <ProblemResultsCard
               areaLabel={activeAreaLabel}

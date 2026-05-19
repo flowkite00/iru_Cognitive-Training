@@ -280,6 +280,12 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
 
   return (
     <section className="area-detail" aria-labelledby="area-detail-title">
+      {statisticsError ? (
+        <Typography as="p" className="area-detail__summary" variant="muted">
+          {statisticsError}
+        </Typography>
+      ) : null}
+
       <header className="area-detail__toolbar">
         <div className="area-detail__title-pill" id="area-detail-title">
           {areaMeta.label}
@@ -299,15 +305,6 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
           ))}
         </div>
       </header>
-
-      <Typography as="p" className="area-detail__summary" variant="muted">
-        {areaMeta.summary}
-      </Typography>
-      {statisticsError ? (
-        <Typography as="p" className="area-detail__summary" variant="muted">
-          {statisticsError}
-        </Typography>
-      ) : null}
 
       <div className="area-detail__charts">
         <Card
@@ -362,13 +359,13 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
                   axisLine={false}
                   dataKey="round"
                   padding={{ left: 8, right: 18 }}
-                  tick={{ fill: 'var(--muted)', fontSize: 12, fontWeight: 700 }}
+                  tick={{ fill: 'var(--muted)', fontSize: 13, fontWeight: 700 }}
                   tickLine={false}
                 />
                 <YAxis
                   axisLine={false}
                   domain={[0, 100]}
-                  tick={{ fill: 'var(--muted)', fontSize: 12, fontWeight: 700 }}
+                  tick={{ fill: 'var(--muted)', fontSize: 13, fontWeight: 700 }}
                   tickLine={false}
                   width={34}
                 />
@@ -387,7 +384,7 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
                     key={`score-transition-${transition.round}`}
                     label={{
                       fill: 'var(--muted)',
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: 800,
                       position: 'top',
                       value: `${transition.level}단계`,
@@ -461,14 +458,14 @@ export function AreaDetailCharts({ areaId, childId }: AreaDetailChartsProps) {
                     dataKey="round"
                     interval={2}
                     padding={{ left: 8, right: 18 }}
-                    tick={{ fill: 'var(--muted)', fontSize: 11, fontWeight: 700 }}
+                    tick={{ fill: 'var(--muted)', fontSize: 12, fontWeight: 700 }}
                     tickLine={false}
                   />
                   <YAxis
                     axisLine={false}
                     domain={[0, 1000]}
                     ticks={[0, 500, 1000]}
-                    tick={{ fill: 'var(--muted)', fontSize: 11, fontWeight: 700 }}
+                    tick={{ fill: 'var(--muted)', fontSize: 12, fontWeight: 700 }}
                     tickLine={false}
                     width={38}
                   />
