@@ -332,6 +332,43 @@
   line-height: 1.45;
 }
 
+.round-date-training-options {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.round-date-training-options button {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-h);
+  font-size: 0.875rem;
+  font-weight: 900;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    color 160ms ease;
+}
+
+.round-date-training-options button:hover,
+.round-date-training-options button:focus-visible {
+  border-color: var(--accent);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.round-date-training-options span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
 .round-date-popover__hint {
   margin: 0;
   padding: 0.625rem 0.75rem;
