@@ -63,6 +63,27 @@ public final class CounselorChildDtos {
     ) {
     }
 
+    public record ChildGameStagesResponse(
+            Long childId,
+            List<DomainGameStageResponse> domains
+    ) {
+    }
+
+    public record DomainGameStageResponse(
+            Long domainId,
+            String domainName,
+            List<GameStageResponse> games
+    ) {
+    }
+
+    public record GameStageResponse(
+            Long gameId,
+            String gameName,
+            Integer difficultyLevel,
+            Integer maxDifficultyLevel
+    ) {
+    }
+
     public record PageResponse(
             int page,
             int size,

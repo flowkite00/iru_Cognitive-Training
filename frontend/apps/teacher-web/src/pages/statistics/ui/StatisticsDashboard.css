@@ -116,9 +116,9 @@
 .main-stage-card__game-row {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 0.75rem;
+  grid-template-columns: minmax(7.5rem, 0.85fr) minmax(8.25rem, 1fr);
+  align-items: center;
+  gap: 1rem;
 }
 
 .main-stage-card__game {
@@ -133,11 +133,50 @@
 }
 
 .main-stage-card__stage {
-  color: var(--primary);
-  font-size: 0.9rem;
+  display: grid;
+  width: 100%;
+  min-width: 8.25rem;
+  gap: 0.18rem;
   font-variant-numeric: tabular-nums;
+}
+
+.main-stage-card__stage-text {
+  justify-self: end;
+  color: var(--text-h);
+  font-size: 0.76rem;
   font-weight: 900;
+  line-height: 1;
   white-space: nowrap;
+}
+
+.main-stage-card__stage-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 0.58rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-strong));
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.55)),
+    color-mix(in srgb, var(--secondary) 48%, var(--surface));
+  box-shadow:
+    inset 0 1px 2px rgb(255 255 255 / 0.95),
+    inset 0 -1px 2px rgb(25 25 25 / 0.055);
+}
+
+.main-stage-card__stage-fill {
+  position: absolute;
+  inset: 0.12rem auto 0.12rem 0.14rem;
+  width: var(--stage-progress, 0%);
+  max-width: calc(100% - 0.28rem);
+  border-radius: inherit;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.5), transparent 48%),
+    linear-gradient(90deg, #f0c95b, var(--accent) 58%, #c89223);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.35),
+    0 0 4px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .main-dashboard__overview {

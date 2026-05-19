@@ -48,11 +48,104 @@
 }
 
 .statistics-app-brand {
+  appearance: none;
   display: inline-flex;
   min-width: max-content;
   flex: 0 0 auto;
   align-items: center;
   gap: 0.9375rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.statistics-app-brand:hover .statistics-app-brand__mark,
+.statistics-app-brand:focus-visible .statistics-app-brand__mark {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.statistics-app-brand:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.child-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgb(25 25 25 / 0.34);
+}
+
+.child-confirm-modal {
+  display: grid;
+  width: min(34rem, calc(100vw - 2.5rem));
+  min-width: 0;
+  gap: 1.2rem;
+  padding: 1.8rem 2rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 26px 64px rgb(25 25 25 / 0.2);
+  font-family: var(--plex-sans);
+}
+
+.child-confirm-modal__header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.child-confirm-modal__eyebrow {
+  margin: 0 0 0.25rem;
+  color: var(--accent);
+  font-size: 0.95rem;
+  font-weight: 900;
+  line-height: 1.45;
+}
+
+.child-confirm-modal h2 {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 1.45rem;
+  font-weight: 900;
+  line-height: 1.38;
+}
+
+.child-confirm-modal__description {
+  margin: -0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.72;
+  word-break: keep-all;
+}
+
+.child-confirm-modal__actions {
+  display: flex;
+  min-width: 0;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 2rem;
+}
+
+.child-confirm-modal__actions button {
+  min-width: 5.5rem;
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.child-confirm-modal__confirm {
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 
 .statistics-app-brand__mark {
@@ -1157,7 +1250,7 @@
 .statistics-child-serial-card__body {
   display: grid;
   min-width: 0;
-  gap: 0.1rem;
+  gap: 0.18rem;
 }
 
 .statistics-child-serial-card__label {
@@ -1173,8 +1266,8 @@
 
 .statistics-child-serial-card__validity {
   color: var(--muted);
-  font-size: 1rem;
-  font-weight: 800;
+  font-size: 0.78rem;
+  font-weight: 700;
   line-height: 1.3;
 }
 
@@ -1184,18 +1277,16 @@
   color: var(--primary);
 }
 
-.statistics-child-serial-card__value-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.statistics-child-serial-badge {
-  padding: 0.1rem 0.5rem;
-  border-radius: 999px;
+.statistics-child-serial-card__value {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--foreground);
   font-size: 1.15rem;
   font-weight: 900;
   line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .statistics-child-profile-facts {
