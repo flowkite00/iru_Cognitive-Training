@@ -2,8 +2,17 @@ package com.ssafy.s201.lru.counselor.application;
 
 import com.ssafy.s201.lru.counselor.infrastructure.ChildGameProfileRepository;
 import com.ssafy.s201.lru.counselor.infrastructure.ChildGameProfileRepository.ChildGameProfileRow;
+import com.ssafy.s201.lru.counselor.infrastructure.ChildGameProfileRepository.GameStageRow;
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorTrainingAssignmentRepository;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.ChildGameStagesResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.DomainGameStageResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorChildDtos.GameStageResponse;
+import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -15,13 +24,56 @@ public class ChildGameProfileService {
 
     private final ChildGameProfileRepository repository;
     private final CounselorTrainingAssignmentRepository trainingAssignmentRepository;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
     public ChildGameProfileService(
             ChildGameProfileRepository repository,
-            CounselorTrainingAssignmentRepository trainingAssignmentRepository
+            CounselorTrainingAssignmentRepository trainingAssignmentRepository,
+            CurrentCounselorProvider currentCounselorProvider
     ) {
         this.repository = repository;
         this.trainingAssignmentRepository = trainingAssignmentRepository;
+        this.currentCounselorProvider = currentCounselorProvider;
+    }
+
+    @Transactional(readOnly = true)
+    public ChildGameStagesResponse getGameStages(
+            Long childId,
+            HttpServletRequest httpServletRequest
+    ) {
+        if (childId == null || childId <= 0) {
+            throw validationError("childId", childId);
+        }
+
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        if (!trainingAssignmentRepository.existsChild(childId, authenticatedCounselor.counselorId())) {
+            throw notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId);
+        }
+
+        List<GameStageRow> rows = repository.findGameStagesByChildId(childId);
+        Map<Long, DomainStageAccumulator> domainsById = new LinkedHashMap<>();
+        for (GameStageRow row : rows) {
+            DomainStageAccumulator domain = domainsById.computeIfAbsent(
+                    row.domainId(),
+                    ignored -> new DomainStageAccumulator(row.domainId(), row.domainName())
+            );
+            domain.games().add(new GameStageResponse(
+                    row.gameId(),
+                    row.gameName(),
+                    row.difficultyLevel(),
+                    row.maxDifficultyLevel()
+            ));
+        }
+
+        List<DomainGameStageResponse> domains = domainsById.values().stream()
+                .map(domain -> new DomainGameStageResponse(
+                        domain.domainId(),
+                        domain.domainName(),
+                        domain.games()
+                ))
+                .toList();
+
+        return new ChildGameStagesResponse(childId, domains);
     }
 
     @Transactional
@@ -104,5 +156,15 @@ public class ChildGameProfileService {
                 message,
                 List.of(Map.of("field", field, "reason", "not_found", "value", value))
         );
+    }
+
+    private record DomainStageAccumulator(
+            Long domainId,
+            String domainName,
+            List<GameStageResponse> games
+    ) {
+        private DomainStageAccumulator(Long domainId, String domainName) {
+            this(domainId, domainName, new ArrayList<>());
+        }
     }
 }

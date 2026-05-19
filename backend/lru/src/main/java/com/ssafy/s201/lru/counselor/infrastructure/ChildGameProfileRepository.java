@@ -69,6 +69,39 @@ public class ChildGameProfileRepository {
         return Boolean.TRUE.equals(exists);
     }
 
+    public List<GameStageRow> findGameStagesByChildId(long childId) {
+        String sql = """
+                SELECT
+                    gd.domain_id,
+                    gd.name_ko AS domain_name,
+                    g.game_id,
+                    g.name_ko AS game_name,
+                    COALESCE(cgp.difficulty_level, 0) AS difficulty_level,
+                    g.max_difficulty_level
+                FROM public.games g
+                JOIN public.game_domains gd
+                  ON gd.domain_id = g.domain_id
+                LEFT JOIN public.child_game_profiles cgp
+                  ON cgp.game_id = g.game_id
+                 AND cgp.child_id = :childId
+                WHERE g.is_active = 1
+                ORDER BY gd.sort_order ASC, g.sort_order ASC, g.game_id ASC
+                """;
+
+        return jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource("childId", childId),
+                (rs, rowNum) -> new GameStageRow(
+                        rs.getLong("domain_id"),
+                        rs.getString("domain_name"),
+                        rs.getLong("game_id"),
+                        rs.getString("game_name"),
+                        nullableInteger(rs, "difficulty_level"),
+                        nullableInteger(rs, "max_difficulty_level")
+                )
+        );
+    }
+
     public Optional<ChildGameProfileRow> insert(
             long childId,
             long gameId,
@@ -155,6 +188,16 @@ public class ChildGameProfileRepository {
             Long childId,
             Long gameId,
             Integer difficultyLevel
+    ) {
+    }
+
+    public record GameStageRow(
+            Long domainId,
+            String domainName,
+            Long gameId,
+            String gameName,
+            Integer difficultyLevel,
+            Integer maxDifficultyLevel
     ) {
     }
 }
