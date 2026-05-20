@@ -450,7 +450,8 @@
   background: var(--primary);
 }
 
-.dashboard-content--round {
+.dashboard-content.dashboard-content--round {
+  display: grid;
   align-items: stretch;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--round-dashboard-gap);
@@ -1302,7 +1303,7 @@
     margin-top: 0;
   }
 
-  .dashboard-content--round {
+  .dashboard-content.dashboard-content--round {
     grid-template-columns: 1fr;
   }
 
@@ -1313,7 +1314,7 @@
 }
 
 @media (max-width: 1180px) {
-  .dashboard-content--round {
+  .dashboard-content.dashboard-content--round {
     grid-template-columns: 1fr;
   }
 }
