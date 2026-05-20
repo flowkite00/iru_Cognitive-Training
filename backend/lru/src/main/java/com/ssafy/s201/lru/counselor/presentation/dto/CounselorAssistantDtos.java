@@ -31,6 +31,21 @@ public final class CounselorAssistantDtos {
     ) {
     }
 
+    public record AssistantChatMessagesResponse(
+            Long childId,
+            List<AssistantChatMessageResponse> messages
+    ) {
+    }
+
+    public record AssistantChatMessageResponse(
+            String role,
+            String content,
+            LocalDateTime createdAt,
+            List<AssistantEvidenceResponse> evidence,
+            String source
+    ) {
+    }
+
     public record AssistantEvidenceResponse(
             String label,
             String value,

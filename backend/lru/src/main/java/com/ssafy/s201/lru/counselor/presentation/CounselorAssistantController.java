@@ -1,10 +1,12 @@
 package com.ssafy.s201.lru.counselor.presentation;
 
 import com.ssafy.s201.lru.counselor.application.CounselorAssistantService;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantChatMessagesResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantQueryRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantQueryResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -37,6 +39,14 @@ public class CounselorAssistantController {
             HttpServletRequest httpServletRequest
     ) {
         return service.query(childId, request, httpServletRequest);
+    }
+
+    @GetMapping("/children/{childId}/assistant/messages")
+    public AssistantChatMessagesResponse getChatMessages(
+            @PathVariable long childId,
+            HttpServletRequest httpServletRequest
+    ) {
+        return service.getChatMessages(childId, httpServletRequest);
     }
 
     @PostMapping(value = "/assistant/query/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

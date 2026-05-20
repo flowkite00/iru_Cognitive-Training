@@ -1,5 +1,7 @@
 import type {
   ApiResponse,
+  AssistantChatMessage,
+  AssistantChatMessagesResponse,
   AssistantEvidence,
   AssistantQueryRequest,
   AssistantQueryResponse,
@@ -113,6 +115,7 @@ export async function askAiAssistantStream(
         isApiSuccessResponse<unknown>(payload) ? payload.data : payload,
       );
 
+      await emitTextStream(normalizedResponse.answer, handlers.onDelta);
       handlers.onFinal?.(normalizedResponse);
       return normalizedResponse;
     }
@@ -127,12 +130,53 @@ export async function askAiAssistantStream(
   }
 }
 
-function askAiAssistantFallback(
+export async function getAssistantMessages(
+  childId: number,
+): Promise<AssistantChatMessagesResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/counselor/children/${encodeURIComponent(String(childId))}/assistant/messages`,
+    {
+      headers: requestHeaders(),
+      method: 'GET',
+    },
+  );
+  const responseText = await response.text().catch(() => '');
+  const payload = parseJson(responseText);
+
+  if (!response.ok) {
+    const apiError = readApiError(payload);
+
+    throw new AssistantApiError(
+      apiError.message || `AI assistant messages request failed: ${response.status}`,
+      apiError.code,
+      response.status,
+    );
+  }
+
+  if (isApiErrorResponse(payload)) {
+    throw new AssistantApiError(
+      payload.error?.message || payload.error?.code || 'AI assistant messages request failed.',
+      payload.error?.code ?? null,
+      response.status,
+    );
+  }
+
+  const data = isApiSuccessResponse<unknown>(payload) ? payload.data : payload;
+
+  return normalizeAssistantMessagesResponse(data);
+}
+
+async function askAiAssistantFallback(
   request: AssistantQueryRequest,
   handlers: AssistantStreamHandlers,
 ) {
   handlers.onFallbackStart?.();
-  return askAiAssistant(request);
+  const response = await askAiAssistant(request);
+
+  await emitTextStream(response.answer, handlers.onDelta);
+  handlers.onFinal?.(response);
+
+  return response;
 }
 
 function assistantQueryPath(childId: number) {
@@ -373,6 +417,13 @@ async function emitMockStream(
   answer: string,
   onDelta?: (delta: string, accumulatedAnswer: string) => void,
 ) {
+  await emitTextStream(answer, onDelta);
+}
+
+async function emitTextStream(
+  answer: string,
+  onDelta?: (delta: string, accumulatedAnswer: string) => void,
+) {
   if (!onDelta) {
     return;
   }
@@ -440,6 +491,49 @@ function normalizeAssistantResponse(payload: unknown): AssistantQueryResponse {
     source: readString(payload.source) ?? 'fallback',
     toDate: readString(payload.toDate),
   };
+}
+
+function normalizeAssistantMessagesResponse(payload: unknown): AssistantChatMessagesResponse {
+  if (!isRecord(payload)) {
+    return {
+      childId: 0,
+      messages: [],
+    };
+  }
+
+  return {
+    childId: readNumber(payload.childId) ?? 0,
+    messages: readAssistantMessages(payload.messages),
+  };
+}
+
+function readAssistantMessages(value: unknown): AssistantChatMessage[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item): AssistantChatMessage | null => {
+      if (!isRecord(item)) {
+        return null;
+      }
+
+      const role = readString(item.role);
+      const content = readString(item.content);
+
+      if ((role !== 'user' && role !== 'assistant') || !content) {
+        return null;
+      }
+
+      return {
+        content,
+        createdAt: readString(item.createdAt),
+        evidence: readEvidence(item.evidence),
+        role,
+        source: readString(item.source),
+      };
+    })
+    .filter((item): item is AssistantChatMessage => item !== null);
 }
 
 function parseJson(responseText: string): unknown {

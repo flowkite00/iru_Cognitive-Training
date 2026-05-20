@@ -1,6 +1,6 @@
 import { Bot, Send, Sparkles, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import './AiAssistantChat.css';
 
@@ -14,23 +14,19 @@ type AiAssistantChatProps = {
 
 function getAssistantStatusLabel(isFallbackLoading: boolean, sourceLabel: string) {
   if (isFallbackLoading) {
-    return '재시도 중';
+    return '다시 확인 중';
   }
 
   if (sourceLabel === '대기') {
     return '대기 중';
   }
 
-  if (sourceLabel === 'AI 답변' || sourceLabel === '응답 거부') {
-    return sourceLabel;
-  }
-
-  return '데이터 요약';
+  return sourceLabel;
 }
 
 export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [lastQuestion, setLastQuestion] = useState('');
+  const conversationEndRef = useRef<HTMLDivElement | null>(null);
   const assistant = useAiAssistant({
     childId,
     childName,
@@ -39,10 +35,36 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
 
   const submitQuestion = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setLastQuestion(assistant.question.trim());
-    void assistant.submitQuestion();
-    assistant.setQuestion('');
+    void assistant.submitQuestion(assistant.question);
   };
+
+  const submitQuestionByEnter = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) {
+      return;
+    }
+
+    event.preventDefault();
+    void assistant.submitQuestion(assistant.question);
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      void assistant.loadMessages();
+    }
+  }, [assistant.loadMessages, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    window.requestAnimationFrame(() => {
+      conversationEndRef.current?.scrollIntoView({
+        block: 'end',
+        behavior: assistant.isLoading ? 'smooth' : 'auto',
+      });
+    });
+  }, [assistant.isHistoryLoading, assistant.isLoading, assistant.messages, isOpen]);
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -75,7 +97,7 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
   }, [isOpen]);
 
   return (
-    <section className={`ai-assistant${isOpen ? ' is-open' : ''}`} aria-label="AI 상담 어시스턴트">
+    <section className={`ai-assistant${isOpen ? ' is-open' : ''}`} aria-label="AI 상담 도우미">
       {isOpen ? (
         <Card className="ai-assistant__panel" role="dialog" aria-labelledby="ai-assistant-title">
           <header className="ai-assistant__header">
@@ -110,68 +132,73 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
                   안녕하세요. <strong>E-AI</strong>입니다.
                 </p>
                 <p>
-                  최근 훈련 기록과 주의 흐름을 바탕으로 상담에 필요한 요약을
-                  도와드릴게요.
+                  최근 훈련 기록과 주의 흐름을 바탕으로 상담에 필요한 요약을 도와드릴게요.
                 </p>
               </div>
             </article>
 
-            {lastQuestion ? (
-              <article className="ai-assistant__message ai-assistant__message--user">
-                <div className="ai-assistant__bubble">{lastQuestion}</div>
-              </article>
-            ) : null}
-
-            {assistant.isLoading && !assistant.answer ? (
+            {assistant.isHistoryLoading ? (
               <article className="ai-assistant__message ai-assistant__message--assistant">
                 <span className="ai-assistant__message-icon" aria-hidden="true">
                   <Sparkles />
                 </span>
                 <div className="ai-assistant__bubble ai-assistant__bubble--loading">
-                  {assistant.isFallbackLoading ? '응답을 다시 확인하는 중입니다' : '답변을 정리하는 중입니다'}
+                  이전 상담 내역을 불러오는 중입니다
                   <span aria-hidden="true" />
                 </div>
               </article>
             ) : null}
 
-            {assistant.answer ? (
-              <article className="ai-assistant__message ai-assistant__message--assistant">
-                <span className="ai-assistant__message-icon" aria-hidden="true">
-                  <Sparkles />
-                </span>
-                <div className="ai-assistant__bubble">
-                  <p className="ai-assistant__answer-text">
-                    {assistant.answer.answer}
-                    {assistant.isLoading ? (
-                      <span className="ai-assistant__stream-cursor" aria-hidden="true" />
-                    ) : null}
-                  </p>
+            {assistant.messages.map((message, index) => (
+              <article
+                className={`ai-assistant__message ai-assistant__message--${message.role}`}
+                key={`${message.role}-${message.createdAt ?? index}-${index}`}
+              >
+                {message.role === 'assistant' ? (
+                  <span className="ai-assistant__message-icon" aria-hidden="true">
+                    <Sparkles />
+                  </span>
+                ) : null}
+                <div
+                  className={`ai-assistant__bubble${message.isStreaming && !message.content ? ' ai-assistant__bubble--loading' : ''}`}
+                >
+                  {message.isStreaming && !message.content ? (
+                    <>
+                      {assistant.isFallbackLoading ? '응답을 다시 확인하는 중입니다' : '응답을 정리하는 중입니다'}
+                      <span aria-hidden="true" />
+                    </>
+                  ) : (
+                    <>
+                      <p className="ai-assistant__answer-text">
+                        {message.content}
+                        {message.isStreaming ? (
+                          <span className="ai-assistant__stream-cursor" aria-hidden="true" />
+                        ) : null}
+                      </p>
 
-                  {assistant.isFallbackLoading ? (
-                    <p className="ai-assistant__fallback-note">
-                      응답을 다시 확인하는 중입니다.
-                    </p>
-                  ) : null}
-
-                  {assistant.answer.evidence.length ? (
-                    <ul className="ai-assistant__evidence" aria-label="답변 근거">
-                      {assistant.answer.evidence.slice(0, 4).map((item, index) => (
-                        <li className="ai-assistant__evidence-item" key={`${item.label}-${index}`}>
-                          <span>{item.label}</span>
-                          <strong>{item.value}</strong>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
+                      {message.role === 'assistant' && message.evidence?.length ? (
+                        <ul className="ai-assistant__evidence" aria-label="응답 근거">
+                          {message.evidence.slice(0, 4).map((item, evidenceIndex) => (
+                            <li className="ai-assistant__evidence-item" key={`${item.label}-${evidenceIndex}`}>
+                              <span>{item.label}</span>
+                              <strong>{item.value}</strong>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </>
+                  )}
                 </div>
               </article>
-            ) : null}
+            ))}
 
             {assistant.error ? (
               <p className="ai-assistant__error" role="alert">
                 {assistant.error}
               </p>
             ) : null}
+
+            <div ref={conversationEndRef} aria-hidden="true" />
           </div>
 
           <div className="ai-assistant__suggestions" aria-label="추천 질문">
@@ -196,6 +223,7 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
               <textarea
                 className="ai-assistant__textarea"
                 onChange={(event) => assistant.setQuestion(event.target.value)}
+                onKeyDown={submitQuestionByEnter}
                 placeholder={`${childName}의 최근 주의 흐름과 다음 훈련 방향`}
                 rows={3}
                 value={assistant.question}
@@ -217,7 +245,7 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
 
       <button
         aria-expanded={isOpen}
-        aria-label={isOpen ? 'AI 상담 도우미 런처 접기' : 'AI 상담 도우미 열기'}
+        aria-label={isOpen ? 'AI 상담 도우미 닫기' : 'AI 상담 도우미 열기'}
         className="ai-assistant__launcher"
         onClick={() => setIsOpen((current) => !current)}
         type="button"
