@@ -1,6 +1,6 @@
 import { Bot, Send, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import './AiAssistantChat.css';
 
@@ -34,6 +34,15 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
   const statusLabel = getAssistantStatusLabel(assistant.isFallbackLoading, assistant.sourceLabel);
 
   const submitQuestion = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void assistant.submitQuestion(assistant.question);
+  };
+
+  const submitQuestionByEnter = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) {
+      return;
+    }
+
     event.preventDefault();
     void assistant.submitQuestion(assistant.question);
   };
@@ -214,6 +223,7 @@ export function AiAssistantChat({ childId, childName }: AiAssistantChatProps) {
               <textarea
                 className="ai-assistant__textarea"
                 onChange={(event) => assistant.setQuestion(event.target.value)}
+                onKeyDown={submitQuestionByEnter}
                 placeholder={`${childName}의 최근 주의 흐름과 다음 훈련 방향`}
                 rows={3}
                 value={assistant.question}
