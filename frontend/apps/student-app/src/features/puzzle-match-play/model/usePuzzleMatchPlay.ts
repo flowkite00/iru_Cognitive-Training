@@ -35,6 +35,7 @@ export type UsePuzzleMatchPlayResult = {
   remainingQuestionCount: number;
   resumeGame: () => void;
   selectedChoiceId: number | null;
+  skipGame?: () => void;
   startGame: () => void;
 };
 

@@ -56,10 +56,18 @@ const INTRO_DEMO = {
   situation: '친구가 장난감을 빌려줬어요.',
 } as const;
 
+const STT_TEXT = {
+  guide: '방금 고른 말을 소리 내어 말해보세요.',
+  prompt: '마이크에 대고 말해보세요.',
+  skip: '말하기 끝내기',
+  time: '말하기 시간',
+} as const;
+
 export function SituationalSpeakingPlay({
   choices,
   completeRound,
   currentProblem,
+  finishSttStep,
   isPreparingAssets,
   isQuestionReady,
   phase,
@@ -68,6 +76,8 @@ export function SituationalSpeakingPlay({
   sessionEnded,
   startGame,
   startPractice,
+  sttSecondsLeft,
+  sttText,
 }: SituationalSpeakingPlayProps) {
   const [gameSize, setGameSize] = useState<GameSize>({ height: 0, width: 0 });
 
@@ -158,6 +168,39 @@ export function SituationalSpeakingPlay({
             </Text>
           </Pressable>
           </View>
+        </View>
+      </View>
+    );
+  }
+
+  if (phase === 'stt') {
+    return (
+      <View
+        collapsable={false}
+        onLayout={handleGameLayout}
+        style={[styles.gameShell, responsiveStyles.gameShell]}
+      >
+        <View style={styles.centerContent}>
+          <View style={styles.sttCard}>
+            <Text style={styles.sttPrompt}>{STT_TEXT.prompt}</Text>
+            <Text style={styles.sttGuide}>{keepKoreanWordsTogether(STT_TEXT.guide)}</Text>
+            <View style={styles.sttStatusBox}>
+              <View style={styles.sttTimerBadge}>
+                <Text style={styles.sttTimer}>
+                  {STT_TEXT.time} {sttSecondsLeft}초
+                </Text>
+              </View>
+              <Text style={styles.sttText}>{keepKoreanWordsTogether(sttText)}</Text>
+            </View>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={finishSttStep}
+            style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
+          >
+            <Text style={styles.startButtonText}>{STT_TEXT.skip}</Text>
+          </Pressable>
         </View>
       </View>
     );

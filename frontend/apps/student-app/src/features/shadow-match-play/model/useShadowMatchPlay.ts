@@ -100,6 +100,7 @@ export type UseShadowMatchPlayResult = {
   restart: () => void;
   resumeGame: () => void;
   selectedOptionId: ShadowMatchOption['id'] | null;
+  skipGame: () => void;
   startGame: () => void;
   totalProblemCount: number;
 };
@@ -272,24 +273,30 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
       return;
     }
 
-    if (!roundSettledRef.current) {
-      roundSettledRef.current = true;
-      resultHistoryRef.current = [
-        ...resultHistoryRef.current,
-        toShadowProblemResult({
-          gameStartedAt: gameStartedAtRef.current,
-          level: currentLevel,
-          option: null,
-          questionStartedAt: questionStartedAtRef.current,
-          trialIndex: currentIndex,
-        }),
-      ];
+    const nextResults = [...resultHistoryRef.current];
+
+    for (let index = nextResults.length; index < totalProblemCount; index += 1) {
+      const level = sequence[index];
+
+      if (level) {
+        nextResults.push(
+          toShadowProblemResult({
+            gameStartedAt: gameStartedAtRef.current,
+            level,
+            option: null,
+            questionStartedAt: index === currentIndex ? questionStartedAtRef.current : Date.now(),
+            trialIndex: index,
+          }),
+        );
+      }
     }
 
-    saveAssignedTrainingGameResults('attention', resultHistoryRef.current);
+    roundSettledRef.current = true;
+    resultHistoryRef.current = nextResults;
+    saveAssignedTrainingGameResults('attention', nextResults);
     setSelectedOptionId(null);
     setPhase('done');
-  }, [currentIndex, currentLevel, isPaused, phase]);
+  }, [currentIndex, isPaused, phase, sequence, totalProblemCount]);
 
   const pauseGame = useCallback(() => {
     if (phase !== 'playing' || isPaused || roundSettledRef.current) {
@@ -374,6 +381,7 @@ export function useShadowMatchPlay(): UseShadowMatchPlayResult {
     restart,
     resumeGame,
     selectedOptionId,
+    skipGame: finishSessionDueToTime,
     startGame,
     totalProblemCount,
   };

@@ -27,7 +27,11 @@ import type {
   GameLayoutTimerStatePair,
   GameProblemResult,
 } from '@/src/features/session-flow/types';
-import { playAudioSourceWithCompletion, stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import {
+  playAudioSourceWithCompletion,
+  preloadAudioSources,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 
 import type { GameMode, Problem, RoundOutcome, SessionProblems, Stage } from './types';
 
@@ -76,9 +80,10 @@ export type UseDigitSpanMemoryPlayResult = {
   pressedDigit: number | null;
   remainingCount: number;
   pauseGame: () => void;
-  resetSession: (options?: StartDigitSpanGameOptions) => void;
+  resetSession: (options?: StartDigitSpanGameOptions) => void | Promise<void>;
   resumeGame: () => void;
-  startGame: (options?: StartDigitSpanGameOptions) => void;
+  skipGame: () => void;
+  startGame: (options?: StartDigitSpanGameOptions) => void | Promise<void>;
   startTransitionRound: () => void;
   stage: Stage;
   transitionRemainingSeconds: number;
@@ -119,6 +124,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
   const isInputReadyRef = useRef(false);
   const finishSessionDueToTimeRef = useRef<() => void>(() => undefined);
   const speechPlaybackIdRef = useRef(0);
+  const audioPreloadPromiseRef = useRef<Promise<boolean> | null>(null);
 
   const currentProblem = sessionProblems[Math.min(problemIndex, sessionProblems.length - 1)];
   const mode = currentProblem.mode;
@@ -258,12 +264,40 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     }
   }, []);
 
-  const resetSession = useCallback((options: StartDigitSpanGameOptions = {}) => {
+  const preloadProblemAudio = useCallback(() => {
+    if (audioPreloadPromiseRef.current) {
+      return audioPreloadPromiseRef.current;
+    }
+
+    audioPreloadPromiseRef.current = preloadAudioSources(
+      sessionProblems
+        .map((problem) => problem.audioUrl)
+        .filter((audioUrl): audioUrl is string => audioUrl.length > 0),
+      {
+        warnLabel: 'digit span backend problem audio',
+      },
+    );
+
+    return audioPreloadPromiseRef.current;
+  }, [sessionProblems]);
+
+  useEffect(() => {
+    if (stage === 'intro') {
+      void preloadProblemAudio();
+    }
+  }, [preloadProblemAudio, stage]);
+
+  const resetSession = useCallback(async (options: StartDigitSpanGameOptions = {}) => {
+    const shouldStartPaused = options.startPaused === true;
+
     clearRoundTimer();
     clearAdvanceTimer();
     clearSessionTimer();
     clearSpeech();
     clearPressedTimer();
+    if (!shouldStartPaused) {
+      await preloadProblemAudio();
+    }
     roundSettledRef.current = false;
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('memory', []);
@@ -282,13 +316,17 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     setTransitionRemainingSeconds(TRANSITION_SECONDS);
     setOutcome(null);
     setPressedDigit(null);
-    setIsPaused(options.startPaused === true);
+    setIsPaused(shouldStartPaused);
+    if (shouldStartPaused) {
+      void preloadProblemAudio();
+    }
   }, [
     clearAdvanceTimer,
     clearPressedTimer,
     clearRoundTimer,
     clearSessionTimer,
     clearSpeech,
+    preloadProblemAudio,
     session.totalTimeLimitMs,
   ]);
 
@@ -474,6 +512,64 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     finishSessionDueToTimeRef.current = finishSessionDueToTime;
   }, [finishSessionDueToTime]);
 
+  const skipGame = useCallback(() => {
+    if (stage === 'intro' || stage === 'finished') {
+      return;
+    }
+
+    clearRoundTimer();
+    clearAdvanceTimer();
+    clearPressedTimer();
+    clearSpeech();
+    pauseTotalTimer();
+    totalRemainingMsRef.current = 0;
+    totalTimerStartedAtRef.current = null;
+    setTotalRemainingMs(0);
+
+    const submittedAt = Date.now();
+    const nextResults = [...resultHistoryRef.current];
+
+    for (let index = nextResults.length; index < sessionProblems.length; index += 1) {
+      const problem = sessionProblems[index];
+
+      if (!problem) {
+        continue;
+      }
+
+      nextResults.push(
+        toDigitSpanProblemResult({
+          candidateDigits: index === problemIndex ? enteredDigitsRef.current : [],
+          durationMs: index === problemIndex && roundStartedAtRef.current != null
+            ? Math.max(submittedAt - roundStartedAtRef.current, 0)
+            : 0,
+          gameStartedAt: gameStartedAtRef.current,
+          outcome: 'failed',
+          problem,
+          submittedAt,
+          trialStartedAt: index === problemIndex ? roundStartedAtRef.current : submittedAt,
+          trialIndex: index,
+        }),
+      );
+    }
+
+    resultHistoryRef.current = nextResults;
+    saveAssignedTrainingGameResults('memory', nextResults);
+    enteredDigitsRef.current = [];
+    setEnteredDigits([]);
+    setOutcome(null);
+    setIsPaused(false);
+    setStage('finished');
+  }, [
+    clearAdvanceTimer,
+    clearPressedTimer,
+    clearRoundTimer,
+    clearSpeech,
+    pauseTotalTimer,
+    problemIndex,
+    sessionProblems,
+    stage,
+  ]);
+
   const handleDigitPress = (digit: number) => {
     if (inputLocked || enteredDigits.length >= expectedDigits.length) {
       return;
@@ -517,7 +613,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     stage,
   ]);
 
-  const resumeGame = useCallback(() => {
+  const resumeGame = useCallback(async () => {
     if (stage !== 'playing' || outcome) {
       return;
     }
@@ -533,6 +629,9 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
       }
     }
     pauseStartedAtRef.current = null;
+    if (!isInputReady) {
+      await preloadProblemAudio();
+    }
     setIsPaused(false);
     if (isInputReady) {
       startTotalTimer();
@@ -554,6 +653,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     outcome,
     pauseTotalTimer,
     problemIndex,
+    preloadProblemAudio,
     recordRoundResult,
     stage,
     startTotalTimer,
@@ -711,6 +811,7 @@ export function useDigitSpanMemoryPlay(): UseDigitSpanMemoryPlayResult {
     pauseGame,
     resetSession,
     resumeGame,
+    skipGame,
     startGame: resetSession,
     startTransitionRound,
     stage,

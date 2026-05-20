@@ -57,6 +57,7 @@ export type UseTowerOfHanoiPlayResult = {
   puzzle: PuzzleState;
   remainingCount: number;
   resumeGame: () => void;
+  skipGame: () => void;
   startGame: () => void;
   startDiskDrag: (poleId: PoleId, diskId: string) => void;
   warningMessage: string | null;
@@ -397,6 +398,7 @@ export function useTowerOfHanoiPlay(
     puzzle,
     remainingCount: phaseCleared || timedOut ? 0 : 1,
     resumeGame,
+    skipGame: finishSessionDueToTime,
     startGame,
     startDiskDrag,
     warningMessage,

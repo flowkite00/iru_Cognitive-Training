@@ -1,6 +1,8 @@
 import { usePathname } from 'expo-router';
 import { useLayoutEffect, useSyncExternalStore } from 'react';
 
+import { requestMainBgmMute } from './mainBgmRuntime';
+
 export type MainBgmPlaybackMode = 'game-start-gate' | 'game-intro' | 'game-play';
 
 type MainBgmPlaybackModeRequest = {
@@ -23,9 +25,11 @@ export function useMainBgmPlaybackModeRequest(mode: MainBgmPlaybackMode | null) 
     const requestId = nextRequestId;
     nextRequestId += 1;
     requests.set(requestId, { mode, pathname });
+    const releaseMuteRequest = shouldMuteBgmForMode(mode) ? requestMainBgmMute() : null;
     emitChange();
 
     return () => {
+      releaseMuteRequest?.();
       requests.delete(requestId);
       emitChange();
     };
@@ -49,19 +53,20 @@ function subscribe(listener: () => void) {
 }
 
 function getSnapshot(pathname: string): MainBgmPlaybackMode | 'route' {
-  const requestedModes = Array.from(requests.values())
+  const currentRouteModes = Array.from(requests.values())
     .filter((request) => request.pathname === pathname)
     .map((request) => request.mode);
+  const allRequestedModes = Array.from(requests.values()).map((request) => request.mode);
 
-  if (requestedModes.includes('game-start-gate')) {
+  if (allRequestedModes.includes('game-start-gate')) {
     return 'game-start-gate';
   }
 
-  if (requestedModes.includes('game-play')) {
+  if (allRequestedModes.includes('game-play')) {
     return 'game-play';
   }
 
-  if (requestedModes.includes('game-intro')) {
+  if (currentRouteModes.includes('game-intro')) {
     return 'game-intro';
   }
 
@@ -70,4 +75,8 @@ function getSnapshot(pathname: string): MainBgmPlaybackMode | 'route' {
 
 function emitChange() {
   listeners.forEach((listener) => listener());
+}
+
+function shouldMuteBgmForMode(mode: MainBgmPlaybackMode) {
+  return mode === 'game-start-gate' || mode === 'game-play';
 }

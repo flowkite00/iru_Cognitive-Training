@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import backgroundImage from '@/assets/images/background2.png';
 import nightImage from '@/assets/images/star-position/night.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -45,97 +45,35 @@ function StarPositionMemoryGameContent() {
 
   if (starPositionState.phase === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="star-position"
-        areaId="memory"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={nightImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={nightImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <StarPositionMemoryPlay
-          {...starPositionState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="star-position"
+          areaId="memory"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <StarPositionMemoryPlay
+            {...starPositionState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   if (!isPlayBackgroundReady) {
     return (
-      <View style={styles.playBackgroundLoadingScreen}>
-        <Image
-          cachePolicy="memory-disk"
-          contentFit="cover"
-          onError={handlePlayBackgroundReady}
-          onLoad={handlePlayBackgroundReady}
-          priority="high"
-          source={nightImage}
-          style={styles.preloadBackgroundImage}
-          transition={0}
-        />
-        {startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={nightImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : (
-          <AssetLoadingOverlay />
-        )}
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.screenBackground}>
-      <Image
-        cachePolicy="memory-disk"
-        contentFit="cover"
-        onError={handlePlayBackgroundReady}
-        onLoad={handlePlayBackgroundReady}
-        pointerEvents="none"
-        priority="high"
-        source={nightImage}
-        style={styles.screenBackgroundImage}
-        transition={0}
-      />
-      <GameLayout
-        activeGameId="star-position"
-        areaId="memory"
-        immersivePlayArea
-        mainBgmPlaybackMode="game-play"
-        isAttentionMonitoringActive={
-          !starPositionState.isPaused &&
-          !startGate.isStartGateActive &&
-          !starPositionState.sessionEnded
-        }
-        isAreaComplete={starPositionState.sessionEnded}
-        isPauseBackdropActive={starPositionState.isPaused && !startGate.isStartGateActive}
-        onPausePress={starPositionState.pauseGame}
-        onResumePress={starPositionState.resumeGame}
-        pauseBackdropBackground={nightImage}
-        questionTimer={starPositionState.layoutTimer.question}
-        remainingQuestionCount={starPositionState.remainingCount}
-        isPauseButtonDisabled={
-          starPositionState.roundOutcome !== null ||
-          starPositionState.phase !== 'recall'
-        }
-        skin="attention"
-        showPauseButton={
-          !startGate.isStartGateActive &&
-          !starPositionState.isPaused &&
-          !starPositionState.sessionEnded
-        }
-        showTimer={false}
-        softenChrome
-        stageBackground={
+      <GameStartOverlayHost
+        backgroundSource={nightImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
+      >
+        <View style={styles.playBackgroundLoadingScreen}>
           <Image
             cachePolicy="memory-disk"
             contentFit="cover"
@@ -143,25 +81,83 @@ function StarPositionMemoryGameContent() {
             onLoad={handlePlayBackgroundReady}
             priority="high"
             source={nightImage}
-            style={styles.nightBackground}
+            style={styles.preloadBackgroundImage}
             transition={0}
           />
-        }
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={nightImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
-        totalTimer={starPositionState.layoutTimer.total}
-      >
-        <StarPositionMemoryPlay
-          {...starPositionState}
-          startPractice={startPractice}
+          {!startGate.isStartGateActive ? <AssetLoadingOverlay /> : null}
+        </View>
+      </GameStartOverlayHost>
+    );
+  }
+
+  return (
+    <GameStartOverlayHost
+      backgroundSource={nightImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <View style={styles.screenBackground}>
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
+          pointerEvents="none"
+          priority="high"
+          source={nightImage}
+          style={styles.screenBackgroundImage}
+          transition={0}
         />
-      </GameLayout>
-    </View>
+        <GameLayout
+          activeGameId="star-position"
+          areaId="memory"
+          immersivePlayArea
+          mainBgmPlaybackMode="game-play"
+          isAttentionMonitoringActive={
+            !starPositionState.isPaused &&
+            !startGate.isStartGateActive &&
+            !starPositionState.sessionEnded
+          }
+          isAreaComplete={starPositionState.sessionEnded}
+          isPauseBackdropActive={starPositionState.isPaused && !startGate.isStartGateActive}
+          onGuidePress={starPositionState.skipGame}
+          onPausePress={starPositionState.pauseGame}
+          onResumePress={starPositionState.resumeGame}
+          pauseBackdropBackground={nightImage}
+          questionTimer={starPositionState.layoutTimer.question}
+          remainingQuestionCount={starPositionState.remainingCount}
+          isPauseButtonDisabled={
+            starPositionState.roundOutcome !== null ||
+            starPositionState.phase !== 'recall'
+          }
+          skin="attention"
+          showPauseButton={
+            !startGate.isStartGateActive &&
+            !starPositionState.isPaused &&
+            !starPositionState.sessionEnded
+          }
+          showTimer={false}
+          softenChrome
+          stageBackground={
+            <Image
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              onError={handlePlayBackgroundReady}
+              onLoad={handlePlayBackgroundReady}
+              priority="high"
+              source={nightImage}
+              style={styles.nightBackground}
+              transition={0}
+            />
+          }
+          totalTimer={starPositionState.layoutTimer.total}
+        >
+          <StarPositionMemoryPlay
+            {...starPositionState}
+            startPractice={startPractice}
+          />
+        </GameLayout>
+      </View>
+    </GameStartOverlayHost>
   );
 }

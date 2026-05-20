@@ -6,7 +6,7 @@ import { useState } from 'react';
 import backgroundImage from '@/assets/images/background2.png';
 import puzzleMatchBackgroundImage from '@/assets/images/puzzle/puzzle-match-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -43,31 +43,34 @@ function PuzzleMatchGameContent() {
 
   if (puzzleMatchState.phase === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="puzzle-match"
-        areaId="problem-solving"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={puzzleMatchBackgroundImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={puzzleMatchBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <PuzzleMatchPlay
-          {...puzzleMatchState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="puzzle-match"
+          areaId="problem-solving"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <PuzzleMatchPlay
+            {...puzzleMatchState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   return (
-    <GameLayout
+    <GameStartOverlayHost
+      backgroundSource={puzzleMatchBackgroundImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <GameLayout
       activeGameId="puzzle-match"
       areaId="problem-solving"
       immersivePlayArea
@@ -81,6 +84,7 @@ function PuzzleMatchGameContent() {
       isAreaComplete={puzzleMatchState.isSessionComplete}
       isPauseBackdropActive={puzzleMatchState.isPaused && !startGate.isStartGateActive}
       isStageBackgroundReady={isPlayBackgroundReady}
+      onGuidePress={puzzleMatchState.skipGame}
       onPausePress={puzzleMatchState.pauseGame}
       onResumePress={puzzleMatchState.resumeGame}
       pauseBackdropBackground={puzzleMatchBackgroundImage}
@@ -107,20 +111,13 @@ function PuzzleMatchGameContent() {
           transition={0}
         />
       }
-      stageOverlay={
-        startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={puzzleMatchBackgroundImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : null
-      }
       totalTimer={puzzleMatchState.layoutTimer.total}
-    >
-      <PuzzleMatchPlay
-        {...puzzleMatchState}
-        startPractice={startPractice}
-      />
-    </GameLayout>
+      >
+        <PuzzleMatchPlay
+          {...puzzleMatchState}
+          startPractice={startPractice}
+        />
+      </GameLayout>
+    </GameStartOverlayHost>
   );
 }

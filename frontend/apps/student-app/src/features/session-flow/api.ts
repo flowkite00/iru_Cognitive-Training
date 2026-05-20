@@ -22,7 +22,7 @@ const API_BASE_URL = normalizeApiBaseUrl(
 const API_VERSION_PATH = normalizeApiPath(
   requirePublicEnv('EXPO_PUBLIC_API_VERSION_PATH', process.env.EXPO_PUBLIC_API_VERSION_PATH),
 );
-const API_REQUEST_TIMEOUT_MS = 15000;
+const API_REQUEST_TIMEOUT_MS = 30000;
 const BACKEND_GAME_TYPES = new Set<BackendGameType>([
   'DIGIT_SPAN',
   'GO_NOGO',

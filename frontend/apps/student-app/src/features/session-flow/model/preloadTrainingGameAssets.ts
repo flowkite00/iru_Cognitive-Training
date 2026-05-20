@@ -82,7 +82,10 @@ import vocabularyContextPracticeP03Image from '@/assets/images/vocabulary-contex
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import type { TrainingAreaId, TrainingGameId, TrainingGameRoute } from '@/src/entities/training-game';
 import { TRAINING_AREAS } from '@/src/entities/training-game';
-import { preloadImageAssets, type StaticImageAsset } from '@/src/shared/assets';
+import {
+  preloadImageAssetsWithoutTimeout,
+  type StaticImageAsset,
+} from '@/src/shared/assets';
 
 import { getAssignedBackendTrainingGame } from './store';
 import type { BackendGameType, BackendTrainingGame } from '../types';
@@ -98,6 +101,7 @@ const GAME_LAYOUT_ASSETS: readonly StaticImageAsset[] = [
   guideBannerImage,
 ];
 const GAME_ASSET_PRELOAD_TIMEOUT_MS = 10000;
+const SITUATIONAL_SPEAKING_ASSET_PRELOAD_TIMEOUT_MS = 90000;
 const MAX_BACKEND_IMAGE_URLS_FOR_ROUTE_PRELOAD = 12;
 
 const STATIC_GAME_IMAGE_ASSETS: Record<TrainingGameId, readonly StaticImageAsset[]> = {
@@ -297,10 +301,9 @@ async function preloadTrainingGameAssetsOnce(
   gameId: TrainingGameId,
   backendGame = getAssignedBackendTrainingGame(areaId),
 ) {
-  const backendImageUrls = getBackendImageUrls(backendGame).slice(
-    0,
-    MAX_BACKEND_IMAGE_URLS_FOR_ROUTE_PRELOAD,
-  );
+  const backendImageUrls = gameId === 'situational-speaking'
+    ? getBackendImageUrls(backendGame)
+    : getBackendImageUrls(backendGame).slice(0, MAX_BACKEND_IMAGE_URLS_FOR_ROUTE_PRELOAD);
   const assets: StaticImageAsset[] = [
     ...GAME_INTRO_ASSETS,
     ...GAME_LAYOUT_ASSETS,
@@ -308,19 +311,35 @@ async function preloadTrainingGameAssetsOnce(
     ...backendImageUrls.map((uri) => ({ uri }) satisfies ImageSourcePropType),
   ];
 
-  return preloadImageAssetsWithTimeout(assets);
+  if (gameId === 'situational-speaking') {
+    return preloadImageAssetsWithTimeout(
+      assets,
+      SITUATIONAL_SPEAKING_ASSET_PRELOAD_TIMEOUT_MS,
+      'situational speaking asset preload timed out',
+    );
+  }
+
+  return preloadImageAssetsWithTimeout(
+    assets,
+    GAME_ASSET_PRELOAD_TIMEOUT_MS,
+    'training game asset preload timed out',
+  );
 }
 
-function preloadImageAssetsWithTimeout(assets: readonly StaticImageAsset[]) {
+function preloadImageAssetsWithTimeout(
+  assets: readonly StaticImageAsset[],
+  timeoutMs: number,
+  timeoutMessage: string,
+) {
   let timeout: ReturnType<typeof setTimeout> | null = null;
 
   return Promise.race([
-    preloadImageAssets(assets),
+    preloadImageAssetsWithoutTimeout(assets),
     new Promise<boolean>((resolve) => {
       timeout = setTimeout(() => {
-        console.warn('[student-app] training game asset preload timed out');
+        console.warn(`[student-app] ${timeoutMessage}`);
         resolve(false);
-      }, GAME_ASSET_PRELOAD_TIMEOUT_MS);
+      }, timeoutMs);
     }),
   ]).finally(() => {
     if (timeout) {

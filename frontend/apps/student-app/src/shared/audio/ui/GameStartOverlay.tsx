@@ -1,10 +1,35 @@
 import { Image } from 'expo-image';
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 
 type GameStartOverlayProps = {
   backgroundSource: ImageSourcePropType;
   showStartCue: boolean;
 };
+
+type GameStartOverlayHostProps = GameStartOverlayProps & {
+  children: ReactNode;
+  isActive: boolean;
+};
+
+export function GameStartOverlayHost({
+  backgroundSource,
+  children,
+  isActive,
+  showStartCue,
+}: GameStartOverlayHostProps) {
+  return (
+    <View style={styles.host}>
+      {children}
+      {isActive ? (
+        <GameStartOverlay
+          backgroundSource={backgroundSource}
+          showStartCue={showStartCue}
+        />
+      ) : null}
+    </View>
+  );
+}
 
 export function GameStartOverlay({
   backgroundSource,
@@ -37,10 +62,15 @@ export function GameStartOverlay({
 }
 
 const styles = StyleSheet.create({
+  host: {
+    flex: 1,
+  },
   overlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
+    elevation: 1000,
     justifyContent: 'center',
+    zIndex: 1000,
   },
   background: {
     ...StyleSheet.absoluteFillObject,

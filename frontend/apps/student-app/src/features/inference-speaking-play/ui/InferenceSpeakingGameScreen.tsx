@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react';
 import backgroundImage from '@/assets/images/background2.png';
 import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -43,31 +43,34 @@ function InferenceSpeakingGameContent() {
 
   if (inferenceState.phase === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="inference-speaking"
-        areaId="language"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={inferenceSpeakingBackgroundImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={inferenceSpeakingBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <InferenceSpeakingPlay
-          {...inferenceState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="inference-speaking"
+          areaId="language"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <InferenceSpeakingPlay
+            {...inferenceState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   return (
-    <GameLayout
+    <GameStartOverlayHost
+      backgroundSource={inferenceSpeakingBackgroundImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <GameLayout
       activeGameId="inference-speaking"
       areaId="language"
       immersivePlayArea
@@ -80,6 +83,7 @@ function InferenceSpeakingGameContent() {
       isAreaComplete={inferenceState.phase === 'done'}
       isPauseBackdropActive={inferenceState.isPaused && !startGate.isStartGateActive}
       isStageBackgroundReady={isPlayBackgroundReady}
+      onGuidePress={inferenceState.skipGame}
       onPausePress={inferenceState.pauseGame}
       onResumePress={inferenceState.resumeGame}
       pauseBackdropBackground={inferenceSpeakingBackgroundImage}
@@ -105,18 +109,11 @@ function InferenceSpeakingGameContent() {
           transition={0}
         />
       }
-      stageOverlay={
-        startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={inferenceSpeakingBackgroundImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : null
-      }
       totalTimer={inferenceState.layoutTimer.total}
-    >
-      <InferenceSpeakingPlay {...inferenceState} startPractice={startPractice} />
-    </GameLayout>
+      >
+        <InferenceSpeakingPlay {...inferenceState} startPractice={startPractice} />
+      </GameLayout>
+    </GameStartOverlayHost>
   );
 }
 

@@ -8,7 +8,10 @@ import nightImage from '@/assets/images/night.png';
 import starElephantImage from '@/assets/images/star-elephant.png';
 import endAudio from '@/assets/sounds/end.mp3';
 import { useImageLoadGate } from '@/src/shared/assets';
-import { playAudioSourceWithCompletion } from '@/src/shared/audio';
+import {
+  playAudioSourceWithCompletion,
+  setMainBgmPlaybackAllowed,
+} from '@/src/shared/audio';
 import {
   AssetLoadingOverlay,
   ONBOARDING_STAGE_HEIGHT,
@@ -19,7 +22,6 @@ import {
 import { styles } from './CompleteScreen.styles';
 import { flushPendingAttentionUploads } from '../model/attentionUploadQueue';
 import {
-  clearSessionFlow,
   enqueueStoredAttentionUploadPayload,
   useSessionFlowStore,
 } from '../model/store';
@@ -125,8 +127,10 @@ export function CompleteScreen() {
   }, []);
 
   useEffect(() => {
+    setMainBgmPlaybackAllowed(false);
+
     const { cleanup } = playAudioSourceWithCompletion(endAudio, {
-      onComplete: () => undefined,
+      onComplete: () => setMainBgmPlaybackAllowed(true),
       warnLabel: 'completion voice',
     });
 
@@ -228,7 +232,6 @@ export function CompleteScreen() {
 
     isNavigatingHomeRef.current = true;
     enqueueStoredAttentionUploadPayload(null);
-    clearSessionFlow();
     router.replace('/age');
   };
 

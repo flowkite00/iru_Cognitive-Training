@@ -61,6 +61,7 @@ export type UseNBackPlayResult = {
   remainingQuestionCount: number;
   resumeGame: () => void;
   snackScale: Animated.Value;
+  skipGame: () => void;
   startGame: () => void;
   backgroundImage: ImageSourcePropType;
 };
@@ -406,6 +407,60 @@ export function useNBackPlay(): UseNBackPlayResult {
     setPhase('finished');
   };
 
+  const skipGame = () => {
+    if (phase === 'intro' || phase === 'finished') {
+      return;
+    }
+
+    resetScheduledStep();
+    showRunStartedAtRef.current = null;
+    const submittedAt = Date.now();
+
+    session.problems.forEach((trial, trialIndex) => {
+      const resultOrderNo = getScoredTrialOrder(session.problems, trialIndex);
+
+      if (resultOrderNo == null) {
+        return;
+      }
+
+      const alreadyRecorded = backendResultHistoryRef.current.some(
+        (result) => result.orderNo === resultOrderNo,
+      );
+
+      if (alreadyRecorded) {
+        return;
+      }
+
+      const trialResult = buildNBackTrialResult({
+        reactionTimeMs: null,
+        response: false,
+        sessionId: session.session_id,
+        trial,
+        trialIndex: resultOrderNo - 1,
+      });
+
+      backendResultHistoryRef.current.push(
+        toNBackProblemResult({
+          durationMs: trialIndex === currentIndex ? Math.max(getShowElapsedMs(submittedAt), 0) : 0,
+          gameStartedAt: gameStartedAtRef.current,
+          session,
+          submittedAt,
+          trial,
+          resultOrderNo,
+          trialResult: {
+            ...trialResult,
+            is_correct: false,
+          },
+          trialStartedAt: trialIndex === currentIndex ? showWallStartedAtRef.current : submittedAt,
+        }),
+      );
+    });
+
+    saveAssignedTrainingGameResults('memory', backendResultHistoryRef.current);
+    setIsPaused(false);
+    setPhase('finished');
+  };
+
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
     isRunning: !isPaused && phase !== 'intro' && phase !== 'finished',
@@ -481,6 +536,7 @@ export function useNBackPlay(): UseNBackPlayResult {
     remainingQuestionCount,
     resumeGame,
     snackScale,
+    skipGame,
     startGame,
     backgroundImage: snackBoothBackgroundImage,
   };

@@ -268,9 +268,18 @@ export const styles = StyleSheet.create({
     opacity: 0.18,
     width: 102,
   },
+  slotImageHidden: {
+    opacity: 0,
+  },
   slotImageAligner: {
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  slotImageOverlay: {
+    left: 0,
+    position: 'absolute',
+    top: 0,
   },
   slotImageGlow: {
     shadowColor: '#f6c94f',

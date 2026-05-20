@@ -5,7 +5,6 @@ import gameStartAnnouncementAudio from '@/assets/sounds/game_start.mp3';
 import gameStartCueAudio from '@/assets/sounds/start.mp3';
 
 import { useMainBgmPlaybackModeRequest } from './mainBgmPlaybackMode';
-import { useMainBgmMute } from './mainBgmRuntime';
 import { playAudioSourceWithCompletion } from './playAudioSourceWithCompletion';
 
 type GameStartGateStatus = 'idle' | 'waiting-for-stage' | 'announcing' | 'start-cue';
@@ -14,7 +13,7 @@ type GameStartGateOptions = {
   isGameActive: boolean;
   isStageReady: boolean;
   pauseGame: () => void;
-  resumeGame: () => void;
+  resumeGame: () => void | Promise<void>;
   startGame: () => void | Promise<void>;
 };
 
@@ -40,7 +39,6 @@ export function useGameStartGate({
     status === 'waiting-for-stage' || status === 'announcing' || status === 'start-cue';
 
   useMainBgmPlaybackModeRequest(isStartGateActive ? 'game-start-gate' : null);
-  useMainBgmMute('game-start-gate', isStartGateActive);
 
   const updateStatus = useCallback((nextStatus: GameStartGateStatus) => {
     statusRef.current = nextStatus;
@@ -127,8 +125,13 @@ export function useGameStartGate({
     const finishStartCue = () => {
       startCueTimerRef.current = null;
       cleanupRef.current = null;
-      resumeGame();
-      updateStatus('idle');
+      void Promise.resolve(resumeGame())
+        .catch((error: unknown) => {
+          console.warn('[student-app] failed to resume game after start gate', error);
+        })
+        .finally(() => {
+          updateStatus('idle');
+        });
     };
 
     const playStartCue = () => {
@@ -137,7 +140,6 @@ export function useGameStartGate({
       }
 
       const { cleanup: cleanupStartCue } = playAudioSourceWithCompletion(gameStartCueAudio, {
-        downloadFirst: true,
         fallbackMs: GAME_START_CUE_FALLBACK_MS,
         onComplete: finishStartCue,
         warnLabel: 'game start cue audio',
@@ -147,7 +149,6 @@ export function useGameStartGate({
     };
 
     const { cleanup } = playAudioSourceWithCompletion(gameStartAnnouncementAudio, {
-      downloadFirst: true,
       fallbackMs: GAME_START_ANNOUNCEMENT_FALLBACK_MS,
       onComplete: () => {
         cleanupRef.current = null;
