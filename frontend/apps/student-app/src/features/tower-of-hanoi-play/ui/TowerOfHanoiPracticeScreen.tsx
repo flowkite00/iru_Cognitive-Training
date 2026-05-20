@@ -32,8 +32,8 @@ const HANOI_RULE_GUIDE_AUDIO_FALLBACK_MS = 12000;
 const HANOI_INSTRUCTION_AUDIO_FALLBACK_MS = 5200;
 const PRACTICE_COMPLETE_TEXT = {
   completeTitle: '연습 완료',
-  goToGame: '실제 게임 하기',
-  retry: '다시 해볼게요',
+  goToGame: '게임으로 돌아가기',
+  retry: '다시 해보기',
   timeoutTitle: '시간 종료',
 } as const;
 

@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router, useFocusEffect, usePathname } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { PropsWithChildren, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -42,7 +42,8 @@ import {
 } from '@/src/features/session-flow/model/store';
 import type { GameLayoutTimerState } from '@/src/features/session-flow/types';
 import {
-  useMainBgmMute,
+  playAudioSourceWithCompletion,
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
   useMainBgmPlaybackModeRequest,
   type MainBgmPlaybackMode,
 } from '@/src/shared/audio';
@@ -60,6 +61,7 @@ type GameLayoutProps = PropsWithChildren<{
   isAreaComplete?: boolean;
   isAttentionMonitoringActive?: boolean;
   guideTextOverride?: string;
+  onGuidePress?: () => void;
   onPausePress?: () => void;
   onResumePress?: () => void;
   onPracticeExit?: () => void;
@@ -103,7 +105,6 @@ const KOREAN_TEXT = {
   completeBody: '이 영역의 게임을 마쳤어요.',
   completeButton: '다음으로',
   completeButtonPending: '이동 중...',
-  completeTitle: '좋아요!',
   resultSaveError: '결과와 집중도 데이터를 저장하지 못했어요.',
   selectGuideTitle: '배정된 게임을 준비하고 있어요.',
   selectGuideBody: '메인 화면에서 현재 영역을 선택하면 게임이 시작됩니다.',
@@ -119,6 +120,7 @@ export function GameLayout({
   guideTextOverride,
   isAreaComplete = false,
   isAttentionMonitoringActive,
+  onGuidePress,
   onPausePress,
   onResumePress,
   onPracticeExit,
@@ -146,19 +148,20 @@ export function GameLayout({
   isPauseBackdropActive = false,
   stageOverlay,
 }: GameLayoutProps) {
-  const pathname = usePathname();
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
   const assignedGame = getAssignedTrainingGame(areaId);
-  const flowState = useSessionFlowStore(state => state.trainingFlow);
+  const flowState = useSessionFlowStore((state) => state.trainingFlow);
   const activeAreaId = flowState?.completedAt
     ? null
-    : flowState?.areaOrder[flowState.completedAreaIds.length] ?? null;
+    : (flowState?.areaOrder[flowState.completedAreaIds.length] ?? null);
   const isPlayableArea = flowState == null || activeAreaId === areaId;
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
   const isCompletingRef = useRef(false);
   const hasNavigatedAfterCompletionRef = useRef(false);
+  const hasPlayedCompletionFeedbackRef = useRef(false);
+  const completionFeedbackCleanupRef = useRef<(() => void) | null>(null);
   const layoutSkin = skin ?? area.skin;
   const hasStageOverlay = stageOverlay != null;
   const totalDurationMs = normalizeTimerDuration(totalTimer?.durationMs);
@@ -196,19 +199,44 @@ export function GameLayout({
   const shouldShowFloatingPauseButton =
     showPauseButton && onPausePress != null && pauseButtonPlacement === 'floating';
   const displayedRemainingQuestionCount = Math.max(remainingQuestionCount - 1, 0);
-  const isPracticeRoute = pathname.includes('-practice');
-  const shouldMuteMainBgm =
-    isPracticeRoute ||
-    onPracticeExit != null ||
-    hasStageOverlay;
-  const resolvedMainBgmPlaybackMode =
-    mainBgmPlaybackMode ?? (shouldMuteMainBgm ? 'game-play' : null);
+  const resolvedMainBgmPlaybackMode = mainBgmPlaybackMode ?? 'game-play';
 
   useMainBgmPlaybackModeRequest(resolvedMainBgmPlaybackMode);
-  useMainBgmMute(
-    `game-layout:${pathname}`,
-    resolvedMainBgmPlaybackMode === 'game-play',
-  );
+
+  useEffect(() => {
+    if (!shouldShowCompletionOverlay) {
+      hasPlayedCompletionFeedbackRef.current = false;
+      completionFeedbackCleanupRef.current?.();
+      completionFeedbackCleanupRef.current = null;
+      return;
+    }
+
+    if (hasPlayedCompletionFeedbackRef.current) {
+      return;
+    }
+
+    hasPlayedCompletionFeedbackRef.current = true;
+    completionFeedbackCleanupRef.current?.();
+
+    const feedbackStartTimeout = setTimeout(() => {
+      const { cleanup } = playAudioSourceWithCompletion(PRACTICE_CORRECT_FEEDBACK_AUDIO, {
+        fallbackMs: 5000,
+        onComplete: () => {
+          completionFeedbackCleanupRef.current = null;
+        },
+        updateInterval: 100,
+        warnLabel: 'game completion feedback audio',
+      });
+
+      completionFeedbackCleanupRef.current = cleanup;
+    }, 150);
+
+    return () => {
+      clearTimeout(feedbackStartTimeout);
+      completionFeedbackCleanupRef.current?.();
+      completionFeedbackCleanupRef.current = null;
+    };
+  }, [shouldShowCompletionOverlay]);
 
   useFocusEffect(
     useCallback(() => {
@@ -220,10 +248,7 @@ export function GameLayout({
 
   useEffect(() => {
     if (flowState?.completedAt) {
-      if (
-        hasNavigatedAfterCompletionRef.current ||
-        isRewardNavigationAfterCompletionPending
-      ) {
+      if (hasNavigatedAfterCompletionRef.current || isRewardNavigationAfterCompletionPending) {
         return;
       }
 
@@ -320,7 +345,10 @@ export function GameLayout({
         width={GAME_STAGE_WIDTH}
       >
         {stageBackground ? (
-          <View pointerEvents="none" style={styles.stageBackground}>
+          <View
+            pointerEvents="none"
+            style={styles.stageBackground}
+          >
             {stageBackground}
           </View>
         ) : null}
@@ -336,15 +364,15 @@ export function GameLayout({
           />
         ) : null}
         {isPauseBackdropActive ? (
-          <View pointerEvents="none" style={styles.stagePauseBackdrop} />
+          <View
+            pointerEvents="none"
+            style={styles.stagePauseBackdrop}
+          />
         ) : null}
         {isPauseBackdropActive && onResumePress ? (
           <View style={styles.pauseOverlay}>
             <View
-              style={[
-                styles.pausePanel,
-                pauseDialogVariant === 'soft' && styles.softPausePanel,
-              ]}
+              style={[styles.pausePanel, pauseDialogVariant === 'soft' && styles.softPausePanel]}
             >
               <Text style={styles.pauseTitle}>일시정지</Text>
               <Pressable
@@ -374,14 +402,26 @@ export function GameLayout({
           <View style={[styles.guideBar, softenChrome && styles.softGuideBar]}>
             {softenChrome ? (
               <View style={styles.guideBanner}>
-                <Image
-                  cachePolicy="memory-disk"
-                  contentFit="contain"
-                  priority="high"
-                  source={guideSunImage}
-                  style={styles.guideSunImage}
-                  transition={0}
-                />
+                <Pressable
+                  accessibilityLabel="skip current game"
+                  accessibilityRole="button"
+                  disabled={onGuidePress == null || shouldShowCompletionOverlay}
+                  onPress={onGuidePress}
+                  style={({ pressed }) => [
+                    styles.guideSunButton,
+                    pressed && onGuidePress != null && styles.buttonPressed,
+                  ]}
+                >
+                  <Image
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
+                    pointerEvents="none"
+                    priority="high"
+                    source={guideSunImage}
+                    style={styles.guideSunImage}
+                    transition={0}
+                  />
+                </Pressable>
                 <View style={styles.guideTextBanner}>
                   <Image
                     cachePolicy="memory-disk"
@@ -415,9 +455,9 @@ export function GameLayout({
             )}
           </View>
           {showTimer ? (
-              <View style={styles.timeBox}>
-                <Text style={styles.timeText}>{formatTimerSeconds(displayedTotalRemainingMs)}</Text>
-              </View>
+            <View style={styles.timeBox}>
+              <Text style={styles.timeText}>{formatTimerSeconds(displayedTotalRemainingMs)}</Text>
+            </View>
           ) : shouldShowHeaderPauseButton ? null : (
             <View style={styles.timeBoxPlaceholder} />
           )}
@@ -524,7 +564,6 @@ export function GameLayout({
 
           {shouldShowCompletionOverlay && !shouldUseSoftCompletionOverlay ? (
             <View style={styles.completionOverlay}>
-              <Text style={styles.completionTitle}>{KOREAN_TEXT.completeTitle}</Text>
               <Text style={styles.completionBody}>{KOREAN_TEXT.completeBody}</Text>
               <Pressable
                 accessibilityLabel="complete current training area"
@@ -560,9 +599,11 @@ export function GameLayout({
               style={styles.softCompletionBlurBackground}
               transition={0}
             />
-            <View pointerEvents="none" style={styles.softCompletionTint} />
+            <View
+              pointerEvents="none"
+              style={styles.softCompletionTint}
+            />
             <View style={styles.softCompletionPanel}>
-              <Text style={styles.softCompletionTitle}>{KOREAN_TEXT.completeTitle}</Text>
               <Text style={styles.softCompletionBody}>{KOREAN_TEXT.completeBody}</Text>
               <Pressable
                 accessibilityLabel="complete current training area"
@@ -587,11 +628,7 @@ export function GameLayout({
           </View>
         ) : null}
 
-        {stageOverlay ? (
-          <View style={styles.stageOverlay}>
-            {stageOverlay}
-          </View>
-        ) : null}
+        {stageOverlay ? <View style={styles.stageOverlay}>{stageOverlay}</View> : null}
 
         {shouldShowFloatingPauseButton ? (
           <Pressable
@@ -606,7 +643,11 @@ export function GameLayout({
               pressed && styles.buttonPressed,
             ]}
           >
-            <Feather color="#242424" name="pause" size={30} />
+            <Feather
+              color="#242424"
+              name="pause"
+              size={30}
+            />
           </Pressable>
         ) : null}
 
@@ -820,6 +861,11 @@ const styles = StyleSheet.create({
     maxWidth: 910,
     position: 'relative',
     width: '100%',
+  },
+  guideSunButton: {
+    alignItems: 'center',
+    height: '100%',
+    justifyContent: 'center',
   },
   guideSunImage: {
     aspectRatio: 1,
@@ -1077,15 +1123,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.18,
     shadowRadius: 14,
   },
-  softCompletionTitle: {
-    color: '#242424',
-    fontSize: 40,
-    fontWeight: '900',
-    letterSpacing: 0,
-    lineHeight: 50,
-    marginBottom: 16,
-    textAlign: 'center',
-  },
   softCompletionBody: {
     color: '#4d4d4d',
     fontSize: 22,
@@ -1118,15 +1155,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0,
     lineHeight: 32,
-    textAlign: 'center',
-  },
-  completionTitle: {
-    color: '#242424',
-    fontSize: 28,
-    fontWeight: '900',
-    letterSpacing: 0,
-    lineHeight: 36,
-    marginBottom: 8,
     textAlign: 'center',
   },
   completionBody: {
@@ -1263,4 +1291,3 @@ function formatTimerSeconds(milliseconds: number) {
   const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1000));
   return `${totalSeconds}초`;
 }
-

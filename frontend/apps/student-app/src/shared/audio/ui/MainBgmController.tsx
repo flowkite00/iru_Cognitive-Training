@@ -10,19 +10,33 @@ import {
 
 export function MainBgmController() {
   useEffect(() => {
+    let isMounted = true;
+
     void setAudioModeAsync({
       interruptionMode: 'mixWithOthers',
       playsInSilentMode: true,
-    });
-    startMainBgmRuntime();
+    })
+      .catch((error: unknown) => {
+        console.warn('[student-app bgm] failed to prepare audio mode on app start', error);
+      })
+      .finally(() => {
+        if (isMounted) {
+          startMainBgmRuntime();
+        }
+      });
 
     const appStateSubscription = AppState.addEventListener('change', (nextAppState) => {
       if (nextAppState === 'active') {
         void setAudioModeAsync({
           interruptionMode: 'mixWithOthers',
           playsInSilentMode: true,
-        });
-        setMainBgmAppActive(true);
+        })
+          .catch((error: unknown) => {
+            console.warn('[student-app bgm] failed to prepare audio mode on app resume', error);
+          })
+          .finally(() => {
+            setMainBgmAppActive(true);
+          });
         return;
       }
 
@@ -30,6 +44,7 @@ export function MainBgmController() {
     });
 
     return () => {
+      isMounted = false;
       appStateSubscription.remove();
       releaseMainBgmRuntime();
     };

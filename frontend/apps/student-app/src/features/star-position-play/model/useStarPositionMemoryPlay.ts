@@ -63,6 +63,7 @@ export type UseStarPositionMemoryPlayResult = {
   roundOutcome: 'failed' | 'success' | null;
   sessionEnded: boolean;
   slotIndices: number[];
+  skipGame: () => void;
   startGame: () => void;
   visibleCue: RoundCue | null;
 };
@@ -337,6 +338,67 @@ export function useStarPositionMemoryPlay(
     resetKey: 'star-position-session',
   });
 
+  const skipGame = useCallback(() => {
+    if (phase === 'intro' || sessionEnded) {
+      return;
+    }
+
+    clearTimers();
+    pauseRecallTimer();
+
+    const recordedOrderNos = new Set(resultHistoryRef.current.map((result) => result.orderNo));
+    const submittedAt = Date.now();
+    const nextResults = [...resultHistoryRef.current];
+
+    session.rounds.forEach((targetRound, targetIndex) => {
+      const orderNo = targetIndex + 1;
+
+      if (recordedOrderNos.has(orderNo)) {
+        return;
+      }
+
+      const isCurrentRound = targetIndex === roundIndex;
+      const trialStartedAt = isCurrentRound ? roundStartedAtRef.current : submittedAt;
+      const selectedSlots = isCurrentRound ? selectedSlotIndicesRef.current : [];
+
+      nextResults.push(
+        toStarPositionProblemResult({
+          durationMs: submittedAt - (trialStartedAt ?? submittedAt),
+          gameStartedAt: gameStartedAtRef.current,
+          mistakeCount: isCurrentRound ? mistakeCountRef.current : 0,
+          outcome: 'failed',
+          round: targetRound,
+          selectedSlotIndices: selectedSlots,
+          submittedAt,
+          trialStartedAt,
+          trialIndex: targetIndex,
+        }),
+      );
+    });
+
+    roundSettledRef.current = true;
+    resultHistoryRef.current = nextResults;
+
+    if (persistResults) {
+      saveAssignedTrainingGameResults('memory', nextResults);
+    }
+
+    setRoundOutcome('failed');
+    setHighlightedSlotIndex(null);
+    setCorrectionSlotIndex(null);
+    setIsPaused(false);
+    setSessionCompleted(true);
+    setSessionRemainingMs(0);
+  }, [
+    clearTimers,
+    pauseRecallTimer,
+    persistResults,
+    phase,
+    roundIndex,
+    session.rounds,
+    sessionEnded,
+  ]);
+
   const handleRestart = () => {
     resetSession();
   };
@@ -533,6 +595,7 @@ export function useStarPositionMemoryPlay(
     roundOutcome,
     sessionEnded,
     slotIndices,
+    skipGame,
     startGame: handleRestart,
     visibleCue,
   };

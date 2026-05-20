@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react';
 import backgroundImage from '@/assets/images/background2.png';
 import shadowMatchBackgroundImage from '@/assets/images/shadow/shadow-match-background-ticket-office.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -43,31 +43,34 @@ function ShadowMatchGameContent() {
 
   if (shadowMatchState.phase === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="shadow-match"
-        areaId="attention"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={shadowMatchBackgroundImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={shadowMatchBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <ShadowMatchPlay
-          {...shadowMatchState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="shadow-match"
+          areaId="attention"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <ShadowMatchPlay
+            {...shadowMatchState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   return (
-    <GameLayout
+    <GameStartOverlayHost
+      backgroundSource={shadowMatchBackgroundImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <GameLayout
       activeGameId="shadow-match"
       areaId="attention"
       guideTextOverride={shadowMatchState.currentLevel.guideText}
@@ -81,6 +84,7 @@ function ShadowMatchGameContent() {
       isAreaComplete={shadowMatchState.phase === 'done'}
       isPauseBackdropActive={shadowMatchState.isPaused && !startGate.isStartGateActive}
       isStageBackgroundReady={isPlayBackgroundReady}
+      onGuidePress={shadowMatchState.skipGame}
       onPausePress={shadowMatchState.pauseGame}
       onResumePress={shadowMatchState.resumeGame}
       pauseBackdropBackground={shadowMatchBackgroundImage}
@@ -106,17 +110,10 @@ function ShadowMatchGameContent() {
           transition={0}
         />
       }
-      stageOverlay={
-        startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={shadowMatchBackgroundImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : null
-      }
       totalTimer={shadowMatchState.layoutTimer.total}
-    >
-      <ShadowMatchPlay {...shadowMatchState} startPractice={startPractice} />
-    </GameLayout>
+      >
+        <ShadowMatchPlay {...shadowMatchState} startPractice={startPractice} />
+      </GameLayout>
+    </GameStartOverlayHost>
   );
 }

@@ -76,7 +76,7 @@ export async function preloadImageAssets(assets: readonly StaticImageAsset[]) {
   });
 }
 
-async function preloadImageAssetsWithoutTimeout(assets: readonly StaticImageAsset[]) {
+export async function preloadImageAssetsWithoutTimeout(assets: readonly StaticImageAsset[]) {
   const uniqueAssets = Array.from(new Set(assets));
 
   if (uniqueAssets.length === 0) {

@@ -1,17 +1,18 @@
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
-import { useLayoutEffect } from 'react';
 
 import mainBgmSource from '@/assets/sounds/bgm/paper-moon-garden.mp3';
 
 import { stopAndRemoveAudioPlayer } from './stopAndRemoveAudioPlayer';
 
 const MAIN_BGM_VOLUME = 0.35;
-const PLAYBACK_START_DELAY_MS = 0;
+const PLAYBACK_START_DELAY_MS = 150;
 const MAIN_BGM_GLOBAL_KEY = '__studentAppMainBgmRuntime';
 
 type MainBgmRuntimeState = {
   isAppActive: boolean;
-  muteReasons: Set<string>;
+  isPlaybackAllowed: boolean;
+  muteRequestIds: Set<number>;
+  nextMuteRequestId: number;
   playbackTimer: ReturnType<typeof setTimeout> | null;
   player: AudioPlayer | null;
 };
@@ -29,7 +30,6 @@ export function releaseMainBgmRuntime() {
 
   clearMainBgmPlaybackTimer();
   state.player = null;
-  state.muteReasons.clear();
   stopAndRemoveAudioPlayer(player);
 }
 
@@ -40,32 +40,33 @@ export function setMainBgmAppActive(isAppActive: boolean) {
   syncMainBgmRuntime();
 }
 
-export function setMainBgmMuted(reason: string, isMuted: boolean) {
+export function setMainBgmPlaybackAllowed(isPlaybackAllowed: boolean) {
   const state = getMainBgmRuntimeState();
 
-  if (isMuted) {
-    state.muteReasons.add(reason);
-  } else {
-    state.muteReasons.delete(reason);
-  }
-
+  state.isPlaybackAllowed = isPlaybackAllowed;
   syncMainBgmRuntime();
 }
 
-export function useMainBgmMute(reason: string, isMuted: boolean) {
-  useLayoutEffect(() => {
-    setMainBgmMuted(reason, isMuted);
+export function requestMainBgmMute() {
+  const state = getMainBgmRuntimeState();
+  const requestId = state.nextMuteRequestId;
 
-    return () => {
-      setMainBgmMuted(reason, false);
-    };
-  }, [isMuted, reason]);
+  state.nextMuteRequestId += 1;
+  state.muteRequestIds.add(requestId);
+  syncMainBgmRuntime();
+
+  return () => {
+    const currentState = getMainBgmRuntimeState();
+
+    currentState.muteRequestIds.delete(requestId);
+    syncMainBgmRuntime();
+  };
 }
 
 function syncMainBgmRuntime() {
   const state = getMainBgmRuntimeState();
 
-  if (!state.isAppActive || state.muteReasons.size > 0) {
+  if (!state.isAppActive || !state.isPlaybackAllowed || state.muteRequestIds.size > 0) {
     pauseMainBgmPlayer();
     return;
   }
@@ -110,19 +111,19 @@ function playMainBgmPlayer() {
 
 function pauseMainBgmPlayer() {
   const state = getMainBgmRuntimeState();
+  const player = state.player;
 
-  if (!state.player) {
+  clearMainBgmPlaybackTimer();
+
+  if (!player) {
     return;
   }
 
-  clearMainBgmPlaybackTimer();
   safelyRunBgmAction(() => {
-    state.player?.pause();
+    player.volume = 0;
   });
   safelyRunBgmAction(() => {
-    if (state.player) {
-      state.player.volume = 0;
-    }
+    player.pause();
   });
 }
 
@@ -144,10 +145,16 @@ function getMainBgmRuntimeState() {
 
   globalScope[MAIN_BGM_GLOBAL_KEY] ??= {
     isAppActive: true,
-    muteReasons: new Set<string>(),
+    isPlaybackAllowed: true,
+    muteRequestIds: new Set<number>(),
+    nextMuteRequestId: 1,
     playbackTimer: null,
     player: null,
   };
+
+  globalScope[MAIN_BGM_GLOBAL_KEY].isPlaybackAllowed ??= true;
+  globalScope[MAIN_BGM_GLOBAL_KEY].muteRequestIds ??= new Set<number>();
+  globalScope[MAIN_BGM_GLOBAL_KEY].nextMuteRequestId ??= 1;
 
   return globalScope[MAIN_BGM_GLOBAL_KEY];
 }

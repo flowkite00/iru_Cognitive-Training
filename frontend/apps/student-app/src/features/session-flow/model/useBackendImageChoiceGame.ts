@@ -44,6 +44,7 @@ export type UseBackendImageChoiceGameResult<
   remainingQuestionCount: number;
   resumeGame: () => void;
   selectedChoiceId: number | null;
+  skipGame: () => void;
   startGame: () => void;
 };
 
@@ -480,6 +481,7 @@ export function useBackendImageChoiceGame<
     remainingQuestionCount,
     resumeGame,
     selectedChoiceId,
+    skipGame: completeSessionByTotalTimeout,
     startGame,
   };
 }

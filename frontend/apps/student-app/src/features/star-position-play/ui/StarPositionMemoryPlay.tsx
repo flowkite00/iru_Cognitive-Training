@@ -324,14 +324,24 @@ export function StarPositionMemoryPlay({
                       >
                         <Image
                           contentFit="contain"
-                          source={isDistractorCue ? xImage : round.starImage}
+                          source={round.starImage}
                           style={[
                             styles.slotImage,
                             responsiveStyles.slotImage,
+                            isDistractorCue && styles.slotImageHidden,
                             isVisibleCue && !isDistractorCue && styles.slotImageActive,
-                            isDistractorCue && styles.slotImageDistractor,
                             isSelected && styles.slotImageSelected,
                             isCorrectionSlot && styles.slotImageCorrection,
+                          ]}
+                        />
+                        <Image
+                          contentFit="contain"
+                          source={xImage}
+                          style={[
+                            styles.slotImage,
+                            styles.slotImageOverlay,
+                            responsiveStyles.slotImage,
+                            isDistractorCue ? styles.slotImageDistractor : styles.slotImageHidden,
                           ]}
                         />
                       </View>

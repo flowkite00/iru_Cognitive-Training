@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import backgroundImage from '@/assets/images/background2.png';
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -45,56 +45,58 @@ function VocabularyContextGameContent() {
 
   if (vocabularyState.phase === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="vocabulary-context"
-        areaId="language"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={vocabularyContextBackgroundImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={vocabularyContextBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <VocabularyContextPlay
-          {...vocabularyState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="vocabulary-context"
+          areaId="language"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <VocabularyContextPlay
+            {...vocabularyState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   if (!isPlayBackgroundReady) {
     return (
-      <View style={styles.playBackgroundLoadingScreen}>
-        <Image
-          cachePolicy="memory-disk"
-          contentFit="cover"
-          onError={handlePlayBackgroundReady}
-          onLoad={handlePlayBackgroundReady}
-          priority="high"
-          source={vocabularyContextBackgroundImage}
-          style={styles.preloadBackgroundImage}
-          transition={0}
-        />
-        {startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={vocabularyContextBackgroundImage}
-            showStartCue={startGate.showStartCue}
+      <GameStartOverlayHost
+        backgroundSource={vocabularyContextBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
+      >
+        <View style={styles.playBackgroundLoadingScreen}>
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            onError={handlePlayBackgroundReady}
+            onLoad={handlePlayBackgroundReady}
+            priority="high"
+            source={vocabularyContextBackgroundImage}
+            style={styles.preloadBackgroundImage}
+            transition={0}
           />
-        ) : (
-          <AssetLoadingOverlay />
-        )}
-      </View>
+          {!startGate.isStartGateActive ? <AssetLoadingOverlay /> : null}
+        </View>
+      </GameStartOverlayHost>
     );
   }
 
   return (
-    <GameLayout
+    <GameStartOverlayHost
+      backgroundSource={vocabularyContextBackgroundImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <GameLayout
       activeGameId="vocabulary-context"
       areaId="language"
       completionOverlayBackground={vocabularyContextBackgroundImage}
@@ -109,6 +111,7 @@ function VocabularyContextGameContent() {
       }
       isAreaComplete={vocabularyState.phase === 'done'}
       isPauseBackdropActive={vocabularyState.isPaused && !startGate.isStartGateActive}
+      onGuidePress={vocabularyState.skipGame}
       onPausePress={vocabularyState.pauseGame}
       onResumePress={vocabularyState.resumeGame}
       pauseBackdropBackground={vocabularyContextBackgroundImage}
@@ -135,18 +138,11 @@ function VocabularyContextGameContent() {
           transition={0}
         />
       }
-      stageOverlay={
-        startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={vocabularyContextBackgroundImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : null
-      }
       totalTimer={vocabularyState.layoutTimer.total}
-    >
-      <VocabularyContextPlay {...vocabularyState} startPractice={startPractice} />
-    </GameLayout>
+      >
+        <VocabularyContextPlay {...vocabularyState} startPractice={startPractice} />
+      </GameLayout>
+    </GameStartOverlayHost>
   );
 }
 

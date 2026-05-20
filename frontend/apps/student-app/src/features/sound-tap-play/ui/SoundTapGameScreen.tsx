@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import backgroundImage from '@/assets/images/background2.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -45,56 +45,58 @@ function SoundTapGameContent() {
 
   if (soundTapState.phase === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="sound-tap"
-        areaId="attention"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={soundTapBackgroundImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={soundTapBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <SoundTapPlay
-          {...soundTapState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="sound-tap"
+          areaId="attention"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <SoundTapPlay
+            {...soundTapState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   if (!isPlayBackgroundReady) {
     return (
-      <View style={styles.playBackgroundLoadingScreen}>
-        <Image
-          cachePolicy="memory-disk"
-          contentFit="cover"
-          onError={handlePlayBackgroundReady}
-          onLoad={handlePlayBackgroundReady}
-          priority="high"
-          source={soundTapBackgroundImage}
-          style={styles.preloadBackgroundImage}
-          transition={0}
-        />
-        {startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={soundTapBackgroundImage}
-            showStartCue={startGate.showStartCue}
+      <GameStartOverlayHost
+        backgroundSource={soundTapBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
+      >
+        <View style={styles.playBackgroundLoadingScreen}>
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            onError={handlePlayBackgroundReady}
+            onLoad={handlePlayBackgroundReady}
+            priority="high"
+            source={soundTapBackgroundImage}
+            style={styles.preloadBackgroundImage}
+            transition={0}
           />
-        ) : (
-          <AssetLoadingOverlay />
-        )}
-      </View>
+          {!startGate.isStartGateActive ? <AssetLoadingOverlay /> : null}
+        </View>
+      </GameStartOverlayHost>
     );
   }
 
   return (
-    <GameLayout
+    <GameStartOverlayHost
+      backgroundSource={soundTapBackgroundImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <GameLayout
       activeGameId="sound-tap"
       areaId="attention"
       isAttentionMonitoringActive={
@@ -104,6 +106,7 @@ function SoundTapGameContent() {
       }
       isAreaComplete={soundTapState.phase === 'done'}
       isPauseBackdropActive={soundTapState.isPaused && !startGate.isStartGateActive}
+      onGuidePress={soundTapState.skipGame}
       onPausePress={soundTapState.pauseGame}
       onResumePress={soundTapState.resumeGame}
       immersivePlayArea
@@ -130,18 +133,11 @@ function SoundTapGameContent() {
           transition={0}
         />
       }
-      stageOverlay={
-        startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={soundTapBackgroundImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : null
-      }
       totalTimer={soundTapState.layoutTimer.total}
-    >
-      <SoundTapPlay {...soundTapState} startPractice={startPractice} />
-    </GameLayout>
+      >
+        <SoundTapPlay {...soundTapState} startPractice={startPractice} />
+      </GameLayout>
+    </GameStartOverlayHost>
   );
 }
 

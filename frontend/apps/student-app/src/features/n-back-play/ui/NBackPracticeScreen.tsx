@@ -146,11 +146,11 @@ const KOREAN_TEXT = {
   completeBody: 'N-Back \uC5F0\uC2B5\uC744 \uC644\uB8CC\uD588\uC5B4\uC694.',
   completeTitle: '\uC5F0\uC2B5 \uC644\uB8CC',
   finishPractice: '\uC5F0\uC2B5 \uB05D',
-  goToGame: '\uC2E4\uC81C \uAC8C\uC784 \uD558\uAE30',
+  goToGame: '\uAC8C\uC784\uC73C\uB85C \uB3CC\uC544\uAC00\uAE30',
   listenFeedback: '\uD53C\uB4DC\uBC31\uC744 \uB4E3\uACE0 \uC788\uC5B4\uC694',
   next: '\uB2E4\uC74C\uC73C\uB85C',
   practiceExit: '\uC2E4\uC81C \uAC8C\uC784\uC73C\uB85C \uAC08\uAE4C\uC694?',
-  retry: '\uB2E4\uC2DC \uD574\uBCFC\uAC8C\uC694',
+  retry: '\uB2E4\uC2DC \uD574\uBCF4\uAE30',
 } as const;
 
 function readAssignedNBackBackLevel(): 1 | 2 {

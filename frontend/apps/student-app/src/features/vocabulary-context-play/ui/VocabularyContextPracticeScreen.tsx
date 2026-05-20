@@ -114,8 +114,8 @@ const KOREAN_TEXT = {
     '문장 속 낱말의 뜻을 잘 찾았어요. 이제 실제 게임에서도 문장을 보고 알맞은 뜻을 골라봐요.',
   completeTitle: '연습 완료',
   correctTitle: PRACTICE_CORRECT_FEEDBACK_TEXT,
-  goToGame: '실제 게임으로 갈까요?',
-  retry: '다시 해볼게요',
+  goToGame: '게임으로 돌아가기',
+  retry: '다시 해보기',
   tryAgain: '다시 해볼게요',
   wrongMessage: PRACTICE_WRONG_FEEDBACK_TEXT,
   wrongTitle: PRACTICE_WRONG_FEEDBACK_TEXT,
@@ -392,8 +392,8 @@ export function VocabularyContextPracticeScreen() {
             backgroundSource={vocabularyContextBackgroundImage}
             onRetry={restartPractice}
             onReturnToGame={returnToGame}
-            retryLabel={'\uB2E4\uC2DC \uD574\uBCFC\uAC8C\uC694'}
-            returnToGameLabel={'\uC2E4\uC81C \uAC8C\uC784 \uD558\uAE30'}
+            retryLabel={KOREAN_TEXT.retry}
+            returnToGameLabel={KOREAN_TEXT.goToGame}
             title={'\uC5F0\uC2B5 \uC644\uB8CC'}
           />
         ) : undefined
