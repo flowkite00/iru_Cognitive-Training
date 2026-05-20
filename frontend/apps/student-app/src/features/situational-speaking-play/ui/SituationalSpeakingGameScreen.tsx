@@ -5,7 +5,7 @@ import { useState } from 'react';
 import backgroundImage from '@/assets/images/background2.png';
 import situationalSpeakingBackgroundImage from '@/assets/images/situational-speaking/situational-speaking-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -41,31 +41,34 @@ function SituationalSpeakingGameContent() {
 
   if (situationalSpeakingState.phase === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="situational-speaking"
-        areaId="language"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={situationalSpeakingBackgroundImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={situationalSpeakingBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <SituationalSpeakingPlay
-          {...situationalSpeakingState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="situational-speaking"
+          areaId="language"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <SituationalSpeakingPlay
+            {...situationalSpeakingState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   return (
-    <GameLayout
+    <GameStartOverlayHost
+      backgroundSource={situationalSpeakingBackgroundImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <GameLayout
       activeGameId="situational-speaking"
       areaId="language"
       immersivePlayArea
@@ -78,6 +81,7 @@ function SituationalSpeakingGameContent() {
       isAreaComplete={situationalSpeakingState.sessionEnded}
       isPauseBackdropActive={situationalSpeakingState.isPaused && !startGate.isStartGateActive}
       isStageBackgroundReady={isPlayBackgroundReady}
+      onGuidePress={situationalSpeakingState.skipGame}
       onPausePress={situationalSpeakingState.pauseGame}
       onResumePress={situationalSpeakingState.resumeGame}
       pauseBackdropBackground={situationalSpeakingBackgroundImage}
@@ -107,17 +111,10 @@ function SituationalSpeakingGameContent() {
           transition={0}
         />
       }
-      stageOverlay={
-        startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={situationalSpeakingBackgroundImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : null
-      }
       totalTimer={situationalSpeakingState.layoutTimer.total}
-    >
-      <SituationalSpeakingPlay {...situationalSpeakingState} startPractice={startPractice} />
-    </GameLayout>
+      >
+        <SituationalSpeakingPlay {...situationalSpeakingState} startPractice={startPractice} />
+      </GameLayout>
+    </GameStartOverlayHost>
   );
 }

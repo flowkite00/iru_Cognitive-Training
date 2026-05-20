@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import backgroundImage from '@/assets/images/background2.png';
 import hanoiBackgroundImage from '@/assets/images/hanoi/hanoi-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { AssetLoadingOverlay } from '@/src/shared/ui';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
@@ -45,56 +45,58 @@ function TowerOfHanoiGameContent() {
 
   if (hanoiState.phase === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="tower-of-hanoi"
-        areaId="problem-solving"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={hanoiBackgroundImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={hanoiBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <TowerOfHanoiPlay
-          {...hanoiState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="tower-of-hanoi"
+          areaId="problem-solving"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <TowerOfHanoiPlay
+            {...hanoiState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   if (!isPlayBackgroundReady) {
     return (
-      <View style={styles.playBackgroundLoadingScreen}>
-        <Image
-          cachePolicy="memory-disk"
-          contentFit="cover"
-          onError={handlePlayBackgroundReady}
-          onLoad={handlePlayBackgroundReady}
-          priority="high"
-          source={hanoiBackgroundImage}
-          style={styles.preloadBackgroundImage}
-          transition={0}
-        />
-        {startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={hanoiBackgroundImage}
-            showStartCue={startGate.showStartCue}
+      <GameStartOverlayHost
+        backgroundSource={hanoiBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
+      >
+        <View style={styles.playBackgroundLoadingScreen}>
+          <Image
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            onError={handlePlayBackgroundReady}
+            onLoad={handlePlayBackgroundReady}
+            priority="high"
+            source={hanoiBackgroundImage}
+            style={styles.preloadBackgroundImage}
+            transition={0}
           />
-        ) : (
-          <AssetLoadingOverlay />
-        )}
-      </View>
+          {!startGate.isStartGateActive ? <AssetLoadingOverlay /> : null}
+        </View>
+      </GameStartOverlayHost>
     );
   }
 
   return (
-    <GameLayout
+    <GameStartOverlayHost
+      backgroundSource={hanoiBackgroundImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <GameLayout
       activeGameId="tower-of-hanoi"
       areaId="problem-solving"
       immersivePlayArea
@@ -106,6 +108,7 @@ function TowerOfHanoiGameContent() {
       }
       isAreaComplete={hanoiState.phase === 'cleared' || hanoiState.phase === 'timed-out'}
       isPauseBackdropActive={hanoiState.isPaused && !startGate.isStartGateActive}
+      onGuidePress={hanoiState.skipGame}
       onPausePress={hanoiState.pauseGame}
       onResumePress={hanoiState.resumeGame}
       pauseBackdropBackground={hanoiBackgroundImage}
@@ -131,17 +134,10 @@ function TowerOfHanoiGameContent() {
           transition={0}
         />
       }
-      stageOverlay={
-        startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={hanoiBackgroundImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : null
-      }
       totalTimer={hanoiState.layoutTimer.total}
-    >
-      <TowerOfHanoiPlay {...hanoiState} startPractice={startPractice} />
-    </GameLayout>
+      >
+        <TowerOfHanoiPlay {...hanoiState} startPractice={startPractice} />
+      </GameLayout>
+    </GameStartOverlayHost>
   );
 }

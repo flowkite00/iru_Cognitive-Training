@@ -115,6 +115,13 @@ const MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_STATUS_BADGES = [
   'locked-badge',
   'completed-badge',
 ] as const;
+const LOADING_SCREEN_DEFER_MS = 50;
+
+function waitForLoadingScreenFrame() {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, LOADING_SCREEN_DEFER_MS);
+  });
+}
 
 export function MainPage() {
   const [areMainPageAssetsReady, setAreMainPageAssetsReady] = useState(false);
@@ -377,6 +384,9 @@ export function MainPage() {
       return;
     }
 
+    isStartingGameRef.current = true;
+    setIsStartingGame(true);
+
     if (selectedChildId && selectedTrainingSessionId) {
       try {
         const result = await reconcileActiveTrainingSession({
@@ -403,8 +413,6 @@ export function MainPage() {
     }
 
     if (!faceRecognitionResult) {
-      isStartingGameRef.current = true;
-      setIsStartingGame(true);
       setTimeout(() => {
         void preloadTrainingGameAssets(area.id, assignedGame.id);
         router.push({
@@ -415,12 +423,9 @@ export function MainPage() {
       return;
     }
 
-    isStartingGameRef.current = true;
-    setIsStartingGame(true);
-    setTimeout(() => {
-      void preloadTrainingGameAssets(area.id, assignedGame.id);
-      router.push({ pathname: assignedGame.route });
-    }, 50);
+    await waitForLoadingScreenFrame();
+    await preloadTrainingGameAssets(area.id, assignedGame.id);
+    router.push({ pathname: assignedGame.route });
   };
 
   const handleStageLayout = useCallback((event: LayoutChangeEvent) => {

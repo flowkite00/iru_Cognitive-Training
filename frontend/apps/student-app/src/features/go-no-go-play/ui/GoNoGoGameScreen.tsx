@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react';
 import backgroundImage from '@/assets/images/background2.png';
 import skyImage from '@/assets/images/go-nogo/sky.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -43,31 +43,34 @@ function GoNoGoGameContent() {
 
   if (goNoGoState.phase === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="go-no-go"
-        areaId="attention"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={skyImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={skyImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <GoNoGoPlay
-          {...goNoGoState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="go-no-go"
+          areaId="attention"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <GoNoGoPlay
+            {...goNoGoState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   return (
-    <GameLayout
+    <GameStartOverlayHost
+      backgroundSource={skyImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <GameLayout
       activeGameId="go-no-go"
       areaId="attention"
       guideTextOverride={GO_NO_GO_PLAY_GUIDE_TEXT}
@@ -80,6 +83,7 @@ function GoNoGoGameContent() {
       isAreaComplete={goNoGoState.phase === 'done'}
       isPauseBackdropActive={goNoGoState.isPaused && !startGate.isStartGateActive}
       isStageBackgroundReady={isPlayBackgroundReady}
+      onGuidePress={goNoGoState.skipGame}
       immersivePlayArea
       onPausePress={goNoGoState.pauseGame}
       onResumePress={goNoGoState.resumeGame}
@@ -106,17 +110,10 @@ function GoNoGoGameContent() {
           transition={0}
         />
       }
-      stageOverlay={
-        startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={skyImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : null
-      }
       totalTimer={goNoGoState.layoutTimer.total}
-    >
-      <GoNoGoPlay {...goNoGoState} startPractice={startPractice} />
-    </GameLayout>
+      >
+        <GoNoGoPlay {...goNoGoState} startPractice={startPractice} />
+      </GameLayout>
+    </GameStartOverlayHost>
   );
 }

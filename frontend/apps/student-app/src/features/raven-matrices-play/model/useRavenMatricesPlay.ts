@@ -43,6 +43,7 @@ export type UseRavenMatricesPlayResult = {
   placedChoiceId: number | null;
   remainingQuestionCount: number;
   resumeGame: () => void;
+  skipGame?: () => void;
   startGame: () => void;
 };
 

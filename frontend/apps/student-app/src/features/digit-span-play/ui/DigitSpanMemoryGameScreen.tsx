@@ -18,7 +18,7 @@ import digitThreeImage from '@/assets/images/digit-span/three.png';
 import digitTwoImage from '@/assets/images/digit-span/two.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
 import { preloadImageAssets } from '@/src/shared/assets';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -130,31 +130,34 @@ function DigitSpanMemoryGameContent() {
 
   if (digitSpanState.stage === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="digit-span"
-        areaId="memory"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={digitSpanStageBackgroundImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={digitSpanStageBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <DigitSpanMemoryPlay
-          {...digitSpanState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="digit-span"
+          areaId="memory"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <DigitSpanMemoryPlay
+            {...digitSpanState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   return (
-    <GameLayout
+    <GameStartOverlayHost
+      backgroundSource={digitSpanStageBackgroundImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <GameLayout
       activeGameId="digit-span"
       areaId="memory"
       guideTextOverride={guideTextOverride}
@@ -168,6 +171,7 @@ function DigitSpanMemoryGameContent() {
       isPauseBackdropActive={digitSpanState.isPaused && !startGate.isStartGateActive}
       isStageBackgroundReady={isPlayStageReady}
       immersivePlayArea
+      onGuidePress={digitSpanState.skipGame}
       onPausePress={digitSpanState.pauseGame}
       onResumePress={digitSpanState.resumeGame}
       pauseBackdropBackground={digitSpanStageBackgroundImage}
@@ -195,21 +199,14 @@ function DigitSpanMemoryGameContent() {
           transition={0}
         />
       }
-      stageOverlay={
-        startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={digitSpanStageBackgroundImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : null
-      }
       totalTimer={digitSpanState.layoutTimer.total}
-    >
-      <>
-        <MountedDigitSpanPlayAssetImages onAssetLoaded={handleMountedAssetLoaded} />
-        <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />
-      </>
-    </GameLayout>
+      >
+        <>
+          <MountedDigitSpanPlayAssetImages onAssetLoaded={handleMountedAssetLoaded} />
+          <DigitSpanMemoryPlay {...digitSpanState} startPractice={startPractice} />
+        </>
+      </GameLayout>
+    </GameStartOverlayHost>
   );
 }
 

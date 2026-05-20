@@ -33,6 +33,7 @@ export type UseGoNoGoPlayResult = {
   pauseGame: () => void;
   remainingCount: number;
   resumeGame: () => void;
+  skipGame: () => void;
   startGame: () => void;
   stimulusLabel: string;
   handleStimulusPress: () => void;
@@ -239,6 +240,61 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     setPhase('fixation');
   }, [resetScheduledStep]);
 
+  const skipGame = useCallback(() => {
+    const currentPhase = phaseRef.current;
+
+    if (currentPhase === 'intro' || currentPhase === 'done') {
+      return;
+    }
+
+    resetScheduledStep();
+    stimulusRunStartedAtRef.current = null;
+
+    const submittedAt = Date.now();
+    const nextResults = [...resultHistoryRef.current];
+
+    for (let index = 0; index < session.trials.length; index += 1) {
+      if (recordedTrialIndexesRef.current.has(index)) {
+        continue;
+      }
+
+      const trial = session.trials[index];
+      if (!trial) {
+        continue;
+      }
+
+      recordedTrialIndexesRef.current.add(index);
+      nextResults.push({
+        answerChangeCount: 0,
+        durationMs: index === currentIndex ? getStimulusElapsedMs(submittedAt) : 0,
+        isCorrect: false,
+        orderNo: index + 1,
+        presentedPayload: JSON.stringify(trial),
+        problemId: null,
+        resultPayload: {
+          difficultyLevel: trial.difficultyLevel ?? null,
+          reactionTimeMs: null,
+          response: null,
+          skipped: true,
+          stimulusType: trial.stimulusType,
+          trialIndex: index + 1,
+        },
+        resultType: 'TRIAL',
+        selectedAnswer: 'SKIP',
+        ...createResultTiming({
+          submittedAt,
+          trialStartedAt: index === currentIndex ? stimulusWallStartedAtRef.current : submittedAt,
+        }),
+      });
+    }
+
+    resultHistoryRef.current = nextResults;
+    saveAssignedTrainingGameResults('attention', nextResults);
+    isPausedRef.current = false;
+    setIsPaused(false);
+    setPhase('done');
+  }, [currentIndex, getStimulusElapsedMs, resetScheduledStep, session.trials]);
+
   const handleStimulusPress = useCallback(() => {
     if (isPaused || phase !== 'stimulus' || !currentTrial) {
       return;
@@ -366,6 +422,7 @@ export function useGoNoGoPlay(): UseGoNoGoPlayResult {
     pauseGame,
     remainingCount,
     resumeGame,
+    skipGame,
     startGame,
     stimulusLabel,
     handleStimulusPress,

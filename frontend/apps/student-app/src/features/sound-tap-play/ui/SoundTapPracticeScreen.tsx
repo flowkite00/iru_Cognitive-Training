@@ -18,8 +18,8 @@ import {
 import greenBalloonImage from '@/assets/images/n-back/green_ballroon.png';
 import redBalloonImage from '@/assets/images/n-back/red_balloon.png';
 import soundTapBackgroundImage from '@/assets/images/sound-tap/sound-tap-background.png';
-import candyGuideAudio from '@/assets/sounds/practice/sound-tap/candy-guide.mp3';
-import icecreamGuideAudio from '@/assets/sounds/practice/sound-tap/icecream-guide.mp3';
+import greenBalloonGuideAudio from '@/assets/sounds/practice/sound-tap/green-balloon-guide.mp3';
+import redBalloonGuideAudio from '@/assets/sounds/practice/sound-tap/red-balloon-guide.mp3';
 import targetBeepAudio from '@/assets/sounds/sound-tap/target-beep.wav';
 import {
   PRACTICE_CORRECT_FEEDBACK_AUDIO,
@@ -35,7 +35,7 @@ import { GameLayout } from '@/src/widgets/game-layout';
 import { soundTapSharedStyles as styles } from './SoundTapShared.styles';
 
 type PracticePhase = 'question' | 'feedback' | 'complete';
-type PracticeKind = 'candy' | 'icecream';
+type PracticeKind = 'green-balloon' | 'red-balloon';
 
 type PracticeTrial = {
   correctAudio: AudioSource;
@@ -61,25 +61,25 @@ const ICECREAM_WAIT_MS = 2200;
 const PRACTICE_TRIALS: PracticeTrial[] = [
   {
     correctAudio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
-    correctMessage: '맞았어요. 소리가 났을 때 사탕을 잘 눌렀어요.',
-    guideAudio: candyGuideAudio,
+    correctMessage: '맞았어요. 소리가 났을 때 빨간 풍선을 잘 눌렀어요.',
+    guideAudio: redBalloonGuideAudio,
     image: redBalloonImage,
-    kind: 'candy',
-    prompt: '소리가 나면 사탕을 눌러보세요.',
-    title: '사탕',
+    kind: 'red-balloon',
+    prompt: '소리가 나면 빨간 풍선을 눌러보세요.',
+    title: '빨간 풍선',
     wrongAudio: PRACTICE_WRONG_FEEDBACK_AUDIO,
-    wrongMessage: '소리가 나면 사탕을 눌러야 해요. 다시 해볼게요.',
+    wrongMessage: '소리가 나면 빨간 풍선을 눌러야 해요. 다시 해볼게요.',
   },
   {
     correctAudio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
-    correctMessage: '맞았어요. 아이스크림을 누르지 않고 잘 기다렸어요.',
-    guideAudio: icecreamGuideAudio,
+    correctMessage: '맞았어요. 초록 풍선을 누르지 않고 잘 기다렸어요.',
+    guideAudio: greenBalloonGuideAudio,
     image: greenBalloonImage,
-    kind: 'icecream',
-    prompt: '아이스크림이 보이면 누르지 말고 기다려보세요.',
-    title: '아이스크림',
+    kind: 'green-balloon',
+    prompt: '초록 풍선이 보이면 누르지 말고 기다려보세요.',
+    title: '초록 풍선',
     wrongAudio: PRACTICE_WRONG_FEEDBACK_AUDIO,
-    wrongMessage: '아이스크림은 누르지 않아야 해요. 다시 해볼게요.',
+    wrongMessage: '초록 풍선은 누르지 않아야 해요. 다시 해볼게요.',
   },
 ];
 
@@ -185,7 +185,7 @@ export function SoundTapPracticeScreen() {
       return;
     }
 
-    if (currentTrial.kind === 'candy') {
+    if (currentTrial.kind === 'red-balloon') {
       showFeedback({
         audio: currentTrial.correctAudio,
         isCorrect: true,
@@ -233,7 +233,7 @@ export function SoundTapPracticeScreen() {
     if (
       phase !== 'question' ||
       !currentTrial ||
-      currentTrial.kind !== 'candy' ||
+      currentTrial.kind !== 'red-balloon' ||
       !isInstructionComplete ||
       playedSignalTrialIndexRef.current === trialIndex
     ) {
@@ -260,7 +260,7 @@ export function SoundTapPracticeScreen() {
     if (
       phase !== 'question' ||
       !currentTrial ||
-      currentTrial.kind !== 'icecream' ||
+      currentTrial.kind !== 'green-balloon' ||
       !isInstructionComplete
     ) {
       return undefined;
@@ -404,30 +404,6 @@ export function SoundTapPracticeScreen() {
             </View>
           </View>
         ) : null}
-          </View>
-        ) : null}
-
-        {phase === 'complete' && false ? (
-          <View style={styles.centerContent}>
-            <Text style={styles.areaText}>주의력</Text>
-            <Text style={styles.title}>연습 완료</Text>
-            <Text style={styles.description}>
-              소리가 날 때 사탕을 누르고, 아이스크림은 기다리는 연습을 마쳤어요.
-            </Text>
-            <View style={styles.actionRow}>
-              <Pressable
-                onPress={restartPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
-              >
-                <Text style={styles.secondaryButtonText}>다시 해보기</Text>
-              </Pressable>
-              <Pressable
-                onPress={returnToGame}
-                style={({ pressed }) => [styles.startButton, pressed && styles.buttonPressed]}
-              >
-                <Text style={styles.startButtonText}>게임으로 돌아가기</Text>
-              </Pressable>
-            </View>
           </View>
         ) : null}
       </Pressable>

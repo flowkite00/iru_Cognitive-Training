@@ -187,6 +187,7 @@ export function RewardMapScreen() {
   }, [ageSession?.childId, isStampMode, rewardRetryRevision, trainingFlow?.trainingSessionId]);
 
   const isComplete = stampCount >= MAX_REWARD_STAMP_COUNT;
+  const isFinalSessionStampScreen = Boolean(isStampMode && trainingFlow?.completedAt);
   const title = isComplete && isStampMode
     ? SCREEN_TEXT.completeTitle
     : isStampMode
@@ -258,7 +259,25 @@ export function RewardMapScreen() {
         error instanceof ApiRequestError &&
         error.code === 'TRAINING_SESSION_ALREADY_EXISTS'
       ) {
-        setErrorMessage('오늘은 이미 시작한 놀이가 있어요. 처음으로 돌아가 다시 확인해 주세요.');
+        try {
+          const activeSession = await getActiveTrainingSession(ageSession.childId);
+          if (
+            activeSession?.trainingAssignmentId === ageSession.trainingAssignmentId &&
+            hasPlayableBackendSessionGames(activeSession)
+          ) {
+            saveLearningSessionSelection('A', activeSession);
+            await preloadAssignedTrainingGameAssets(activeSession.games);
+            router.replace(NEXT_ROUTE);
+            return;
+          }
+        } catch (recoveryError) {
+          console.warn(
+            '[student-app] failed to recover existing training session after conflict',
+            recoveryError,
+          );
+        }
+
+        setErrorMessage('오늘은 이미 시작한 놀이가 있어요. 잠시 후 다시 시도해 주세요.');
         return;
       }
       setErrorMessage('놀이를 시작하지 못했어요. 다시 시도해 주세요.');
@@ -318,17 +337,19 @@ export function RewardMapScreen() {
         />
 
         <View style={styles.actionButtonRow}>
-          <Pressable
-            accessibilityLabel={HOME_BUTTON_TEXT}
-            accessibilityRole="button"
-            onPress={handleHomePress}
-            style={({ pressed }) => [
-              styles.homeButton,
-              pressed && styles.homeButtonPressed,
-            ]}
-          >
-            <Text style={styles.homeButtonText}>{HOME_BUTTON_TEXT}</Text>
-          </Pressable>
+          {isFinalSessionStampScreen ? null : (
+            <Pressable
+              accessibilityLabel={HOME_BUTTON_TEXT}
+              accessibilityRole="button"
+              onPress={handleHomePress}
+              style={({ pressed }) => [
+                styles.homeButton,
+                pressed && styles.homeButtonPressed,
+              ]}
+            >
+              <Text style={styles.homeButtonText}>{HOME_BUTTON_TEXT}</Text>
+            </Pressable>
+          )}
           <Pressable
             accessibilityLabel={buttonText}
             accessibilityRole="button"

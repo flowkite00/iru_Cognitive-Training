@@ -1,27 +1,84 @@
 import { Redirect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { PermissionsAndroid, Platform } from 'react-native';
+import { Camera } from 'react-native-vision-camera';
 
 import { PrivacyConsentScreen } from '@/src/features/session-flow';
+import { getActiveTrainingSession } from '@/src/features/session-flow/api';
 import { flushPendingAttentionUploads } from '@/src/features/session-flow/model/attentionUploadQueue';
 import { isSerialCodeExecutionModeMatched } from '@/src/features/session-flow/model/serialCode';
 import {
+  clearLearningSessionSelection,
   clearSessionFlow,
   enqueueStoredAttentionUploadPayload,
+  hasPlayableBackendSessionGames,
   PRIVACY_CONSENT_VERSION,
+  saveLearningSessionSelection,
   useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
+
+const AGE_ENTRY_ROUTE = '/age' as Href;
+const MAIN_ROUTE = '/main' as Href;
+const POST_LOGIN_ROUTE = '/reward' as Href;
 
 export default function HomeScreen() {
   const hasActiveConsent = useSessionFlowStore(
     state => state.privacyConsent?.version === PRIVACY_CONSENT_VERSION,
   );
+  const [permissionState, setPermissionState] = useState<'checking' | 'granted' | 'missing'>(
+    'checking',
+  );
 
-  if (hasActiveConsent) {
+  useEffect(() => {
+    if (!hasActiveConsent) {
+      return undefined;
+    }
+
+    let isCancelled = false;
+
+    const checkPermissions = async () => {
+      const hasPermissions = await hasRequiredStartupPermissions();
+
+      if (!isCancelled) {
+        setPermissionState(hasPermissions ? 'granted' : 'missing');
+      }
+    };
+
+    void checkPermissions();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [hasActiveConsent]);
+
+  if (!hasActiveConsent) {
+    return <PrivacyConsentScreen />;
+  }
+
+  if (hasActiveConsent && permissionState === 'checking') {
+    return null;
+  }
+
+  if (hasActiveConsent && permissionState === 'granted') {
     return <StartupRecoveryScreen />;
   }
 
   return <PrivacyConsentScreen />;
+}
+
+async function hasRequiredStartupPermissions() {
+  if (Platform.OS === 'web') {
+    return true;
+  }
+
+  const cameraStatus = await Camera.getCameraPermissionStatus();
+  const hasCameraPermission = cameraStatus === 'granted';
+  const hasMicrophonePermission = Platform.OS !== 'android'
+    ? true
+    : await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+
+  return hasCameraPermission && hasMicrophonePermission;
 }
 
 function StartupRecoveryScreen() {
@@ -43,6 +100,12 @@ function StartupRecoveryScreen() {
       enqueueStoredAttentionUploadPayload(null);
       void flushPendingAttentionUploads();
 
+      const goTo = (route: Href) => {
+        if (!isCancelled) {
+          setNextRoute(route);
+        }
+      };
+
       if (
         ageSession &&
         !isSerialCodeExecutionModeMatched({
@@ -51,16 +114,49 @@ function StartupRecoveryScreen() {
         })
       ) {
         clearSessionFlow();
-        setNextRoute('/age');
+        goTo(AGE_ENTRY_ROUTE);
         return;
       }
 
-      if (childId || localTrainingFlow) {
-        clearSessionFlow();
+      if (!ageSession || !childId) {
+        if (localTrainingFlow) {
+          clearLearningSessionSelection();
+        }
+        goTo(AGE_ENTRY_ROUTE);
+        return;
       }
 
-      if (!isCancelled) {
-        setNextRoute('/age');
+      try {
+        const activeSession = await getActiveTrainingSession(childId);
+
+        if (isCancelled) {
+          return;
+        }
+
+        if (
+          activeSession != null &&
+          activeSession.trainingAssignmentId === ageSession.trainingAssignmentId &&
+          hasPlayableBackendSessionGames(activeSession)
+        ) {
+          saveLearningSessionSelection('A', activeSession);
+          goTo(MAIN_ROUTE);
+          return;
+        }
+
+        if (localTrainingFlow) {
+          clearLearningSessionSelection();
+        }
+
+        goTo(activeSession ? AGE_ENTRY_ROUTE : POST_LOGIN_ROUTE);
+      } catch (error) {
+        console.warn('[student-app] failed to recover active training session on startup', error);
+
+        if (localTrainingFlow) {
+          goTo(MAIN_ROUTE);
+          return;
+        }
+
+        goTo(POST_LOGIN_ROUTE);
       }
     };
 

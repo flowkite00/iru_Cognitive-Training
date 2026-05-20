@@ -96,6 +96,7 @@ export type UseSoundTapPlayResult = {
   handleTap: () => void;
   pauseGame: () => void;
   resumeGame: () => void;
+  skipGame: () => void;
 };
 
 export type UseSoundTapPlayOptions = {
@@ -254,6 +255,7 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
   const nativeBeepPlayersRef = useRef<NativeBeepPlayers | null>(null);
   const isPausedRef = useRef(false);
   const signalPlaybackTokenRef = useRef(0);
+  const resultsRef = useRef<TimedSoundTapTrialResult[]>([]);
 
   useFocusEffect(
     useCallback(() => {
@@ -320,16 +322,15 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
 
   const appendResult = (result: SoundTapTrialResult) => {
     const submittedAt = Date.now();
+    const nextResult = {
+      ...result,
+      signalStartedAt: signalStartedAtRef.current,
+      submittedAt,
+      trialStartedAt: trialStartedAtRef.current,
+    };
 
-    setResults((prevResults) => [
-      ...prevResults,
-      {
-        ...result,
-        signalStartedAt: signalStartedAtRef.current,
-        submittedAt,
-        trialStartedAt: trialStartedAtRef.current,
-      },
-    ]);
+    resultsRef.current = [...resultsRef.current, nextResult];
+    setResults(resultsRef.current);
   };
 
   const moveToNextTrial = () => {
@@ -379,6 +380,7 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     void audioContextRef.current?.resume();
     setTrials(session.trials);
     setCurrentIndex(0);
+    resultsRef.current = [];
     setResults([]);
     setLastFeedback(null);
     const shouldStartPaused = startOptions.startPaused === true;
@@ -460,6 +462,46 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
       });
     }
 
+    setPhase('done');
+  };
+
+  const skipGame = () => {
+    if (phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    clearScheduledStep();
+    signalPlaybackTokenRef.current += 1;
+    nativeBeepPlayersRef.current?.target.pause();
+    nativeBeepPlayersRef.current?.nonTarget.pause();
+    const submittedAt = Date.now();
+    const nextResults = [...resultsRef.current];
+
+    for (let index = nextResults.length; index < trials.length; index += 1) {
+      const trial = trials[index];
+
+      if (!trial) {
+        continue;
+      }
+
+      nextResults.push({
+        correct: false,
+        difficultyLevel: trial.difficultyLevel,
+        errorType: trial.go ? 'omission' : 'false_alarm',
+        go: trial.go,
+        jitterMs: trial.jitterMs,
+        order: trial.order,
+        reactionTimeMs: null,
+        responseTimeMs: trial.responseTimeMs,
+        signalStartedAt: null,
+        submittedAt,
+        trialStartedAt: index === currentIndex ? trialStartedAtRef.current : submittedAt,
+      });
+    }
+
+    resultsRef.current = nextResults;
+    setResults(nextResults);
+    setIsPaused(false);
     setPhase('done');
   };
 
@@ -647,6 +689,7 @@ export function useSoundTapPlay(options: UseSoundTapPlayOptions = {}): UseSoundT
     handleTap,
     pauseGame,
     resumeGame,
+    skipGame,
   };
 }
 

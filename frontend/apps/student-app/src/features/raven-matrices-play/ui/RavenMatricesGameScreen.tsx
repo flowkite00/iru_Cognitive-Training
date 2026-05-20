@@ -6,7 +6,7 @@ import { useState } from 'react';
 import backgroundImage from '@/assets/images/background2.png';
 import ravenMatricesBackgroundImage from '@/assets/images/raven/raven-matrices-background.png';
 import { AssignedGameGate } from '@/src/features/session-flow';
-import { GameStartOverlay, useGameStartGate } from '@/src/shared/audio';
+import { GameStartOverlayHost, useGameStartGate } from '@/src/shared/audio';
 import { GameIntroLayout } from '@/src/widgets/game-intro-layout';
 import { GameLayout } from '@/src/widgets/game-layout';
 
@@ -43,31 +43,34 @@ function RavenMatricesGameContent() {
 
   if (ravenMatricesState.phase === 'intro') {
     return (
-      <GameIntroLayout
-        activeGameId="raven-matrices"
-        areaId="problem-solving"
-        backgroundImage={backgroundImage}
-        frameless
-        stageOverlay={
-          startGate.isStartGateActive ? (
-            <GameStartOverlay
-              backgroundSource={ravenMatricesBackgroundImage}
-              showStartCue={startGate.showStartCue}
-            />
-          ) : null
-        }
+      <GameStartOverlayHost
+        backgroundSource={ravenMatricesBackgroundImage}
+        isActive={startGate.isStartGateActive}
+        showStartCue={startGate.showStartCue}
       >
-        <RavenMatricesPlay
-          {...ravenMatricesState}
-          startGame={startGate.startGame}
-          startPractice={startPractice}
-        />
-      </GameIntroLayout>
+        <GameIntroLayout
+          activeGameId="raven-matrices"
+          areaId="problem-solving"
+          backgroundImage={backgroundImage}
+          frameless
+        >
+          <RavenMatricesPlay
+            {...ravenMatricesState}
+            startGame={startGate.startGame}
+            startPractice={startPractice}
+          />
+        </GameIntroLayout>
+      </GameStartOverlayHost>
     );
   }
 
   return (
-    <GameLayout
+    <GameStartOverlayHost
+      backgroundSource={ravenMatricesBackgroundImage}
+      isActive={startGate.isStartGateActive}
+      showStartCue={startGate.showStartCue}
+    >
+      <GameLayout
       activeGameId="raven-matrices"
       areaId="problem-solving"
       immersivePlayArea
@@ -81,6 +84,7 @@ function RavenMatricesGameContent() {
       isAreaComplete={ravenMatricesState.isSessionComplete}
       isPauseBackdropActive={ravenMatricesState.isPaused && !startGate.isStartGateActive}
       isStageBackgroundReady={isPlayBackgroundReady}
+      onGuidePress={ravenMatricesState.skipGame}
       onPausePress={ravenMatricesState.pauseGame}
       onResumePress={ravenMatricesState.resumeGame}
       pauseBackdropBackground={ravenMatricesBackgroundImage}
@@ -107,20 +111,13 @@ function RavenMatricesGameContent() {
           transition={0}
         />
       }
-      stageOverlay={
-        startGate.isStartGateActive ? (
-          <GameStartOverlay
-            backgroundSource={ravenMatricesBackgroundImage}
-            showStartCue={startGate.showStartCue}
-          />
-        ) : null
-      }
       totalTimer={ravenMatricesState.layoutTimer.total}
-    >
-      <RavenMatricesPlay
-        {...ravenMatricesState}
-        startPractice={startPractice}
-      />
-    </GameLayout>
+      >
+        <RavenMatricesPlay
+          {...ravenMatricesState}
+          startPractice={startPractice}
+        />
+      </GameLayout>
+    </GameStartOverlayHost>
   );
 }
