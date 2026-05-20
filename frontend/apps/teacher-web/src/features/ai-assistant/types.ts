@@ -58,3 +58,18 @@ export type AssistantQueryResponse = {
   source: 'llm' | 'fallback' | string;
   toDate?: string | null;
 };
+
+export type AssistantChatMessageRole = 'assistant' | 'user';
+
+export type AssistantChatMessage = {
+  content: string;
+  createdAt: string | null;
+  evidence?: AssistantEvidence[];
+  role: AssistantChatMessageRole;
+  source?: string | null;
+};
+
+export type AssistantChatMessagesResponse = {
+  childId: number;
+  messages: AssistantChatMessage[];
+};
