@@ -35,8 +35,9 @@ backend:deploy:
     - sudo cp "$CI_PROJECT_DIR/deploy/backend/docker-compose.prod.yml" "$DEPLOY_DIR/docker-compose.prod.yml"
     - sudo cp "$CI_PROJECT_DIR/deploy/backend/Dockerfile.prod" "$DEPLOY_DIR/Dockerfile.prod"
     - sudo cp "$CI_PROJECT_DIR/deploy/backend/nginx/self-signed.conf" "$DEPLOY_DIR/nginx/self-signed.conf"
-    - sudo rm -rf "$DEPLOY_DIR/web"/*
-    - sudo cp -r "$CI_PROJECT_DIR/$TEACHER_WEB_DIR/dist/." "$DEPLOY_DIR/web/"
+    - sudo chown -R "$(id -u):$(id -g)" "$DEPLOY_DIR/web"
+    - find "$DEPLOY_DIR/web" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+    - cp -r "$CI_PROJECT_DIR/$TEACHER_WEB_DIR/dist/." "$DEPLOY_DIR/web/"
     - sudo cp "$JAR_PATH" "$DEPLOY_DIR/app.jar"
     - sudo chown -R ubuntu:ubuntu "$DEPLOY_DIR/docker-compose.prod.yml" "$DEPLOY_DIR/Dockerfile.prod" "$DEPLOY_DIR/nginx" "$DEPLOY_DIR/web" "$DEPLOY_DIR/app.jar"
     - |
