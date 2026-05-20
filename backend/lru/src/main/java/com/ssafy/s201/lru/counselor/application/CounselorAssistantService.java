@@ -15,6 +15,7 @@ import com.ssafy.s201.lru.counselor.infrastructure.CounselorAssistantRepository.
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AttentionQualityResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.TrainingRecommendationItemResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.TrainingRecommendationResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantChatMessagesResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantEvidenceResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantQueryRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAssistantDtos.AssistantQueryResponse;
@@ -64,6 +65,7 @@ public class CounselorAssistantService {
     private final AssistantIntentClassifier intentClassifier;
     private final ObjectMapper objectMapper;
     private final CurrentCounselorProvider currentCounselorProvider;
+    private final AiAssistantChatHistoryService chatHistoryService;
 
     public CounselorAssistantService(
             CounselorAssistantRepository assistantRepository,
@@ -74,7 +76,8 @@ public class CounselorAssistantService {
             AiAssistantContextProperties llmContextProperties,
             AssistantIntentClassifier intentClassifier,
             ObjectMapper objectMapper,
-            CurrentCounselorProvider currentCounselorProvider
+            CurrentCounselorProvider currentCounselorProvider,
+            AiAssistantChatHistoryService chatHistoryService
     ) {
         this.assistantRepository = assistantRepository;
         this.aiAnalysisRepository = aiAnalysisRepository;
@@ -85,6 +88,7 @@ public class CounselorAssistantService {
         this.intentClassifier = intentClassifier;
         this.objectMapper = objectMapper;
         this.currentCounselorProvider = currentCounselorProvider;
+        this.chatHistoryService = chatHistoryService;
     }
 
     public AssistantQueryResponse query(AssistantQueryRequest request, HttpServletRequest httpServletRequest) {
@@ -107,7 +111,9 @@ public class CounselorAssistantService {
                 : null;
         List<SessionRecord> sessions = resolveSessions(child.childId(), requestedDate, contextType, periodScope);
         if (sessions.isEmpty()) {
-            return noSessionResponse(child, requestedDate, contextType, periodScope);
+            AssistantQueryResponse response = noSessionResponse(child, requestedDate, contextType, periodScope);
+            saveChatExchange(counselor.counselorId(), child.childId(), request.question(), response);
+            return response;
         }
 
         List<SessionContext> contexts = contextType == AssistantContextType.PERIOD_TREND
@@ -127,7 +133,7 @@ public class CounselorAssistantService {
         );
         if (contextType == AssistantContextType.LEVEL_RECOMMENDATION) {
             String answer = levelRecommendationAnswer(child, contexts);
-            return new AssistantQueryResponse(
+            AssistantQueryResponse response = new AssistantQueryResponse(
                     answer,
                     evidence,
                     contexts.stream().map(context -> toSessionResponse(context.session())).toList(),
@@ -136,6 +142,8 @@ public class CounselorAssistantService {
                     periodScope == null ? null : periodScope.toDate(),
                     "rule_based"
             );
+            saveChatExchange(counselor.counselorId(), child.childId(), request.question(), response);
+            return response;
         }
 
         Map<String, Object> llmContext = buildLlmContext(
@@ -153,7 +161,7 @@ public class CounselorAssistantService {
                 .orElseGet(() -> fallbackAnswerForContext(child, requestedDate, contextType, periodScope, contexts));
         String source = llmAnswer.isPresent() ? "llm" : "fallback";
 
-        return new AssistantQueryResponse(
+        AssistantQueryResponse response = new AssistantQueryResponse(
                 answer,
                 evidence,
                 contexts.stream().map(context -> toSessionResponse(context.session())).toList(),
@@ -162,6 +170,8 @@ public class CounselorAssistantService {
                 periodScope == null ? null : periodScope.toDate(),
                 source
         );
+        saveChatExchange(counselor.counselorId(), child.childId(), request.question(), response);
+        return response;
     }
 
     public AssistantQueryResponse query(
@@ -170,6 +180,22 @@ public class CounselorAssistantService {
             HttpServletRequest httpServletRequest
     ) {
         return query(scopedRequest(childId, request), httpServletRequest);
+    }
+
+    public AssistantChatMessagesResponse getChatMessages(
+            long childId,
+            HttpServletRequest httpServletRequest
+    ) {
+        if (childId <= 0) {
+            throw validationError("childId", "must_be_positive");
+        }
+        AuthenticatedCounselor counselor = currentCounselorProvider.get(httpServletRequest);
+        ChildRecord child = assistantRepository.findChildById(childId, counselor.counselorId())
+                .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "childId", childId));
+        return new AssistantChatMessagesResponse(
+                child.childId(),
+                chatHistoryService.findMessages(counselor.counselorId(), child.childId())
+        );
     }
 
     private AssistantQueryRequest scopedRequest(long childId, AssistantQueryRequest request) {
@@ -187,6 +213,25 @@ public class CounselorAssistantService {
                 request.fromDate(),
                 request.toDate(),
                 request.question()
+        );
+    }
+
+    private void saveChatExchange(
+            long counselorId,
+            long childId,
+            String question,
+            AssistantQueryResponse response
+    ) {
+        if (response == null) {
+            return;
+        }
+        chatHistoryService.saveExchange(
+                counselorId,
+                childId,
+                question,
+                response.answer(),
+                response.evidence(),
+                response.source()
         );
     }
 
@@ -1057,6 +1102,7 @@ public class CounselorAssistantService {
         if (sessions.isEmpty()) {
             AssistantQueryResponse response = noSessionResponse(child, requestedDate, contextType, periodScope);
             streamFallbackAnswer(response.answer(), writer);
+            saveChatExchange(counselor.counselorId(), child.childId(), request.question(), response);
             writer.finalResponse(response);
             writer.done();
             return;
@@ -1081,7 +1127,7 @@ public class CounselorAssistantService {
         if (contextType == AssistantContextType.LEVEL_RECOMMENDATION) {
             String answer = levelRecommendationAnswer(child, contexts);
             streamFallbackAnswer(answer, writer);
-            writer.finalResponse(new AssistantQueryResponse(
+            AssistantQueryResponse response = new AssistantQueryResponse(
                     answer,
                     evidence,
                     contexts.stream().map(context -> toSessionResponse(context.session())).toList(),
@@ -1089,7 +1135,9 @@ public class CounselorAssistantService {
                     periodScope == null ? null : periodScope.fromDate(),
                     periodScope == null ? null : periodScope.toDate(),
                     "rule_based"
-            ));
+            );
+            saveChatExchange(counselor.counselorId(), child.childId(), request.question(), response);
+            writer.finalResponse(response);
             writer.done();
             return;
         }
@@ -1149,6 +1197,7 @@ public class CounselorAssistantService {
                 periodScope == null ? null : periodScope.toDate(),
                 source
         );
+        saveChatExchange(counselor.counselorId(), child.childId(), request.question(), response);
         writer.finalResponse(response);
         writer.done();
     }
