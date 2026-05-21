@@ -1,10 +1,13 @@
 export {
   createDifficultySettings,
+  clampDifficultyForGame,
   difficultyGameOptions,
   difficultyLevelOptions,
   findPlannerGame,
+  getDifficultyOptionsForGame,
   getDifficultyMeterWidth,
   getGameDifficulty,
+  getMaxDifficultyForGame,
   toDifficultyOption,
 } from './model/difficultySettings';
 export type {

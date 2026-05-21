@@ -18,6 +18,7 @@ export type RoundState = {
   order: number;
   responseTimeMs: number;
   slotCount: number;
+  slotIndices: number[];
   starImage: ImageSourcePropType;
   targetSlotIndices: number[];
 };

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   Pressable,
@@ -94,6 +94,8 @@ type MediaPipeCameraPreviewProps = {
     remainingSeconds: number;
     size: number;
   }) => void;
+  onPermissionStateChange?: (hasPermission: boolean) => void;
+  onPreviewReady?: () => void;
   onRecognized: (result: { confidence: number; source: 'mediapipe' }) => void;
   onStatusTextChange?: (statusText: string) => void;
   previewRotationDegrees?: CameraPreviewRotationDegrees;
@@ -102,6 +104,7 @@ type MediaPipeCameraPreviewProps = {
 
 export type CameraPreviewRotationDegrees = 0 | 90 | 180 | 270;
 
+const ENABLE_FACE_DEBUG_LOGS = false;
 const RECOGNITION_CONFIDENCE_THRESHOLD = 0.65;
 const CALIBRATION_MIN_ACCEPTED_SAMPLES = 45;
 const RECOGNITION_TARGET_FPS = 12;
@@ -529,6 +532,8 @@ const toMediaPipeFaceResult = (
 export function MediaPipeCameraPreview({
   isRecognized,
   onFaceGuideChange,
+  onPermissionStateChange,
+  onPreviewReady,
   onRecognized,
   onStatusTextChange,
   previewRotationDegrees = 0,
@@ -572,6 +577,16 @@ export function MediaPipeCameraPreview({
     },
     [onStatusTextChange],
   );
+
+  useEffect(() => {
+    onPermissionStateChange?.(hasPermission);
+  }, [hasPermission, onPermissionStateChange]);
+
+  useEffect(() => {
+    if (hasPermission && device == null) {
+      onPreviewReady?.();
+    }
+  }, [device, hasPermission, onPreviewReady]);
 
   const updateFaceGuide = useCallback(
     ({
@@ -619,6 +634,7 @@ export function MediaPipeCameraPreview({
       }
 
       if (
+        ENABLE_FACE_DEBUG_LOGS &&
         result.pluginStatus !== 'ok' &&
         result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000
       ) {
@@ -733,7 +749,10 @@ export function MediaPipeCameraPreview({
           attentionCalibrationRef.current.acceptedSamples > previousAcceptedSamples;
       }
 
-      if (result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000) {
+      if (
+        ENABLE_FACE_DEBUG_LOGS &&
+        result.timestampMs - lastFaceDebugLoggedAtRef.current >= 1000
+      ) {
         console.warn('[student-app face-debug]', {
           acceptedSamples: attentionCalibrationRef.current.acceptedSamples,
           avgEAR,
@@ -900,7 +919,15 @@ export function MediaPipeCameraPreview({
   if (!hasPermission) {
     return (
       <View style={styles.fallback}>
-        <Pressable onPress={handleRequestPermission} style={styles.permissionButton}>
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={16}
+          onPress={handleRequestPermission}
+          style={({ pressed }) => [
+            styles.permissionButton,
+            pressed && styles.permissionButtonPressed,
+          ]}
+        >
           <Text style={styles.permissionButtonText}>카메라 허용하기</Text>
         </Pressable>
       </View>
@@ -922,6 +949,8 @@ export function MediaPipeCameraPreview({
         device={device}
         frameProcessor={frameProcessor}
         isActive={!isRecognized}
+        onPreviewStarted={onPreviewReady}
+        onStarted={onPreviewReady}
         outputOrientation="preview"
         pixelFormat="yuv"
         resizeMode="cover"
@@ -978,14 +1007,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#020617',
     justifyContent: 'center',
+    zIndex: 2,
   },
   permissionButton: {
     alignItems: 'center',
     backgroundColor: '#ffffff',
     borderRadius: 999,
+    elevation: 8,
     minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 22,
+    zIndex: 3,
+  },
+  permissionButtonPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.98 }],
   },
   permissionButtonText: {
     color: '#111827',

@@ -12,12 +12,14 @@ import com.ssafy.s201.lru.app.domain.game.socialskill.SocialChoice;
 import com.ssafy.s201.lru.app.domain.game.socialskill.SocialChoiceType;
 import com.ssafy.s201.lru.app.domain.game.socialskill.SocialSkillSource;
 import com.ssafy.s201.lru.app.domain.game.vocabulary.VocabularySource;
+import com.ssafy.s201.lru.app.presentation.dto.ActiveTrainingSessionResponse;
 import com.ssafy.s201.lru.app.presentation.dto.DigitSpanResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.DigitSpanResultResponse;
 import com.ssafy.s201.lru.app.presentation.dto.GoNogoResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.GoNogoResultResponse;
 import com.ssafy.s201.lru.app.presentation.dto.HanoiResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.HanoiResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.ChildRewardResponse;
 import com.ssafy.s201.lru.app.presentation.dto.NBackResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.NBackResultResponse;
 import com.ssafy.s201.lru.app.presentation.dto.RavenMatrixResultRequest;
@@ -37,6 +39,8 @@ import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionRequest;
 import com.ssafy.s201.lru.app.presentation.dto.StartTrainingSessionResponse;
 import com.ssafy.s201.lru.app.presentation.dto.TapOnSoundResultRequest;
 import com.ssafy.s201.lru.app.presentation.dto.TapOnSoundResultResponse;
+import com.ssafy.s201.lru.app.presentation.dto.TrainingSessionRewardRequest;
+import com.ssafy.s201.lru.app.presentation.dto.TrainingSessionRewardResponse;
 import com.ssafy.s201.lru.app.presentation.dto.ValidateSerialRequest;
 import com.ssafy.s201.lru.app.presentation.dto.ValidateSerialResponse;
 import com.ssafy.s201.lru.app.presentation.dto.VocabularyResultRequest;
@@ -47,6 +51,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -109,6 +114,40 @@ public class AppController {
             @RequestBody ValidateSerialRequest request
     ) {
         return appTrainingSessionService.validateSerial(request);
+    }
+
+    @GetMapping("/children/{childId}/reward")
+    public ChildRewardResponse getChildReward(
+            @PathVariable Long childId
+    ) {
+        return appTrainingSessionService.getChildReward(childId);
+    }
+
+    @GetMapping("/children/{childId}/reward-progress")
+    public ChildRewardResponse getChildRewardProgress(
+            @PathVariable Long childId
+    ) {
+        return appTrainingSessionService.getChildReward(childId);
+    }
+
+    @GetMapping("/children/{childId}/training-sessions/active")
+    public ActiveTrainingSessionResponse getActiveTrainingSession(
+            @PathVariable Long childId
+    ) {
+        return appTrainingSessionService.getActiveTrainingSession(
+                childId,
+                reasoningSpeechSources(),
+                vocabularySources(),
+                socialSkillSources()
+        );
+    }
+
+    @PostMapping("/training-sessions/{trainingSessionId}/reward")
+    public TrainingSessionRewardResponse rewardTrainingSession(
+            @PathVariable Long trainingSessionId,
+            @RequestBody TrainingSessionRewardRequest request
+    ) {
+        return appTrainingSessionService.rewardTrainingSession(trainingSessionId, request);
     }
 
     @PostMapping("/training-sessions")

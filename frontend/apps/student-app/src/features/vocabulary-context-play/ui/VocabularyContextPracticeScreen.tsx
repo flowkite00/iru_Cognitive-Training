@@ -1,23 +1,33 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
+import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ImageBackground, Pressable, Text, View } from 'react-native';
+import {
+  Pressable,
+  Text,
+  View,
+  type ImageSourcePropType,
+} from 'react-native';
 
+import practiceP01Image from '@/assets/images/vocabulary-context/practice-p-01-greeting.png';
+import practiceP02Image from '@/assets/images/vocabulary-context/practice-p-02-thanks.png';
+import practiceP03Image from '@/assets/images/vocabulary-context/practice-p-03-sorry.png';
 import vocabularyContextBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
-import vocabularyCorrectAudio from '@/assets/sounds/practice/vocabulary-context/correct.mp3';
-import vocabularyGuideAudio from '@/assets/sounds/practice/vocabulary-context/guide.mp3';
-import vocabularyWrongAudio from '@/assets/sounds/practice/vocabulary-context/wrong.mp3';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
+import vocabularyGuideAudio from '@/assets/sounds/vocabulary-context/question-guide.mp3';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import { ImageMountGate, PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
+import { renderTextWithTargetWord } from './renderTextWithTargetWord';
 import { styles } from './VocabularyContextPracticeScreen.styles';
 
 type PracticePhase = 'question' | 'feedback' | 'complete';
@@ -31,6 +41,7 @@ type PracticeQuestion = {
   answerId: string;
   explanation: string;
   id: string;
+  image: ImageSourcePropType;
   instructionAudio: AudioSource | null;
   options: PracticeOption[];
   passage: string;
@@ -45,45 +56,107 @@ type PracticeFeedback = {
 };
 
 const VOCABULARY_CONTEXT_GAME_ROUTE = '/games/language/vocabulary-context' as Href;
+const INSTRUCTION_AUDIO_FALLBACK_MS = 6000;
 const VOCABULARY_CONTEXT_GUIDE_AUDIO: AudioSource = vocabularyGuideAudio;
-const VOCABULARY_CONTEXT_CORRECT_AUDIO: AudioSource = vocabularyCorrectAudio;
-const VOCABULARY_CONTEXT_WRONG_AUDIO: AudioSource = vocabularyWrongAudio;
 
 const PRACTICE_QUESTIONS: PracticeQuestion[] = [
   {
-    answerId: 'apology',
-    explanation: '"사과"는 여기에서 미안하다고 말한다는 뜻이에요.',
-    id: 'practice-vocabulary-context-1',
+    answerId: 'greeting',
+    explanation: '"인사"는 친구를 만났을 때 하는 말이에요.',
+    id: 'practice-vocabulary-context-p-01',
+    image: practiceP01Image,
     instructionAudio: VOCABULARY_CONTEXT_GUIDE_AUDIO,
     options: [
-      { id: 'fruit', text: '먹는 과일' },
-      { id: 'apology', text: '미안하다고 말하기' },
-      { id: 'gift', text: '선물을 주기' },
-      { id: 'promise', text: '약속을 정하기' },
+      { id: 'greeting', text: '만났을 때 하는 말' },
+      { id: 'meal', text: '밥 먹는 일' },
+      { id: 'sleep', text: '잠자는 일' },
     ],
-    passage: '민수는 친구에게 늦어서 사과했어요.',
-    question: '"사과"는 어떤 뜻으로 쓰였나요?',
-    targetWord: '사과',
+    passage: '친구를 만났어요. “안녕” 하고 인사했어요.',
+    question: '인사는 어떤 뜻일까요?',
+    targetWord: '인사',
+  },
+  {
+    answerId: 'thanks',
+    explanation: '"고마워"는 도움을 받았을 때 하는 말이에요.',
+    id: 'practice-vocabulary-context-p-02',
+    image: practiceP02Image,
+    instructionAudio: VOCABULARY_CONTEXT_GUIDE_AUDIO,
+    options: [
+      { id: 'dislike', text: '싫다는 말' },
+      { id: 'thanks', text: '도움받았을 때 하는 말' },
+      { id: 'hurry', text: '빨리 가자는 말' },
+    ],
+    passage: '친구가 연필을 주워 줬어요. 고마워라고 했어요.',
+    question: '고마워는 어떤 뜻일까요?',
+    targetWord: '고마워',
+  },
+  {
+    answerId: 'sorry',
+    explanation: '"미안해"는 잘못했을 때 하는 말이에요.',
+    id: 'practice-vocabulary-context-p-03',
+    image: practiceP03Image,
+    instructionAudio: VOCABULARY_CONTEXT_GUIDE_AUDIO,
+    options: [
+      { id: 'play', text: '놀자는 말' },
+      { id: 'hungry', text: '배고프다는 말' },
+      { id: 'sorry', text: '잘못했을 때 하는 말' },
+    ],
+    passage: '친구 발을 밟았어요. 미안해라고 했어요.',
+    question: '미안해는 어떤 뜻일까요?',
+    targetWord: '미안해',
   },
 ];
+const VALIDATED_PRACTICE_QUESTIONS = validatePracticeQuestions(PRACTICE_QUESTIONS);
 
 const KOREAN_TEXT = {
   area: '언어',
-  completeBody: '문장 속 낱말의 뜻을 잘 골랐어요. 이제 실제 게임을 시작해볼 수 있어요.',
+  completeBody:
+    '문장 속 낱말의 뜻을 잘 찾았어요. 이제 실제 게임에서도 문장을 보고 알맞은 뜻을 골라봐요.',
   completeTitle: '연습 완료',
+  correctTitle: PRACTICE_CORRECT_FEEDBACK_TEXT,
   goToGame: '게임으로 돌아가기',
-  next: '다음 문제',
-  retry: '다시해보기',
-  tryAgain: '다시 풀어보기',
-  wrongTitle: '다시 생각해봐요',
+  retry: '다시 해보기',
+  tryAgain: '다시 해볼게요',
+  wrongMessage: PRACTICE_WRONG_FEEDBACK_TEXT,
+  wrongTitle: PRACTICE_WRONG_FEEDBACK_TEXT,
 } as const;
+
+function selectRandomPracticeQuestion() {
+  const index = Math.floor(Math.random() * VALIDATED_PRACTICE_QUESTIONS.length);
+
+  return VALIDATED_PRACTICE_QUESTIONS[index];
+}
+
+function validatePracticeQuestions(questions: PracticeQuestion[]) {
+  if (questions.length !== 3) {
+    throw new Error('VocabularyContextPracticeScreen: expected exactly 3 practice questions.');
+  }
+
+  questions.forEach((question) => {
+    if (question.options.length !== 3) {
+      throw new Error(`${question.id}: expected exactly 3 practice options.`);
+    }
+
+    const answerCount = question.options.filter((option) => option.id === question.answerId).length;
+
+    if (answerCount !== 1) {
+      throw new Error(`${question.id}: expected exactly one matching answer option.`);
+    }
+
+    if (!question.instructionAudio) {
+      throw new Error(`${question.id}: expected instruction audio asset.`);
+    }
+  });
+
+  return questions;
+}
 
 export function VocabularyContextPracticeScreen() {
   const [phase, setPhase] = useState<PracticePhase>('question');
-  const [questionIndex, setQuestionIndex] = useState(0);
+  const [currentQuestion, setCurrentQuestion] = useState(selectRandomPracticeQuestion);
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
-  const [completedInstructionQuestionIndex, setCompletedInstructionQuestionIndex] = useState<
-    number | null
+  const [completedInstructionQuestionId, setCompletedInstructionQuestionId] = useState<
+    string | null
   >(null);
   const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
   const instructionAudioPlayerRef = useRef<AudioPlayer | null>(null);
@@ -105,13 +178,10 @@ export function VocabularyContextPracticeScreen() {
     }, []),
   );
 
-  const currentQuestion = PRACTICE_QUESTIONS[questionIndex] ?? null;
   const isInstructionComplete =
-    currentQuestion?.instructionAudio == null ||
-    completedInstructionQuestionIndex === questionIndex;
-  const remainingCount =
-    phase === 'complete' ? 0 : Math.max(PRACTICE_QUESTIONS.length - questionIndex, 0);
-  const isLastQuestion = questionIndex + 1 >= PRACTICE_QUESTIONS.length;
+    currentQuestion.instructionAudio == null ||
+    completedInstructionQuestionId === currentQuestion.id;
+  const remainingCount = phase === 'complete' ? 0 : 1;
 
   const returnToGame = useCallback(() => {
     instructionAudioSubscriptionRef.current?.remove();
@@ -124,53 +194,45 @@ export function VocabularyContextPracticeScreen() {
   }, []);
 
   const restartPractice = useCallback(() => {
-    setQuestionIndex(0);
+    setCurrentQuestion(selectRandomPracticeQuestion());
     setFeedback(null);
-    setCompletedInstructionQuestionIndex(null);
+    setCompletedInstructionQuestionId(null);
     setPhase('question');
   }, []);
 
   const retryQuestion = useCallback(() => {
     setFeedback(null);
-    setCompletedInstructionQuestionIndex(null);
+    setCompletedInstructionQuestionId(null);
     setPhase('question');
   }, []);
 
-  const moveToNextQuestion = useCallback(() => {
-    if (questionIndex + 1 >= PRACTICE_QUESTIONS.length) {
-      setFeedback(null);
-      setPhase('complete');
-      return;
-    }
-
-    setQuestionIndex((prevIndex) => prevIndex + 1);
+  const completePractice = useCallback(() => {
     setFeedback(null);
-    setCompletedInstructionQuestionIndex(null);
-    setPhase('question');
-  }, [questionIndex]);
+    setPhase('complete');
+  }, []);
 
   const selectOption = useCallback(
     (optionId: string) => {
-      if (!currentQuestion || phase !== 'question' || !isInstructionComplete) {
+      if (phase !== 'question' || !isInstructionComplete) {
         return;
       }
 
       if (optionId === currentQuestion.answerId) {
-        setIsFeedbackAudioComplete(VOCABULARY_CONTEXT_CORRECT_AUDIO == null);
+        setIsFeedbackAudioComplete(false);
         setFeedback({
-          audio: VOCABULARY_CONTEXT_CORRECT_AUDIO,
+          audio: PRACTICE_CORRECT_FEEDBACK_AUDIO,
           isCorrect: true,
-          message: currentQuestion.explanation,
+          message: PRACTICE_CORRECT_FEEDBACK_TEXT,
         });
         setPhase('feedback');
         return;
       }
 
-      setIsFeedbackAudioComplete(VOCABULARY_CONTEXT_WRONG_AUDIO == null);
+      setIsFeedbackAudioComplete(false);
       setFeedback({
-        audio: VOCABULARY_CONTEXT_WRONG_AUDIO,
+        audio: PRACTICE_WRONG_FEEDBACK_AUDIO,
         isCorrect: false,
-        message: '문장 앞뒤를 다시 읽고, 낱말이 어떤 상황에서 쓰였는지 살펴보세요.',
+        message: PRACTICE_WRONG_FEEDBACK_TEXT,
       });
       setPhase('feedback');
     },
@@ -183,19 +245,10 @@ export function VocabularyContextPracticeScreen() {
     stopAndRemoveAudioPlayer(instructionAudioPlayerRef.current);
     instructionAudioPlayerRef.current = null;
 
-    if (phase !== 'question' || !currentQuestion || !currentQuestion.instructionAudio) {
+    if (phase !== 'question' || !currentQuestion.instructionAudio) {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(currentQuestion.instructionAudio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
     let hasCompletedInstruction = false;
     const completeInstruction = () => {
       if (hasCompletedInstruction) {
@@ -205,22 +258,17 @@ export function VocabularyContextPracticeScreen() {
       hasCompletedInstruction = true;
       instructionAudioSubscriptionRef.current?.remove();
       instructionAudioSubscriptionRef.current = null;
-      setCompletedInstructionQuestionIndex(questionIndex);
+      setCompletedInstructionQuestionId(currentQuestion.id);
     };
 
-    instructionAudioSubscriptionRef.current = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
-      },
-    );
+    const { cleanup, player } = playAudioSourceWithCompletion(currentQuestion.instructionAudio, {
+      downloadFirst: true,
+      fallbackMs: INSTRUCTION_AUDIO_FALLBACK_MS,
+      onComplete: completeInstruction,
+      updateInterval: 200,
+      warnLabel: 'vocabulary context practice instruction audio',
+    });
     instructionAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
       instructionAudioSubscriptionRef.current?.remove();
@@ -228,9 +276,9 @@ export function VocabularyContextPracticeScreen() {
       if (instructionAudioPlayerRef.current === player) {
         instructionAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
-  }, [currentQuestion, phase, questionIndex]);
+  }, [currentQuestion, phase]);
 
   useEffect(() => {
     stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
@@ -240,98 +288,72 @@ export function VocabularyContextPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
+    const { cleanup, player } = playAudioSourceWithCompletion(feedback.audio, {
+      onComplete: () => setIsFeedbackAudioComplete(true),
+      warnLabel: 'vocabulary context practice feedback audio',
     });
-
-    const player = createAudioPlayer(feedback.audio, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedFeedbackAudio = false;
-    const completeFeedbackAudio = () => {
-      if (hasCompletedFeedbackAudio) {
-        return;
-      }
-
-      hasCompletedFeedbackAudio = true;
-      setIsFeedbackAudioComplete(true);
-    };
-    const subscription = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeFeedbackAudio();
-        }
-      },
-    );
     feedbackAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
-      subscription.remove();
       if (feedbackAudioPlayerRef.current === player) {
         feedbackAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [feedback?.audio, phase]);
+
+  useEffect(() => {
+    if (
+      phase !== 'feedback' ||
+      feedback?.isCorrect !== true ||
+      !isFeedbackAudioComplete
+    ) {
+      return undefined;
+    }
+
+    const timeout = setTimeout(() => {
+      completePractice();
+    }, 300);
+
+    return () => clearTimeout(timeout);
+  }, [completePractice, feedback?.isCorrect, isFeedbackAudioComplete, phase]);
 
   return (
     <GameLayout
       activeGameId="vocabulary-context"
       areaId="language"
+      immersivePlayArea
       isAttentionMonitoringActive={false}
+      isStageBackgroundReady
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
-      practiceExitLabel="게임으로 가기"
+      practiceExitLabel="실제 게임으로 갈까요?"
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
       softenChrome
-      totalTimer={undefined}
-    >
-      <ImageBackground
-        imageStyle={styles.backgroundImage}
-        resizeMode="cover"
-        source={vocabularyContextBackgroundImage}
-        style={styles.container}
-      >
-        {phase === 'question' && currentQuestion ? (
-          <View style={styles.questionContent}>
-            <View style={styles.promptCard}>
-              <Text style={styles.passage}>
-                {renderTextWithTargetWord(currentQuestion.passage, currentQuestion.targetWord)}
-              </Text>
-                <Text style={styles.question}>
-                  {keepKoreanWordsTogether(currentQuestion.question)}
-                </Text>
-            </View>
-
-            <View style={styles.optionGrid}>
-              {currentQuestion.options.map((option) => (
-                <Pressable
-                  disabled={!isInstructionComplete}
-                  key={option.id}
-                  onPress={() => selectOption(option.id)}
-                  style={({ pressed }) => [
-                    styles.optionButton,
-                    !isInstructionComplete && styles.optionButtonDisabled,
-                    pressed && isInstructionComplete && styles.pressed,
-                  ]}
-                >
-                    <Text style={styles.optionText}>{keepKoreanWordsTogether(option.text)}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        {phase === 'feedback' && feedback ? (
-          <View style={styles.centerContent}>
+      stageBackground={
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          priority="high"
+          source={vocabularyContextBackgroundImage}
+          style={styles.backgroundImage}
+          transition={0}
+        />
+      }
+      stageOverlay={
+        phase === 'feedback' && feedback ? (
+          <View style={styles.modalOverlay}>
+            <Image
+              blurRadius={8}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              pointerEvents="none"
+              source={vocabularyContextBackgroundImage}
+              style={styles.modalBlurBackground}
+              transition={0}
+            />
+            <View pointerEvents="none" style={styles.modalTint} />
             <View
               style={[
                 styles.feedbackPanel,
@@ -344,84 +366,93 @@ export function VocabularyContextPracticeScreen() {
                   feedback.isCorrect ? styles.correctText : styles.wrongText,
                 ]}
               >
-                {feedback.isCorrect ? '잘했어요!' : KOREAN_TEXT.wrongTitle}
-              </Text>
-              <Text style={styles.feedbackMessage}>
-                {keepKoreanWordsTogether(feedback.message)}
+                {feedback.isCorrect ? KOREAN_TEXT.correctTitle : KOREAN_TEXT.wrongTitle}
               </Text>
               {feedback.isCorrect ? (
-                <Pressable
-                  disabled={!isFeedbackAudioComplete}
-                  onPress={moveToNextQuestion}
-                  style={({ pressed }) => [
-                    styles.primaryButton,
-                    !isFeedbackAudioComplete && styles.primaryButtonDisabled,
-                    pressed && isFeedbackAudioComplete && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.primaryButtonText}>
-                    {isLastQuestion ? '연습 완료' : KOREAN_TEXT.next}
-                  </Text>
-                </Pressable>
+                <Text style={styles.autoAdvanceText}>{'\uC5F0\uC2B5 \uB05D'}</Text>
               ) : (
                 <Pressable
                   disabled={!isFeedbackAudioComplete}
                   onPress={retryQuestion}
                   style={({ pressed }) => [
-                    styles.primaryButton,
+                    styles.secondaryButton,
                     !isFeedbackAudioComplete && styles.primaryButtonDisabled,
                     pressed && isFeedbackAudioComplete && styles.pressed,
                   ]}
                 >
-                  <Text style={styles.primaryButtonText}>{KOREAN_TEXT.tryAgain}</Text>
+                  <Text style={styles.secondaryButtonText}>
+                    {'\uB2E4\uC2DC \uD574\uBCFC\uAC8C\uC694'}
+                  </Text>
                 </Pressable>
               )}
             </View>
           </View>
-        ) : null}
+        ) : phase === 'complete' ? (
+          <PracticeCompletionOverlay
+            backgroundSource={vocabularyContextBackgroundImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel={KOREAN_TEXT.retry}
+            returnToGameLabel={KOREAN_TEXT.goToGame}
+            title={'\uC5F0\uC2B5 \uC644\uB8CC'}
+          />
+        ) : undefined
+      }
+      totalTimer={undefined}
+    >
+      <ImageMountGate source={vocabularyContextBackgroundImage} style={styles.container}>
+        {phase === 'question' ? (
+          <View style={styles.questionContent}>
+            <View style={styles.promptCard}>
+              <Text style={styles.passage}>
+                {renderTextWithTargetWord({
+                  targetWord: currentQuestion.targetWord,
+                  targetWordStyle: styles.targetWord,
+                  text: currentQuestion.passage,
+                })}
+              </Text>
+              <Text style={styles.question}>
+                {renderTextWithTargetWord({
+                  targetWord: currentQuestion.targetWord,
+                  targetWordStyle: styles.targetWord,
+                  text: currentQuestion.question,
+                })}
+              </Text>
+            </View>
 
-        {phase === 'complete' ? (
-          <View style={styles.centerContent}>
-            <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
-            <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>
-            <Text style={styles.description}>
-              {keepKoreanWordsTogether(KOREAN_TEXT.completeBody)}
-            </Text>
-            <View style={styles.actionRow}>
-              <Pressable
-                onPress={restartPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.secondaryButtonText}>{KOREAN_TEXT.retry}</Text>
-              </Pressable>
-              <Pressable
-                onPress={returnToGame}
-                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.primaryButtonText}>{KOREAN_TEXT.goToGame}</Text>
-              </Pressable>
+            <View style={styles.practiceBoard}>
+              <View style={styles.practiceScenePanel}>
+                <Image
+                  cachePolicy="memory-disk"
+                  contentFit="contain"
+                  source={currentQuestion.image}
+                  style={styles.practiceImage}
+                />
+              </View>
+
+              <View style={styles.practiceOptionColumn}>
+                {currentQuestion.options.map((option, index) => (
+                  <Pressable
+                    disabled={!isInstructionComplete}
+                    key={option.id}
+                    onPress={() => selectOption(option.id)}
+                    style={({ pressed }) => [
+                      styles.optionButton,
+                      styles.practiceOptionButton,
+                      !isInstructionComplete && styles.optionButtonDisabled,
+                      pressed && isInstructionComplete && styles.pressed,
+                    ]}
+                  >
+                    <Text style={styles.optionText}>
+                      {index + 1}. {keepKoreanWordsTogether(option.text)}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
           </View>
         ) : null}
-      </ImageBackground>
+      </ImageMountGate>
     </GameLayout>
-  );
-}
-
-function renderTextWithTargetWord(text: string, targetWord: string) {
-  const targetIndex = text.indexOf(targetWord);
-
-  if (targetIndex < 0) {
-    return keepKoreanWordsTogether(text);
-  }
-
-  return (
-    <>
-      {keepKoreanWordsTogether(text.slice(0, targetIndex))}
-      <Text style={styles.targetWord}>
-        {keepKoreanWordsTogether(text.slice(targetIndex, targetIndex + targetWord.length))}
-      </Text>
-      {keepKoreanWordsTogether(text.slice(targetIndex + targetWord.length))}
-    </>
   );
 }

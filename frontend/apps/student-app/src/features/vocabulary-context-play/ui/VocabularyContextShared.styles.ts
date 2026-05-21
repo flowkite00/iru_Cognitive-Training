@@ -10,6 +10,8 @@ type SharedVocabularyContextStyles = {
   optionGrid: ViewStyle;
   optionText: TextStyle;
   pressed: ViewStyle;
+  playBackgroundLoadingScreen: ViewStyle;
+  preloadBackgroundImage: ImageStyle;
   primaryButton: ViewStyle;
   primaryButtonDisabled: ViewStyle;
   primaryButtonText: TextStyle;
@@ -25,6 +27,7 @@ type SharedVocabularyContextStyles = {
 export const sharedVocabularyContextStyles = {
   backgroundImage: {
     height: '100%',
+    opacity: 0.75,
     width: '100%',
   },
   centerContent: {
@@ -59,7 +62,7 @@ export const sharedVocabularyContextStyles = {
     borderWidth: 3,
     elevation: 3,
     justifyContent: 'center',
-    minHeight: 78,
+    minHeight: 86,
     paddingHorizontal: 18,
     paddingVertical: 14,
     shadowColor: '#9b7b45',
@@ -74,10 +77,10 @@ export const sharedVocabularyContextStyles = {
   optionGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 18,
+    gap: 20,
     justifyContent: 'space-between',
-    maxWidth: 860,
-    width: '92%',
+    maxWidth: 1040,
+    width: '88%',
   },
   optionText: {
     color: '#242424',
@@ -89,6 +92,19 @@ export const sharedVocabularyContextStyles = {
   pressed: {
     opacity: 0.9,
     transform: [{ scale: 0.98 }],
+  },
+  playBackgroundLoadingScreen: {
+    backgroundColor: '#fff6e6',
+    flex: 1,
+    position: 'relative',
+  },
+  preloadBackgroundImage: {
+    bottom: 0,
+    left: 0,
+    opacity: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
   },
   primaryButton: {
     alignItems: 'center',
@@ -144,7 +160,7 @@ export const sharedVocabularyContextStyles = {
     alignItems: 'center',
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: 48,
+    paddingHorizontal: 40,
   },
   secondaryButton: {
     alignItems: 'center',
@@ -170,15 +186,18 @@ export const sharedVocabularyContextStyles = {
     textAlign: 'center',
   },
   targetWord: {
+    backgroundColor: '#fff1a8',
     color: '#242424',
     fontWeight: '900',
+    textDecorationColor: '#242424',
     textDecorationLine: 'underline',
+    textDecorationStyle: 'solid',
   },
   title: {
     color: '#242424',
-    fontSize: 34,
+    fontSize: 44,
     fontWeight: '900',
-    marginBottom: 12,
+    marginBottom: 15,
     textAlign: 'center',
   },
 } satisfies SharedVocabularyContextStyles;

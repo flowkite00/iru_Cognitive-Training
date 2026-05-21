@@ -25,6 +25,7 @@ type SharedInferenceSpeakingStyles = {
 export const sharedInferenceSpeakingStyles = {
   backgroundImage: {
     height: '100%',
+    opacity: 0.75,
     width: '100%',
   },
   backgroundLayer: {

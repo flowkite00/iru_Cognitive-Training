@@ -24,28 +24,28 @@ export const POLE_IDS: PoleId[] = ['a', 'b', 'c'];
 const BOARD_LAYOUT = {
   poles: {
     a: {
-      laneLeft: '27%',
-      dropCenter: 0.305,
+      laneLeft: '23.3%',
+      dropCenter: 0.268,
     },
     b: {
-      laneLeft: '48%',
-      dropCenter: 0.515,
+      laneLeft: '46.4%',
+      dropCenter: 0.499,
     },
     c: {
-      laneLeft: '68.5%',
-      dropCenter: 0.72,
+      laneLeft: '72.4%',
+      dropCenter: 0.759,
     },
   },
 } as const;
 
 const DROP_AREA = {
-  bottom: 0.84,
-  left: 0.16,
-  right: 0.87,
-  top: 0.31,
+  bottom: 0.96,
+  left: 0.04,
+  right: 0.98,
+  top: 0.2,
 } as const;
 
-const DISK_WIDTHS = [96, 134, 172, 210] as const;
+const DISK_WIDTHS = [96, 134, 172, 210, 248] as const;
 
 const DISK_LAYOUT = {
   1: {
@@ -120,8 +120,7 @@ export function diskBottom(positionIndex: number, level: Level, scale: number) {
   return scaleValue(positionIndex * stackStep + stackBase, scale);
 }
 
-export function diskWidth(size: number, level: Level, scale: number) {
-  const diskCount = LEVELS[level].diskCount;
+export function diskWidth(size: number, diskCount: number, scale: number) {
   const widths = DISK_WIDTHS.slice(0, diskCount);
   return scaleValue(widths[size - 1] ?? widths[widths.length - 1], scale);
 }
@@ -154,6 +153,10 @@ export function getPoleFromPoint(moveX: number, moveY: number, bounds: BoardBoun
 
     return nextDistance < nearestDistance ? poleId : nearestPoleId;
   }, POLE_IDS[0]);
+}
+
+export function getPoleCenterX(poleId: PoleId, bounds: BoardBounds) {
+  return bounds.x + bounds.width * BOARD_LAYOUT.poles[poleId].dropCenter;
 }
 
 function shuffle<T>(items: T[], seed: number) {

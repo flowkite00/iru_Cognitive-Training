@@ -1,6 +1,7 @@
 package com.ssafy.s201.lru.app.exception;
 
 public enum AppErrorCode {
+    CHILD_NOT_FOUND("CHILD_NOT_FOUND", ""),
     INVALID_SERIAL_CODE("INVALID_SERIAL_CODE", ""),
     EXPIRED_TEMP_SERIAL("EXPIRED_TEMP_SERIAL", ""),
     NO_ACTIVE_TRAINING_ASSIGNMENT("NO_ACTIVE_TRAINING_ASSIGNMENT", ""),

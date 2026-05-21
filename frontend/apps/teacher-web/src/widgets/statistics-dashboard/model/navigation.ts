@@ -2,12 +2,9 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faBookOpen,
   faBrain,
-  faChartLine,
   faChartPie,
   faClipboardList,
-  faClockRotateLeft,
   faCommentDots,
-  faGamepad,
   faPuzzlePiece,
 } from '@fortawesome/free-solid-svg-icons';
 
@@ -35,11 +32,11 @@ export const areaMetaById: Record<AreaId, (typeof areaTabs)[number]> = {
 };
 
 export const statisticsTabs = [
-  { icon: faChartPie, id: 'overall', label: '전체 통계' },
-  { icon: faClipboardList, id: 'records', label: '기록' },
-  { icon: faGamepad, id: 'next-difficulty', label: '다음 게임 난이도' },
-  { icon: faClockRotateLeft, id: 'latest-round', label: '최신 회차 통계' },
-  { icon: faChartLine, id: 'cumulative', label: '누적 통계' },
+  { icon: faChartPie, id: 'overall', label: '메인 대시보드' },
+  { icon: faClipboardList, id: 'records', label: '훈련 대시보드' },
 ] as const;
 
-export type StatisticsTabId = (typeof statisticsTabs)[number]['id'];
+export type StatisticsTabId =
+  | (typeof statisticsTabs)[number]['id']
+  | 'latest-round'
+  | 'cumulative';

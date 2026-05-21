@@ -3,12 +3,17 @@ package com.ssafy.s201.lru.counselor.application;
 import com.ssafy.s201.lru.counselor.infrastructure.CounselorTrainingAssignmentRepository;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.CreateTrainingAssignmentItemRequest;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.CreateTrainingAssignmentRequest;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.DeleteTrainingAssignmentResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.PageResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentDetailResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentListResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorTrainingAssignmentDtos.TrainingAssignmentSummaryResponse;
+import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -18,35 +23,40 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CounselorTrainingAssignmentService {
 
-    private static final long TEMP_COUNSELOR_ID = 1L;
     private static final String IN_PROGRESS_STATUS = "progressing";
     private static final int REQUIRED_ITEM_COUNT = 4;
     private static final int MAX_PAGE_SIZE = 100;
 
     private final CounselorTrainingAssignmentRepository repository;
     private final ChildGameProfileService childGameProfileService;
+    private final CurrentCounselorProvider currentCounselorProvider;
 
     public CounselorTrainingAssignmentService(
             CounselorTrainingAssignmentRepository repository,
-            ChildGameProfileService childGameProfileService
+            ChildGameProfileService childGameProfileService,
+            CurrentCounselorProvider currentCounselorProvider
     ) {
         this.repository = repository;
         this.childGameProfileService = childGameProfileService;
+        this.currentCounselorProvider = currentCounselorProvider;
     }
 
     @Transactional
     public TrainingAssignmentDetailResponse createTrainingAssignment(
             Long childId,
-            CreateTrainingAssignmentRequest request
+            CreateTrainingAssignmentRequest request,
+            HttpServletRequest httpServletRequest
     ) {
         validateCreateRequest(childId, request);
-        if (!repository.existsChild(childId)) {
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        if (!repository.existsChild(childId, authenticatedCounselor.counselorId())) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
 
         String normalizedExecutionMode = request.executionMode().trim();
-        long assignmentId = upsertTrainingAssignment(childId, normalizedExecutionMode, request);
-        upsertChildGameProfiles(childId, request.items());
+        long counselorId = authenticatedCounselor.counselorId();
+        long assignmentId = upsertTrainingAssignment(childId, counselorId, normalizedExecutionMode, request);
+        upsertChildGameProfiles(childId, counselorId, request.items());
 
         return repository.findDetailById(assignmentId)
                 .orElseThrow(() -> notFound(
@@ -63,21 +73,29 @@ public class CounselorTrainingAssignmentService {
             LocalDate date,
             String executionMode,
             int page,
-            int size
+            int size,
+            HttpServletRequest httpServletRequest
     ) {
         if (childId == null) {
             throw validationError("childId", "required");
         }
-        if (!repository.existsChild(childId)) {
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        if (!repository.existsChild(childId, authenticatedCounselor.counselorId())) {
             throw notFound("CHILD_NOT_FOUND", "아동을 찾을 수 없습니다.", "childId", childId);
         }
 
         int normalizedPage = Math.max(page, 0);
         int normalizedSize = normalizePageSize(size);
         String normalizedExecutionMode = normalizeBlankToNull(executionMode);
-        long totalElements = repository.countSummaries(childId, date, normalizedExecutionMode);
+        long totalElements = repository.countSummaries(
+                childId,
+                authenticatedCounselor.counselorId(),
+                date,
+                normalizedExecutionMode
+        );
         List<TrainingAssignmentSummaryResponse> content = repository.findSummaries(
                 childId,
+                authenticatedCounselor.counselorId(),
                 date,
                 normalizedExecutionMode,
                 normalizedPage,
@@ -94,11 +112,15 @@ public class CounselorTrainingAssignmentService {
     }
 
     @Transactional(readOnly = true)
-    public TrainingAssignmentDetailResponse getTrainingAssignment(Long assignmentId) {
+    public TrainingAssignmentDetailResponse getTrainingAssignment(
+            Long assignmentId,
+            HttpServletRequest httpServletRequest
+    ) {
         if (assignmentId == null) {
             throw validationError("assignmentId", "required");
         }
-        return repository.findDetailById(assignmentId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        return repository.findDetailById(assignmentId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound(
                         "TRAINING_ASSIGNMENT_NOT_FOUND",
                         "훈련 배정을 찾을 수 없습니다.",
@@ -107,27 +129,76 @@ public class CounselorTrainingAssignmentService {
                 ));
     }
 
+    @Transactional
+    public DeleteTrainingAssignmentResponse deleteTrainingAssignment(
+            Long assignmentId,
+            HttpServletRequest httpServletRequest
+    ) {
+        if (assignmentId == null) {
+            throw validationError("assignmentId", "required");
+        }
+
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        TrainingAssignmentDetailResponse assignment = repository.findDetailById(
+                        assignmentId,
+                        authenticatedCounselor.counselorId()
+                )
+                .orElseThrow(() -> notFound(
+                        "TRAINING_ASSIGNMENT_NOT_FOUND",
+                        "훈련 배정을 찾을 수 없습니다.",
+                        "assignmentId",
+                        assignmentId
+                ));
+
+        if (repository.hasAnySession(assignmentId)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "TRAINING_ASSIGNMENT_NOT_DELETABLE",
+                    "이미 세션이 생성된 훈련 배정입니다.",
+                    List.of(Map.of("field", "assignmentId", "reason", "session_exists", "value", assignmentId))
+            );
+        }
+
+        repository.deleteTrainingAssignmentItems(assignmentId);
+        boolean deleted = repository.deleteTrainingAssignment(
+                assignmentId,
+                authenticatedCounselor.counselorId()
+        );
+        if (!deleted) {
+            throw notFound(
+                    "TRAINING_ASSIGNMENT_NOT_FOUND",
+                    "훈련 배정을 찾을 수 없습니다.",
+                    "assignmentId",
+                    assignmentId
+            );
+        }
+
+        return new DeleteTrainingAssignmentResponse(assignmentId, true);
+    }
+
     private long upsertTrainingAssignment(
             Long childId,
+            long counselorId,
             String executionMode,
             CreateTrainingAssignmentRequest request
     ) {
-        return repository.findLatestAssignmentIdForDate(childId, executionMode, request.dueAt().toLocalDate())
-                .map(existingAssignmentId -> updateExistingAssignment(existingAssignmentId, executionMode, request))
-                .orElseGet(() -> createNewAssignment(childId, executionMode, request));
+        return repository.findLatestAssignmentIdForDate(childId, executionMode, request.dueDate())
+                .map(existingAssignmentId -> updateExistingAssignment(existingAssignmentId, counselorId, executionMode, request))
+                .orElseGet(() -> createNewAssignment(childId, counselorId, executionMode, request));
     }
 
     private long createNewAssignment(
             Long childId,
+            long counselorId,
             String executionMode,
             CreateTrainingAssignmentRequest request
     ) {
         long assignmentId = repository.insertTrainingAssignment(
                 childId,
-                TEMP_COUNSELOR_ID,
+                counselorId,
                 executionMode,
                 IN_PROGRESS_STATUS,
-                request.dueAt()
+                toDueAt(request.dueDate())
         );
         replaceAssignmentItems(assignmentId, request.items());
         return assignmentId;
@@ -135,6 +206,7 @@ public class CounselorTrainingAssignmentService {
 
     private long updateExistingAssignment(
             long assignmentId,
+            long counselorId,
             String executionMode,
             CreateTrainingAssignmentRequest request
     ) {
@@ -149,13 +221,17 @@ public class CounselorTrainingAssignmentService {
 
         repository.updateTrainingAssignment(
                 assignmentId,
-                TEMP_COUNSELOR_ID,
+                counselorId,
                 executionMode,
                 IN_PROGRESS_STATUS,
-                request.dueAt()
+                toDueAt(request.dueDate())
         );
         replaceAssignmentItems(assignmentId, request.items());
         return assignmentId;
+    }
+
+    private LocalDateTime toDueAt(LocalDate dueDate) {
+        return dueDate.atTime(23, 59, 59);
     }
 
     private void replaceAssignmentItems(long assignmentId, List<CreateTrainingAssignmentItemRequest> items) {
@@ -165,13 +241,14 @@ public class CounselorTrainingAssignmentService {
         }
     }
 
-    private void upsertChildGameProfiles(Long childId, List<CreateTrainingAssignmentItemRequest> items) {
+    private void upsertChildGameProfiles(Long childId, long counselorId, List<CreateTrainingAssignmentItemRequest> items) {
         for (CreateTrainingAssignmentItemRequest item : items) {
             childGameProfileService.upsertDifficultyProfile(
                     childId,
                     item.domainId(),
                     item.gameId(),
-                    item.difficultyLevelSnapshot()
+                    item.difficultyLevelSnapshot(),
+                    counselorId
             );
         }
     }
@@ -186,8 +263,8 @@ public class CounselorTrainingAssignmentService {
         if (isBlank(request.executionMode())) {
             throw validationError("executionMode", "required");
         }
-        if (request.dueAt() == null) {
-            throw validationError("dueAt", "required");
+        if (request.dueDate() == null) {
+            throw validationError("dueDate", "required");
         }
         if (request.items() == null || request.items().size() != REQUIRED_ITEM_COUNT) {
             throw validationError("items", "size_must_be_4");

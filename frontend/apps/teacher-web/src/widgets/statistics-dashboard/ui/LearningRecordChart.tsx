@@ -1,16 +1,17 @@
 import { areaTabs } from '../model/navigation';
 
 import {
+  learningRecordStatusLabels,
   learningRecordTypeLabels,
   type LearningRecordDatum,
   type LearningRecordGame,
+  type LearningRecordStatus,
   type LearningRecordType,
 } from '@/entities/statistics';
 import { formatCompactDate } from '@/shared/lib/date';
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from '@/shared/ui/primitives/card';
@@ -18,11 +19,16 @@ import {
 import './LearningRecordChart.css';
 
 type LearningRecordChartProps = {
+  onRecordSelect?: (record: LearningRecordDatum) => void;
   records: LearningRecordDatum[];
 };
 
 function getRecordTypeClassName(type: LearningRecordType) {
   return `learning-record-type learning-record-type--${type}`;
+}
+
+function getRecordStatusClassName(status: LearningRecordStatus) {
+  return `learning-record-status learning-record-status--${status}`;
 }
 
 function LearningRecordGameChip({ game }: { game: LearningRecordGame }) {
@@ -37,17 +43,17 @@ function LearningRecordGameChip({ game }: { game: LearningRecordGame }) {
   );
 }
 
-export function LearningRecordChart({ records }: LearningRecordChartProps) {
+export function LearningRecordChart({
+  onRecordSelect,
+  records,
+}: LearningRecordChartProps) {
+  const isInteractive = Boolean(onRecordSelect);
+
   return (
-    <Card aria-label="학습 기록표" className="model-card learning-record-card">
+    <Card aria-label="훈련 내역표" className="model-card learning-record-card">
       <CardHeader className="learning-record-header">
         <div className="learning-record-title-group">
-          <CardDescription className="learning-record-eyebrow">
-            학습 기록
-          </CardDescription>
-          <CardTitle className="learning-record-title">
-            날짜별 게임 진행 단계
-          </CardTitle>
+          <CardTitle className="learning-record-title">훈련 내역</CardTitle>
         </div>
       </CardHeader>
 
@@ -57,6 +63,7 @@ export function LearningRecordChart({ records }: LearningRecordChartProps) {
             <colgroup>
               <col className="learning-record-col-date" />
               <col className="learning-record-col-type" />
+              <col className="learning-record-col-status" />
               {areaTabs.map((area) => (
                 <col className="learning-record-col-area" key={area.id} />
               ))}
@@ -65,6 +72,7 @@ export function LearningRecordChart({ records }: LearningRecordChartProps) {
               <tr>
                 <th scope="col">진행날짜</th>
                 <th scope="col">센터/숙제 여부</th>
+                <th scope="col">상태</th>
                 {areaTabs.map((area) => (
                   <th key={area.id} scope="col">
                     {area.label}
@@ -74,11 +82,35 @@ export function LearningRecordChart({ records }: LearningRecordChartProps) {
             </thead>
             <tbody>
               {records.map((record) => (
-                <tr key={record.id}>
+                <tr
+                  className={isInteractive ? 'is-clickable' : undefined}
+                  key={record.id}
+                  onClick={isInteractive ? () => onRecordSelect?.(record) : undefined}
+                  onKeyDown={
+                    isInteractive
+                      ? (event) => {
+                          if (event.key !== 'Enter' && event.key !== ' ') {
+                            return;
+                          }
+
+                          event.preventDefault();
+                          onRecordSelect?.(record);
+                        }
+                      : undefined
+                  }
+                  role={isInteractive ? 'button' : undefined}
+                  tabIndex={isInteractive ? 0 : undefined}
+                  title={isInteractive ? '일자 데이터 보기' : undefined}
+                >
                   <th scope="row">{formatCompactDate(record.date)}</th>
                   <td>
                     <span className={getRecordTypeClassName(record.type)}>
                       {learningRecordTypeLabels[record.type]}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={getRecordStatusClassName(record.status)}>
+                      {learningRecordStatusLabels[record.status]}
                     </span>
                   </td>
                   {areaTabs.map((area) => (
@@ -102,3 +134,4 @@ export function LearningRecordChart({ records }: LearningRecordChartProps) {
     </Card>
   );
 }
+

@@ -1,5 +1,5 @@
-import { SessionSelectScreen } from '@/src/features/session-flow';
+import { Redirect } from 'expo-router';
 
 export default function SessionScreen() {
-  return <SessionSelectScreen />;
+  return <Redirect href="/reward" />;
 }

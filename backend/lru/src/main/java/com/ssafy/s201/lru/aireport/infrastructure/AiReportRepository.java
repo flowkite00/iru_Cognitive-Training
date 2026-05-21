@@ -32,6 +32,26 @@ public class AiReportRepository {
         this.objectMapper = objectMapper;
     }
 
+    public boolean existsTrainingSessionForCounselor(long trainingSessionId, long counselorId) {
+        Boolean exists = jdbcTemplate.queryForObject(
+                """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM public.training_sessions ts
+                            INNER JOIN public.children c
+                                ON c.child_id = ts.child_id
+                            WHERE ts.training_session_id = :trainingSessionId
+                              AND c.counselor_id = :counselorId
+                        )
+                        """,
+                new MapSqlParameterSource()
+                        .addValue("trainingSessionId", trainingSessionId)
+                        .addValue("counselorId", counselorId),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
     public Optional<Map<String, Object>> findSessionSummary(long trainingSessionId) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT * FROM public.v_ai_session_summary WHERE training_session_id = :trainingSessionId",
@@ -64,8 +84,58 @@ public class AiReportRepository {
         );
     }
 
-    public Optional<AiReportResponse> findLatestCompletedReport(long trainingSessionId) {
-        return findReport(trainingSessionId, "COMPLETED");
+    public Optional<AiReportResponse> findCompletedReport(
+            long trainingSessionId,
+            String reportVersion,
+            String promptVersion
+    ) {
+        return findReport(trainingSessionId, "COMPLETED", reportVersion, promptVersion);
+    }
+
+    public Optional<AiReportRawRow> findCompletedRawReport(
+            long trainingSessionId,
+            String reportVersion,
+            String promptVersion
+    ) {
+        String sql = """
+                SELECT
+                    ai_report_id,
+                    training_session_id,
+                    status,
+                    report_version,
+                    prompt_version,
+                    model_provider,
+                    model_name,
+                    created_at,
+                    raw_response_json::text AS raw_response_json
+                FROM public.training_session_ai_reports
+                WHERE training_session_id = :trainingSessionId
+                  AND report_version = :reportVersion
+                  AND prompt_version = :promptVersion
+                  AND status = 'COMPLETED'
+                ORDER BY created_at DESC, ai_report_id DESC
+                LIMIT 1
+                """;
+
+        List<AiReportRawRow> reports = jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("trainingSessionId", trainingSessionId)
+                        .addValue("reportVersion", reportVersion)
+                        .addValue("promptVersion", promptVersion),
+                (rs, rowNum) -> new AiReportRawRow(
+                        rs.getLong("ai_report_id"),
+                        rs.getLong("training_session_id"),
+                        rs.getString("status"),
+                        rs.getString("report_version"),
+                        rs.getString("prompt_version"),
+                        rs.getString("model_provider"),
+                        rs.getString("model_name"),
+                        localDateTime(rs, "created_at"),
+                        rs.getString("raw_response_json")
+                )
+        );
+        return reports.stream().findFirst();
     }
 
     public Optional<AiReportStatusResponse> findLatestReportStatus(long trainingSessionId) {
@@ -205,8 +275,8 @@ public class AiReportRepository {
     public void updateAiReportCompleted(
             long aiReportId,
             String overallSummary,
-            List<String> overallStrengths,
-            List<String> overallWeaknesses,
+            Object overallStrengths,
+            Object overallWeaknesses,
             String counselorRecommendation,
             String rawResponseJson
     ) {
@@ -245,6 +315,22 @@ public class AiReportRepository {
                 new MapSqlParameterSource()
                         .addValue("aiReportId", aiReportId)
                         .addValue("errorMessage", errorMessage)
+        );
+    }
+
+    public void updateAiReportModel(long aiReportId, String modelProvider, String modelName) {
+        jdbcTemplate.update(
+                """
+                        UPDATE public.training_session_ai_reports
+                        SET model_provider = :modelProvider,
+                            model_name = :modelName,
+                            updated_at = now()
+                        WHERE ai_report_id = :aiReportId
+                        """,
+                new MapSqlParameterSource()
+                        .addValue("aiReportId", aiReportId)
+                        .addValue("modelProvider", modelProvider)
+                        .addValue("modelName", modelName)
         );
     }
 
@@ -301,11 +387,62 @@ public class AiReportRepository {
         );
     }
 
-    public Optional<AiReportResponse> findReportWithDomains(long trainingSessionId) {
-        return findReport(trainingSessionId, null);
+    public int replaceCompletedFallbackReport(
+            long aiReportId,
+            long aiInputSummaryId,
+            String modelProvider,
+            String modelName,
+            String overallSummary,
+            Object overallStrengths,
+            Object overallWeaknesses,
+            String counselorRecommendation,
+            String rawResponseJson
+    ) {
+        return jdbcTemplate.update(
+                """
+                        UPDATE public.training_session_ai_reports
+                        SET ai_input_summary_id = :aiInputSummaryId,
+                            status = 'COMPLETED',
+                            model_provider = :modelProvider,
+                            model_name = :modelName,
+                            overall_summary = :overallSummary,
+                            overall_strengths = CAST(:overallStrengths AS jsonb),
+                            overall_weaknesses = CAST(:overallWeaknesses AS jsonb),
+                            counselor_recommendation = :counselorRecommendation,
+                            raw_response_json = CAST(:rawResponseJson AS jsonb),
+                            error_message = NULL,
+                            updated_at = now()
+                        WHERE ai_report_id = :aiReportId
+                          AND status = 'COMPLETED'
+                          AND COALESCE(raw_response_json ->> 'source', '') <> 'live_llm'
+                        """,
+                new MapSqlParameterSource()
+                        .addValue("aiReportId", aiReportId)
+                        .addValue("aiInputSummaryId", aiInputSummaryId)
+                        .addValue("modelProvider", modelProvider)
+                        .addValue("modelName", modelName)
+                        .addValue("overallSummary", overallSummary)
+                        .addValue("overallStrengths", writeJson(overallStrengths))
+                        .addValue("overallWeaknesses", writeJson(overallWeaknesses))
+                        .addValue("counselorRecommendation", counselorRecommendation)
+                        .addValue("rawResponseJson", rawResponseJson)
+        );
     }
 
-    private Optional<AiReportResponse> findReport(long trainingSessionId, String status) {
+    public Optional<AiReportResponse> findReportWithDomains(
+            long trainingSessionId,
+            String reportVersion,
+            String promptVersion
+    ) {
+        return findReport(trainingSessionId, null, reportVersion, promptVersion);
+    }
+
+    private Optional<AiReportResponse> findReport(
+            long trainingSessionId,
+            String status,
+            String reportVersion,
+            String promptVersion
+    ) {
         StringBuilder sql = new StringBuilder("""
                 SELECT
                     ai_report_id,
@@ -327,6 +464,14 @@ public class AiReportRepository {
         if (status != null) {
             sql.append(" AND status = :status\n");
             params.addValue("status", status);
+        }
+        if (reportVersion != null) {
+            sql.append(" AND report_version = :reportVersion\n");
+            params.addValue("reportVersion", reportVersion);
+        }
+        if (promptVersion != null) {
+            sql.append(" AND prompt_version = :promptVersion\n");
+            params.addValue("promptVersion", promptVersion);
         }
         sql.append(" ORDER BY created_at DESC, ai_report_id DESC LIMIT 1\n");
 
@@ -433,6 +578,19 @@ public class AiReportRepository {
             List<String> weaknessPoints,
             List<String> observedPatterns,
             String recommendation
+    ) {
+    }
+
+    public record AiReportRawRow(
+            Long aiReportId,
+            Long trainingSessionId,
+            String status,
+            String reportVersion,
+            String promptVersion,
+            String modelProvider,
+            String modelName,
+            LocalDateTime createdAt,
+            String rawResponseJson
     ) {
     }
 

@@ -1,9 +1,7 @@
-import type { HTMLAttributes } from 'react';
+import type { ComponentProps } from 'react';
 
-import { cn } from '@/shared/lib/utils';
+import { Card } from './primitives/card';
 
-export type CardProps = HTMLAttributes<HTMLDivElement>;
+export type CardProps = ComponentProps<typeof Card>;
 
-export function Card({ className, ...props }: CardProps) {
-  return <div className={cn('ui-card', className)} {...props} />;
-}
+export { Card };

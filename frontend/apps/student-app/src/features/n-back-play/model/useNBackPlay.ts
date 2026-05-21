@@ -10,7 +10,6 @@ import {
   getPayloadLevels,
   requireArray,
   requireBoolean,
-  requireDifficultyLevel,
   requireNumber,
   requirePositiveNumber,
   requireRecord,
@@ -29,7 +28,14 @@ import type {
   GameProblemResult,
 } from '@/src/features/session-flow/types';
 
+import {
+  getNBackGuideBackLevel,
+  getNBackGuideBackLevelFromBackLevel,
+  toNBackDifficultyLevel,
+  type NBackGuideBackLevel,
+} from './difficulty';
 import type { NBackPhase, NBackSession, NBackTrial, NBackTrialResult } from './types';
+import type { NBackDifficultyLevel } from './types';
 
 const BLANK_DURATION_MS = 1000;
 const LOCAL_SNACK_IMAGES = [
@@ -39,9 +45,12 @@ const LOCAL_SNACK_IMAGES = [
 ] as const satisfies readonly ImageSourcePropType[];
 
 export type UseNBackPlayResult = {
+  canRecordResponse: boolean;
   currentBackLevel: number;
   currentSnack: ImageSourcePropType | null;
   hasSubmittedResponse: boolean;
+  introBackLevel: NBackGuideBackLevel;
+  introDifficultyLevel: NBackDifficultyLevel;
   introSnackImages: readonly ImageSourcePropType[];
   isPaused: boolean;
   isSessionComplete: boolean;
@@ -52,6 +61,7 @@ export type UseNBackPlayResult = {
   remainingQuestionCount: number;
   resumeGame: () => void;
   snackScale: Animated.Value;
+  skipGame: () => void;
   startGame: () => void;
   backgroundImage: ImageSourcePropType;
 };
@@ -81,16 +91,24 @@ export function useNBackPlay(): UseNBackPlayResult {
 
   const currentTrial = session.problems[currentIndex] ?? null;
   const currentBackLevel = currentTrial?.backLevel ?? session.problems[0]?.backLevel ?? 1;
+  const introDifficultyLevel = session.difficultyLevel;
+  const introBackLevel =
+    getNBackGuideBackLevelFromBackLevel(session.problems.find((problem) => problem.scored)?.backLevel) ??
+    getNBackGuideBackLevel(introDifficultyLevel);
   const currentSnack = currentTrial ? getSnackSource(session, currentTrial) : null;
   const introSnackImages = useMemo(
     () => LOCAL_SNACK_IMAGES,
     [],
   );
   const hasSubmittedResponse = currentResult !== null;
+  const canRecordResponse = phase === 'show' && !isPaused && currentTrial?.scored === true && !hasSubmittedResponse;
   const isSessionComplete = phase === 'finished';
-  const remainingQuestionCount = isSessionComplete
-    ? 0
-    : Math.max(session.problemCount - currentIndex, 0);
+  const remainingQuestionCount = countUnsubmittedScoredTrialsFrom({
+    currentIndex,
+    currentResult,
+    isSessionComplete,
+    problems: session.problems,
+  });
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -101,14 +119,17 @@ export function useNBackPlay(): UseNBackPlayResult {
   }, [isPaused]);
 
   useEffect(() => {
-    if (!isPaused && phase !== 'intro' && phase !== 'finished' && currentTrial) {
-      setActiveAttentionResultOrderNo('memory', currentIndex + 1);
+    const resultOrderNo =
+      currentTrial?.scored ? getScoredTrialOrder(session.problems, currentIndex) : null;
+
+    if (!isPaused && phase !== 'intro' && phase !== 'finished' && resultOrderNo != null) {
+      setActiveAttentionResultOrderNo('memory', resultOrderNo);
     } else {
       setActiveAttentionResultOrderNo('memory', null);
     }
 
     return () => setActiveAttentionResultOrderNo('memory', null);
-  }, [currentIndex, currentTrial, isPaused, phase]);
+  }, [currentIndex, currentTrial, isPaused, phase, session.problems]);
 
   const clearActiveTimeout = useCallback(() => {
     if (timeoutRef.current) {
@@ -208,6 +229,12 @@ export function useNBackPlay(): UseNBackPlayResult {
       timing?: { durationMs: number; submittedAt: number; trialStartedAt?: number | null },
     ) => {
       const submittedAt = timing?.submittedAt ?? Date.now();
+      const resultOrderNo = getScoredTrialOrder(session.problems, trialIndex);
+
+      if (resultOrderNo == null) {
+        return;
+      }
+
       currentResultRef.current = trialResult;
       setCurrentResult(trialResult);
       resultHistoryRef.current.push(trialResult);
@@ -218,7 +245,7 @@ export function useNBackPlay(): UseNBackPlayResult {
           session,
           submittedAt,
           trial,
-          trialIndex,
+          resultOrderNo,
           trialResult,
           trialStartedAt: timing?.trialStartedAt ?? showWallStartedAtRef.current,
         }),
@@ -251,15 +278,22 @@ export function useNBackPlay(): UseNBackPlayResult {
       }
 
       scheduleStep('show', getPhaseDuration(currentTrial.answerTimeMs ?? session.answerTimeMs), () => {
+        if (!currentTrial.scored) {
+          showRunStartedAtRef.current = null;
+          setPhase('blank');
+          return;
+        }
+
         if (!currentResultRef.current) {
           const submittedAt = Date.now();
           const durationMs = currentTrial.answerTimeMs ?? session.answerTimeMs;
+          const resultOrderNo = getScoredTrialOrder(session.problems, currentIndex) ?? 1;
           const trialResult = buildNBackTrialResult({
             reactionTimeMs: null,
             response: false,
             sessionId: session.session_id,
             trial: currentTrial,
-            trialIndex: currentIndex,
+            trialIndex: resultOrderNo - 1,
           });
 
           commitTrialResult(trialResult, currentTrial, currentIndex, {
@@ -278,7 +312,7 @@ export function useNBackPlay(): UseNBackPlayResult {
 
     showRunStartedAtRef.current = null;
     scheduleStep('blank', getPhaseDuration(BLANK_DURATION_MS), () => {
-      if (currentIndex >= session.problemCount - 1) {
+      if (currentIndex >= session.problems.length - 1) {
         setPhase('finished');
         return;
       }
@@ -299,7 +333,7 @@ export function useNBackPlay(): UseNBackPlayResult {
     phase,
     scheduleStep,
     session.answerTimeMs,
-    session.problemCount,
+    session.problems,
     session.session_id,
   ]);
 
@@ -323,20 +357,21 @@ export function useNBackPlay(): UseNBackPlayResult {
   }, [phase]);
 
   const recordResponse = () => {
-    if (isPaused || phase !== 'show' || currentResultRef.current || !currentTrial) {
+    if (isPaused || phase !== 'show' || currentResultRef.current || !currentTrial || !currentTrial.scored) {
       return;
     }
 
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     const submittedAt = Date.now();
     const reactionTimeMs = getShowElapsedMs(submittedAt);
+    const resultOrderNo = getScoredTrialOrder(session.problems, currentIndex) ?? 1;
     showRunStartedAtRef.current = null;
     const trialResult = buildNBackTrialResult({
       reactionTimeMs,
       response: true,
       sessionId: session.session_id,
       trial: currentTrial,
-      trialIndex: currentIndex,
+      trialIndex: resultOrderNo - 1,
     });
 
     commitTrialResult(trialResult, currentTrial, currentIndex, {
@@ -350,15 +385,16 @@ export function useNBackPlay(): UseNBackPlayResult {
       return;
     }
 
-    if (phase === 'show' && currentTrial && !currentResultRef.current) {
+    if (phase === 'show' && currentTrial?.scored && !currentResultRef.current) {
       const submittedAt = Date.now();
       const durationMs = Math.max(getShowElapsedMs(submittedAt), 0);
+      const resultOrderNo = getScoredTrialOrder(session.problems, currentIndex) ?? 1;
       const trialResult = buildNBackTrialResult({
         reactionTimeMs: null,
         response: false,
         sessionId: session.session_id,
         trial: currentTrial,
-        trialIndex: currentIndex,
+        trialIndex: resultOrderNo - 1,
       });
 
       commitTrialResult(trialResult, currentTrial, currentIndex, {
@@ -368,6 +404,60 @@ export function useNBackPlay(): UseNBackPlayResult {
       });
     }
 
+    setPhase('finished');
+  };
+
+  const skipGame = () => {
+    if (phase === 'intro' || phase === 'finished') {
+      return;
+    }
+
+    resetScheduledStep();
+    showRunStartedAtRef.current = null;
+    const submittedAt = Date.now();
+
+    session.problems.forEach((trial, trialIndex) => {
+      const resultOrderNo = getScoredTrialOrder(session.problems, trialIndex);
+
+      if (resultOrderNo == null) {
+        return;
+      }
+
+      const alreadyRecorded = backendResultHistoryRef.current.some(
+        (result) => result.orderNo === resultOrderNo,
+      );
+
+      if (alreadyRecorded) {
+        return;
+      }
+
+      const trialResult = buildNBackTrialResult({
+        reactionTimeMs: null,
+        response: false,
+        sessionId: session.session_id,
+        trial,
+        trialIndex: resultOrderNo - 1,
+      });
+
+      backendResultHistoryRef.current.push(
+        toNBackProblemResult({
+          durationMs: trialIndex === currentIndex ? Math.max(getShowElapsedMs(submittedAt), 0) : 0,
+          gameStartedAt: gameStartedAtRef.current,
+          session,
+          submittedAt,
+          trial,
+          resultOrderNo,
+          trialResult: {
+            ...trialResult,
+            is_correct: false,
+          },
+          trialStartedAt: trialIndex === currentIndex ? showWallStartedAtRef.current : submittedAt,
+        }),
+      );
+    });
+
+    saveAssignedTrainingGameResults('memory', backendResultHistoryRef.current);
+    setIsPaused(false);
     setPhase('finished');
   };
 
@@ -419,9 +509,12 @@ export function useNBackPlay(): UseNBackPlayResult {
   }, [pauseGame]);
 
   return {
+    canRecordResponse,
     currentBackLevel,
     currentSnack,
     hasSubmittedResponse,
+    introBackLevel,
+    introDifficultyLevel,
     introSnackImages,
     isPaused,
     isSessionComplete,
@@ -443,6 +536,7 @@ export function useNBackPlay(): UseNBackPlayResult {
     remainingQuestionCount,
     resumeGame,
     snackScale,
+    skipGame,
     startGame,
     backgroundImage: snackBoothBackgroundImage,
   };
@@ -454,7 +548,7 @@ function toNBackProblemResult({
   session,
   submittedAt,
   trial,
-  trialIndex,
+  resultOrderNo,
   trialResult,
   trialStartedAt,
 }: {
@@ -463,7 +557,7 @@ function toNBackProblemResult({
   session: NBackSession;
   submittedAt: number;
   trial: NBackTrial;
-  trialIndex: number;
+  resultOrderNo: number;
   trialResult: NBackTrialResult;
   trialStartedAt: number | null;
 }): GameProblemResult {
@@ -471,7 +565,7 @@ function toNBackProblemResult({
     answerChangeCount: 0,
     durationMs: durationMs ?? trialResult.reaction_time_ms ?? trial.answerTimeMs ?? session.answerTimeMs,
     isCorrect: trialResult.is_correct,
-    orderNo: trialIndex + 1,
+    orderNo: resultOrderNo,
     presentedPayload: JSON.stringify(trial),
     problemId: null,
     resultPayload: {
@@ -483,7 +577,8 @@ function toNBackProblemResult({
       outcome: trialResult.outcome,
       reactionTimeMs: trialResult.reaction_time_ms,
       response: trialResult.response,
-      trialIndex: trialIndex + 1,
+      scored: trial.scored,
+      trialIndex: resultOrderNo,
     },
     resultType: 'TRIAL',
     selectedAnswer: trialResult.response ? 'TAP' : 'NONE',
@@ -497,11 +592,19 @@ function toNBackProblemResult({
 
 function readBackendNBackSession(): NBackSession {
   const payloadLevels = getPayloadLevels(getBackendTrainingGameLevels('memory'), 'N_BACK');
-  const firstPayload = payloadLevels[0].payload;
-  const problems = payloadLevels.flatMap(({ payload }, levelIndex) => {
+  const firstPayloadLevel = payloadLevels[0];
+  const firstPayload = firstPayloadLevel.payload;
+  const firstDifficultyLevel = readDifficultyLevel(
+    firstPayload.difficultyLevel ?? firstPayloadLevel.level.difficultyLevel,
+    'N_BACK.levels[0].difficultyLevel',
+  );
+  const problems = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
     const context = `N_BACK.levels[${levelIndex}].payload`;
     const answerTimeMs = requirePositiveNumber(payload, 'answerTimeMs', context);
-    const difficultyLevel = readDifficultyLevel(payload.difficultyLevel);
+    const difficultyLevel = readDifficultyLevel(
+      payload.difficultyLevel ?? level.difficultyLevel,
+      `${context}.difficultyLevel`,
+    );
     const questions = requireArray(payload.questions, `${context}.questions`);
 
     return questions.map((question, index) =>
@@ -516,9 +619,9 @@ function readBackendNBackSession(): NBackSession {
   return {
     answerTimeMs: requirePositiveNumber(firstPayload, 'answerTimeMs', 'N_BACK.levels[0].payload'),
     checkPer: requireNumber(firstPayload, 'checkPer', 'N_BACK.levels[0].payload'),
-    difficultyLevel: readDifficultyLevel(firstPayload.difficultyLevel),
+    difficultyLevel: firstDifficultyLevel,
     node_types: LOCAL_SNACK_IMAGES.length,
-    problemCount: problems.length,
+    problemCount: countScoredTrials(problems),
     totalTimeLimitMs: problems.reduce(
       (sum, problem) => sum + (problem.answerTimeMs ?? 0) + BLANK_DURATION_MS,
       0,
@@ -564,6 +667,7 @@ function toNBackTrial(
     backLevel: requireNumber(backendQuestion, 'backLevel', context),
     difficultyLevel,
     isTarget: requireBoolean(backendQuestion, 'isTarget', context),
+    scored: backendQuestion.scored !== false,
   };
 }
 
@@ -577,8 +681,14 @@ function getSnackSource(session: NBackSession, trial: NBackTrial) {
   return assetUri;
 }
 
-function readDifficultyLevel(value: unknown): NBackSession['difficultyLevel'] {
-  return requireDifficultyLevel(value, [1, 2, 3] as const, 'N_BACK.difficultyLevel');
+function readDifficultyLevel(value: unknown, context: string): NBackSession['difficultyLevel'] {
+  const difficultyLevel = toNBackDifficultyLevel(value);
+
+  if (difficultyLevel == null) {
+    throw new Error(`${context}: expected one of 1, 2, 3.`);
+  }
+
+  return difficultyLevel;
 }
 
 function buildNBackTrialResult(params: {
@@ -605,4 +715,41 @@ function buildNBackTrialResult(params: {
     session_id: sessionId,
     trial_index: trialIndex,
   };
+}
+
+function countScoredTrials(problems: readonly NBackTrial[]) {
+  return problems.filter((problem) => problem.scored).length;
+}
+
+function countUnsubmittedScoredTrialsFrom({
+  currentIndex,
+  currentResult,
+  isSessionComplete,
+  problems,
+}: {
+  currentIndex: number;
+  currentResult: NBackTrialResult | null;
+  isSessionComplete: boolean;
+  problems: readonly NBackTrial[];
+}) {
+  if (isSessionComplete) {
+    return 0;
+  }
+
+  const currentProblem = problems[currentIndex];
+  const submittedCurrentProblem =
+    currentProblem?.scored === true && currentResult !== null;
+  const remainingCount = problems.slice(currentIndex).filter((problem) => problem.scored).length;
+
+  return submittedCurrentProblem ? Math.max(remainingCount - 1, 0) : remainingCount;
+}
+
+function getScoredTrialOrder(problems: readonly NBackTrial[], trialIndex: number) {
+  const trial = problems[trialIndex];
+
+  if (!trial?.scored) {
+    return null;
+  }
+
+  return problems.slice(0, trialIndex + 1).filter((problem) => problem.scored).length;
 }

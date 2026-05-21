@@ -114,7 +114,16 @@ export function PrivacyConsentScreen() {
         return;
       }
 
-      await requestMicrophonePermission().catch(() => false);
+      const microphoneGranted = await requestMicrophonePermission().catch(() => false);
+
+      if (!microphoneGranted) {
+        setShouldShowSettingsButton(true);
+        setErrorMessage(
+          '마이크 권한이 필요합니다. 권한 요청을 허용하거나 설정에서 마이크 권한을 켜주세요.',
+        );
+        return;
+      }
+
       savePrivacyConsent();
       router.replace(AGE_ENTRY_ROUTE);
     } catch {

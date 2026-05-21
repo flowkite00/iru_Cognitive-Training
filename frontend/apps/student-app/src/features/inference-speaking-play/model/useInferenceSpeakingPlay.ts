@@ -1,13 +1,18 @@
+import { type AudioPlayer } from 'expo-audio';
+import { Image as ExpoImage } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import {
   getPayloadLevels,
   optionalNumber,
+  optionalString,
   requireArray,
   requireDifficultyLevel,
   requirePositiveNumber,
   requireRecord,
   requireString,
+  toImageSource,
   toNullableProblemId,
   toPositiveSeconds,
 } from '@/src/features/session-flow/model/backendPayload';
@@ -27,6 +32,11 @@ import type {
   GameProblemResult,
 } from '@/src/features/session-flow/types';
 import {
+  playAudioSourceWithCompletion,
+  preloadAudioSources,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
+import {
   cancelSpeechRecognition,
   startSpeechRecognition,
   stopSpeechRecognition,
@@ -38,6 +48,8 @@ import type { InferenceQuestion, InferenceResponse, InferenceSpeakingPhase } fro
 
 const EMPTY_STT_TRANSCRIPT = '';
 const DEFAULT_STT_TIME_MS = 10000;
+const QUESTION_IMAGE_PREFETCH_TIMEOUT_MS = 5000;
+const QUESTION_AUDIO_FALLBACK_MS = 12000;
 const STT_LISTENING_TEXT = '음성을 듣는 중이에요...';
 const STT_DONE_TEXT = '생각을 저장했어요.';
 const STT_EMPTY_TEXT = '말을 인식하지 못했어요.';
@@ -54,19 +66,29 @@ type InferenceSession = {
   totalTimeLimitMs: number;
 };
 
+type StartInferenceSpeakingGameOptions = {
+  startPaused?: boolean;
+};
+
 type SttCompletionTarget = 'done' | 'next';
 
 export type UseInferenceSpeakingPlayResult = {
   currentQuestion: InferenceQuestion | null;
+  isPaused: boolean;
+  isPreparingAssets: boolean;
+  isQuestionReady: boolean;
   layoutTimer: GameLayoutTimerStatePair;
+  pauseGame: () => void;
   phase: InferenceSpeakingPhase;
   remainingCount: number;
   secondsLeft: number;
   selectedOptionId: string | null;
+  resumeGame: () => void;
+  skipGame: () => void;
   sttSecondsLeft: number;
   sttText: string;
   totalCount: number;
-  startGame: () => void;
+  startGame: (options?: StartInferenceSpeakingGameOptions) => void | Promise<void>;
   selectOption: (optionId: string) => void;
   finishSttStep: () => void;
 };
@@ -80,10 +102,14 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const [sttTranscript, setSttTranscript] = useState(EMPTY_STT_TRANSCRIPT);
   const [sttStatusText, setSttStatusText] = useState(STT_LISTENING_TEXT);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
+  const [completedAudioQuestionId, setCompletedAudioQuestionId] = useState<string | null>(null);
+  const [isPreparingAssets, setIsPreparingAssets] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [, setResponses] = useState<InferenceResponse[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const questionStartedAtRef = useRef<number | null>(null);
   const gameStartedAtRef = useRef<number | null>(null);
+  const pauseStartedAtRef = useRef<number | null>(null);
   const resultHistoryRef = useRef<GameProblemResult[]>([]);
   const isFinishingSttRef = useRef(false);
   const phaseRef = useRef<InferenceSpeakingPhase>('intro');
@@ -91,23 +117,41 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   const sttFinalTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
   const sttPartialTranscriptRef = useRef(EMPTY_STT_TRANSCRIPT);
   const sttCompletionTargetRef = useRef<SttCompletionTarget | null>(null);
+  const questionAudioPlayerRef = useRef<AudioPlayer | null>(null);
+  const questionAudioCleanupRef = useRef<(() => void) | null>(null);
+  const imagePreloadPromiseRef = useRef<Promise<void> | null>(null);
+  const audioPreloadPromiseRef = useRef<Promise<boolean> | null>(null);
 
   const currentQuestion = session.questions[currentIndex] ?? null;
   const totalCount = session.questions.length;
   const remainingCount = phase === 'done' ? 0 : Math.max(totalCount - currentIndex, 0);
+  const isQuestionReady =
+    phase !== 'question' ||
+    !currentQuestion?.audioUrl ||
+    completedAudioQuestionId === currentQuestion.id;
 
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
 
   useEffect(() => {
+    if (phase !== 'question' || !currentQuestion) {
+      return;
+    }
+
+    logInferenceCurrentBackendAudio(currentQuestion, currentIndex);
+  }, [currentIndex, currentQuestion, phase]);
+
+  useEffect(() => {
     setActiveAttentionResultOrderNo(
       'language',
-      currentQuestion && (phase === 'question' || phase === 'stt') ? currentIndex + 1 : null,
+      currentQuestion && !isPaused && (phase === 'question' || phase === 'stt')
+        ? currentIndex + 1
+        : null,
     );
 
     return () => setActiveAttentionResultOrderNo('language', null);
-  }, [currentIndex, currentQuestion, phase]);
+  }, [currentIndex, currentQuestion, isPaused, phase]);
 
   const clearTimer = useCallback(() => {
     if (intervalRef.current) {
@@ -115,6 +159,60 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       intervalRef.current = null;
     }
   }, []);
+
+  const stopQuestionAudio = useCallback(() => {
+    questionAudioCleanupRef.current?.();
+    questionAudioCleanupRef.current = null;
+    stopAndRemoveAudioPlayer(questionAudioPlayerRef.current);
+    questionAudioPlayerRef.current = null;
+  }, []);
+
+  const markQuestionReady = useCallback(() => {
+    if (!currentQuestion) {
+      return;
+    }
+
+    setCompletedAudioQuestionId(currentQuestion.id);
+    const startedAt = Date.now();
+    questionStartedAtRef.current = startedAt;
+    if (gameStartedAtRef.current === null) {
+      gameStartedAtRef.current = startedAt;
+    }
+  }, [currentQuestion]);
+
+  const preloadQuestionImages = useCallback(() => {
+    if (imagePreloadPromiseRef.current) {
+      return imagePreloadPromiseRef.current;
+    }
+
+    imagePreloadPromiseRef.current = prefetchInferenceQuestionImages(session.questions);
+
+    return imagePreloadPromiseRef.current;
+  }, [session.questions]);
+
+  const preloadQuestionAudio = useCallback(() => {
+    if (audioPreloadPromiseRef.current) {
+      return audioPreloadPromiseRef.current;
+    }
+
+    audioPreloadPromiseRef.current = preloadAudioSources(
+      session.questions
+        .map((question) => question.audioUrl)
+        .filter((audioUrl): audioUrl is string => audioUrl.length > 0),
+      {
+        warnLabel: 'inference speaking backend question audio',
+      },
+    );
+
+    return audioPreloadPromiseRef.current;
+  }, [session.questions]);
+
+  useEffect(() => {
+    if (phase === 'intro') {
+      void preloadQuestionImages();
+      void preloadQuestionAudio();
+    }
+  }, [phase, preloadQuestionAudio, preloadQuestionImages]);
 
   const appendResponse = useCallback((sttText: string) => {
     const isCurrentQuestionRecorded = resultHistoryRef.current.some(
@@ -157,6 +255,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       setSelectedOptionId(null);
       setSecondsLeft(session.questionSeconds);
       setSttSecondsLeft(session.sttSeconds);
+      setCompletedAudioQuestionId(null);
       sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
@@ -164,15 +263,16 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       isFinishingSttRef.current = false;
       setSttTranscript(EMPTY_STT_TRANSCRIPT);
       setSttStatusText(STT_LISTENING_TEXT);
-      questionStartedAtRef.current = Date.now();
+      questionStartedAtRef.current = session.questions[nextIndex]?.audioUrl ? null : Date.now();
       setCurrentIndex(nextIndex);
       setPhase('question');
     }
-  }, [appendResponse, currentIndex, session.questionSeconds, session.sttSeconds, totalCount]);
+  }, [appendResponse, currentIndex, session.questionSeconds, session.questions, session.sttSeconds, totalCount]);
 
   const goToStt = useCallback(
     (optionId: string | null) => {
       clearTimer();
+      stopQuestionAudio();
       sttTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttFinalTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
       sttPartialTranscriptRef.current = EMPTY_STT_TRANSCRIPT;
@@ -183,15 +283,34 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       setSttSecondsLeft(session.sttSeconds);
       setPhase('stt');
     },
-    [clearTimer, session.sttSeconds],
+    [clearTimer, session.sttSeconds, stopQuestionAudio],
   );
 
-  const startGame = () => {
+  const startGame = async (options: StartInferenceSpeakingGameOptions = {}) => {
+    if (isPreparingAssets) {
+      return;
+    }
+
+    const shouldStartPaused = options.startPaused === true;
     clearTimer();
+    stopQuestionAudio();
+    setIsPreparingAssets(true);
+    const preloadAssets = async () => {
+      try {
+        await Promise.all([preloadQuestionImages(), preloadQuestionAudio()]);
+      } catch (error) {
+        console.warn('[student-app] failed to preload inference speaking assets', error);
+      }
+    };
+    if (!shouldStartPaused) {
+      await preloadAssets();
+    }
     setCurrentIndex(0);
     setSecondsLeft(session.questionSeconds);
     setSttSecondsLeft(session.sttSeconds);
     setSelectedOptionId(null);
+    setCompletedAudioQuestionId(null);
+    setIsPaused(shouldStartPaused);
     setResponses([]);
     resultHistoryRef.current = [];
     saveAssignedTrainingGameResults('language', []);
@@ -202,14 +321,20 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     isFinishingSttRef.current = false;
     setSttTranscript(EMPTY_STT_TRANSCRIPT);
     setSttStatusText(STT_LISTENING_TEXT);
+    const firstQuestion = session.questions[0];
     const startedAt = Date.now();
-    gameStartedAtRef.current = startedAt;
-    questionStartedAtRef.current = startedAt;
+    gameStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
+    questionStartedAtRef.current = firstQuestion?.audioUrl ? null : startedAt;
+    pauseStartedAtRef.current = null;
+    setIsPreparingAssets(false);
     setPhase('question');
+    if (shouldStartPaused) {
+      void preloadAssets();
+    }
   };
 
   const selectOption = (optionId: string) => {
-    if (phase !== 'question') {
+    if (isPaused || phase !== 'question' || !isQuestionReady) {
       return;
     }
 
@@ -218,7 +343,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   };
 
   const finishSttStep = useCallback(async () => {
-    if (phase !== 'stt' || isFinishingSttRef.current) {
+    if (isPaused || phase !== 'stt' || isFinishingSttRef.current) {
       return;
     }
 
@@ -238,7 +363,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
 
     moveToNextQuestion();
-  }, [appendResponse, clearTimer, moveToNextQuestion, phase]);
+  }, [appendResponse, clearTimer, isPaused, moveToNextQuestion, phase]);
 
   const finishSessionFromSttDueToTime = useCallback(async () => {
     if (phaseRef.current !== 'stt') {
@@ -264,7 +389,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   }, [appendResponse, clearTimer]);
 
   const finishSessionDueToTime = useCallback(() => {
-    if (phase === 'intro' || phase === 'done') {
+    if (isPaused || phase === 'intro' || phase === 'done') {
       return;
     }
 
@@ -274,23 +399,162 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
 
     clearTimer();
+    stopQuestionAudio();
     void cancelSpeechRecognition().catch(() => undefined);
     appendResponse(EMPTY_STT_TRANSCRIPT);
 
     setPhase('done');
-  }, [appendResponse, clearTimer, finishSessionFromSttDueToTime, phase]);
+  }, [appendResponse, clearTimer, finishSessionFromSttDueToTime, isPaused, phase, stopQuestionAudio]);
+
+  const skipGame = useCallback(() => {
+    if (phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    clearTimer();
+    stopQuestionAudio();
+    void cancelSpeechRecognition().catch(() => undefined);
+
+    const nextResults = [...resultHistoryRef.current];
+
+    for (let index = 0; index < session.questions.length; index += 1) {
+      const question = session.questions[index];
+      const isRecorded = nextResults.some((result) => result.orderNo === index + 1);
+
+      if (!question || isRecorded) {
+        continue;
+      }
+
+      nextResults.push(
+        toInferenceProblemResult({
+          gameStartedAt: gameStartedAtRef.current,
+          question,
+          questionStartedAt: index === currentIndex ? questionStartedAtRef.current : Date.now(),
+          secondsLeft: index === currentIndex ? secondsLeft : 0,
+          selectedOptionId: null,
+          sttText: EMPTY_STT_TRANSCRIPT,
+          trialIndex: index,
+        }),
+      );
+    }
+
+    resultHistoryRef.current = nextResults;
+    saveAssignedTrainingGameResults('language', nextResults);
+    setIsPaused(false);
+    setPhase('done');
+  }, [clearTimer, currentIndex, phase, secondsLeft, session.questions, stopQuestionAudio]);
+
+  const pauseGame = useCallback(() => {
+    if (isPaused || phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    clearTimer();
+    stopQuestionAudio();
+    void cancelSpeechRecognition().catch(() => undefined);
+    pauseStartedAtRef.current = Date.now();
+    setIsPaused(true);
+  }, [clearTimer, isPaused, phase, stopQuestionAudio]);
+
+  const resumeGame = useCallback(async () => {
+    if (phase === 'intro' || phase === 'done') {
+      return;
+    }
+
+    const pauseStartedAt = pauseStartedAtRef.current;
+    if (pauseStartedAt !== null) {
+      const pauseDurationMs = Date.now() - pauseStartedAt;
+      if (questionStartedAtRef.current !== null) {
+        questionStartedAtRef.current += pauseDurationMs;
+      }
+      if (gameStartedAtRef.current !== null) {
+        gameStartedAtRef.current += pauseDurationMs;
+      }
+    }
+    pauseStartedAtRef.current = null;
+    if (!isQuestionReady) {
+      setIsPreparingAssets(true);
+      try {
+        await Promise.all([preloadQuestionImages(), preloadQuestionAudio()]);
+      } catch (error) {
+        console.warn('[student-app] failed to preload inference speaking assets on resume', error);
+      } finally {
+        setIsPreparingAssets(false);
+      }
+    }
+    setIsPaused(false);
+  }, [isQuestionReady, phase, preloadQuestionAudio, preloadQuestionImages]);
+
+  useEffect(() => {
+    const pauseForAppBackground = () => {
+      pauseGame();
+    };
+
+    const stateSubscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState !== 'active') {
+        pauseForAppBackground();
+      }
+    });
+    const blurSubscription = AppState.addEventListener('blur', pauseForAppBackground);
+
+    return () => {
+      stateSubscription.remove();
+      blurSubscription.remove();
+    };
+  }, [pauseGame]);
 
   useTotalTimeLimit({
     durationMs: session.totalTimeLimitMs,
-    isRunning: phase !== 'intro' && phase !== 'done',
+    isRunning:
+      !isPaused &&
+      phase !== 'intro' &&
+      phase !== 'done' &&
+      (phase !== 'question' || isQuestionReady),
     onExpire: finishSessionDueToTime,
+    preserveRemainingOnStop: true,
     resetKey: 'inference-speaking-session',
   });
 
   useEffect(() => {
+    stopQuestionAudio();
+
+    if (phase !== 'question' || isPaused || !currentQuestion) {
+      return stopQuestionAudio;
+    }
+
+    if (!currentQuestion.audioUrl || completedAudioQuestionId === currentQuestion.id) {
+      return stopQuestionAudio;
+    }
+
+    const { cleanup, player } = playAudioSourceWithCompletion(currentQuestion.audioUrl, {
+      downloadFirst: true,
+      fallbackMs: QUESTION_AUDIO_FALLBACK_MS,
+      onComplete: markQuestionReady,
+      updateInterval: 100,
+      warnLabel: 'inference speaking question audio',
+    });
+    questionAudioCleanupRef.current = cleanup;
+    questionAudioPlayerRef.current = player;
+
+    return stopQuestionAudio;
+  }, [
+    completedAudioQuestionId,
+    currentIndex,
+    currentQuestion,
+    isPaused,
+    markQuestionReady,
+    phase,
+    stopQuestionAudio,
+  ]);
+
+  useEffect(() => {
     clearTimer();
 
-    if (phase === 'question') {
+    if (isPaused) {
+      return clearTimer;
+    }
+
+    if (phase === 'question' && isQuestionReady) {
       intervalRef.current = setInterval(() => {
         setSecondsLeft((prevSeconds) => Math.max(prevSeconds - 1, 0));
       }, 1000);
@@ -303,10 +567,10 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     }
 
     return clearTimer;
-  }, [clearTimer, currentIndex, phase]);
+  }, [clearTimer, currentIndex, isPaused, isQuestionReady, phase]);
 
   useEffect(() => {
-    if (phase === 'question' && secondsLeft === 0) {
+    if (!isPaused && isQuestionReady && phase === 'question' && secondsLeft === 0) {
       const timeout = setTimeout(() => {
         clearTimer();
         goToStt(null);
@@ -314,17 +578,17 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
 
       return () => clearTimeout(timeout);
     }
-  }, [clearTimer, goToStt, phase, secondsLeft]);
+  }, [clearTimer, goToStt, isPaused, isQuestionReady, phase, secondsLeft]);
 
   useEffect(() => {
-    if (phase === 'stt' && sttSecondsLeft === 0) {
+    if (!isPaused && phase === 'stt' && sttSecondsLeft === 0) {
       const timeout = setTimeout(() => {
         void finishSttStep();
       }, 0);
 
       return () => clearTimeout(timeout);
     }
-  }, [finishSttStep, phase, sttSecondsLeft]);
+  }, [finishSttStep, isPaused, phase, sttSecondsLeft]);
 
   useEffect(() => {
     if (phase === 'done') {
@@ -333,7 +597,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
   }, [phase]);
 
   useEffect(() => {
-    if (phase !== 'stt') {
+    if (phase !== 'stt' || isPaused) {
       void cancelSpeechRecognition().catch(() => undefined);
       return undefined;
     }
@@ -417,7 +681,7 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
       unsubscribe();
       void cancelSpeechRecognition().catch(() => undefined);
     };
-  }, [currentIndex, phase]);
+  }, [currentIndex, isPaused, phase]);
 
   const sttText = useMemo(() => {
     if (phase !== 'stt') {
@@ -429,22 +693,32 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
 
   return {
     currentQuestion,
+    isPaused,
+    isPreparingAssets,
+    isQuestionReady,
     layoutTimer: {
       question: {
         durationMs: session.questionTimeMs,
-        isRunning: phase === 'question',
+        isRunning: !isPaused && isQuestionReady && phase === 'question',
         resetKey: `${currentIndex}-question`,
       },
       total: {
         durationMs: session.totalTimeLimitMs,
-        isRunning: phase !== 'intro' && phase !== 'done',
+        isRunning:
+          !isPaused &&
+          phase !== 'intro' &&
+          phase !== 'done' &&
+          (phase !== 'question' || isQuestionReady),
         resetKey: 'inference-speaking-session',
       },
     },
+    pauseGame,
     phase,
     remainingCount,
     secondsLeft,
     selectedOptionId,
+    resumeGame,
+    skipGame,
     sttSecondsLeft,
     sttText,
     totalCount,
@@ -452,6 +726,25 @@ export function useInferenceSpeakingPlay(): UseInferenceSpeakingPlayResult {
     selectOption,
     finishSttStep,
   };
+}
+
+function prefetchInferenceQuestionImages(questions: readonly InferenceQuestion[]) {
+  const imageUrls = Array.from(new Set(
+    questions.map((question) => question.contextImageUrl).filter(Boolean),
+  ));
+
+  if (imageUrls.length === 0) {
+    return Promise.resolve();
+  }
+
+  return Promise.race([
+    ExpoImage.prefetch(imageUrls, 'memory-disk').then(() => undefined),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, QUESTION_IMAGE_PREFETCH_TIMEOUT_MS);
+    }),
+  ]).catch((error: unknown) => {
+    console.warn('[student-app] failed to preload inference speaking question images', error);
+  });
 }
 
 function readBackendInferenceSession(): InferenceSession {
@@ -462,12 +755,14 @@ function readBackendInferenceSession(): InferenceSession {
   const questions = payloadLevels.flatMap(({ level, payload }, levelIndex) => {
     const context = `REASONING_SPEECH.levels[${levelIndex}].payload`;
     const difficultyLevel = optionalNumber(payload, 'difficultyLevel') ?? level.difficultyLevel;
+    const expectedChoiceCount = optionalNumber(payload, 'choiceCount');
     const levelQuestions = requireArray(payload.questions, `${context}.questions`);
 
     return levelQuestions.map((question, index) =>
       toInferenceQuestion(
         question,
         difficultyLevel,
+        expectedChoiceCount,
         `${context}.questions[${index}]`,
       ),
     );
@@ -477,33 +772,80 @@ function readBackendInferenceSession(): InferenceSession {
     throw new Error('REASONING_SPEECH: backend questions are empty.');
   }
 
+  logInferenceBackendAudioUrls(questions);
+
   const questionTimeMs = requirePositiveNumber(
     payloadLevels[0].payload,
     'answerTimeMs',
     'REASONING_SPEECH.levels[0].payload',
   );
+  const sttTimeMs =
+    optionalNumber(payloadLevels[0].payload, 'sttTimeMs') ?? DEFAULT_STT_TIME_MS;
 
   return {
     questionSeconds: toPositiveSeconds(questionTimeMs),
     questionTimeMs,
     questions,
-    sttSeconds: toPositiveSeconds(DEFAULT_STT_TIME_MS),
-    sttTimeMs: DEFAULT_STT_TIME_MS,
-    totalTimeLimitMs: questions.length * (questionTimeMs + DEFAULT_STT_TIME_MS),
+    sttSeconds: toPositiveSeconds(sttTimeMs),
+    sttTimeMs,
+    totalTimeLimitMs: questions.length * (questionTimeMs + sttTimeMs),
   };
+}
+
+function logInferenceBackendAudioUrls(questions: readonly InferenceQuestion[]) {
+  if (!__DEV__) {
+    return;
+  }
+
+  // eslint-disable-next-line no-console -- Temporary debug log requested to diagnose device-specific audio issues.
+  console.log(
+    '[student-app][inference-speaking] backend audio urls',
+    questions.map((question, index) => ({
+      audioUrl: question.audioUrl,
+      id: question.id,
+      problemIndex: index,
+      question: question.question,
+    })),
+  );
+}
+
+function logInferenceCurrentBackendAudio(question: InferenceQuestion, problemIndex: number) {
+  if (!__DEV__) {
+    return;
+  }
+
+  // eslint-disable-next-line no-console -- Temporary debug log requested to diagnose device-specific audio issues.
+  console.log('[student-app][inference-speaking] current backend audio', {
+    audioUrl: question.audioUrl,
+    id: question.id,
+    problemIndex,
+    question: question.question,
+  });
 }
 
 function toInferenceQuestion(
   question: unknown,
   difficultyLevel: number,
+  expectedChoiceCount: number | undefined,
   context: string,
 ): InferenceQuestion {
   const backendQuestion = requireRecord(question, context);
-  const options = readBackendTextChoiceOptions(backendQuestion.options, `${context}.options`);
+  const audioUrl = optionalString(backendQuestion, 'audioUrl') ?? '';
+  const contextImageUrl = optionalString(backendQuestion, 'contextImageUrl') ?? '';
+  const options = readBackendTextChoiceOptions(
+    backendQuestion.options,
+    `${context}.options`,
+    { expectedChoiceCount },
+  );
   const answer = requireAnswerTextChoiceOption(options, `${context}.options`);
 
   return {
     answerId: answer.id,
+    audioUrl,
+    contextImage: contextImageUrl
+      ? toImageSource(contextImageUrl, `${context}.contextImageUrl`)
+      : undefined,
+    contextImageUrl,
     id: requireString(backendQuestion, 'questionId', context),
     level: readDifficultyLevel(difficultyLevel),
     options: options.map((option) => ({

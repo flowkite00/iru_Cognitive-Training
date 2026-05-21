@@ -5,32 +5,38 @@ import { AccessibilityInfo, Animated, Easing, Pressable, Text, View } from 'reac
 
 import leftArrowImage from '@/assets/images/left_arrow.png';
 import nightImage from '@/assets/images/night.png';
-import rightArrowImage from '@/assets/images/right_arrow.png';
 import starElephantImage from '@/assets/images/star-elephant.png';
+import endAudio from '@/assets/sounds/end.mp3';
+import { useImageLoadGate } from '@/src/shared/assets';
 import {
+  playAudioSourceWithCompletion,
+  setMainBgmPlaybackAllowed,
+} from '@/src/shared/audio';
+import {
+  AssetLoadingOverlay,
   ONBOARDING_STAGE_HEIGHT,
   ONBOARDING_STAGE_WIDTH,
   ResponsiveStage,
 } from '@/src/shared/ui';
 
 import { styles } from './CompleteScreen.styles';
-import { uploadAttentionSession } from '../model/attentionUploadClient';
+import { flushPendingAttentionUploads } from '../model/attentionUploadQueue';
 import {
-  clearLearningSessionSelection,
-  clearSessionFlow,
-  getAttentionUploadPayload,
+  enqueueStoredAttentionUploadPayload,
+  useSessionFlowStore,
 } from '../model/store';
 
 const COMPLETE_TEXT = {
   backToStart: '처음으로',
-  // description: '오늘의 네 가지 게임을 모두 마쳤어요.',
+  description: '오늘의 네 가지 게임을 모두 마쳤어요.',
   retryAttentionUpload: '다시 저장',
-  sessionSelect: '세션 선택으로',
+  sessionSelect: '스탬프판으로',
   title: '정말 멋져요!',
   uploadFailed: '주의력 결과 저장에 실패했어요.',
   uploadRetryGuide: '네트워크를 확인한 뒤 다시 저장해 주세요.',
   uploadSaving: '결과를 저장하고 있어요.',
 } as const;
+const COMPLETE_IMAGE_IDS = ['background', 'elephant', 'left-arrow'] as const;
 
 const CONFETTI_COLORS = ['#f6bf4f', '#f29f8f', '#83b8d9', '#86c77a', '#d98abb'] as const;
 
@@ -69,7 +75,13 @@ function resetAnimation(animation: Animated.Value) {
 
 export function CompleteScreen() {
   const uploadStartedRef = useRef(false);
+  const isNavigatingHomeRef = useRef(false);
+  const isMountedRef = useRef(true);
   const [attentionUploadState, setAttentionUploadState] = useState<'failed' | 'idle' | 'uploading'>('idle');
+  const { areImagesReady, markImageLoaded } = useImageLoadGate(COMPLETE_IMAGE_IDS);
+  const hasAttentionUploadsToRetry = useSessionFlowStore(state =>
+    state.attentionUploadPayload != null || state.pendingAttentionUploads.length > 0,
+  );
   const [shouldAnimate, setShouldAnimate] = useState(false);
   const confettiAnimations = useMemo(
     () => CONFETTI_PIECES.map(() => new Animated.Value(0)),
@@ -86,31 +98,53 @@ export function CompleteScreen() {
   const loopsRef = useRef<Animated.CompositeAnimation[]>([]);
 
   const submitAttentionUpload = useCallback(async () => {
-    const payload = getAttentionUploadPayload();
-
-    if (payload == null) {
-      setAttentionUploadState('idle');
+    if (!hasAttentionUploadsToRetry) {
+      if (isMountedRef.current) {
+        setAttentionUploadState('idle');
+      }
       return;
     }
 
-    setAttentionUploadState('uploading');
+    if (isMountedRef.current) {
+      setAttentionUploadState('uploading');
+    }
 
     try {
-      const result = await uploadAttentionSession(payload);
-      setAttentionUploadState(result.ok ? 'idle' : 'failed');
+      enqueueStoredAttentionUploadPayload(null);
+      const queueResult = await flushPendingAttentionUploads({ force: true });
+      if (isMountedRef.current) {
+        setAttentionUploadState(queueResult.failed > 0 ? 'failed' : 'idle');
+      }
     } catch {
-      setAttentionUploadState('failed');
+      if (isMountedRef.current) {
+        setAttentionUploadState('failed');
+      }
     }
+  }, [hasAttentionUploadsToRetry]);
+
+  useEffect(() => () => {
+    isMountedRef.current = false;
   }, []);
 
   useEffect(() => {
-    if (uploadStartedRef.current) {
+    setMainBgmPlaybackAllowed(false);
+
+    const { cleanup } = playAudioSourceWithCompletion(endAudio, {
+      onComplete: () => setMainBgmPlaybackAllowed(true),
+      warnLabel: 'completion voice',
+    });
+
+    return cleanup;
+  }, []);
+
+  useEffect(() => {
+    if (!hasAttentionUploadsToRetry || uploadStartedRef.current) {
       return;
     }
 
     uploadStartedRef.current = true;
     void submitAttentionUpload();
-  }, [submitAttentionUpload]);
+  }, [hasAttentionUploadsToRetry, submitAttentionUpload]);
 
   useEffect(() => {
     let isMounted = true;
@@ -192,26 +226,28 @@ export function CompleteScreen() {
   }, [burstAnimations, confettiAnimations, shouldAnimate, sparkleAnimations]);
 
   const handleRestartPress = () => {
-    clearSessionFlow();
-    router.replace('/');
-  };
+    if (isNavigatingHomeRef.current) {
+      return;
+    }
 
-  const handleSessionSelectPress = () => {
-    clearLearningSessionSelection();
-    router.replace('/session');
+    isNavigatingHomeRef.current = true;
+    enqueueStoredAttentionUploadPayload(null);
+    router.replace('/age');
   };
 
   return (
     <View style={styles.screen}>
       <Image
         contentFit="cover"
+        onError={() => markImageLoaded('background')}
+        onLoad={() => markImageLoaded('background')}
         pointerEvents="none"
         source={nightImage}
         style={styles.screenBackgroundImage}
       />
       <ResponsiveStage
         height={ONBOARDING_STAGE_HEIGHT}
-        stageStyle={styles.stage}
+        stageStyle={[styles.stage, !areImagesReady && styles.stageHidden]}
         width={ONBOARDING_STAGE_WIDTH}
       >
         <View style={styles.copyGroup}>
@@ -220,7 +256,13 @@ export function CompleteScreen() {
         </View>
 
         <View style={styles.scene}>
-          <Image contentFit="contain" source={starElephantImage} style={styles.elephantImage} />
+          <Image
+            contentFit="contain"
+            onError={() => markImageLoaded('elephant')}
+            onLoad={() => markImageLoaded('elephant')}
+            source={starElephantImage}
+            style={styles.elephantImage}
+          />
         </View>
 
         {shouldAnimate ? (
@@ -413,27 +455,17 @@ export function CompleteScreen() {
             >
               <Image
                 contentFit="contain"
+                onError={() => markImageLoaded('left-arrow')}
+                onLoad={() => markImageLoaded('left-arrow')}
                 source={leftArrowImage}
                 style={styles.arrowButtonImage}
               />
               <Text style={styles.arrowButtonLabel}>{COMPLETE_TEXT.backToStart}</Text>
             </Pressable>
-            <Pressable
-              accessibilityLabel={COMPLETE_TEXT.sessionSelect}
-              accessibilityRole="button"
-              onPress={handleSessionSelectPress}
-              style={({ pressed }) => [styles.arrowButton, pressed && styles.buttonPressed]}
-            >
-              <Image
-                contentFit="contain"
-                source={rightArrowImage}
-                style={styles.arrowButtonImage}
-              />
-              <Text style={styles.arrowButtonLabel}>세션</Text>
-            </Pressable>
           </View>
         </View>
       </ResponsiveStage>
+      {!areImagesReady ? <AssetLoadingOverlay /> : null}
     </View>
   );
 }

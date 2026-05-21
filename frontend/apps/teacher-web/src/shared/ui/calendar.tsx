@@ -1,7 +1,7 @@
 import { faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useState } from 'react';
-import type { CSSProperties, HTMLAttributes } from 'react';
+import type { CSSProperties, HTMLAttributes, MouseEvent } from 'react';
 
 import { Button } from './button';
 import { Typography } from './typography';
@@ -16,17 +16,33 @@ const monthFormatter = new Intl.DateTimeFormat('ko-KR', {
 });
 
 export type CalendarMark = {
-  color: string;
   date: Date;
   label?: string;
-  variant?: 'solid' | 'ring';
+  color?: string;
+  markers?: Array<{
+    color: string;
+    label?: string;
+    variant?: 'solid' | 'ring' | 'soft';
+  }>;
+  variant?: 'solid' | 'ring' | 'soft';
 };
 
 type CalendarProps = Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & {
   markedDates?: CalendarMark[];
   month: Date;
+  onDayClick?: (
+    date: Date,
+    mark: CalendarMark | undefined,
+    event: MouseEvent<HTMLButtonElement>,
+  ) => void;
+  onDayContextMenu?: (
+    date: Date,
+    mark: CalendarMark | undefined,
+    event: MouseEvent<HTMLButtonElement>,
+  ) => void;
   onMonthChange: (month: Date) => void;
   onSelect?: (date: Date) => void;
+  selectOnDayClick?: boolean;
   selected?: Date;
 };
 
@@ -54,12 +70,31 @@ function getMarkedDate(day: Date, markedDates: CalendarMark[]) {
   return markedDates.find((markedDate) => isSameDay(day, markedDate.date));
 }
 
+function getDisplayMarkers(mark?: CalendarMark) {
+  if (!mark) {
+    return [];
+  }
+
+  if (mark.markers?.length) {
+    return mark.markers;
+  }
+
+  if (!mark.color) {
+    return [];
+  }
+
+  return [{ color: mark.color, label: mark.label, variant: mark.variant }];
+}
+
 export function Calendar({
   className,
   markedDates = [],
   month,
+  onDayClick,
+  onDayContextMenu,
   onMonthChange,
   onSelect,
+  selectOnDayClick = true,
   selected,
   ...props
 }: CalendarProps) {
@@ -118,6 +153,7 @@ export function Calendar({
           const isSelected = isSameDay(day, selected);
           const isToday = isSameDay(day, today);
           const markedDate = getMarkedDate(day, markedDates);
+          const displayMarkers = !isOutside ? getDisplayMarkers(markedDate) : [];
           const markLabel = markedDate && !isOutside ? `, ${markedDate.label ?? '표시됨'}` : '';
 
           return (
@@ -128,8 +164,7 @@ export function Calendar({
                 'ui-calendar__day',
                 isOutside && 'ui-calendar__day--outside',
                 isToday && 'ui-calendar__day--today',
-                markedDate && !isOutside && 'ui-calendar__day--marked',
-                markedDate?.variant === 'ring' && !isOutside && 'ui-calendar__day--mark-ring',
+                displayMarkers.length > 0 && 'ui-calendar__day--marked',
                 isSelected && 'ui-calendar__day--selected',
                 rippleDayTime === dayTime && 'ui-calendar__day--ripple',
               )}
@@ -139,15 +174,33 @@ export function Calendar({
                   setRippleDayTime(null);
                 }
               }}
-              onClick={() => selectDay(day)}
-              style={
-                markedDate
-                  ? ({ '--calendar-mark-color': markedDate.color } as CSSProperties)
-                  : undefined
-              }
+              onClick={(event) => {
+                onDayClick?.(day, markedDate, event);
+                if (selectOnDayClick) {
+                  selectDay(day);
+                }
+              }}
+              onContextMenu={(event) => {
+                onDayContextMenu?.(day, markedDate, event);
+              }}
               type="button"
             >
-              <span>{day.getDate()}</span>
+              <span className="ui-calendar__day-number">{day.getDate()}</span>
+              {displayMarkers.length > 0 ? (
+                <span aria-hidden="true" className="ui-calendar__markers">
+                  {displayMarkers.map((marker, index) => (
+                    <span
+                      className={cn(
+                        'ui-calendar__marker',
+                        marker.variant === 'ring' && 'ui-calendar__marker--ring',
+                        marker.variant === 'soft' && 'ui-calendar__marker--soft',
+                      )}
+                      key={`${day.toISOString()}-${marker.color}-${marker.variant ?? 'solid'}-${index}`}
+                      style={{ '--calendar-mark-color': marker.color } as CSSProperties}
+                    />
+                  ))}
+                </span>
+              ) : null}
             </button>
           );
         })}

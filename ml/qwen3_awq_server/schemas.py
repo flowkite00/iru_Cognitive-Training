@@ -1,3 +1,4 @@
+import json
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -46,3 +47,39 @@ def chat_completion_response(model: str, content: str) -> dict[str, Any]:
             }
         ],
     }
+
+
+def chat_completion_stream_events(model: str, content: str) -> list[str]:
+    completion_id = f"chatcmpl-{uuid4().hex}"
+    chunk = {
+        "id": completion_id,
+        "object": "chat.completion.chunk",
+        "model": model,
+        "choices": [
+            {
+                "index": 0,
+                "delta": {
+                    "role": "assistant",
+                    "content": content,
+                },
+                "finish_reason": None,
+            }
+        ],
+    }
+    done = {
+        "id": completion_id,
+        "object": "chat.completion.chunk",
+        "model": model,
+        "choices": [
+            {
+                "index": 0,
+                "delta": {},
+                "finish_reason": "stop",
+            }
+        ],
+    }
+    return [
+        f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n",
+        f"data: {json.dumps(done, ensure_ascii=False)}\n\n",
+        "data: [DONE]\n\n",
+    ]

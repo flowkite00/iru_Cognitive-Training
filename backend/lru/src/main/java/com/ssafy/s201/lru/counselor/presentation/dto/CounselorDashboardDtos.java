@@ -112,10 +112,36 @@ public final class CounselorDashboardDtos {
             LocalDateTime startedAt,
             LocalDateTime submittedAt,
             Integer durationMs,
+            Boolean isCorrect,
             Double score,
             Integer overlapWindowCount,
             Object presentedPayload,
             Object resultPayload
+    ) {
+    }
+
+    public record TrainingSessionProblemResultsResponse(
+            Long trainingSessionId,
+            LocalDateTime startedAt,
+            LocalDateTime endedAt,
+            List<TrainingSessionProblemResultRowResponse> rows
+    ) {
+    }
+
+    public record TrainingSessionProblemResultRowResponse(
+            Integer orderNo,
+            Long domainId,
+            String gameName,
+            String problemText,
+            Object problemAssets,
+            String choicesText,
+            Object choiceAssets,
+            String selectedAnswer,
+            String correctAnswer,
+            String result,
+            String attentionScore,
+            String reactionMs,
+            Object metrics
     ) {
     }
 

@@ -1,18 +1,18 @@
-.area-detail {
+﻿.area-detail {
   display: grid;
   min-width: 0;
-  gap: 1rem;
+  gap: 0.625rem;
   animation: dashboard-fade-up 520ms cubic-bezier(0.19, 1, 0.22, 1) both;
 }
 
 .area-detail__toolbar {
   display: grid;
   min-width: 0;
-  min-height: 4.5rem;
-  grid-template-columns: minmax(12rem, 14rem) minmax(0, 1fr) minmax(7.5rem, 8.5rem);
+  min-height: 3.75rem;
+  grid-template-columns: minmax(10rem, 12rem) minmax(0, 1fr);
   align-items: center;
-  gap: 1rem;
-  padding: 0.875rem 1rem;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -22,9 +22,9 @@
 .area-detail__title-pill,
 .area-detail__filter-button,
 .area-detail__back-button {
-  min-height: 3.25rem;
+  min-height: 2.75rem;
   border-radius: 8px;
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 800;
 }
 
@@ -42,13 +42,13 @@
   min-width: 0;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.625rem;
+  gap: 0.5rem;
 }
 
 .area-detail__filter-button {
-  min-width: 5.5rem;
-  max-width: 10.25rem;
-  padding-inline: 0.875rem;
+  min-width: 5rem;
+  max-width: 9.25rem;
+  padding-inline: 0.75rem;
   border-color: var(--border-strong);
   background: var(--surface);
   color: var(--text-h);
@@ -77,6 +77,8 @@
 
 .area-detail__summary {
   padding: 0 0.25rem;
+  font-size: 0.9rem;
+  line-height: 1.35;
 }
 
 .area-detail__charts {
@@ -109,15 +111,15 @@
   display: grid;
   min-width: 0;
   height: 100%;
-  gap: 0.75rem;
+  gap: 0.5rem;
   grid-template-rows: auto minmax(0, 1fr);
-  padding: 1.5rem;
+  padding: 1rem 1.25rem;
 }
 
 .area-chart-card--combined .area-chart-card__content {
   height: auto;
   grid-template-rows: auto auto auto;
-  gap: 0.625rem;
+  gap: 0.45rem;
 }
 
 .area-chart-card__top {
@@ -125,18 +127,19 @@
   min-width: 0;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem;
 }
 
 .area-chart-card__legend {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: 0.375rem 0.875rem;
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: 0.92rem;
   font-weight: 800;
 }
+
 
 .area-metric-strip {
   display: grid;
@@ -152,7 +155,7 @@
   display: grid;
   min-width: 0;
   gap: 0.125rem;
-  padding: 0.625rem 0.75rem;
+  padding: 0.5rem 0.625rem;
 }
 
 .area-metric-strip span + span {
@@ -163,7 +166,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: 0.76rem;
   font-weight: 800;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -171,7 +174,7 @@
 
 .area-metric-strip strong {
   color: var(--text-h);
-  font-size: 1.125rem;
+  font-size: 1.16rem;
   font-weight: 850;
   line-height: 1.1;
   white-space: nowrap;
@@ -204,8 +207,9 @@
 .area-response-section {
   display: grid;
   min-width: 0;
-  gap: 0.5rem;
-  padding: 0.875rem 1rem 0.75rem;
+  gap: 0.375rem;
+  margin-top: 0.375rem;
+  padding: 0.625rem 0.75rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: rgb(245 241 232 / 0.46);
@@ -216,13 +220,13 @@
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.625rem;
 }
 
 .area-response-section__title {
   margin-bottom: 0;
   color: var(--text-h);
-  font-size: 0.875rem;
+  font-size: 0.92rem;
   font-weight: 850;
 }
 
@@ -231,19 +235,19 @@
   min-width: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.375rem;
+  gap: 0.25rem;
 }
 
 .area-response-section__chips span {
   display: inline-flex;
-  min-height: 1.5rem;
+  min-height: 1.55rem;
   align-items: center;
-  padding: 0 0.5rem;
+  padding: 0 0.55rem;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--muted-surface);
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: 0.82rem;
   font-weight: 850;
   white-space: nowrap;
 }
@@ -258,13 +262,13 @@
   background: var(--surface);
   box-shadow: 0 16px 34px rgb(25 25 25 / 0.12);
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
   font-weight: 700;
 }
 
 .area-round-tooltip__title {
   color: var(--text-h);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 850;
 }
 
@@ -318,7 +322,7 @@
 .area-line-chart {
   aspect-ratio: auto;
   width: 100%;
-  height: clamp(16rem, 28vh, 20rem);
+  height: clamp(13rem, 24vh, 16rem);
   min-height: 0;
 }
 
@@ -330,7 +334,7 @@
 }
 
 .area-response-chart--stacked {
-  height: clamp(8.5rem, 13vh, 10rem);
+  height: clamp(6.5rem, 10vh, 7.75rem);
   min-height: 0;
 }
 

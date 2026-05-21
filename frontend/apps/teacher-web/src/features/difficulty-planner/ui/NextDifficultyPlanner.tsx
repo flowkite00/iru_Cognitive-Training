@@ -2,7 +2,7 @@ import { ArrowLeft, Building2, Home, KeyRound, RotateCcw, Save } from 'lucide-re
 
 import {
   difficultyGameOptions,
-  difficultyLevelOptions,
+  getDifficultyOptionsForGame,
   type DifficultySettingField,
   type DifficultySettingId,
   type DifficultySettingState,
@@ -33,7 +33,6 @@ import {
   ToggleGroupItem,
 } from '@/shared/ui/primitives/toggle-group';
 
-
 import './NextDifficultyPlanner.css';
 
 type NextDifficultyPlannerProps = {
@@ -42,7 +41,6 @@ type NextDifficultyPlannerProps = {
   isAiLoading: boolean;
   isLocked?: boolean;
   lockReason?: string;
-  message: string;
   onApplyRecommendation: () => void;
   onBack: () => void;
   onChange: (
@@ -73,7 +71,6 @@ export function NextDifficultyPlanner({
   isAiLoading,
   isLocked = false,
   lockReason,
-  message,
   onApplyRecommendation,
   onChange,
   onBack,
@@ -92,7 +89,7 @@ export function NextDifficultyPlanner({
         <div className="difficulty-planner-title-group">
           <CardTitle className="difficulty-planner-title">훈련 난이도 선택</CardTitle>
           <CardDescription className="difficulty-planner-description">
-            {formatFullDate(selectedDate)} 훈련의 다음 게임과 난이도를 확인합니다.
+            {formatFullDate(selectedDate)} 훈련 일정과 난이도를 확인합니다.
           </CardDescription>
         </div>
         <CardAction className="difficulty-header-actions">
@@ -127,13 +124,23 @@ export function NextDifficultyPlanner({
         ) : null}
 
         {aiAnalysis?.trainingRecommendation.recommendations.length ? (
-          <div className="difficulty-ai-summary">
+          <section className="difficulty-ai-recommendation" aria-labelledby="difficulty-ai-title">
+            <Typography
+              as="h2"
+              className="difficulty-ai-recommendation__title"
+              id="difficulty-ai-title"
+              variant="h3"
+            >
+              AI 추천 단계
+            </Typography>
+            <div className="difficulty-ai-summary">
             {aiAnalysis.trainingRecommendation.recommendations.slice(0, 4).map((item) => (
               <span key={`${item.domainId}-${item.gameId}`}>
                 {item.domainName} · {item.gameName} · {item.recommendedDifficulty}단계
               </span>
             ))}
-          </div>
+            </div>
+          </section>
         ) : null}
 
         {aiError ? (
@@ -143,61 +150,63 @@ export function NextDifficultyPlanner({
         ) : null}
 
         <div className="difficulty-setting-grid">
-          {difficultyGameOptions.map((item) => (
-            <fieldset className="difficulty-setting-card" key={item.id}>
-              <legend className="difficulty-setting-card__legend">{item.areaLabel}</legend>
-              <div className="difficulty-field">
-                <span className="difficulty-field__label">게임</span>
-                <Select
-                  disabled={isLocked}
-                  onValueChange={(value) => onChange(item.id, 'game', value)}
-                  value={settings[item.id].game}
-                >
-                  <SelectTrigger
-                    aria-label={`${item.areaLabel} 게임 선택`}
-                    className="difficulty-select"
+          {difficultyGameOptions.map((item) => {
+            const selectedGame = settings[item.id].game;
+            const difficultyOptions = getDifficultyOptionsForGame(selectedGame);
+
+            return (
+              <fieldset className="difficulty-setting-card" key={item.id}>
+                <legend className="difficulty-setting-card__legend">{item.areaLabel}</legend>
+                <div className="difficulty-field">
+                  <span className="difficulty-field__label">게임</span>
+                  <Select
+                    disabled={isLocked}
+                    onValueChange={(value) => onChange(item.id, 'game', value)}
+                    value={selectedGame}
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {item.games.map((game) => (
-                      <SelectItem key={game} value={game}>
-                        {game}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="difficulty-field">
-                <span className="difficulty-field__label">난이도</span>
-                <Select
-                  disabled={isLocked}
-                  onValueChange={(value) => onChange(item.id, 'difficulty', value)}
-                  value={settings[item.id].difficulty}
-                >
-                  <SelectTrigger
-                    aria-label={`${item.areaLabel} 난이도 선택`}
-                    className="difficulty-select difficulty-select--level"
+                    <SelectTrigger
+                      aria-label={`${item.areaLabel} 게임 선택`}
+                      className="difficulty-select"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="difficulty-select-content">
+                      {item.games.map((game) => (
+                        <SelectItem key={game} value={game}>
+                          {game}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="difficulty-field">
+                  <span className="difficulty-field__label">난이도</span>
+                  <Select
+                    disabled={isLocked}
+                    onValueChange={(value) => onChange(item.id, 'difficulty', value)}
+                    value={settings[item.id].difficulty}
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {difficultyLevelOptions.map((level) => (
-                      <SelectItem key={level} value={level}>
-                        {level}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </fieldset>
-          ))}
+                    <SelectTrigger
+                      aria-label={`${item.areaLabel} 난이도 선택`}
+                      className="difficulty-select difficulty-select--level"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="difficulty-select-content">
+                      {difficultyOptions.map((level) => (
+                        <SelectItem key={level} value={level}>
+                          {level}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </fieldset>
+            );
+          })}
         </div>
 
         <div className="difficulty-actions">
-          <Typography as="p" className="difficulty-save-message" role="status" variant="muted">
-            {message}
-          </Typography>
           <div className="difficulty-action-buttons">
             <ToggleGroup
               aria-label="훈련 유형 선택"
@@ -227,7 +236,7 @@ export function NextDifficultyPlanner({
               })}
             </ToggleGroup>
             <ShadButton
-              className="difficulty-action-button"
+              className="difficulty-action-button difficulty-action-button--cancel"
               disabled={isLocked}
               onClick={onReset}
               variant="outline"

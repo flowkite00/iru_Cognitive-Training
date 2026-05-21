@@ -19,7 +19,13 @@ import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.Trai
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionHistoryResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphGameResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemGraphResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemResultRowResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorDashboardDtos.TrainingSessionProblemResultsResponse;
+import com.ssafy.s201.lru.app.application.GameAssetUrlService;
+import com.ssafy.s201.lru.global.auth.AuthenticatedCounselor;
+import com.ssafy.s201.lru.global.auth.CurrentCounselorProvider;
 import com.ssafy.s201.lru.global.exception.BusinessException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -28,6 +34,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,15 +50,32 @@ public class CounselorDashboardService {
     private static final String PROBLEM_SOLVING = "PROBLEM_SOLVING";
 
     private final CounselorDashboardRepository repository;
+    private final CurrentCounselorProvider currentCounselorProvider;
+    private final GameAssetUrlService gameAssetUrlService;
+    private final String awsRegion;
 
-    public CounselorDashboardService(CounselorDashboardRepository repository) {
+    public CounselorDashboardService(
+            CounselorDashboardRepository repository,
+            CurrentCounselorProvider currentCounselorProvider,
+            GameAssetUrlService gameAssetUrlService,
+            @Value("${aws.s3.region:ap-northeast-2}") String awsRegion
+    ) {
         this.repository = repository;
+        this.currentCounselorProvider = currentCounselorProvider;
+        this.gameAssetUrlService = gameAssetUrlService;
+        this.awsRegion = awsRegion;
     }
 
     @Transactional(readOnly = true)
-    public DashboardResponse getDashboard(Long childId, LocalDate fromDate, LocalDate toDate) {
+    public DashboardResponse getDashboard(
+            Long childId,
+            LocalDate fromDate,
+            LocalDate toDate,
+            HttpServletRequest httpServletRequest
+    ) {
         validateRequest(childId, fromDate, toDate);
-        ChildRecord child = repository.findChild(childId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        ChildRecord child = repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
         FocusAverage focusAverage = repository.findFocusAverage(childId, fromDate, toDate);
@@ -62,9 +86,15 @@ public class CounselorDashboardService {
     }
 
     @Transactional(readOnly = true)
-    public TrainingSessionCalendarResponse getTrainingSessionCalendar(Long childId, Integer year, Integer month) {
+    public TrainingSessionCalendarResponse getTrainingSessionCalendar(
+            Long childId,
+            Integer year,
+            Integer month,
+            HttpServletRequest httpServletRequest
+    ) {
         validateCalendarRequest(childId, year, month);
-        repository.findChild(childId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
         LocalDate monthStart = LocalDate.of(year, month, 1);
@@ -77,9 +107,15 @@ public class CounselorDashboardService {
     }
 
     @Transactional(readOnly = true)
-    public TrainingSessionHistoryResponse getTrainingSessionHistory(Long childId, Integer page, Integer size) {
+    public TrainingSessionHistoryResponse getTrainingSessionHistory(
+            Long childId,
+            Integer page,
+            Integer size,
+            HttpServletRequest httpServletRequest
+    ) {
         validatePageRequest(childId, page, size);
-        repository.findChild(childId)
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
         long totalElements = repository.countTrainingSessionHistoryItems(childId);
@@ -108,10 +144,16 @@ public class CounselorDashboardService {
     }
 
     @Transactional(readOnly = true)
-    public DomainGameStatisticsResponse getDomainGameStatistics(Long childId, Long domainId, Long gameId) {
+    public DomainGameStatisticsResponse getDomainGameStatistics(
+            Long childId,
+            Long domainId,
+            Long gameId,
+            HttpServletRequest httpServletRequest
+    ) {
         if (childId == null) {
             throw validationError("childId", "required");
         }
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         if (domainId == null) {
             throw validationError("domainId", "required");
         }
@@ -121,7 +163,7 @@ public class CounselorDashboardService {
         if (gameId != null && gameId <= 0) {
             throw validationError("gameId", "must_be_positive");
         }
-        repository.findChild(childId)
+        repository.findChild(childId, authenticatedCounselor.counselorId())
                 .orElseThrow(() -> notFound("CHILD_NOT_FOUND", "Child not found.", "childId", childId));
 
         List<DomainGameResponse> games = repository.findGamesByDomain(domainId);
@@ -152,11 +194,13 @@ public class CounselorDashboardService {
             Long sessionId,
             Long domainId,
             Long gameId,
-            Integer mode
+            Integer mode,
+            HttpServletRequest httpServletRequest
     ) {
         if (sessionId == null) {
             throw validationError("sessionId", "required");
         }
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
         Long normalizedDomainId = domainId == null ? DEFAULT_DOMAIN_ID : domainId;
         if (normalizedDomainId <= 0) {
             throw validationError("domainId", "must_be_positive");
@@ -170,7 +214,10 @@ public class CounselorDashboardService {
             throw validationError("mode", "out_of_range");
         }
 
-        TrainingSessionHeader session = repository.findTrainingSessionHeader(sessionId)
+        TrainingSessionHeader session = repository.findTrainingSessionHeader(
+                        sessionId,
+                        authenticatedCounselor.counselorId()
+                )
                 .orElseThrow(() -> notFound(
                         "TRAINING_SESSION_NOT_FOUND",
                         "Training session not found.",
@@ -192,6 +239,49 @@ public class CounselorDashboardService {
                 session.startedAt(),
                 session.endedAt(),
                 games
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public TrainingSessionProblemResultsResponse getTrainingSessionProblemResults(
+            Long sessionId,
+            Long domainId,
+            Long gameId,
+            HttpServletRequest httpServletRequest
+    ) {
+        if (sessionId == null) {
+            throw validationError("sessionId", "required");
+        }
+        if (domainId != null && domainId <= 0) {
+            throw validationError("domainId", "must_be_positive");
+        }
+        if (gameId != null && gameId <= 0) {
+            throw validationError("gameId", "must_be_positive");
+        }
+
+        AuthenticatedCounselor authenticatedCounselor = currentCounselorProvider.get(httpServletRequest);
+        TrainingSessionHeader session = repository.findTrainingSessionHeader(
+                        sessionId,
+                        authenticatedCounselor.counselorId()
+                )
+                .orElseThrow(() -> notFound(
+                        "TRAINING_SESSION_NOT_FOUND",
+                        "Training session not found.",
+                        "sessionId",
+                        sessionId
+                ));
+
+        List<TrainingSessionProblemResultRowResponse> rows = repository
+                .findProblemResultRows(sessionId, domainId, gameId)
+                .stream()
+                .map(this::toProblemResultRowResponse)
+                .toList();
+
+        return new TrainingSessionProblemResultsResponse(
+                session.trainingSessionId(),
+                session.startedAt(),
+                session.endedAt(),
+                rows
         );
     }
 
@@ -272,6 +362,94 @@ public class CounselorDashboardService {
                 game.gameName(),
                 repository.findProblemGraphPoints(game.sessionGameId(), mode)
         );
+    }
+
+    private TrainingSessionProblemResultRowResponse toProblemResultRowResponse(
+            CounselorDashboardRepository.ProblemResultRow row
+    ) {
+        return new TrainingSessionProblemResultRowResponse(
+                row.orderNo(),
+                row.domainId(),
+                displayText(row.gameName()),
+                displayText(row.problemText()),
+                addAssetUrls(row.problemAssets()),
+                displayText(row.choicesText()),
+                addAssetUrls(row.choiceAssets()),
+                displayText(row.selectedAnswer()),
+                displayText(row.correctAnswer()),
+                toResultLabel(row.isCorrect()),
+                displayScore(row.attentionScore()),
+                displayReactionMs(row.reactionMs()),
+                row.metrics()
+        );
+    }
+
+    private Object addAssetUrls(Object assets) {
+        if (!(assets instanceof List<?> assetList)) {
+            return assets;
+        }
+
+        return assetList.stream()
+                .map(asset -> {
+                    if (!(asset instanceof Map<?, ?> assetMap)) {
+                        return asset;
+                    }
+
+                    String bucketName = asString(assetMap.get("bucketName"));
+                    String objectKey = asString(assetMap.get("objectKey"));
+                    Map<String, Object> responseAsset = new LinkedHashMap<>();
+                    assetMap.forEach((key, value) -> responseAsset.put(String.valueOf(key), value));
+                    responseAsset.put("assetUrl", safeAssetUrl(bucketName, objectKey));
+                    return responseAsset;
+                })
+                .toList();
+    }
+
+    private String safeAssetUrl(String bucketName, String objectKey) {
+        try {
+            return gameAssetUrlService.getImageUrl(bucketName, objectKey);
+        } catch (RuntimeException exception) {
+            return defaultS3Url(bucketName, objectKey);
+        }
+    }
+
+    private String defaultS3Url(String bucketName, String objectKey) {
+        if (bucketName == null || bucketName.isBlank() || objectKey == null || objectKey.isBlank()) {
+            return "";
+        }
+
+        String region = awsRegion == null || awsRegion.isBlank() ? "ap-northeast-2" : awsRegion;
+        return "https://%s.s3.%s.amazonaws.com/%s".formatted(
+                bucketName,
+                region,
+                objectKey.replace(" ", "%20")
+        );
+    }
+
+    private String asString(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private String displayText(String value) {
+        return value == null || value.isBlank() ? "-" : value;
+    }
+
+    private String displayScore(Double value) {
+        if (value == null) {
+            return "-";
+        }
+        return String.valueOf(Math.round(value));
+    }
+
+    private String displayReactionMs(Integer value) {
+        return value == null ? "-" : String.valueOf(value);
+    }
+
+    private String toResultLabel(Boolean isCorrect) {
+        if (isCorrect == null) {
+            return "미판정";
+        }
+        return isCorrect ? "정답" : "오답";
     }
 
     private DomainGameResponse resolveSelectedGame(List<DomainGameResponse> games, Long gameId) {
@@ -370,4 +548,5 @@ public class CounselorDashboardService {
                 List.of(Map.of("field", field, "reason", "not_found", "value", value))
         );
     }
+
 }

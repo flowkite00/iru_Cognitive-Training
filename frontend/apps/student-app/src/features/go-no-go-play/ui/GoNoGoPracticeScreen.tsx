@@ -1,17 +1,10 @@
-import {
-  createAudioPlayer,
-  setAudioModeAsync,
-  type AudioPlayer,
-  type AudioSource,
-  type AudioStatus,
-} from 'expo-audio';
+import type { AudioPlayer, AudioSource } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
 
-import grassStageImage from '@/assets/images/go-nogo/grass_stage.png';
 import magicHatBackImage from '@/assets/images/go-nogo/magic_hat_back.png';
 import magicHatFrontImage from '@/assets/images/go-nogo/magic_hat_front.png';
 import rabbitImage from '@/assets/images/go-nogo/rabbit_idle.png';
@@ -19,8 +12,15 @@ import skyImage from '@/assets/images/go-nogo/sky.png';
 import wolfImage from '@/assets/images/go-nogo/wolf_idle.png';
 import rabbitGuideAudio from '@/assets/sounds/practice/go-no-go/rabbit-guide.mp3';
 import wolfGuideAudio from '@/assets/sounds/practice/go-no-go/wolf-guide.mp3';
-import { stopAndRemoveAudioPlayer } from '@/src/shared/audio';
-import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
+import {
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  PRACTICE_CORRECT_FEEDBACK_TEXT,
+  PRACTICE_WRONG_FEEDBACK_AUDIO,
+  PRACTICE_WRONG_FEEDBACK_TEXT,
+  playAudioSourceWithCompletion,
+  stopAndRemoveAudioPlayer,
+} from '@/src/shared/audio';
+import { ImageMountGate, PracticeCompletionOverlay } from '@/src/shared/ui';
 import { GameLayout } from '@/src/widgets/game-layout';
 
 import { styles } from './GoNoGoPracticeScreen.styles';
@@ -34,11 +34,9 @@ type PracticeFeedback = {
 };
 
 type PracticeTrial = {
-  failureMessage?: string;
   instruction: string;
   prompt: string;
   stimulusType: GoNoGoStimulusType;
-  successMessage: string;
   waitMs?: number;
 };
 
@@ -46,43 +44,44 @@ const GO_NO_GO_GAME_ROUTE = '/games/attention/go-no-go' as Href;
 const NOGO_WAIT_MS = 2200;
 const WOLF_GUIDE_AUDIO: AudioSource = wolfGuideAudio;
 const RABBIT_GUIDE_AUDIO: AudioSource = rabbitGuideAudio;
+const GO_NO_GO_PLAY_GUIDE_TEXT = '늑대는 눌러요! 토끼는 기다려요!';
 
 const PRACTICE_TRIALS: PracticeTrial[] = [
   {
-    failureMessage: '늑대가 보이면 눌러요. 다시 해볼까요?',
-    instruction: '늑대가 보이면 바로 눌러요.',
-    prompt: '늑대를 눌러보세요.',
+    instruction: '\uB291\uB300\uAC00 \uBCF4\uC774\uBA74 \uBC14\uB85C \uB20C\uB7EC\uC694.',
+    prompt: '\uB291\uB300\uB97C \uB20C\uB7EC\uBCF4\uC138\uC694.',
     stimulusType: 'GO',
-    successMessage: '좋아요! 늑대를 눌렀어요.',
   },
   {
-    instruction: '토끼가 보이면 누르지 않고 기다려요.',
-    prompt: '토끼는 누르지 말고 기다려요.',
+    instruction: '\uD1A0\uB07C\uAC00 \uBCF4\uC774\uBA74 \uB204\uB974\uC9C0 \uC54A\uACE0 \uAE30\uB2E4\uB824\uC694.',
+    prompt: '\uD1A0\uB07C\uB294 \uB204\uB974\uC9C0 \uB9D0\uACE0 \uAE30\uB2E4\uB824\uC694.',
     stimulusType: 'NOGO',
-    successMessage: '잘했어요! 토끼를 기다렸어요.',
     waitMs: NOGO_WAIT_MS,
   },
 ];
 
 const KOREAN_TEXT = {
-  area: '주의력',
-  completeBody: '이제 진짜 게임을 시작할 준비가 됐어요.',
-  completeTitle: '연습 끝!',
-  goToGame: '게임으로 돌아가기',
-  next: '다음 연습',
-  retry: '다시 해보기',
-  wrongNoGo: '토끼는 누르지 않아요. 다시 한 번 기다려볼까요?',
+  area: '\uC8FC\uC758\uB825',
+  completeTitle: '\uC5F0\uC2B5 \uC644\uB8CC',
+  finishPractice: '\uC5F0\uC2B5 \uB05D',
+  goToGame: '\uAC8C\uC784\uC73C\uB85C \uB3CC\uC544\uAC00\uAE30',
+  practiceExit: '\uC2E4\uC81C \uAC8C\uC784\uC73C\uB85C \uAC08\uAE4C\uC694?',
+  next: '\uB2E4\uC74C\uC73C\uB85C',
+  retry: '\uB2E4\uC2DC \uD574\uBCF4\uAE30',
 } as const;
 
 export function GoNoGoPracticeScreen() {
   const [phase, setPhase] = useState<PracticePhase>('stimulus');
   const [trialIndex, setTrialIndex] = useState(0);
   const [feedback, setFeedback] = useState<PracticeFeedback | null>(null);
+  const [isFeedbackAudioComplete, setIsFeedbackAudioComplete] = useState(true);
+  const [isPlayBackgroundReady, setIsPlayBackgroundReady] = useState(false);
   const [completedInstructionTrialIndex, setCompletedInstructionTrialIndex] = useState<number | null>(
     null,
   );
   const guideAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const guideAudioSubscriptionRef = useRef<ReturnType<AudioPlayer['addListener']> | null>(null);
+  const feedbackAudioPlayerRef = useRef<AudioPlayer | null>(null);
   const animalProgress = useMemo(() => new Animated.Value(0), []);
 
   useFocusEffect(
@@ -92,6 +91,8 @@ export function GoNoGoPracticeScreen() {
         guideAudioSubscriptionRef.current = null;
         stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
         guideAudioPlayerRef.current = null;
+        stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+        feedbackAudioPlayerRef.current = null;
       };
     }, []),
   );
@@ -106,8 +107,9 @@ export function GoNoGoPracticeScreen() {
   const isInstructionComplete =
     currentGuideAudioSource == null || completedInstructionTrialIndex === trialIndex;
   const remainingCount =
-    phase === 'complete' ? 0 : Math.max(PRACTICE_TRIALS.length - trialIndex, 0);
-  const showPracticeStage = phase !== 'complete';
+    phase === 'complete' ? 0 : Math.max(PRACTICE_TRIALS.length - trialIndex + 1, 0);
+  const feedbackActionText =
+    trialIndex + 1 >= PRACTICE_TRIALS.length ? KOREAN_TEXT.finishPractice : KOREAN_TEXT.next;
 
   useEffect(() => {
     if (phase !== 'stimulus' || !currentTrial || !isInstructionComplete) {
@@ -137,14 +139,16 @@ export function GoNoGoPracticeScreen() {
     outputRange: [0, 1, 1],
   });
 
-  const finishTrial = useCallback((message: string) => {
-    setFeedback({ isCorrect: true, message });
+  const finishTrial = useCallback(() => {
+    setIsFeedbackAudioComplete(false);
+    setFeedback({ isCorrect: true, message: PRACTICE_CORRECT_FEEDBACK_TEXT });
     setPhase('feedback');
   }, []);
 
   const retryTrial = useCallback(() => {
     setFeedback(null);
     setCompletedInstructionTrialIndex(null);
+    setIsFeedbackAudioComplete(true);
     setPhase('stimulus');
   }, []);
 
@@ -157,6 +161,7 @@ export function GoNoGoPracticeScreen() {
     setTrialIndex((prevIndex) => prevIndex + 1);
     setFeedback(null);
     setCompletedInstructionTrialIndex(null);
+    setIsFeedbackAudioComplete(true);
     setPhase('stimulus');
   }, [trialIndex]);
 
@@ -165,13 +170,20 @@ export function GoNoGoPracticeScreen() {
     guideAudioSubscriptionRef.current = null;
     stopAndRemoveAudioPlayer(guideAudioPlayerRef.current);
     guideAudioPlayerRef.current = null;
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
     router.replace(GO_NO_GO_GAME_ROUTE);
+  }, []);
+
+  const handlePlayBackgroundReady = useCallback(() => {
+    setIsPlayBackgroundReady(true);
   }, []);
 
   const restartPractice = useCallback(() => {
     setTrialIndex(0);
     setFeedback(null);
     setCompletedInstructionTrialIndex(null);
+    setIsFeedbackAudioComplete(true);
     setPhase('stimulus');
   }, []);
 
@@ -181,11 +193,12 @@ export function GoNoGoPracticeScreen() {
     }
 
     if (currentTrial.stimulusType === 'GO') {
-      finishTrial(currentTrial.successMessage);
+      finishTrial();
       return;
     }
 
-    setFeedback({ isCorrect: false, message: KOREAN_TEXT.wrongNoGo });
+    setIsFeedbackAudioComplete(false);
+    setFeedback({ isCorrect: false, message: PRACTICE_WRONG_FEEDBACK_TEXT });
     setPhase('feedback');
   }, [currentTrial, finishTrial, isInstructionComplete, phase]);
 
@@ -200,23 +213,52 @@ export function GoNoGoPracticeScreen() {
     }
 
     const timeout = setTimeout(() => {
-      finishTrial(currentTrial.successMessage);
+      finishTrial();
     }, currentTrial.waitMs ?? NOGO_WAIT_MS);
 
     return () => clearTimeout(timeout);
   }, [currentTrial, finishTrial, isInstructionComplete, phase]);
 
   useEffect(() => {
-    if (phase !== 'feedback' || feedback?.isCorrect !== true) {
+    if (
+      phase !== 'feedback' ||
+      feedback?.isCorrect !== true ||
+      !isFeedbackAudioComplete
+    ) {
       return undefined;
     }
 
     const timeout = setTimeout(() => {
       moveToNext();
-    }, 900);
+    }, 200);
 
     return () => clearTimeout(timeout);
-  }, [feedback?.isCorrect, moveToNext, phase]);
+  }, [feedback?.isCorrect, isFeedbackAudioComplete, moveToNext, phase]);
+
+  useEffect(() => {
+    stopAndRemoveAudioPlayer(feedbackAudioPlayerRef.current);
+    feedbackAudioPlayerRef.current = null;
+
+    if (phase !== 'feedback' || !feedback) {
+      return undefined;
+    }
+
+    const { cleanup, player } = playAudioSourceWithCompletion(
+      feedback.isCorrect ? PRACTICE_CORRECT_FEEDBACK_AUDIO : PRACTICE_WRONG_FEEDBACK_AUDIO,
+      {
+        onComplete: () => setIsFeedbackAudioComplete(true),
+        warnLabel: 'go-no-go practice feedback audio',
+      },
+    );
+    feedbackAudioPlayerRef.current = player;
+
+    return () => {
+      if (feedbackAudioPlayerRef.current === player) {
+        feedbackAudioPlayerRef.current = null;
+      }
+      cleanup();
+    };
+  }, [feedback, phase]);
 
   useEffect(() => {
     guideAudioSubscriptionRef.current?.remove();
@@ -232,40 +274,13 @@ export function GoNoGoPracticeScreen() {
       return undefined;
     }
 
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-    });
-
-    const player = createAudioPlayer(currentGuideAudioSource, {
-      keepAudioSessionActive: true,
-      updateInterval: 250,
-    });
-    let hasCompletedInstruction = false;
-    const completeInstruction = () => {
-      if (hasCompletedInstruction) {
-        return;
-      }
-
-      hasCompletedInstruction = true;
-      guideAudioSubscriptionRef.current?.remove();
-      guideAudioSubscriptionRef.current = null;
-      setCompletedInstructionTrialIndex(trialIndex);
-    };
-
-    guideAudioSubscriptionRef.current = player.addListener(
-      'playbackStatusUpdate',
-      (status: AudioStatus) => {
-        if (
-          status.didJustFinish ||
-          (status.duration > 0 && status.currentTime >= status.duration)
-        ) {
-          completeInstruction();
-        }
+    const { cleanup, player } = playAudioSourceWithCompletion(currentGuideAudioSource, {
+      onComplete: () => {
+        setCompletedInstructionTrialIndex(trialIndex);
       },
-    );
+      warnLabel: 'go/no-go practice guide audio',
+    });
     guideAudioPlayerRef.current = player;
-    player.play();
 
     return () => {
       guideAudioSubscriptionRef.current?.remove();
@@ -273,7 +288,7 @@ export function GoNoGoPracticeScreen() {
       if (guideAudioPlayerRef.current === player) {
         guideAudioPlayerRef.current = null;
       }
-      stopAndRemoveAudioPlayer(player);
+      cleanup();
     };
   }, [currentGuideAudioSource, currentTrial, phase, trialIndex]);
 
@@ -281,45 +296,90 @@ export function GoNoGoPracticeScreen() {
     <GameLayout
       activeGameId="go-no-go"
       areaId="attention"
+      guideTextOverride={GO_NO_GO_PLAY_GUIDE_TEXT}
+      immersivePlayArea
       isAttentionMonitoringActive={false}
+      isStageBackgroundReady={phase === 'complete' || isPlayBackgroundReady}
       onPracticeExit={phase === 'complete' ? undefined : returnToGame}
-      practiceExitLabel="게임으로 가기"
+      practiceExitLabel={KOREAN_TEXT.practiceExit}
       questionTimer={undefined}
       remainingQuestionCount={remainingCount}
       showTimer={false}
       softenChrome
-      totalTimer={undefined}
-    >
-      <View style={styles.container}>
-        {showPracticeStage ? (
-          <Image contentFit="cover" source={skyImage} style={styles.skyBackground} />
-        ) : null}
-
-        {phase === 'complete' ? (
-          <View style={styles.centerContent}>
-            <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
-            <Text style={styles.title}>{KOREAN_TEXT.completeTitle}</Text>
-            <Text style={styles.description}>{KOREAN_TEXT.completeBody}</Text>
-            <View style={styles.actionRow}>
-              <Pressable
-                onPress={restartPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+      stageBackground={
+        <Image
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          onError={handlePlayBackgroundReady}
+          onLoad={handlePlayBackgroundReady}
+          priority="high"
+          source={skyImage}
+          style={styles.stageBackgroundImage}
+          transition={0}
+        />
+      }
+      stageOverlay={
+        phase === 'feedback' && feedback ? (
+          <View style={styles.modalOverlay}>
+            <Image
+              blurRadius={8}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              pointerEvents="none"
+              source={skyImage}
+              style={styles.modalBlurBackground}
+              transition={0}
+            />
+            <View pointerEvents="none" style={styles.modalTint} />
+            <View
+              style={[
+                styles.feedbackPanel,
+                feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.feedbackTitle,
+                  feedback.isCorrect ? styles.correctText : styles.wrongText,
+                ]}
               >
-                <Text style={styles.secondaryButtonText}>{KOREAN_TEXT.retry}</Text>
-              </Pressable>
-              <Pressable
-                onPress={returnToGame}
-                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.primaryButtonText}>{KOREAN_TEXT.goToGame}</Text>
-              </Pressable>
+                {feedback.isCorrect
+                  ? PRACTICE_CORRECT_FEEDBACK_TEXT
+                  : PRACTICE_WRONG_FEEDBACK_TEXT}
+              </Text>
+              {feedback.isCorrect ? (
+                <Text style={styles.autoAdvanceText}>{feedbackActionText}</Text>
+              ) : (
+                <Pressable
+                  disabled={!isFeedbackAudioComplete}
+                  onPress={retryTrial}
+                  style={({ pressed }) => [
+                    styles.primaryButton,
+                    !isFeedbackAudioComplete && styles.stimulusButtonDisabled,
+                    pressed && isFeedbackAudioComplete && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.primaryButtonText}>{KOREAN_TEXT.retry}</Text>
+                </Pressable>
+              )}
             </View>
           </View>
-        ) : null}
-
+        ) : phase === 'complete' ? (
+          <PracticeCompletionOverlay
+            backgroundSource={skyImage}
+            onRetry={restartPractice}
+            onReturnToGame={returnToGame}
+            retryLabel={KOREAN_TEXT.retry}
+            returnToGameLabel={KOREAN_TEXT.goToGame}
+            title={KOREAN_TEXT.completeTitle}
+          />
+        ) : undefined
+      }
+      totalTimer={undefined}
+    >
+      <ImageMountGate source={skyImage} style={styles.container}>
         {phase === 'stimulus' && currentTrial ? (
-          <View style={styles.practiceStageContent}>
-            <Text style={styles.promptText}>{keepKoreanWordsTogether(currentTrial.prompt)}</Text>
+          <View style={styles.gameStageWrap}>
             <Pressable
               disabled={!isInstructionComplete}
               onPress={handleStimulusPress}
@@ -329,7 +389,6 @@ export function GoNoGoPracticeScreen() {
               ]}
             >
               <View pointerEvents="none" style={styles.scene}>
-                <Image contentFit="contain" source={grassStageImage} style={styles.grassStage} />
                 <Image contentFit="contain" source={magicHatBackImage} style={styles.hatBack} />
 
                 <View style={styles.animalWindow}>
@@ -363,41 +422,7 @@ export function GoNoGoPracticeScreen() {
           </View>
         ) : null}
 
-        {phase === 'feedback' && feedback ? (
-          <View style={styles.centerContent}>
-            <View
-              style={[
-                styles.feedbackPanel,
-                feedback.isCorrect ? styles.correctPanel : styles.wrongPanel,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.feedbackTitle,
-                  feedback.isCorrect ? styles.correctText : styles.wrongText,
-                ]}
-              >
-                {feedback.isCorrect ? '정답!' : '괜찮아요'}
-              </Text>
-              <Text style={styles.feedbackMessage}>{feedback.message}</Text>
-              {feedback.isCorrect ? (
-                <Text style={styles.autoAdvanceText}>
-                  {trialIndex + 1 >= PRACTICE_TRIALS.length
-                    ? KOREAN_TEXT.completeTitle
-                    : KOREAN_TEXT.next}
-                </Text>
-              ) : (
-                <Pressable
-                  onPress={retryTrial}
-                  style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-                >
-                  <Text style={styles.primaryButtonText}>{KOREAN_TEXT.retry}</Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-        ) : null}
-      </View>
+      </ImageMountGate>
     </GameLayout>
   );
 }

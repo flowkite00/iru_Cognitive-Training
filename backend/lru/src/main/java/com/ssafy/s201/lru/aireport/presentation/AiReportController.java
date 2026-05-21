@@ -3,6 +3,7 @@ package com.ssafy.s201.lru.aireport.presentation;
 import com.ssafy.s201.lru.aireport.application.AiReportService;
 import com.ssafy.s201.lru.aireport.presentation.dto.AiReportDtos.AiReportResponse;
 import com.ssafy.s201.lru.aireport.presentation.dto.AiReportDtos.AiReportStatusResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,17 +21,26 @@ public class AiReportController {
     }
 
     @GetMapping
-    public AiReportResponse getAiReport(@PathVariable Long trainingSessionId) {
-        return service.getOrCreateReport(trainingSessionId);
+    public AiReportResponse getAiReport(
+            @PathVariable Long trainingSessionId,
+            HttpServletRequest httpServletRequest
+    ) {
+        return service.getOrCreateReport(trainingSessionId, httpServletRequest);
     }
 
     @GetMapping("/status")
-    public AiReportStatusResponse getAiReportStatus(@PathVariable Long trainingSessionId) {
-        return service.getReportStatus(trainingSessionId);
+    public AiReportStatusResponse getAiReportStatus(
+            @PathVariable Long trainingSessionId,
+            HttpServletRequest httpServletRequest
+    ) {
+        return service.getReportStatus(trainingSessionId, httpServletRequest);
     }
 
     @PostMapping("/retry")
-    public AiReportResponse retryAiReport(@PathVariable Long trainingSessionId) {
-        return service.retryReport(trainingSessionId);
+    public AiReportResponse retryAiReport(
+            @PathVariable Long trainingSessionId,
+            HttpServletRequest httpServletRequest
+    ) {
+        return service.retryReport(trainingSessionId, httpServletRequest);
     }
 }

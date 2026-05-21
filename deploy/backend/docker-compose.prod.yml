@@ -20,6 +20,12 @@ services:
       REDIS_USERNAME: ${REDIS_USERNAME:-default}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-change-me}
       SPRING_PROFILES_ACTIVE: prod
+      AI_LLM_MAX_TOKENS: ${AI_LLM_MAX_TOKENS:-1800}
+      AI_LLM_REPORT_GAME_METRIC_LIMIT: ${AI_LLM_REPORT_GAME_METRIC_LIMIT:-8}
+      AI_LLM_REPORT_FACT_LIMIT: ${AI_LLM_REPORT_FACT_LIMIT:-8}
+      AI_LLM_ASSISTANT_MAX_TOKENS: ${AI_LLM_ASSISTANT_MAX_TOKENS:-1800}
+      AI_LLM_CONTEXT_GAME_METRIC_LIMIT: ${AI_LLM_CONTEXT_GAME_METRIC_LIMIT:-8}
+      LANGFUSE_JUDGE_MAX_TOKENS: ${LANGFUSE_JUDGE_MAX_TOKENS:-1800}
     ports:
       - "8080:8080"
     volumes:
@@ -44,6 +50,7 @@ services:
       - ./web:/usr/share/nginx/html:ro
       - ./nginx/self-signed.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/ssl:/etc/nginx/ssl:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
       - app
 

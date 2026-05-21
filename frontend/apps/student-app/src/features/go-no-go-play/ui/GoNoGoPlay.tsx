@@ -2,11 +2,14 @@ import { Image } from 'expo-image';
 import { useEffect, useMemo } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
 
-import grassStageImage from '@/assets/images/go-nogo/grass_stage.png';
 import magicHatBackImage from '@/assets/images/go-nogo/magic_hat_back.png';
 import magicHatFrontImage from '@/assets/images/go-nogo/magic_hat_front.png';
 import rabbitImage from '@/assets/images/go-nogo/rabbit_idle.png';
+import skyImage from '@/assets/images/go-nogo/sky.png';
 import wolfImage from '@/assets/images/go-nogo/wolf_idle.png';
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 
 import { styles } from './GoNoGoPlay.styles';
@@ -17,10 +20,10 @@ type GoNoGoPlayProps = UseGoNoGoPlayResult & {
 };
 
 const KOREAN_TEXT = {
-  area: '주의력',
-  title: 'GO & NO GO - 마법 모자 친구들',
+  area: '', // 고노고 스타일 인트로에서는 영역 라벨을 노출하지 않습니다.
+  title: '마법 모자 친구들',
   description:
-    '늑대가 나오면 빠르게 누르고, 토끼가 나오면 손을 멈추고 기다려요.',
+    '', // 규칙 설명은 아래 카드 안에서 보여주기 때문에 상단 설명은 비워둡니다.
   wolfName: '늑대',
   wolfDescription: '보이면 톡! 눌러요.',
   rabbitName: '토끼',
@@ -43,7 +46,6 @@ export function GoNoGoPlay({
   currentTrial,
   isPaused,
   phase,
-  resumeGame,
   startGame,
   startPractice,
   handleStimulusPress,
@@ -98,13 +100,27 @@ export function GoNoGoPlay({
     <View style={styles.container}>
       {phase === 'intro' ? (
         <View style={styles.centerContent}>
-          <HiddenMountedImages sources={[skyImage]} />
+          <HiddenMountedImages
+            sources={[
+              skyImage,
+              magicHatBackImage,
+              magicHatFrontImage,
+              rabbitImage,
+              wolfImage,
+            ]}
+          />
           <Text style={styles.areaText}>{KOREAN_TEXT.area}</Text>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
           <Text style={styles.description}>{KOREAN_TEXT.description}</Text>
 
           <View style={styles.balloonPreviewRow}>
             <View style={styles.balloonGuide}>
+              <Image
+                contentFit="cover"
+                pointerEvents="none"
+                source={introIvoryPaperTextureImage}
+                style={styles.balloonGuideBackground}
+              />
               <View style={[styles.ruleBadge, styles.goBadge]}>
                 <Text style={styles.goBadgeText}>O</Text>
               </View>
@@ -113,6 +129,12 @@ export function GoNoGoPlay({
               <Text style={styles.balloonDescription}>{KOREAN_TEXT.wolfDescription}</Text>
             </View>
             <View style={styles.balloonGuide}>
+              <Image
+                contentFit="cover"
+                pointerEvents="none"
+                source={introIvoryPaperTextureImage}
+                style={styles.balloonGuideBackground}
+              />
               <View style={[styles.ruleBadge, styles.noGoBadge]}>
                 <Text style={styles.noGoBadgeText}>X</Text>
               </View>
@@ -126,13 +148,25 @@ export function GoNoGoPlay({
             {startPractice ? (
               <Pressable
                 onPress={startPractice}
-                style={({ pressed }) => [styles.practiceButton, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.pressed]}
               >
-                <Text style={styles.practiceButtonText}>연습문제</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>연습문제</Text>
               </Pressable>
             ) : null}
-            <Pressable onPress={startGame} style={({ pressed }) => [styles.startButton, pressed && styles.pressed]}>
-              <Text style={styles.startButtonText}>{KOREAN_TEXT.start}</Text>
+            <Pressable onPress={startGame} style={({ pressed }) => [styles.arrowButton, pressed && styles.pressed]}>
+              <Image
+                contentFit="contain"
+                pointerEvents="none"
+                source={rightArrowImage}
+                style={styles.arrowButtonImage}
+              />
+              <Text style={styles.arrowButtonLabel}>{KOREAN_TEXT.start}</Text>
             </Pressable>
           </View>
         </View>
@@ -151,7 +185,6 @@ export function GoNoGoPlay({
             ]}
           >
             <View pointerEvents="none" style={styles.scene}>
-              <Image contentFit="contain" source={grassStageImage} style={styles.grassStage} />
               <Image contentFit="contain" source={magicHatBackImage} style={styles.hatBack} />
 
               <View style={styles.animalWindow}>
@@ -186,21 +219,6 @@ export function GoNoGoPlay({
         </View>
       ) : null}
 
-      {isPaused ? (
-        <View style={styles.pauseOverlay}>
-          <View style={styles.pausePanel}>
-            <Text style={styles.pauseTitle}>일시정지</Text>
-            <Pressable
-              accessibilityLabel="게임 계속 하기"
-              accessibilityRole="button"
-              onPress={resumeGame}
-              style={({ pressed }) => [styles.resumeButton, pressed && styles.pressed]}
-            >
-              <Text style={styles.resumeButtonText}>게임 계속 하기</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }

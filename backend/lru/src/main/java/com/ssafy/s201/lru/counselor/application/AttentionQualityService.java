@@ -97,7 +97,7 @@ public class AttentionQualityService {
                         "low_sample_count",
                         "표본 수 부족",
                         "high",
-                        "sample count " + sampleCount
+                        "표본 수 " + sampleCount
                 ));
             }
 
@@ -107,7 +107,7 @@ public class AttentionQualityService {
                         "low_input_quality",
                         "영상 품질 낮음",
                         "medium",
-                        "input quality score " + rounded(inputQualityScore)
+                        "영상 품질 점수 " + rounded(inputQualityScore)
                 ));
             }
         }

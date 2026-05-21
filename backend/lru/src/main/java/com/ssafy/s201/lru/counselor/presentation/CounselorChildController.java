@@ -40,11 +40,12 @@ public class CounselorChildController {
     @GetMapping
     public ChildListResponse getChildren(
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             HttpServletRequest httpServletRequest
     ) {
-        return service.getChildren(keyword, page, size, httpServletRequest);
+        return service.getChildren(keyword, status, page, size, httpServletRequest);
     }
 
     @PostMapping
@@ -62,6 +63,22 @@ public class CounselorChildController {
             HttpServletRequest httpServletRequest
     ) {
         return service.updateChild(childId, request, httpServletRequest);
+    }
+
+    @DeleteMapping("/{childId}")
+    public ChildDetailResponse deactivateChild(
+            @PathVariable Long childId,
+            HttpServletRequest httpServletRequest
+    ) {
+        return service.deactivateChild(childId, httpServletRequest);
+    }
+
+    @PatchMapping("/{childId}/activate")
+    public ChildDetailResponse activateChild(
+            @PathVariable Long childId,
+            HttpServletRequest httpServletRequest
+    ) {
+        return service.activateChild(childId, httpServletRequest);
     }
 
     @GetMapping("/{childId}/temporary-serial")

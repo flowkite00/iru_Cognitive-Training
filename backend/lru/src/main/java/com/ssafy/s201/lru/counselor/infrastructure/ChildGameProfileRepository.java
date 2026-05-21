@@ -15,21 +15,18 @@ public class ChildGameProfileRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public Optional<ChildGameProfileRow> findByChildIdAndDomainIdAndGameId(
+    public Optional<ChildGameProfileRow> findByChildIdAndGameId(
             long childId,
-            long domainId,
             long gameId
     ) {
         String sql = """
                 SELECT
                     child_game_profile_id,
                     child_id,
-                    domain_id,
                     game_id,
                     difficulty_level
                 FROM public.child_game_profiles
                 WHERE child_id = :childId
-                  AND domain_id = :domainId
                   AND game_id = :gameId
                 """;
 
@@ -37,12 +34,10 @@ public class ChildGameProfileRepository {
                 sql,
                 new MapSqlParameterSource()
                         .addValue("childId", childId)
-                        .addValue("domainId", domainId)
                         .addValue("gameId", gameId),
                 (rs, rowNum) -> new ChildGameProfileRow(
                         rs.getLong("child_game_profile_id"),
                         rs.getLong("child_id"),
-                        rs.getLong("domain_id"),
                         rs.getLong("game_id"),
                         nullableInteger(rs, "difficulty_level")
                 )
@@ -74,42 +69,70 @@ public class ChildGameProfileRepository {
         return Boolean.TRUE.equals(exists);
     }
 
+    public List<GameStageRow> findGameStagesByChildId(long childId) {
+        String sql = """
+                SELECT
+                    gd.domain_id,
+                    gd.name_ko AS domain_name,
+                    g.game_id,
+                    g.name_ko AS game_name,
+                    COALESCE(cgp.difficulty_level, 0) AS difficulty_level,
+                    g.max_difficulty_level
+                FROM public.games g
+                JOIN public.game_domains gd
+                  ON gd.domain_id = g.domain_id
+                LEFT JOIN public.child_game_profiles cgp
+                  ON cgp.game_id = g.game_id
+                 AND cgp.child_id = :childId
+                WHERE g.is_active = 1
+                ORDER BY gd.sort_order ASC, g.sort_order ASC, g.game_id ASC
+                """;
+
+        return jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource("childId", childId),
+                (rs, rowNum) -> new GameStageRow(
+                        rs.getLong("domain_id"),
+                        rs.getString("domain_name"),
+                        rs.getLong("game_id"),
+                        rs.getString("game_name"),
+                        nullableInteger(rs, "difficulty_level"),
+                        nullableInteger(rs, "max_difficulty_level")
+                )
+        );
+    }
+
     public Optional<ChildGameProfileRow> insert(
             long childId,
-            long domainId,
             long gameId,
-            int difficultyLevel
+            int difficultyLevel,
+            long updatedByCounselorId
     ) {
         String sql = """
                 INSERT INTO public.child_game_profiles (
                     child_id,
-                    domain_id,
                     game_id,
                     difficulty_level,
-                    created_at,
-                    updated_at
+                    updated_by_counselor_id
                 )
                 VALUES (
                     :childId,
-                    :domainId,
                     :gameId,
                     :difficultyLevel,
-                    now(),
-                    now()
+                    :updatedByCounselorId
                 )
                 RETURNING
                     child_game_profile_id,
                     child_id,
-                    domain_id,
                     game_id,
                     difficulty_level
                 """;
 
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("childId", childId)
-                .addValue("domainId", domainId)
                 .addValue("gameId", gameId)
-                .addValue("difficultyLevel", difficultyLevel);
+                .addValue("difficultyLevel", difficultyLevel)
+                .addValue("updatedByCounselorId", updatedByCounselorId);
 
         return jdbcTemplate.query(
                 sql,
@@ -117,7 +140,6 @@ public class ChildGameProfileRepository {
                 (rs, rowNum) -> new ChildGameProfileRow(
                         rs.getLong("child_game_profile_id"),
                         rs.getLong("child_id"),
-                        rs.getLong("domain_id"),
                         rs.getLong("game_id"),
                         nullableInteger(rs, "difficulty_level")
                 )
@@ -126,17 +148,17 @@ public class ChildGameProfileRepository {
 
     public Optional<ChildGameProfileRow> updateDifficultyLevel(
             long childGameProfileId,
-            int difficultyLevel
+            int difficultyLevel,
+            long updatedByCounselorId
     ) {
         String sql = """
                 UPDATE public.child_game_profiles
                 SET difficulty_level = :difficultyLevel,
-                    updated_at = now()
+                    updated_by_counselor_id = :updatedByCounselorId
                 WHERE child_game_profile_id = :childGameProfileId
                 RETURNING
                     child_game_profile_id,
                     child_id,
-                    domain_id,
                     game_id,
                     difficulty_level
                 """;
@@ -145,11 +167,11 @@ public class ChildGameProfileRepository {
                 sql,
                 new MapSqlParameterSource()
                         .addValue("childGameProfileId", childGameProfileId)
-                        .addValue("difficultyLevel", difficultyLevel),
+                        .addValue("difficultyLevel", difficultyLevel)
+                        .addValue("updatedByCounselorId", updatedByCounselorId),
                 (rs, rowNum) -> new ChildGameProfileRow(
                         rs.getLong("child_game_profile_id"),
                         rs.getLong("child_id"),
-                        rs.getLong("domain_id"),
                         rs.getLong("game_id"),
                         nullableInteger(rs, "difficulty_level")
                 )
@@ -164,9 +186,18 @@ public class ChildGameProfileRepository {
     public record ChildGameProfileRow(
             Long childGameProfileId,
             Long childId,
-            Long domainId,
             Long gameId,
             Integer difficultyLevel
+    ) {
+    }
+
+    public record GameStageRow(
+            Long domainId,
+            String domainName,
+            Long gameId,
+            String gameName,
+            Integer difficultyLevel,
+            Integer maxDifficultyLevel
     ) {
     }
 }

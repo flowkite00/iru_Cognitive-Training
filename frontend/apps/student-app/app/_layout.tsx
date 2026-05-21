@@ -8,6 +8,7 @@ import 'react-native-reanimated';
 import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
 import { preloadAppImageAssets } from '@/src/shared/assets';
 import { MainBgmController } from '@/src/shared/audio';
+import { AssetLoadingOverlay, ImageMountGate } from '@/src/shared/ui';
 import { preloadMainPageAssets } from '@/src/widgets/mainpage';
 
 const ROOT_STACK_SCREEN_OPTIONS = {
@@ -46,8 +47,9 @@ export default function RootLayout() {
 
   return (
     <View style={styles.root}>
+      <MainBgmController />
       {areAssetsReady ? (
-        <>
+        <ImageMountGate source={introIvoryPaperTextureImage} style={styles.content}>
           <Image
             cachePolicy="memory-disk"
             contentFit="cover"
@@ -56,10 +58,11 @@ export default function RootLayout() {
             style={styles.background}
             transition={0}
           />
-          <MainBgmController />
           <Stack screenOptions={ROOT_STACK_SCREEN_OPTIONS} />
-        </>
-      ) : null}
+        </ImageMountGate>
+      ) : (
+        <AssetLoadingOverlay />
+      )}
       <StatusBar hidden />
     </View>
   );
@@ -68,6 +71,9 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   background: {
     ...StyleSheet.absoluteFillObject,
+  },
+  content: {
+    flex: 1,
   },
   root: {
     backgroundColor: '#fff6e6',

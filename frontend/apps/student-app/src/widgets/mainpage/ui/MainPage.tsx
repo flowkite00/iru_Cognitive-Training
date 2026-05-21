@@ -28,14 +28,15 @@ import problemSolvingSectionImage from '@/assets/images/mainpage/problem-solving
 import problemSignImage from '@/assets/images/mainpage/problem.png';
 import sunImage from '@/assets/images/mainpage/sun.png';
 import type { TrainingAreaId, TrainingAreaRoute } from '@/src/entities/training-game';
+import { resetCompletedRewardProgress } from '@/src/features/reward/model/rewardProgress';
+import { reconcileActiveTrainingSession } from '@/src/features/session-flow/model/activeTrainingSessionGuard';
 import { preloadTrainingGameAssets } from '@/src/features/session-flow/model/preloadTrainingGameAssets';
 import {
-  getActiveTrainingAreaId,
   getAssignedTrainingGame,
-  getFaceRecognitionResult,
-  getTrainingFlowState,
+  useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
 import {
+  AssetLoadingOverlay,
   GAME_STAGE_HEIGHT,
   GAME_STAGE_WIDTH,
   ResponsiveStage,
@@ -56,13 +57,17 @@ type MainArea = {
   buildingStyle: StyleProp<ViewStyle>;
 };
 
-const COMPLETE_ROUTE = '/complete' as const;
+const REWARD_STAMP_ROUTE = {
+  params: { mode: 'stamp' },
+  pathname: '/reward',
+} as const;
 const MAIN_PAGE_TEXT = {
   attention: '주의력',
   gameStart: '게임 시작하기',
   language: '언어',
   memory: '기억력',
   problemSolving: '문제해결',
+  startScreen: '시작화면',
 } as const;
 const SUN_ENCOURAGEMENT_MESSAGES = [
   '주의력 게임부터 시작해볼까요?',
@@ -110,6 +115,13 @@ const MAIN_PAGE_VISIBLE_IMAGE_IDS_WITH_STATUS_BADGES = [
   'locked-badge',
   'completed-badge',
 ] as const;
+const LOADING_SCREEN_DEFER_MS = 50;
+
+function waitForLoadingScreenFrame() {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, LOADING_SCREEN_DEFER_MS);
+  });
+}
 
 export function MainPage() {
   const [areMainPageAssetsReady, setAreMainPageAssetsReady] = useState(false);
@@ -123,17 +135,77 @@ export function MainPage() {
   const activeAreaFloat = useMemo(() => new Animated.Value(0), []);
   const guideEntrance = useMemo(() => new Animated.Value(0), []);
   const isCompactGuide = stageWidth > 0 && stageWidth < 640;
+  const flowState = useSessionFlowStore(state => state.trainingFlow);
+  const faceRecognitionResult = useSessionFlowStore(state => state.faceRecognitionResult);
+  const selectedChildId = useSessionFlowStore(state => state.ageSession?.childId ?? null);
+  const selectedTrainingAssignmentId = useSessionFlowStore(
+    state => state.ageSession?.trainingAssignmentId ?? null,
+  );
+  const selectedTrainingSessionId = flowState?.trainingSessionId ?? null;
+  const selectedTrainingCompletedAt = flowState?.completedAt ?? null;
+  const shouldReturnToAgeEntry = flowState == null && selectedChildId == null;
 
   useFocusEffect(
     useCallback(() => {
       isStartingGameRef.current = false;
       setIsStartingGame(false);
       setFocusRevision((revision) => revision + 1);
-    }, []),
+
+      let isCancelled = false;
+
+      const validateActiveSession = async () => {
+        if (
+          !selectedChildId ||
+          !selectedTrainingSessionId ||
+          selectedTrainingCompletedAt
+        ) {
+          return;
+        }
+
+        try {
+          const result = await reconcileActiveTrainingSession({
+            childId: selectedChildId,
+            expectedTrainingAssignmentId: selectedTrainingAssignmentId,
+            expectedTrainingSessionId: selectedTrainingSessionId,
+          });
+
+          if (isCancelled) {
+            return;
+          }
+
+          if (result.status === 'missing') {
+            router.replace('/session');
+            return;
+          }
+
+          if (result.status === 'replaced') {
+            router.replace('/main');
+          }
+        } catch (error) {
+          console.warn('[student-app] failed to validate main active training session', error);
+
+          if (!isCancelled) {
+            router.replace('/session');
+          }
+        }
+      };
+
+      void validateActiveSession();
+
+      return () => {
+        isCancelled = true;
+      };
+    }, [
+      selectedChildId,
+      selectedTrainingAssignmentId,
+      selectedTrainingCompletedAt,
+      selectedTrainingSessionId,
+    ]),
   );
 
-  const flowState = getTrainingFlowState();
-  const activeAreaId = getActiveTrainingAreaId();
+  const activeAreaId = flowState?.completedAt
+    ? null
+    : flowState?.areaOrder[flowState.completedAreaIds.length] ?? null;
   const hasLockedArea = MAIN_AREAS.some((area) => {
     const isCompleted = Boolean(flowState?.completedAreaIds.includes(area.id));
 
@@ -150,6 +222,9 @@ export function MainPage() {
           : MAIN_PAGE_VISIBLE_IMAGE_IDS;
   const areVisibleImagesReady =
     areMainPageAssetsReady && requiredImageIds.every((imageId) => loadedImageIds.has(imageId));
+  const loadingMessage = isStartingGame
+    ? '게임을 준비하고 있어요. 잠시만 기다려주세요'
+    : '잠시만 기다려주세요';
   const encouragementMessage =
     SUN_ENCOURAGEMENT_MESSAGES[
       Math.min(flowState?.completedAreaIds.length ?? 0, SUN_ENCOURAGEMENT_MESSAGES.length - 1)
@@ -199,7 +274,13 @@ export function MainPage() {
     let isMounted = true;
 
     preloadMainPageAssets().then((preloaded) => {
-      if (isMounted && preloaded) {
+      if (!preloaded) {
+        console.warn('[student-app] continuing after main page asset preload failed');
+      }
+    }).catch((error: unknown) => {
+      console.warn('[student-app] failed to preload main page assets', error);
+    }).finally(() => {
+      if (isMounted) {
         setAreMainPageAssetsReady(true);
       }
     });
@@ -260,17 +341,28 @@ export function MainPage() {
   }, [activeAreaFloat, guideEntrance, sunFloat]);
 
   useEffect(() => {
-    if (flowState?.completedAt) {
-      router.replace(COMPLETE_ROUTE);
+    if (shouldReturnToAgeEntry) {
+      router.replace('/age');
+      return;
     }
-  }, [flowState?.completedAt]);
+
+    if (flowState?.completedAt) {
+      router.replace(REWARD_STAMP_ROUTE);
+    }
+  }, [flowState?.completedAt, shouldReturnToAgeEntry]);
 
   const handleAreaPress = async (area: MainArea) => {
     if (isStartingGameRef.current || isStartingGame) {
       return;
     }
 
+    if (shouldReturnToAgeEntry) {
+      router.replace('/age');
+      return;
+    }
+
     if (!flowState) {
+      resetCompletedRewardProgress();
       router.push({ pathname: area.route });
       return;
     }
@@ -292,26 +384,48 @@ export function MainPage() {
       return;
     }
 
-    if (!getFaceRecognitionResult()) {
-      isStartingGameRef.current = true;
-      setIsStartingGame(true);
-      void preloadTrainingGameAssets(area.id, assignedGame.id);
-      router.push({
-        pathname: '/face-check',
-        params: { returnTo: assignedGame.route },
-      });
+    isStartingGameRef.current = true;
+    setIsStartingGame(true);
+
+    if (selectedChildId && selectedTrainingSessionId) {
+      try {
+        const result = await reconcileActiveTrainingSession({
+          childId: selectedChildId,
+          expectedTrainingAssignmentId: selectedTrainingAssignmentId,
+          expectedTrainingSessionId: selectedTrainingSessionId,
+        });
+
+        if (result.status === 'missing') {
+          router.replace('/session');
+          return;
+        }
+
+        if (result.status === 'replaced') {
+          void preloadTrainingGameAssets(area.id, assignedGame.id);
+          router.replace('/main');
+          return;
+        }
+      } catch (error) {
+        console.warn('[student-app] failed to validate main active training session before start', error);
+        router.replace('/session');
+        return;
+      }
+    }
+
+    if (!faceRecognitionResult) {
+      setTimeout(() => {
+        void preloadTrainingGameAssets(area.id, assignedGame.id);
+        router.push({
+          pathname: '/face-check',
+          params: { returnTo: assignedGame.route },
+        });
+      }, 50);
       return;
     }
 
-    isStartingGameRef.current = true;
-    setIsStartingGame(true);
-    try {
-      await preloadTrainingGameAssets(area.id, assignedGame.id);
-      router.push({ pathname: assignedGame.route });
-    } finally {
-      isStartingGameRef.current = false;
-      setIsStartingGame(false);
-    }
+    await waitForLoadingScreenFrame();
+    await preloadTrainingGameAssets(area.id, assignedGame.id);
+    router.push({ pathname: assignedGame.route });
   };
 
   const handleStageLayout = useCallback((event: LayoutChangeEvent) => {
@@ -321,6 +435,7 @@ export function MainPage() {
       Math.abs(currentStageWidth - nextStageWidth) > 1 ? nextStageWidth : currentStageWidth,
     );
   }, []);
+
   const handleImageLoaded = useCallback((imageId: string) => {
     setLoadedImageIds((currentImageIds) => {
       if (currentImageIds.has(imageId)) {
@@ -335,7 +450,19 @@ export function MainPage() {
   }, []);
 
   if (!areMainPageAssetsReady) {
-    return <View style={styles.screen} />;
+    return (
+      <View style={styles.screen}>
+        <AssetLoadingOverlay />
+      </View>
+    );
+  }
+
+  if (shouldReturnToAgeEntry) {
+    return (
+      <View style={styles.screen}>
+        <AssetLoadingOverlay />
+      </View>
+    );
   }
 
   return (
@@ -494,6 +621,9 @@ export function MainPage() {
           })}
         </ImageBackground>
       </ResponsiveStage>
+      {!areVisibleImagesReady || isStartingGame ? (
+        <AssetLoadingOverlay message={loadingMessage} />
+      ) : null}
     </View>
   );
 }

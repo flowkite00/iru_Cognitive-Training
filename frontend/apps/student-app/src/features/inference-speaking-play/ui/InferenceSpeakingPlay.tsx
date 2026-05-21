@@ -1,10 +1,15 @@
-import { ImageBackground, Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, Text, View } from 'react-native';
 
+import inferenceSoupImage from '@/assets/images/inference-speaking/I1-12-careful-hot-soup-Photoroom.png';
 import inferenceSpeakingBackgroundImage from '@/assets/images/inference-speaking/inference-speaking-background.png';
+import introIvoryPaperTextureImage from '@/assets/images/intro/intro-ivory-paper-texture.png';
+import leftArrowImage from '@/assets/images/left_arrow.png';
+import rightArrowImage from '@/assets/images/right_arrow.png';
+import { styles } from '@/src/features/vocabulary-context-play/ui/VocabularyContextPlay.styles';
 import { HiddenMountedImages } from '@/src/shared/assets/HiddenMountedImages';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
 
-import { styles } from './InferenceSpeakingPlay.styles';
 import type { UseInferenceSpeakingPlayResult } from '../model/useInferenceSpeakingPlay';
 
 type InferenceSpeakingPlayProps = UseInferenceSpeakingPlayResult & {
@@ -12,19 +17,21 @@ type InferenceSpeakingPlayProps = UseInferenceSpeakingPlayResult & {
 };
 
 const KOREAN_TEXT = {
-  title: '추론 질문 답하기 - 왜 그랬을까요?',
-  intro: '이야기를 읽고 단서를 연결해서 알맞은 답을 골라요. 이 게임은 4분 안에 진행돼요.',
+  title: '추론해서 말하기',
+  intro: '', // 블럭이 내용을 설명하므로 상단 설명 텍스트 제거
   practice: '연습문제',
   start: '시작하기',
-  sttGuide: '답을 고른 이유를 말해보세요.',
-  sttPrompt: '왜 그렇게 생각했나요?',
-  sttTime: '말하기',
+  sttGuide: '방금 고른 답을 소리 내어 말해보세요.',
+  sttPrompt: '마이크에 대고 말해보세요.',
+  sttTime: '말하기 시간',
   skipStt: '말하기 끝내기',
 } as const;
 
 export function InferenceSpeakingPlay({
   currentQuestion,
   finishSttStep,
+  isQuestionReady,
+  isPreparingAssets,
   phase,
   selectOption,
   startGame,
@@ -32,67 +39,156 @@ export function InferenceSpeakingPlay({
   sttSecondsLeft,
   sttText,
 }: InferenceSpeakingPlayProps) {
-  return (
-    <View style={styles.container}>
-      {phase === 'intro' ? (
-        <HiddenMountedImages sources={[inferenceSpeakingBackgroundImage]} />
-      ) : null}
-      {phase === 'question' || phase === 'stt' ? (
-        <ImageBackground
-          imageStyle={styles.backgroundImage}
-          resizeMode="cover"
-          source={inferenceSpeakingBackgroundImage}
-          style={styles.backgroundLayer}
+  if (phase === 'intro') {
+    return (
+      <View style={styles.container}>
+        <HiddenMountedImages
+          sources={[
+            inferenceSpeakingBackgroundImage,
+            ...(currentQuestion?.contextImage ? [currentQuestion.contextImage] : []),
+          ]}
         />
-      ) : null}
-
-      {phase === 'intro' ? (
         <View style={styles.centerContent}>
           <Text style={styles.title}>{KOREAN_TEXT.title}</Text>
           <Text style={styles.description}>{keepKoreanWordsTogether(KOREAN_TEXT.intro)}</Text>
+          <View style={styles.introAssetRow}>
+            <View style={styles.introAssetBlock}>
+              <Image
+                contentFit="cover"
+                pointerEvents="none"
+                source={introIvoryPaperTextureImage}
+                style={styles.introAssetBlockBackground}
+              />
+              <Image
+                contentFit="contain"
+                pointerEvents="none"
+                source={inferenceSoupImage}
+                style={[styles.introAssetImage, { bottom: 6, height: 290, left: -18, width: 405 }]}
+              />
+              <View style={[styles.introMeaningPanel, { top: 35 }]}>
+                <Text style={[styles.introMeaningTitle, { marginBottom: 20, fontSize: 24 }]}>
+                  아이는 어떻게 해야 할까?
+                </Text>
+                <View style={[styles.introMeaningOption, styles.introMeaningOptionMint]}>
+                  <Text style={styles.introMeaningOptionText}>1. 천천히 먹어요</Text>
+                </View>
+                <View style={[styles.introMeaningOption, styles.introMeaningOptionPink]}>
+                  <Text style={styles.introMeaningOptionText}>2. 빨리 먹어요</Text>
+                </View>
+                <View style={[styles.introMeaningOption, styles.introMeaningOptionPink]}>
+                  <Text style={styles.introMeaningOptionText}>3. 장난쳐요</Text>
+                </View>
+              </View>
+            </View>
+          </View>
           <View style={styles.introButtonRow}>
             {startPractice ? (
               <Pressable
                 onPress={startPractice}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.arrowButton, pressed && styles.pressed]}
               >
-                <Text style={styles.secondaryButtonText}>{KOREAN_TEXT.practice}</Text>
+                <Image
+                  contentFit="contain"
+                  pointerEvents="none"
+                  source={leftArrowImage}
+                  style={styles.arrowButtonImage}
+                />
+                <Text style={styles.arrowButtonLabel}>{KOREAN_TEXT.practice}</Text>
               </Pressable>
             ) : null}
             <Pressable
-              onPress={startGame}
-              style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+              accessibilityState={{ disabled: isPreparingAssets }}
+              disabled={isPreparingAssets}
+              onPress={() => startGame()}
+              style={({ pressed }) => [
+                styles.arrowButton,
+                isPreparingAssets && { opacity: 0.6 },
+                pressed && !isPreparingAssets && styles.pressed,
+              ]}
             >
-              <Text style={styles.primaryButtonText}>{KOREAN_TEXT.start}</Text>
+              <Image
+                contentFit="contain"
+                pointerEvents="none"
+                source={rightArrowImage}
+                style={styles.arrowButtonImage}
+              />
+              <Text style={styles.arrowButtonLabel}>{KOREAN_TEXT.start}</Text>
             </Pressable>
           </View>
         </View>
-      ) : null}
+      </View>
+    );
+  }
 
+  return (
+    <View style={styles.container}>
       {phase === 'question' && currentQuestion ? (
         <View style={styles.questionContent}>
-          <View style={styles.contentColumn}>
+          {currentQuestion.contextImage ? (
+            <>
+              <View style={styles.promptCard}>
+                <Text style={styles.question}>
+                  {keepKoreanWordsTogether(currentQuestion.question)}
+                </Text>
+              </View>
+
+              <View style={styles.practiceBoard}>
+                <View style={styles.practiceScenePanel}>
+                  <Image
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
+                    source={currentQuestion.contextImage}
+                    style={styles.practiceImage}
+                  />
+                </View>
+
+                <View style={styles.practiceOptionColumn}>
+                  {currentQuestion.options.map((option, index) => (
+                    <Pressable
+                      disabled={!isQuestionReady}
+                      key={option.id}
+                      onPress={() => selectOption(option.id)}
+                      style={({ pressed }) => [
+                        styles.optionButton,
+                        styles.practiceOptionButton,
+                        !isQuestionReady && styles.optionButtonDisabled,
+                        pressed && isQuestionReady && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.optionText}>
+                        {index + 1}. {keepKoreanWordsTogether(option.text)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            </>
+          ) : (
             <View style={styles.promptCard}>
-              <Text style={styles.passage}>
-                {keepKoreanWordsTogether(currentQuestion.passage)}
-              </Text>
               <Text style={styles.question}>
                 {keepKoreanWordsTogether(currentQuestion.question)}
               </Text>
             </View>
+          )}
 
+          {currentQuestion.contextImage ? null : (
             <View style={styles.optionGrid}>
               {currentQuestion.options.map((option) => (
                 <Pressable
+                  disabled={!isQuestionReady}
                   key={option.id}
                   onPress={() => selectOption(option.id)}
-                  style={({ pressed }) => [styles.optionButton, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.optionButton,
+                    !isQuestionReady && styles.optionButtonDisabled,
+                    pressed && isQuestionReady && styles.pressed,
+                  ]}
                 >
                   <Text style={styles.optionText}>{keepKoreanWordsTogether(option.text)}</Text>
                 </Pressable>
               ))}
             </View>
-          </View>
+          )}
         </View>
       ) : null}
 

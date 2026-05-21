@@ -17,7 +17,7 @@ type AreaNavigationProps = {
 
 export function AreaNavigation({ activeArea, onAreaChange }: AreaNavigationProps) {
   return (
-    <nav className="area-section" aria-label="영역별 누적 통계 이동">
+    <nav className="area-section" aria-label="영역별 누적 데이터 이동">
       {areaTabs.map((area) => (
         <Button
           aria-pressed={activeArea === area.id}
@@ -26,6 +26,7 @@ export function AreaNavigation({ activeArea, onAreaChange }: AreaNavigationProps
           onClick={() => onAreaChange(area.id)}
           size="lg"
           style={{ '--area-color': area.color } as CSSProperties}
+          type="button"
           variant={activeArea === area.id ? 'default' : 'outline'}
         >
           <FontAwesomeIcon

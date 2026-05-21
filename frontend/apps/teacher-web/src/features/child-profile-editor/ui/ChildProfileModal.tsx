@@ -10,6 +10,7 @@ import './ChildProfileModal.css';
 export type ChildProfileModalMode = 'create' | 'edit';
 
 type ChildProfileModalProps = {
+  errors?: Partial<Record<keyof ChildFormValues, string>>;
   mode: ChildProfileModalMode;
   onChange: (field: keyof ChildFormValues, value: string) => void;
   onClose: () => void;
@@ -18,6 +19,7 @@ type ChildProfileModalProps = {
 };
 
 export function ChildProfileModal({
+  errors = {},
   mode,
   onChange,
   onClose,
@@ -27,6 +29,10 @@ export function ChildProfileModal({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     onSubmit();
+  };
+
+  const handleBirthDateChange = (value: string) => {
+    onChange('birthDate', normalizeDateYear(value));
   };
 
   return (
@@ -72,7 +78,17 @@ export function ChildProfileModal({
             <label className="child-form-field">
               <span>생년월일</span>
               <input
-                onChange={(event) => onChange('birthDate', event.target.value)}
+                max="9999-12-31"
+                min="0001-01-01"
+                onChange={(event) => handleBirthDateChange(event.target.value)}
+                onInput={(event) => {
+                  const input = event.currentTarget;
+                  const normalizedValue = normalizeDateYear(input.value);
+
+                  if (input.value !== normalizedValue) {
+                    input.value = normalizedValue;
+                  }
+                }}
                 required
                 type="date"
                 value={values.birthDate}
@@ -109,12 +125,19 @@ export function ChildProfileModal({
             <label className="child-form-field">
               <span>보호자 번호</span>
               <input
+                aria-describedby={errors.guardianPhone ? 'child-guardian-phone-error' : undefined}
+                aria-invalid={Boolean(errors.guardianPhone)}
                 onChange={(event) => onChange('guardianPhone', event.target.value)}
                 placeholder="010-0000-0000"
                 required
                 type="tel"
                 value={values.guardianPhone}
               />
+              {errors.guardianPhone ? (
+                <p className="child-form-field__error" id="child-guardian-phone-error">
+                  {errors.guardianPhone}
+                </p>
+              ) : null}
             </label>
 
             <label className="child-form-field child-form-field--wide">
@@ -128,18 +151,18 @@ export function ChildProfileModal({
             </label>
           </div>
 
-          <aside className="child-modal-guide" aria-label="임시 시리얼 안내">
+          <aside className="child-modal-guide" aria-label="숙제 시리얼 안내">
             <div className="child-modal-guide__card">
               <KeyRound aria-hidden="true" />
               <div>
-                <strong>임시 시리얼 관리</strong>
+                <strong>숙제 시리얼 관리</strong>
                 <p>
-                  아이 기본 정보를 저장한 뒤 상세 카드에서 임시 시리얼 번호와 유효기간을 설정합니다.
+                  아이 기본 정보를 저장한 뒤 상세 카드에서 숙제 시리얼 번호와 유효기간을 설정합니다.
                 </p>
               </div>
             </div>
             <p className="child-modal-guide__warning">
-              설정 전에는 아이 상세 카드에 임시 시리얼 번호 설정 필요 상태가 표시됩니다.
+              설정 전에는 아이 상세 카드에 숙제 시리얼 번호 설정 필요 상태가 표시됩니다.
             </p>
           </aside>
 
@@ -155,4 +178,14 @@ export function ChildProfileModal({
       </section>
     </div>
   );
+}
+
+function normalizeDateYear(value: string) {
+  const [year = '', month, day] = value.split('-');
+
+  if (year.length <= 4) {
+    return value;
+  }
+
+  return [year.slice(0, 4), month, day].filter(Boolean).join('-');
 }

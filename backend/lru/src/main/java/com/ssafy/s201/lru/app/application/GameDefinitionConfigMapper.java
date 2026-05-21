@@ -35,7 +35,6 @@ public class GameDefinitionConfigMapper {
             GameType.RAVEN_MATRIX, List.of(21, 22, 23, 24, 25, 26),
             GameType.RAVEN_PUZZLE, List.of(31, 32, 33, 34, 35, 36),
             GameType.STAR_POSITION_MEMORY, List.of(101, 102, 103),
-            GameType.HANOI, List.of(301, 302, 303, 304, 305),
             GameType.GO_NOGO, List.of(401),
             GameType.TAP_ON_SOUND, List.of()
     );
@@ -124,6 +123,7 @@ public class GameDefinitionConfigMapper {
             );
             case RAVEN_MATRIX -> new RavenMatrixGameConfig(
                     null,
+                    definition.gameId(),
                     getTempAssetIds(definition.gameType()),
                     difficultyLevel,
                     problemCount,
@@ -131,6 +131,7 @@ public class GameDefinitionConfigMapper {
             );
             case RAVEN_PUZZLE -> new RavenPuzzleGameConfig(
                     null,
+                    definition.gameId(),
                     getTempAssetIds(definition.gameType()),
                     difficultyLevel,
                     problemCount,
@@ -183,9 +184,7 @@ public class GameDefinitionConfigMapper {
             );
             case HANOI -> new HanoiGameConfig(
                     null,
-                    getTempAssetIds(definition.gameType()),
                     difficultyLevel,
-                    false,
                     getRequiredInt(levelConfig, "disk_count"),
                     getRequiredInt(levelConfig, "min_moves"),
                     getRequiredInt(levelConfig, "time_limit_ms")

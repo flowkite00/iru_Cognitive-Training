@@ -44,7 +44,7 @@ Chat completion check:
 Invoke-RestMethod http://127.0.0.1:8000/v1/chat/completions `
   -Method Post `
   -ContentType 'application/json' `
-  -Body '{"model":"Qwen/Qwen3-4B-AWQ","messages":[{"role":"user","content":"안녕"}],"max_tokens":128}'
+  -Body '{"model":"Qwen/Qwen3-4B-AWQ","messages":[{"role":"user","content":"???댟?}],"max_tokens":128}'
 ```
 
 ## 2. GPU Server With vLLM
@@ -69,9 +69,7 @@ vllm serve Qwen/Qwen3-4B-AWQ \
   --port 8001 \
   --api-key "$VLLM_API_KEY" \
   --max-model-len 8192 \
-  --gpu-memory-utilization 0.90 \
-  --enable-reasoning \
-  --reasoning-parser deepseek_r1
+  --gpu-memory-utilization 0.90
 ```
 
 Then run this FastAPI wrapper as a local proxy:
@@ -116,10 +114,17 @@ For local mock mode:
 AI_LLM_ENABLED=true
 AI_LLM_BASE_URL=http://localhost:8000/v1
 AI_LLM_API_KEY=
-AI_LLM_MODEL=Qwen/Qwen3-4B-AWQ
+AI_LLM_MODEL=lru-qwen3-4b-lora
 AI_LLM_TIMEOUT_SECONDS=30
 AI_LLM_TEMPERATURE=0.2
-AI_LLM_MAX_TOKENS=900
+AI_LLM_MAX_TOKENS=1800
+AI_LLM_ASSISTANT_MAX_TOKENS=768
+AI_LLM_CONTEXT_PERIOD_SESSION_LIMIT=4
+AI_LLM_CONTEXT_EVIDENCE_LIMIT=3
+AI_LLM_CONTEXT_TEXT_FIELD_LIMIT=120
+AI_LLM_CONTEXT_WRONG_PROBLEM_LIMIT=3
+AI_LLM_CONTEXT_GAME_METRIC_LIMIT=4
+SPRING_MVC_ASYNC_REQUEST_TIMEOUT=120s
 ```
 
 For the GPU server:
@@ -128,10 +133,17 @@ For the GPU server:
 AI_LLM_ENABLED=true
 AI_LLM_BASE_URL=http://<GPU_SERVER_PRIVATE_IP>:8000/v1
 AI_LLM_API_KEY=<backend-to-llm-secret>
-AI_LLM_MODEL=Qwen/Qwen3-4B-AWQ
+AI_LLM_MODEL=lru-qwen3-4b-lora
 AI_LLM_TIMEOUT_SECONDS=60
 AI_LLM_TEMPERATURE=0.2
-AI_LLM_MAX_TOKENS=900
+AI_LLM_MAX_TOKENS=1800
+AI_LLM_ASSISTANT_MAX_TOKENS=768
+AI_LLM_CONTEXT_PERIOD_SESSION_LIMIT=4
+AI_LLM_CONTEXT_EVIDENCE_LIMIT=3
+AI_LLM_CONTEXT_TEXT_FIELD_LIMIT=120
+AI_LLM_CONTEXT_WRONG_PROBLEM_LIMIT=3
+AI_LLM_CONTEXT_GAME_METRIC_LIMIT=4
+SPRING_MVC_ASYNC_REQUEST_TIMEOUT=120s
 ```
 
 Keep port `8000` reachable only from the backend security group. If the endpoint is reachable outside the private backend network, set `LRU_LLM_API_KEY` and `AI_LLM_API_KEY`.

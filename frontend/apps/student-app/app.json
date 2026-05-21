@@ -2,7 +2,7 @@
   "expo": {
     "name": "이로운",
     "slug": "student-app",
-    "version": "1.0.2",
+    "version": "2.0.0",
     "orientation": "landscape",
     "icon": "./assets/images/icon.png",
     "scheme": "studentapp",
@@ -47,10 +47,8 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#000000",
           "dark": {
             "backgroundColor": "#000000"
           }

@@ -3,11 +3,22 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { PropsWithChildren, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  BackHandler,
+  type ImageSourcePropType,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 
+import pauseButtonImage from '@/assets/images/button.png';
 import remainingBannerImage from '@/assets/images/less.png';
 import guideSunImage from '@/assets/images/mainpage/sun.png';
 import guideBannerImage from '@/assets/images/text.png';
+import defaultGameOverlayBackgroundImage from '@/assets/images/vocabulary-context/vocabulary-context-background.png';
 import {
   getTrainingArea,
   getTrainingGame,
@@ -16,21 +27,33 @@ import {
   TrainingLayoutSkin,
 } from '@/src/entities/training-game';
 import { AttentionCameraLayer } from '@/src/features/attention-monitoring';
-import { uploadAttentionSession } from '@/src/features/session-flow/model/attentionUploadClient';
+import { flushPendingAttentionUploads } from '@/src/features/session-flow/model/attentionUploadQueue';
 import {
   buildAttentionAreaUploadPayload,
   completeBackendTrainingSession,
   completeTrainingArea,
+  enqueuePendingAttentionUpload,
   getAssignedTrainingGame,
   getTrainingFlowState,
   isAttentionAreaSubmitted,
-  isTrainingAreaPlayable,
   markAttentionAreaSubmitted,
   submitAssignedTrainingGameResults,
+  useSessionFlowStore,
 } from '@/src/features/session-flow/model/store';
 import type { GameLayoutTimerState } from '@/src/features/session-flow/types';
+import {
+  playAudioSourceWithCompletion,
+  PRACTICE_CORRECT_FEEDBACK_AUDIO,
+  useMainBgmPlaybackModeRequest,
+  type MainBgmPlaybackMode,
+} from '@/src/shared/audio';
 import { keepKoreanWordsTogether } from '@/src/shared/text/koreanLineBreak';
-import { GAME_STAGE_HEIGHT, GAME_STAGE_WIDTH, ResponsiveStage } from '@/src/shared/ui';
+import {
+  AssetLoadingOverlay,
+  GAME_STAGE_HEIGHT,
+  GAME_STAGE_WIDTH,
+  ResponsiveStage,
+} from '@/src/shared/ui';
 
 type GameLayoutProps = PropsWithChildren<{
   areaId: TrainingAreaId;
@@ -38,20 +61,33 @@ type GameLayoutProps = PropsWithChildren<{
   isAreaComplete?: boolean;
   isAttentionMonitoringActive?: boolean;
   guideTextOverride?: string;
+  onGuidePress?: () => void;
   onPausePress?: () => void;
+  onResumePress?: () => void;
   onPracticeExit?: () => void;
   pauseAccessibilityLabel?: string;
+  pauseBackdropBackground?: ImageSourcePropType;
+  resumeAccessibilityLabel?: string;
   practiceExitLabel?: string;
+  completionOverlayBackground?: ImageSourcePropType;
+  completionOverlayVariant?: 'default' | 'soft';
+  pauseDialogVariant?: 'default' | 'soft';
   questionTimer?: GameLayoutTimerConfig;
   showTimer?: boolean;
   showPauseButton?: boolean;
+  isPauseButtonDisabled?: boolean;
+  pauseButtonPlacement?: 'floating' | 'header';
+  debugSkipButtonStyle?: StyleProp<ViewStyle>;
   skin?: TrainingLayoutSkin;
   softenChrome?: boolean;
   totalTimer?: GameLayoutTimerConfig;
   remainingQuestionCount?: number;
   stageBackground?: ReactNode;
+  isStageBackgroundReady?: boolean;
   immersivePlayArea?: boolean;
   isPauseBackdropActive?: boolean;
+  mainBgmPlaybackMode?: MainBgmPlaybackMode | null;
+  stageOverlay?: ReactNode;
 }>;
 
 type GameLayoutTimerConfig = GameLayoutTimerState;
@@ -62,12 +98,13 @@ const REWARD_STAMP_ROUTE = {
   params: { mode: 'stamp' },
   pathname: '/reward',
 } as const;
-const SHOW_DEBUG_SKIP_BUTTON = true;
+// Temporarily hide the game/practice debug skip button. Flip back to true to restore it.
+const SHOW_DEBUG_SKIP_BUTTON = false;
+let isRewardNavigationAfterCompletionPending = false;
 const KOREAN_TEXT = {
   completeBody: '이 영역의 게임을 마쳤어요.',
   completeButton: '다음으로',
-  completeButtonPending: '저장 중...',
-  completeTitle: '좋아요!',
+  completeButtonPending: '이동 중...',
   resultSaveError: '결과와 집중도 데이터를 저장하지 못했어요.',
   selectGuideTitle: '배정된 게임을 준비하고 있어요.',
   selectGuideBody: '메인 화면에서 현재 영역을 선택하면 게임이 시작됩니다.',
@@ -83,35 +120,60 @@ export function GameLayout({
   guideTextOverride,
   isAreaComplete = false,
   isAttentionMonitoringActive,
+  onGuidePress,
   onPausePress,
+  onResumePress,
   onPracticeExit,
   pauseAccessibilityLabel = 'pause game',
+  pauseBackdropBackground,
+  resumeAccessibilityLabel = 'resume game',
   practiceExitLabel = '게임으로 가기',
+  completionOverlayBackground,
+  completionOverlayVariant = 'soft',
+  pauseDialogVariant = 'soft',
   questionTimer,
   showTimer = true,
   showPauseButton = false,
+  isPauseButtonDisabled = false,
+  pauseButtonPlacement = 'header',
+  debugSkipButtonStyle,
   skin,
   softenChrome = false,
   totalTimer,
   remainingQuestionCount = 0,
   stageBackground,
+  isStageBackgroundReady = true,
+  mainBgmPlaybackMode,
   immersivePlayArea = false,
   isPauseBackdropActive = false,
+  stageOverlay,
 }: GameLayoutProps) {
   const area = getTrainingArea(areaId);
   const activeGame = getTrainingGame(areaId, activeGameId);
   const assignedGame = getAssignedTrainingGame(areaId);
-  const flowState = getTrainingFlowState();
-  const isPlayableArea = isTrainingAreaPlayable(areaId);
+  const flowState = useSessionFlowStore((state) => state.trainingFlow);
+  const activeAreaId = flowState?.completedAt
+    ? null
+    : (flowState?.areaOrder[flowState.completedAreaIds.length] ?? null);
+  const isPlayableArea = flowState == null || activeAreaId === areaId;
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
+  const isCompletingRef = useRef(false);
   const hasNavigatedAfterCompletionRef = useRef(false);
+  const hasPlayedCompletionFeedbackRef = useRef(false);
+  const completionFeedbackCleanupRef = useRef<(() => void) | null>(null);
   const layoutSkin = skin ?? area.skin;
+  const hasStageOverlay = stageOverlay != null;
   const totalDurationMs = normalizeTimerDuration(totalTimer?.durationMs);
-  const totalRemainingMs = useCountdownTimer(totalTimer);
+  const totalRemainingMs = useCountdownTimer(
+    hasStageOverlay ? stopTimerConfig(totalTimer) : totalTimer,
+  );
   const displayedTotalRemainingMs = isAreaComplete ? 0 : (totalRemainingMs ?? totalDurationMs);
   const guideText = guideTextOverride ?? activeGame?.guideText ?? KOREAN_TEXT.selectGuideBody;
   const shouldShowCompletionOverlay = isAreaComplete || (!!activeGame && !children);
+  const pauseBackdropSource = pauseBackdropBackground ?? defaultGameOverlayBackgroundImage;
+  const completionOverlaySource =
+    completionOverlayBackground ?? pauseBackdropSource ?? defaultGameOverlayBackgroundImage;
   const monitorGameId = activeGame?.id ?? assignedGame?.id;
   const isGamePlayActive =
     isAttentionMonitoringActive ??
@@ -121,10 +183,60 @@ export function GameLayout({
     monitorGameId != null &&
     activeGame != null &&
     isGamePlayActive &&
+    isStageBackgroundReady &&
     isPlayableArea &&
     !shouldShowCompletionOverlay;
   const shouldShowDebugSkip =
-    SHOW_DEBUG_SKIP_BUTTON && flowState != null && activeGame != null && isPlayableArea;
+    SHOW_DEBUG_SKIP_BUTTON &&
+    flowState != null &&
+    activeGame != null &&
+    isPlayableArea &&
+    !isPauseBackdropActive;
+  const shouldUseSoftCompletionOverlay =
+    shouldShowCompletionOverlay && completionOverlayVariant === 'soft';
+  const shouldShowHeaderPauseButton =
+    showPauseButton && onPausePress != null && pauseButtonPlacement === 'header';
+  const shouldShowFloatingPauseButton =
+    showPauseButton && onPausePress != null && pauseButtonPlacement === 'floating';
+  const displayedRemainingQuestionCount = Math.max(remainingQuestionCount - 1, 0);
+  const resolvedMainBgmPlaybackMode = mainBgmPlaybackMode ?? 'game-play';
+
+  useMainBgmPlaybackModeRequest(resolvedMainBgmPlaybackMode);
+
+  useEffect(() => {
+    if (!shouldShowCompletionOverlay) {
+      hasPlayedCompletionFeedbackRef.current = false;
+      completionFeedbackCleanupRef.current?.();
+      completionFeedbackCleanupRef.current = null;
+      return;
+    }
+
+    if (hasPlayedCompletionFeedbackRef.current) {
+      return;
+    }
+
+    hasPlayedCompletionFeedbackRef.current = true;
+    completionFeedbackCleanupRef.current?.();
+
+    const feedbackStartTimeout = setTimeout(() => {
+      const { cleanup } = playAudioSourceWithCompletion(PRACTICE_CORRECT_FEEDBACK_AUDIO, {
+        fallbackMs: 5000,
+        onComplete: () => {
+          completionFeedbackCleanupRef.current = null;
+        },
+        updateInterval: 100,
+        warnLabel: 'game completion feedback audio',
+      });
+
+      completionFeedbackCleanupRef.current = cleanup;
+    }, 150);
+
+    return () => {
+      clearTimeout(feedbackStartTimeout);
+      completionFeedbackCleanupRef.current?.();
+      completionFeedbackCleanupRef.current = null;
+    };
+  }, [shouldShowCompletionOverlay]);
 
   useFocusEffect(
     useCallback(() => {
@@ -136,6 +248,10 @@ export function GameLayout({
 
   useEffect(() => {
     if (flowState?.completedAt) {
+      if (hasNavigatedAfterCompletionRef.current || isRewardNavigationAfterCompletionPending) {
+        return;
+      }
+
       router.replace(COMPLETE_ROUTE);
       return;
     }
@@ -156,10 +272,11 @@ export function GameLayout({
   }, [activeGame, activeGameId, assignedGame, flowState?.completedAt, isPlayableArea]);
 
   const handleCompletionPress = async () => {
-    if (isCompleting) {
+    if (isCompletingRef.current) {
       return;
     }
 
+    isCompletingRef.current = true;
     setCompletionError(null);
     setIsCompleting(true);
     try {
@@ -167,6 +284,11 @@ export function GameLayout({
       const willCompleteAll =
         latestFlowState?.areaOrder[latestFlowState.completedAreaIds.length] === areaId &&
         latestFlowState.completedAreaIds.length + 1 >= latestFlowState.areaOrder.length;
+
+      if (willCompleteAll) {
+        hasNavigatedAfterCompletionRef.current = true;
+        isRewardNavigationAfterCompletionPending = true;
+      }
 
       await submitAssignedTrainingGameResults(areaId);
       await submitAttentionForArea(areaId);
@@ -177,8 +299,12 @@ export function GameLayout({
       const target = completeTrainingArea(areaId);
 
       hasNavigatedAfterCompletionRef.current = true;
+      if (target.status === 'all-complete') {
+        isRewardNavigationAfterCompletionPending = true;
+      }
       router.replace(target.status === 'all-complete' ? REWARD_STAMP_ROUTE : MAIN_ROUTE);
     } catch (error) {
+      isRewardNavigationAfterCompletionPending = false;
       console.error('[student-app] failed to submit game results', {
         areaId,
         error,
@@ -186,14 +312,19 @@ export function GameLayout({
       setCompletionError(KOREAN_TEXT.resultSaveError);
     } finally {
       if (!hasNavigatedAfterCompletionRef.current) {
+        isCompletingRef.current = false;
         setIsCompleting(false);
       }
     }
   };
 
   const handleDebugSkipPress = () => {
+    hasNavigatedAfterCompletionRef.current = true;
     const target = completeTrainingArea(areaId);
 
+    if (target.status === 'all-complete') {
+      isRewardNavigationAfterCompletionPending = true;
+    }
     router.replace(target.status === 'all-complete' ? REWARD_STAMP_ROUTE : MAIN_ROUTE);
   };
 
@@ -214,26 +345,83 @@ export function GameLayout({
         width={GAME_STAGE_WIDTH}
       >
         {stageBackground ? (
-          <View pointerEvents="none" style={styles.stageBackground}>
+          <View
+            pointerEvents="none"
+            style={styles.stageBackground}
+          >
             {stageBackground}
           </View>
         ) : null}
+        {isPauseBackdropActive && pauseDialogVariant === 'soft' ? (
+          <Image
+            blurRadius={8}
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            pointerEvents="none"
+            source={pauseBackdropSource}
+            style={styles.stagePauseBlurBackground}
+            transition={0}
+          />
+        ) : null}
         {isPauseBackdropActive ? (
-          <View pointerEvents="none" style={styles.stagePauseBackdrop} />
+          <View
+            pointerEvents="none"
+            style={styles.stagePauseBackdrop}
+          />
+        ) : null}
+        {isPauseBackdropActive && onResumePress ? (
+          <View style={styles.pauseOverlay}>
+            <View
+              style={[styles.pausePanel, pauseDialogVariant === 'soft' && styles.softPausePanel]}
+            >
+              <Text style={styles.pauseTitle}>일시정지</Text>
+              <Pressable
+                accessibilityLabel={resumeAccessibilityLabel}
+                accessibilityRole="button"
+                onPress={onResumePress}
+                style={({ pressed }) => [
+                  styles.resumeButton,
+                  pauseDialogVariant === 'soft' && styles.softResumeButton,
+                  pressed && styles.buttonPressed,
+                ]}
+              >
+                <Text style={styles.resumeButtonText}>게임 계속 하기</Text>
+              </Pressable>
+            </View>
+          </View>
         ) : null}
 
-        <View style={[styles.header, softenChrome && styles.softHeader]}>
+        <View
+          style={[
+            styles.header,
+            softenChrome && styles.softHeader,
+            shouldShowHeaderPauseButton && styles.headerWithPauseButton,
+            (!isStageBackgroundReady || hasStageOverlay) && styles.hiddenUntilReady,
+          ]}
+        >
           <View style={[styles.guideBar, softenChrome && styles.softGuideBar]}>
             {softenChrome ? (
               <View style={styles.guideBanner}>
-                <Image
-                  cachePolicy="memory-disk"
-                  contentFit="contain"
-                  priority="high"
-                  source={guideSunImage}
-                  style={styles.guideSunImage}
-                  transition={0}
-                />
+                <Pressable
+                  accessibilityLabel="skip current game"
+                  accessibilityRole="button"
+                  disabled={onGuidePress == null || shouldShowCompletionOverlay}
+                  onPress={onGuidePress}
+                  style={({ pressed }) => [
+                    styles.guideSunButton,
+                    pressed && onGuidePress != null && styles.buttonPressed,
+                  ]}
+                >
+                  <Image
+                    cachePolicy="memory-disk"
+                    contentFit="contain"
+                    pointerEvents="none"
+                    priority="high"
+                    source={guideSunImage}
+                    style={styles.guideSunImage}
+                    transition={0}
+                  />
+                </Pressable>
                 <View style={styles.guideTextBanner}>
                   <Image
                     cachePolicy="memory-disk"
@@ -267,10 +455,10 @@ export function GameLayout({
             )}
           </View>
           {showTimer ? (
-              <View style={styles.timeBox}>
-                <Text style={styles.timeText}>{formatTimerSeconds(displayedTotalRemainingMs)}</Text>
-              </View>
-          ) : (
+            <View style={styles.timeBox}>
+              <Text style={styles.timeText}>{formatTimerSeconds(displayedTotalRemainingMs)}</Text>
+            </View>
+          ) : shouldShowHeaderPauseButton ? null : (
             <View style={styles.timeBoxPlaceholder} />
           )}
           <View style={[styles.headerRemainingBox, softenChrome && styles.softRemainingBox]}>
@@ -289,10 +477,34 @@ export function GameLayout({
                 {KOREAN_TEXT.remainingLabel}
               </Text>
               <Text style={[styles.remainingCount, softenChrome && styles.softRemainingCount]}>
-                {remainingQuestionCount}
+                {displayedRemainingQuestionCount}
               </Text>
             </View>
           </View>
+          {shouldShowHeaderPauseButton ? (
+            <Pressable
+              accessibilityLabel={pauseAccessibilityLabel}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isPauseButtonDisabled }}
+              disabled={isPauseButtonDisabled}
+              onPress={onPausePress}
+              style={({ pressed }) => [
+                styles.headerPauseButton,
+                isPauseButtonDisabled && styles.pauseButtonDisabled,
+                pressed && styles.buttonPressed,
+              ]}
+            >
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="contain"
+                pointerEvents="none"
+                priority="high"
+                source={pauseButtonImage}
+                style={styles.headerPauseButtonImage}
+                transition={0}
+              />
+            </Pressable>
+          ) : null}
         </View>
 
         <View
@@ -300,6 +512,7 @@ export function GameLayout({
             styles.playArea,
             softenChrome && styles.softPlayArea,
             immersivePlayArea && styles.immersivePlayArea,
+            (!isStageBackgroundReady || hasStageOverlay) && styles.hiddenUntilReady,
           ]}
         >
           {onPracticeExit ? (
@@ -309,6 +522,15 @@ export function GameLayout({
               onPress={onPracticeExit}
               style={({ pressed }) => [styles.practiceExitButton, pressed && styles.buttonPressed]}
             >
+              <Image
+                cachePolicy="memory-disk"
+                contentFit="fill"
+                pointerEvents="none"
+                priority="high"
+                source={remainingBannerImage}
+                style={styles.practiceExitButtonBackground}
+                transition={0}
+              />
               <Text style={styles.practiceExitButtonText}>{practiceExitLabel}</Text>
             </Pressable>
           ) : null}
@@ -318,7 +540,11 @@ export function GameLayout({
               accessibilityLabel="debug skip current game"
               accessibilityRole="button"
               onPress={handleDebugSkipPress}
-              style={({ pressed }) => [styles.debugSkipButton, pressed && styles.buttonPressed]}
+              style={({ pressed }) => [
+                styles.debugSkipButton,
+                debugSkipButtonStyle,
+                pressed && styles.buttonPressed,
+              ]}
             >
               <Text style={styles.debugSkipButtonText}>{KOREAN_TEXT.debugSkip}</Text>
             </Pressable>
@@ -336,9 +562,8 @@ export function GameLayout({
             </View>
           )}
 
-          {shouldShowCompletionOverlay ? (
+          {shouldShowCompletionOverlay && !shouldUseSoftCompletionOverlay ? (
             <View style={styles.completionOverlay}>
-              <Text style={styles.completionTitle}>{KOREAN_TEXT.completeTitle}</Text>
               <Text style={styles.completionBody}>{KOREAN_TEXT.completeBody}</Text>
               <Pressable
                 accessibilityLabel="complete current training area"
@@ -363,14 +588,66 @@ export function GameLayout({
           ) : null}
         </View>
 
-        {showPauseButton && onPausePress ? (
+        {shouldUseSoftCompletionOverlay ? (
+          <View style={styles.softCompletionOverlay}>
+            <Image
+              blurRadius={8}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              pointerEvents="none"
+              source={completionOverlaySource}
+              style={styles.softCompletionBlurBackground}
+              transition={0}
+            />
+            <View
+              pointerEvents="none"
+              style={styles.softCompletionTint}
+            />
+            <View style={styles.softCompletionPanel}>
+              <Text style={styles.softCompletionBody}>{KOREAN_TEXT.completeBody}</Text>
+              <Pressable
+                accessibilityLabel="complete current training area"
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isCompleting }}
+                disabled={isCompleting}
+                onPress={handleCompletionPress}
+                style={({ pressed }) => [
+                  styles.softCompletionButton,
+                  isCompleting && styles.completionButtonDisabled,
+                  pressed && !isCompleting && styles.buttonPressed,
+                ]}
+              >
+                <Text style={styles.softCompletionButtonText}>
+                  {isCompleting ? KOREAN_TEXT.completeButtonPending : KOREAN_TEXT.completeButton}
+                </Text>
+              </Pressable>
+              {completionError ? (
+                <Text style={styles.completionErrorText}>{completionError}</Text>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+
+        {stageOverlay ? <View style={styles.stageOverlay}>{stageOverlay}</View> : null}
+
+        {shouldShowFloatingPauseButton ? (
           <Pressable
             accessibilityLabel={pauseAccessibilityLabel}
             accessibilityRole="button"
+            accessibilityState={{ disabled: isPauseButtonDisabled }}
+            disabled={isPauseButtonDisabled}
             onPress={onPausePress}
-            style={({ pressed }) => [styles.pauseButton, pressed && styles.buttonPressed]}
+            style={({ pressed }) => [
+              styles.pauseButton,
+              isPauseButtonDisabled && styles.pauseButtonDisabled,
+              pressed && styles.buttonPressed,
+            ]}
           >
-            <Feather color="#242424" name="pause" size={30} />
+            <Feather
+              color="#242424"
+              name="pause"
+              size={30}
+            />
           </Pressable>
         ) : null}
 
@@ -382,6 +659,8 @@ export function GameLayout({
             sessionId={flowState.sessionId}
           />
         ) : null}
+
+        {!isStageBackgroundReady ? <AssetLoadingOverlay /> : null}
       </ResponsiveStage>
     </View>
   );
@@ -399,13 +678,9 @@ async function submitAttentionForArea(areaId: TrainingAreaId) {
     return;
   }
 
-  const result = await uploadAttentionSession(payload);
-
-  if (!result.ok) {
-    throw new Error(result.message);
-  }
-
+  enqueuePendingAttentionUpload(areaId, payload);
   markAttentionAreaSubmitted(areaId);
+  void flushPendingAttentionUploads();
 }
 
 const styles = StyleSheet.create({
@@ -432,8 +707,16 @@ const styles = StyleSheet.create({
   },
   stagePauseBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(255, 255, 255, 0.66)',
+    backgroundColor: 'rgba(255, 255, 255, 0.54)',
     zIndex: 18,
+  },
+  stagePauseBlurBackground: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 17,
+  },
+  stageOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 110,
   },
   immersiveStage: {
     backgroundColor: 'transparent',
@@ -453,6 +736,9 @@ const styles = StyleSheet.create({
   softHeader: {
     gap: 24,
     height: '14%',
+  },
+  headerWithPauseButton: {
+    gap: 16,
   },
   guideBar: {
     alignItems: 'center',
@@ -576,6 +862,11 @@ const styles = StyleSheet.create({
     position: 'relative',
     width: '100%',
   },
+  guideSunButton: {
+    alignItems: 'center',
+    height: '100%',
+    justifyContent: 'center',
+  },
   guideSunImage: {
     aspectRatio: 1,
     height: '180%',
@@ -607,12 +898,15 @@ const styles = StyleSheet.create({
     marginTop: 0,
     overflow: 'visible',
   },
+  hiddenUntilReady: {
+    opacity: 0,
+  },
   practiceExitButton: {
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#242424',
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
     borderRadius: 10,
-    borderWidth: 2,
+    borderWidth: 0,
     justifyContent: 'center',
     left: '2.5%',
     minHeight: 44,
@@ -623,8 +917,11 @@ const styles = StyleSheet.create({
     top: '5%',
     zIndex: 60,
   },
+  practiceExitButtonBackground: {
+    ...StyleSheet.absoluteFillObject,
+  },
   practiceExitButtonText: {
-    color: '#242424',
+    color: '#5b3216',
     fontSize: 16,
     fontWeight: '900',
     letterSpacing: 0,
@@ -644,6 +941,89 @@ const styles = StyleSheet.create({
     top: '48%',
     width: 58,
     zIndex: 80,
+  },
+  headerPauseButton: {
+    alignItems: 'center',
+    height: 78,
+    justifyContent: 'center',
+    width: 82,
+    zIndex: 80,
+  },
+  headerPauseButtonImage: {
+    height: '100%',
+    width: '100%',
+  },
+  pauseButtonDisabled: {
+    opacity: 0.45,
+  },
+  pauseOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 70,
+  },
+  pausePanel: {
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderColor: '#242424',
+    borderRadius: 18,
+    borderWidth: 2,
+    gap: 18,
+    justifyContent: 'center',
+    minWidth: 310,
+    paddingHorizontal: 34,
+    paddingVertical: 28,
+  },
+  softPausePanel: {
+    backgroundColor: 'rgba(255, 251, 239, 0.98)',
+    borderColor: '#e2c47d',
+    borderRadius: 24,
+    borderWidth: 3,
+    minWidth: 360,
+    paddingHorizontal: 46,
+    paddingVertical: 34,
+    shadowColor: '#927344',
+    shadowOffset: { height: 8, width: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+  },
+  pauseTitle: {
+    color: '#242424',
+    fontSize: 30,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 38,
+    textAlign: 'center',
+  },
+  resumeButton: {
+    alignItems: 'center',
+    backgroundColor: '#242424',
+    borderRadius: 14,
+    justifyContent: 'center',
+    minHeight: 54,
+    minWidth: 190,
+    paddingHorizontal: 26,
+    paddingVertical: 13,
+  },
+  softResumeButton: {
+    backgroundColor: '#5b3216',
+    borderColor: '#d9ae59',
+    borderRadius: 18,
+    borderWidth: 3,
+    minHeight: 62,
+    minWidth: 210,
+    shadowColor: '#9b7b45',
+    shadowOffset: { height: 5, width: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+  },
+  resumeButtonText: {
+    color: '#ffffff',
+    fontSize: 19,
+    fontWeight: '900',
+    letterSpacing: 0,
+    lineHeight: 25,
+    textAlign: 'center',
   },
   placeholderGame: {
     alignItems: 'center',
@@ -712,13 +1092,69 @@ const styles = StyleSheet.create({
     top: '28%',
     zIndex: 50,
   },
-  completionTitle: {
+  softCompletionOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 92,
+  },
+  softCompletionBlurBackground: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  softCompletionTint: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255, 255, 255, 0.34)',
+  },
+  softCompletionPanel: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 251, 239, 0.98)',
+    borderColor: '#e2bf62',
+    borderRadius: 22,
+    borderWidth: 3,
+    elevation: 8,
+    justifyContent: 'center',
+    maxWidth: 620,
+    minHeight: 260,
+    minWidth: 470,
+    paddingHorizontal: 48,
+    paddingVertical: 42,
+    shadowColor: '#233322',
+    shadowOffset: { height: 8, width: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+  },
+  softCompletionBody: {
+    color: '#4d4d4d',
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: 0,
+    lineHeight: 31,
+    marginBottom: 26,
+    textAlign: 'center',
+  },
+  softCompletionButton: {
+    alignItems: 'center',
+    backgroundColor: '#f6c85f',
+    borderColor: '#d8a840',
+    borderRadius: 18,
+    borderWidth: 2,
+    elevation: 2,
+    justifyContent: 'center',
+    minHeight: 74,
+    minWidth: 250,
+    paddingHorizontal: 34,
+    paddingVertical: 18,
+    shadowColor: '#b99745',
+    shadowOffset: { height: 4, width: 0 },
+    shadowOpacity: 0.16,
+    shadowRadius: 7,
+  },
+  softCompletionButtonText: {
     color: '#242424',
-    fontSize: 28,
+    fontSize: 25,
     fontWeight: '900',
     letterSpacing: 0,
-    lineHeight: 36,
-    marginBottom: 8,
+    lineHeight: 32,
     textAlign: 'center',
   },
   completionBody: {
@@ -840,8 +1276,18 @@ function normalizeTimerDuration(value: number | null | undefined) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+function stopTimerConfig(timer?: GameLayoutTimerConfig): GameLayoutTimerConfig | undefined {
+  if (!timer) {
+    return undefined;
+  }
+
+  return {
+    ...timer,
+    isRunning: false,
+  };
+}
+
 function formatTimerSeconds(milliseconds: number) {
   const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1000));
   return `${totalSeconds}초`;
 }
-

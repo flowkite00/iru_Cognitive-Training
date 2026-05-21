@@ -8,7 +8,6 @@ import com.ssafy.s201.lru.app.domain.game.digitspan.DigitSpanGameConfig;
 import com.ssafy.s201.lru.app.domain.game.digitspan.DigitSpanGameData;
 import com.ssafy.s201.lru.app.domain.game.digitspan.DigitSpanGameService;
 import com.ssafy.s201.lru.app.domain.game.digitspan.DigitSpanProblem;
-import com.ssafy.s201.lru.app.domain.game.hanoi.DiskInfo;
 import com.ssafy.s201.lru.app.domain.game.hanoi.HanoiGameConfig;
 import com.ssafy.s201.lru.app.domain.game.hanoi.HanoiGameData;
 import com.ssafy.s201.lru.app.domain.game.hanoi.HanoiGameService;
@@ -92,7 +91,11 @@ class AllGameGenerationTest {
         assertEquals(20, result.problemCount());
         assertTrue(result.checkPer() >= 45 && result.checkPer() <= 65);
         assertEquals(950, result.answerTimeMs());
-        assertEquals(20, result.questions().size());
+        assertEquals(22, result.questions().size());
+        assertEquals(20, result.questions().stream().filter(NBackProblem::scored).count());
+        assertEquals(2, result.questions().stream().filter(problem -> !problem.scored()).count());
+        assertTrue(result.questions().subList(0, 2).stream().noneMatch(NBackProblem::scored));
+        assertTrue(result.questions().subList(2, result.questions().size()).stream().allMatch(NBackProblem::scored));
 
         for (NBackProblem problem : result.questions()) {
             assertTrue(problem.assetId() >= 1 && problem.assetId() <= 3);
@@ -375,25 +378,17 @@ class AllGameGenerationTest {
     @Test
     void generatesHanoiGame() {
         HanoiGameData result = hanoiGameService.generate(
-                new HanoiGameConfig(null, List.of(301, 302, 303, 304, 305), 3, false, 4, 15, 300000)
+                new HanoiGameConfig(null, 3, 4, 15, 300000)
         );
 
         assertEquals(null, result.sessionId());
         assertEquals(3, result.difficultyLevel());
         assertEquals(4, result.diskCount());
-        assertEquals(false, result.reverseMode());
         assertEquals(15, result.minMoves());
-        assertTrue(result.startPeg() >= 0 && result.startPeg() <= 2);
+        assertEquals(0, result.startPeg());
         assertTrue(result.targetPeg() >= 0 && result.targetPeg() <= 2);
         assertNotEquals(result.startPeg(), result.targetPeg());
-        assertEquals(4, result.disks().size());
         assertEquals(300000, result.timeLimitMs());
-        assertEquals(result.disks().size(), result.disks().stream().map(DiskInfo::diskId).distinct().count());
-
-        for (int order = 0; order < result.disks().size(); order++) {
-            assertEquals(order + 1, result.disks().get(order).sizeOrder());
-            assertTrue(result.disks().get(order).colorCode().startsWith("#"));
-        }
     }
 
     @Test

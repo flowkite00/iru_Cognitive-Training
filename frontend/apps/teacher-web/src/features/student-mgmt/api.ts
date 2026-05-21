@@ -68,10 +68,11 @@ export class ChildApiError extends Error {
   }
 }
 
-export async function getChildren(keyword = '', page = 0, size = 50) {
+export async function getChildren(keyword = '', page = 0, size = 50, status = 'active') {
   const query = new URLSearchParams({
     page: String(page),
     size: String(size),
+    status,
   });
 
   if (keyword.trim()) {
@@ -93,6 +94,14 @@ export async function updateChild(childId: number, values: ChildFormValues) {
   return patchJson<ChildDetailResponse>(`/children/${childId}`, toChildRequestBody(values));
 }
 
+export async function deactivateChild(childId: number) {
+  return deleteJson<ChildDetailResponse>(`/children/${childId}`);
+}
+
+export async function activateChild(childId: number) {
+  return patchJson<ChildDetailResponse>(`/children/${childId}/activate`);
+}
+
 export async function issueTemporarySerial(childId: number, validDays: number) {
   return postJson<TemporarySerialResponse>(`/children/${childId}/temporary-serial`, {
     validDays,
@@ -100,7 +109,7 @@ export async function issueTemporarySerial(childId: number, validDays: number) {
 }
 
 export async function getTemporarySerial(childId: number) {
-  return getJson<TemporarySerialResponse>(`/children/${childId}/temporary-serial`);
+  return getJson<TemporarySerialResponse | null>(`/children/${childId}/temporary-serial`);
 }
 
 export async function deleteTemporarySerial(childId: number) {
@@ -207,13 +216,15 @@ async function postJson<T>(path: string, body: Record<string, unknown>): Promise
   return payload.data;
 }
 
-async function patchJson<T>(path: string, body: Record<string, unknown>): Promise<T> {
+async function patchJson<T>(path: string, body?: Record<string, unknown>): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
-    body: JSON.stringify(body),
-    headers: {
-      ...requestHeaders(),
-      'Content-Type': 'application/json',
-    },
+    body: body ? JSON.stringify(body) : undefined,
+    headers: body
+      ? {
+          ...requestHeaders(),
+          'Content-Type': 'application/json',
+        }
+      : requestHeaders(),
     method: 'PATCH',
   });
   const responseText = await response.text().catch(() => '');

@@ -33,14 +33,14 @@
 .child-modal__eyebrow {
   margin: 0 0 0.25rem;
   color: var(--accent);
-  font-size: 0.78rem;
+  font-size: 0.95rem;
   font-weight: 800;
 }
 
 .child-modal h2 {
   margin: 0;
   color: var(--text-h);
-  font-size: 1.35rem;
+  font-size: 1.55rem;
   font-weight: 800;
 }
 
@@ -69,7 +69,7 @@
   min-width: 0;
   gap: 0.4rem;
   color: var(--text-h);
-  font-size: 0.82rem;
+  font-size: 1rem;
   font-weight: 800;
 }
 
@@ -91,12 +91,12 @@
 }
 
 .child-form-field input {
-  height: 2.75rem;
+  height: 3rem;
   padding: 0 0.85rem;
 }
 
 .child-form-field textarea {
-  min-height: 7rem;
+  min-height: 7.5rem;
   padding: 0.75rem 0.85rem;
   resize: vertical;
 }
@@ -107,6 +107,24 @@
   box-shadow: 0 0 0 3px rgb(25 25 25 / 0.06);
 }
 
+.child-form-field input[aria-invalid='true'] {
+  border-color: var(--destructive);
+  background: rgb(180 35 24 / 0.04);
+}
+
+.child-form-field input[aria-invalid='true']:focus {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 3px rgb(180 35 24 / 0.08);
+}
+
+.child-form-field__error {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
 .child-gender-toggle {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -114,7 +132,7 @@
 }
 
 .child-gender-toggle button {
-  height: 2.75rem;
+  height: 3rem;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
   background: var(--bg);
@@ -157,7 +175,7 @@
 
 .child-modal-guide__card strong {
   color: var(--text-h);
-  font-size: 0.92rem;
+  font-size: 1.05rem;
   font-weight: 800;
 }
 
@@ -165,7 +183,7 @@
 .child-modal-guide__warning {
   margin: 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.95rem;
   font-weight: 700;
   line-height: 1.5;
 }
@@ -181,6 +199,10 @@
   grid-column: 1 / -1;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+
+.child-modal__actions button {
+  font-size: 1rem;
 }
 
 @media (max-width: 820px) {

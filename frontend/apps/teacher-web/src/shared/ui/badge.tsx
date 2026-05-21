@@ -1,13 +1,7 @@
-import type { HTMLAttributes } from 'react';
+import type { ComponentProps } from 'react';
 
-import { cn } from '@/shared/lib/utils';
+import { Badge } from './primitives/badge';
 
-type BadgeVariant = 'default' | 'secondary' | 'outline';
+export type BadgeProps = ComponentProps<typeof Badge>;
 
-export type BadgeProps = HTMLAttributes<HTMLSpanElement> & {
-  variant?: BadgeVariant;
-};
-
-export function Badge({ className, variant = 'default', ...props }: BadgeProps) {
-  return <span className={cn('ui-badge', `ui-badge--${variant}`, className)} {...props} />;
-}
+export { Badge };

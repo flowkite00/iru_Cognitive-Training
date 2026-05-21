@@ -27,6 +27,28 @@
   gap: 1rem;
 }
 
+.overall-dashboard > .dashboard-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: flex-start;
+  justify-content: stretch;
+  gap: clamp(0.9rem, 1.2vw, 1.15rem) 1rem;
+}
+
+.overall-dashboard > .dashboard-header::after {
+  display: block;
+  width: 100%;
+  height: 1px;
+  grid-column: 1 / -1;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--primary) 0 4.5rem,
+    var(--border) 4.5rem 100%
+  );
+  content: '';
+}
+
 .dashboard-title-group {
   display: grid;
   gap: 0.375rem;
@@ -53,6 +75,367 @@
 
 .dashboard-content--single {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.main-dashboard {
+  gap: clamp(1.25rem, 2vw, 1.75rem);
+}
+
+.main-stage-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(1rem, 2.3vw, 2rem);
+}
+
+.main-dashboard__topline {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(18rem, 0.95fr) minmax(0, 1.05fr);
+  align-items: stretch;
+  gap: clamp(1rem, 2vw, 1.5rem);
+}
+
+.main-dashboard__topline .main-stage-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.75rem, 1.2vw, 1rem);
+}
+
+.main-stage-card {
+  display: grid;
+  min-width: 0;
+  min-height: 8.25rem;
+  align-content: center;
+  gap: clamp(0.9rem, 1.1vw, 1.15rem);
+  padding: clamp(1.25rem, 1.6vw, 1.55rem);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 18px 38px rgb(25 25 25 / 0.055);
+}
+
+.main-stage-card__eyebrow {
+  color: var(--muted);
+  font-size: clamp(1.15rem, 1.35vw, 1.35rem);
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.main-stage-card__games {
+  display: grid;
+  min-width: 0;
+  gap: clamp(0.65rem, 0.8vw, 0.85rem);
+}
+
+.main-stage-card__game-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 0.62fr);
+  align-items: center;
+  gap: clamp(0.75rem, 1vw, 1rem);
+}
+
+.main-stage-card__game {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: clamp(0.98rem, 1.05vw, 1.08rem);
+  font-weight: 900;
+  line-height: 1.22;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.main-stage-card__stage {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 0.3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.main-stage-card__stage-text {
+  justify-self: end;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 900;
+  line-height: 1;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.main-stage-card__stage-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 0.7rem;
+  overflow: hidden;
+  border: 1px solid #d2aa55;
+  border-radius: 999px;
+  background: color-mix(in srgb, #d2aa55 12%, var(--surface));
+  box-shadow: none;
+}
+
+.main-stage-card__stage-fill {
+  position: absolute;
+  inset: 0.14rem auto 0.14rem 0.16rem;
+  width: var(--stage-progress, 0%);
+  max-width: calc(100% - 0.32rem);
+  border-radius: inherit;
+  background: #d2aa55;
+  box-shadow: none;
+}
+
+.main-dashboard__overview {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  justify-self: center;
+}
+
+.main-dashboard__cumulative {
+  display: grid;
+  min-width: 0;
+  gap: 0.875rem;
+  margin-top: clamp(0.5rem, 1.4vw, 1rem);
+  padding-top: 0.25rem;
+}
+
+.dashboard-content--records {
+  grid-template-columns: minmax(26.5rem, 1.05fr) minmax(0, 0.95fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.records-scheduled-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgb(15 20 24 / 0.04);
+  align-self: stretch;
+  overflow: hidden;
+  animation: dashboard-fade-up 520ms cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+
+.records-scheduled-list__title {
+  margin: 0;
+  flex: 0 0 auto;
+  color: var(--text-h);
+  font-size: 1.25rem;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.records-scheduled-list__empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.records-scheduled-list__items {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  padding-right: 0.25rem;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.records-scheduled-list__items::-webkit-scrollbar {
+  width: 4px;
+}
+
+.records-scheduled-list__items::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--border-strong);
+}
+
+.records-scheduled-list__items::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.records-scheduled-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--muted-surface);
+}
+
+.records-scheduled-item__date {
+  display: inline-flex;
+  min-width: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem 0.5rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.records-scheduled-item__label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-h);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overall-dashboard--schedule {
+  gap: 1rem;
+}
+
+.overall-dashboard--schedule > .dashboard-header {
+  gap: 0.75rem 1rem;
+}
+
+.dashboard-content--schedule {
+  grid-template-columns: minmax(0, 0.95fr) minmax(24rem, 1.05fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.dashboard-content--schedule .difficulty-planner-card,
+.dashboard-content--schedule .calendar-card {
+  align-self: start;
+}
+
+.dashboard-content--schedule .difficulty-planner-header {
+  gap: 0.75rem;
+  padding: 1.125rem 1.25rem 0.875rem;
+}
+
+.dashboard-content--schedule .difficulty-planner-title {
+  font-size: clamp(1.65rem, 1.8vw, 1.85rem);
+  line-height: 1.12;
+}
+
+.dashboard-content--schedule .difficulty-planner-description {
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.dashboard-content--schedule .difficulty-planner-content {
+  gap: 0.9rem;
+  padding: 0 1.25rem 1.1rem;
+}
+
+.dashboard-content--schedule .difficulty-ai-summary {
+  gap: 0.4rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.dashboard-content--schedule .difficulty-setting-grid {
+  gap: 0.75rem;
+}
+
+.dashboard-content--schedule .difficulty-setting-card {
+  min-height: 8.75rem;
+  gap: 0.625rem;
+  padding: 0.8rem 0.875rem;
+}
+
+.dashboard-content--schedule .difficulty-field {
+  gap: 0.25rem;
+}
+
+.dashboard-content--schedule .difficulty-select {
+  height: 2.4rem;
+  padding-inline: 0.75rem;
+}
+
+.dashboard-content--schedule .difficulty-actions {
+  gap: 0.5rem;
+  padding-top: 0;
+}
+
+.dashboard-content--schedule .difficulty-save-message {
+  min-height: 1.25rem;
+}
+
+.dashboard-content--schedule .difficulty-action-button,
+.dashboard-content--schedule .difficulty-training-type-toggle__item {
+  min-height: 2.2rem;
+}
+
+.dashboard-content--schedule .calendar-card,
+.dashboard-content--records .calendar-card {
+  padding: 1.05rem 0.95rem;
+}
+
+.dashboard-content--schedule .calendar-card .ui-calendar,
+.dashboard-content--records .calendar-card .ui-calendar {
+  max-width: min(27rem, 100%);
+}
+
+.dashboard-content--schedule .ui-calendar__header,
+.dashboard-content--records .ui-calendar__header {
+  grid-template-columns: 2.8rem minmax(0, 1fr) 2.8rem;
+  margin-bottom: 1rem;
+}
+
+.dashboard-content--schedule .ui-calendar__nav-button,
+.dashboard-content--records .ui-calendar__nav-button {
+  width: 2.8rem;
+  height: 2.8rem;
+}
+
+.dashboard-content--schedule .ui-calendar__weekdays,
+.dashboard-content--records .ui-calendar__weekdays {
+  margin-bottom: 0.25rem;
+}
+
+.dashboard-content--schedule .ui-calendar__weekdays span,
+.dashboard-content--records .ui-calendar__weekdays span {
+  height: 1.75rem;
+}
+
+.dashboard-content--schedule .ui-calendar__grid,
+.dashboard-content--records .ui-calendar__grid {
+  row-gap: 0.2rem;
+}
+
+.dashboard-content--schedule .ui-calendar__day,
+.dashboard-content--records .ui-calendar__day {
+  min-height: 3.12rem;
+  border-radius: 0.875rem;
+}
+
+.dashboard-content--schedule .calendar-legend,
+.dashboard-content--records .calendar-legend {
+  gap: 0.4rem 0.8rem;
+  padding-top: 0;
+}
+
+@media (max-width: 700px) {
+  .dashboard-content--schedule .calendar-card,
+  .dashboard-content--records .calendar-card {
+    padding-inline: 0.75rem;
+  }
+
+  .dashboard-content--schedule .calendar-card .ui-calendar,
+  .dashboard-content--records .calendar-card .ui-calendar {
+    max-width: 100%;
+  }
 }
 
 .model-card {
@@ -93,9 +476,33 @@
     flex-direction: column;
   }
 
+  .main-dashboard__topline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .dashboard-content,
-  .stat-card-grid {
+  .stat-card-grid,
+  .main-stage-grid {
     grid-template-columns: 1fr;
+  }
+
+  .main-dashboard__overview {
+    width: 100%;
+  }
+}
+
+@media (max-width: 1100px) {
+  .main-dashboard__topline .main-stage-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-content--records,
+  .dashboard-content--schedule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .records-scheduled-list {
+    min-height: 8rem;
   }
 }
 
@@ -106,6 +513,11 @@
 
   .dashboard-title {
     font-size: 1.625rem;
+  }
+
+  .main-stage-card__game-row {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
   }
 }
 

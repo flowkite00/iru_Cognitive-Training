@@ -1,5 +1,7 @@
 package com.ssafy.s201.lru.v1_0_0.infrastructure;
 
+import java.util.List;
+import java.util.Optional;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -111,6 +113,7 @@ public class V1TrainingSessionRepository {
                     is_completed = :isCompleted,
                     total_duration_seconds = :totalDurationSeconds
                 WHERE training_session_id = :trainingSessionId
+                  AND NOT (status = 'COMPLETED' OR is_completed = 1)
                 """;
 
         return jdbcTemplate.update(
@@ -123,11 +126,48 @@ public class V1TrainingSessionRepository {
         );
     }
 
+    public Optional<V1SessionCompletionRecord> findSessionCompletionRecord(long trainingSessionId) {
+        String sql = """
+                SELECT
+                    child_id,
+                    status,
+                    is_completed
+                FROM public.training_sessions
+                WHERE training_session_id = :trainingSessionId
+                """;
+
+        List<V1SessionCompletionRecord> rows = jdbcTemplate.query(
+                sql,
+                new MapSqlParameterSource("trainingSessionId", trainingSessionId),
+                (rs, rowNum) -> new V1SessionCompletionRecord(
+                        rs.getLong("child_id"),
+                        "COMPLETED".equalsIgnoreCase(rs.getString("status")) || rs.getInt("is_completed") == 1
+                )
+        );
+        return rows.stream().findFirst();
+    }
+
+    public int incrementChildStampCount(long childId) {
+        String sql = """
+                UPDATE public.children
+                SET stamp_count = LEAST(COALESCE(stamp_count, 0) + 1, 15)
+                WHERE child_id = :childId
+                """;
+
+        return jdbcTemplate.update(sql, new MapSqlParameterSource("childId", childId));
+    }
+
     public record V1SessionGameRecord(
             Long sessionGameId,
             Long gameId,
             Long domainId,
             Integer gameOrder
+    ) {
+    }
+
+    public record V1SessionCompletionRecord(
+            Long childId,
+            boolean isCompleted
     ) {
     }
 }

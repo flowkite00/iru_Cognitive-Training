@@ -7,13 +7,18 @@ import com.ssafy.s201.lru.counselor.infrastructure.AiLlmReportClient;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiReportItemResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AiSessionReportResponse;
 import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.AttentionQualityResponse;
+import com.ssafy.s201.lru.counselor.presentation.dto.CounselorAiAnalysisDtos.GameAnalysisResponse;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AiSessionReportService {
+
+    private static final Pattern PERCENT_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)?)%");
 
     private final AiLlmReportClient llmReportClient;
 
@@ -27,17 +32,18 @@ public class AiSessionReportService {
             Optional<AttentionSummaryRecord> attentionSummary,
             AttentionQualityResponse attentionQuality
     ) {
-        List<String> facts = buildFacts(gameMetrics, attentionSummary, attentionQuality);
-        Optional<AiSessionReportResponse> llmReport = llmReportClient.createReport(
+        Optional<AiSessionReportResponse> liveReport = createLiveReport(
                 session,
                 gameMetrics,
                 attentionSummary,
-                attentionQuality,
-                facts
+                attentionQuality
         );
-        if (llmReport.isPresent()) {
-            return llmReport.get();
+        if (liveReport.isPresent()) {
+            return liveReport.get();
         }
+
+        List<String> facts = buildFacts(gameMetrics, attentionSummary, attentionQuality);
+        List<GameAnalysisResponse> gameAnalyses = gameAnalyses(gameMetrics);
 
         GameMetricRecord strongest = strongestMetric(gameMetrics).orElse(null);
         GameMetricRecord weakest = weakestMetric(gameMetrics).orElse(null);
@@ -49,13 +55,23 @@ public class AiSessionReportService {
         String childName = hasText(session.childName()) ? session.childName() : "아동";
         String overallSummary = createOverallSummary(childName, strongest, weakest, attentionQuality);
 
-        List<AiReportItemResponse> strengths = strongest == null
-                ? List.of(emptyItem("강점 데이터 부족", "아직 강점 영역을 판단할 만큼의 결과가 충분하지 않습니다."))
-                : List.of(new AiReportItemResponse(
-                        "강점 영역: " + label(strongest.domainName(), strongest.gameName()),
-                        "정답률과 수행 안정성이 비교적 좋게 관찰되었습니다.",
-                        "정답률 " + percent(strongest.accuracy()) + ", 문항 " + safeInt(strongest.problemCount()) + "개"
-                ));
+        List<AiReportItemResponse> gameSummaries = gameSummaryItems(gameMetrics);
+        List<AiReportItemResponse> strengths = gameSummaries.isEmpty()
+                ? List.of(emptyItem("게임 요약 데이터 부족", "아직 게임별 수행을 요약할 만큼의 결과가 충분하지 않습니다."))
+                : gameSummaries;
+        strengths = strengthItems(gameMetrics);
+        if (strengths.isEmpty()) {
+            strengths = strongest == null
+                    ? List.of(emptyItem(
+                            "확인된 강점 부족",
+                            "이번 회차만으로 뚜렷한 강점을 판단하기에는 데이터가 부족합니다. 다음 회차 결과와 함께 다시 확인하는 것이 좋습니다."
+                    ))
+                    : List.of(new AiReportItemResponse(
+                            "상대적으로 안정적인 영역: " + label(strongest.domainName(), strongest.gameName()),
+                            "이번 회차에서 가장 안정적인 수행을 보인 영역입니다. 다만 강점으로 확정하기보다는 다음 회차에서도 같은 흐름이 유지되는지 확인하는 것이 좋습니다.",
+                            gameSummaryEvidence(strongest)
+                    ));
+        }
 
         List<AiReportItemResponse> repeatedMistakes = impulseRisk != null
                 ? List.of(new AiReportItemResponse(
@@ -84,12 +100,12 @@ public class AiSessionReportService {
                 ? List.of(new AiReportItemResponse(
                         "주의집중 데이터 신뢰 가능",
                         attentionQuality.interpretation(),
-                        "quality score " + attentionQuality.qualityScore()
+                        "신뢰도 점수 " + attentionQuality.qualityScore()
                 ))
                 : List.of(new AiReportItemResponse(
                         "주의집중 지표 해석 주의",
                         attentionQuality.interpretation(),
-                        "quality score " + attentionQuality.qualityScore()
+                        "신뢰도 점수 " + attentionQuality.qualityScore()
                 ));
 
         return new AiSessionReportResponse(
@@ -98,8 +114,148 @@ public class AiSessionReportService {
                 repeatedMistakes,
                 suggestions,
                 cautions,
-                facts
+                facts,
+                "metric_fallback",
+                gameAnalyses
         );
+    }
+
+    public Optional<AiSessionReportResponse> createLiveReport(
+            SessionRecord session,
+            List<GameMetricRecord> gameMetrics,
+            Optional<AttentionSummaryRecord> attentionSummary,
+            AttentionQualityResponse attentionQuality
+    ) {
+        List<String> facts = buildFacts(gameMetrics, attentionSummary, attentionQuality);
+        List<GameAnalysisResponse> gameAnalyses = gameAnalyses(gameMetrics);
+        return llmReportClient.createReport(
+                        session,
+                        gameMetrics,
+                        attentionSummary,
+                        attentionQuality,
+                        facts
+                )
+                .map(generated -> new AiSessionReportResponse(
+                        generated.overallSummary(),
+                        sanitizeStrengths(generated.strengths(), gameMetrics),
+                        generated.repeatedMistakes(),
+                        generated.nextSessionSuggestion(),
+                        generated.cautions(),
+                        generated.facts(),
+                        generated.source(),
+                        mergeGameAnalyses(gameAnalyses, generated.gameAnalyses())
+                ));
+    }
+
+    private List<GameAnalysisResponse> mergeGameAnalyses(
+            List<GameAnalysisResponse> localAnalyses,
+            List<GameAnalysisResponse> generatedAnalyses
+    ) {
+        if (generatedAnalyses == null || generatedAnalyses.isEmpty()) {
+            return localAnalyses;
+        }
+
+        return localAnalyses.stream()
+                .map(local -> generatedAnalyses.stream()
+                        .filter(generated -> local.sessionGameId() != null
+                                && local.sessionGameId().equals(generated.sessionGameId()))
+                        .findFirst()
+                        .map(generated -> new GameAnalysisResponse(
+                                local.sessionGameId(),
+                                local.domainId(),
+                                local.domainName(),
+                                local.gameId(),
+                                local.gameName(),
+                                local.difficultyLevel(),
+                                local.problemCount(),
+                                local.correctCount(),
+                                local.wrongCount(),
+                                local.accuracyPercent(),
+                                local.avgDurationMs(),
+                                local.answerChangeCount(),
+                                local.tooFastWrongCount(),
+                                local.avgFocusScore(),
+                                local.focusedRatio(),
+                                local.awayRatio(),
+                                local.drowsyRatio(),
+                                hasText(generated.observation()) ? generated.observation() : local.observation(),
+                                hasText(generated.concern()) ? generated.concern() : local.concern(),
+                                hasText(generated.recommendation()) ? generated.recommendation() : local.recommendation(),
+                                hasText(generated.evidence()) ? generated.evidence() : local.evidence()
+                        ))
+                        .orElse(local))
+                .toList();
+    }
+
+    private List<GameAnalysisResponse> gameAnalyses(List<GameMetricRecord> gameMetrics) {
+        return gameMetrics.stream()
+                .map(metric -> new GameAnalysisResponse(
+                        metric.sessionGameId(),
+                        metric.domainId(),
+                        metric.domainName(),
+                        metric.gameId(),
+                        metric.gameName(),
+                        metric.difficultyLevel(),
+                        metric.problemCount(),
+                        safeInt(metric.correctCount()),
+                        safeInt(metric.wrongCount()),
+                        metric.accuracy(),
+                        metric.avgDurationMs(),
+                        safeInt(metric.answerChangeCount()),
+                        safeInt(metric.tooFastWrongCount()),
+                        metric.avgFocusScore(),
+                        metric.focusedRatio(),
+                        metric.awayRatio(),
+                        metric.drowsyRatio(),
+                        gameObservation(metric),
+                        gameConcern(metric),
+                        gameRecommendation(metric),
+                        gameEvidence(metric)
+                ))
+                .toList();
+    }
+
+    private String gameObservation(GameMetricRecord metric) {
+        double accuracy = safeDouble(metric.accuracy());
+        if (accuracy >= 80.0) {
+            return "정답률이 안정적이며 같은 유형의 과제를 비교적 잘 처리했습니다.";
+        }
+        if (accuracy >= 60.0) {
+            return "정답률은 중간 수준으로, 같은 유형을 한 번 더 확인하면 좋습니다.";
+        }
+        return "정답률이 낮아 과제 이해, 선택 확신도, 주의 상태를 함께 확인해야 합니다.";
+    }
+
+    private String gameConcern(GameMetricRecord metric) {
+        if (safeInt(metric.tooFastWrongCount()) > 0) {
+            return "빠른 오답이 있어 충분히 확인하기 전 반응했을 가능성이 있습니다.";
+        }
+        if (safeInt(metric.answerChangeCount()) >= 3) {
+            return "답변 변경이 많아 선택 과정의 확신도가 흔들렸을 수 있습니다.";
+        }
+        if (metric.awayRatio() != null && metric.awayRatio() >= 0.2) {
+            return "자리 이탈 또는 시선 이탈 비율이 높아 결과 해석에 주의가 필요합니다.";
+        }
+        return "두드러진 충동 반응 지표는 크지 않습니다.";
+    }
+
+    private String gameRecommendation(GameMetricRecord metric) {
+        double accuracy = safeDouble(metric.accuracy());
+        if (accuracy >= 80.0 && safeInt(metric.tooFastWrongCount()) == 0) {
+            return "다음 회차에서 같은 영역은 유지하거나 난이도 상향을 검토할 수 있습니다.";
+        }
+        if (safeInt(metric.tooFastWrongCount()) > 0) {
+            return "응답 전 멈춤 규칙을 짧게 상기시키고 같은 유형을 재확인하는 것이 좋습니다.";
+        }
+        return "다음 회차에서 같은 유형을 다시 제시해 정확도와 반응 안정성을 확인하는 것이 좋습니다.";
+    }
+
+    private String gameEvidence(GameMetricRecord metric) {
+        return "정답률 " + percent(metric.accuracy())
+                + ", " + safeInt(metric.correctCount()) + "/" + safeInt(metric.problemCount()) + "문항"
+                + ", 평균 " + seconds(metric.avgDurationMs())
+                + ", 빠른 오답 " + safeInt(metric.tooFastWrongCount()) + "건"
+                + ", 답변 변경 " + safeInt(metric.answerChangeCount()) + "건";
     }
 
     private List<String> buildFacts(
@@ -110,20 +266,20 @@ public class AiSessionReportService {
         List<String> gameFacts = gameMetrics.stream()
                 .limit(4)
                 .map(metric -> label(metric.domainName(), metric.gameName())
-                        + " accuracy " + percent(metric.accuracy())
-                        + ", avg duration " + rounded(metric.avgDurationMs()) + "ms")
+                        + " 정답률 " + percent(metric.accuracy())
+                        + ", 평균 반응 시간 " + seconds(metric.avgDurationMs()))
                 .toList();
 
         String attentionFact = attentionSummary
-                .map(summary -> "attention focused " + percentRatio(summary.focusedRatio())
-                        + ", away " + percentRatio(summary.awayRatio()))
-                .orElse("attention data unavailable");
+                .map(summary -> "주의 집중 유지 비율 " + percentRatio(summary.focusedRatio())
+                        + ", 화면 이탈 비율 " + percentRatio(summary.awayRatio()))
+                .orElse("주의집중 데이터 없음");
 
         return java.util.stream.Stream.concat(
                         gameFacts.stream(),
                         java.util.stream.Stream.of(
                                 attentionFact,
-                                "attention quality " + attentionQuality.qualityLevel()
+                                "주의집중 신뢰도 " + attentionQuality.qualityLevel()
                                         + " (" + attentionQuality.qualityScore() + ")"
                         )
                 )
@@ -164,8 +320,99 @@ public class AiSessionReportService {
                 .min(Comparator.comparingDouble(GameMetricRecord::accuracy));
     }
 
+    private List<AiReportItemResponse> strengthItems(List<GameMetricRecord> gameMetrics) {
+        return gameMetrics.stream()
+                .filter(metric -> safeDouble(metric.accuracy()) >= 80.0)
+                .filter(metric -> safeInt(metric.tooFastWrongCount()) == 0)
+                .map(metric -> new AiReportItemResponse(
+                        "안정적인 수행: " + label(metric.domainName(), metric.gameName()),
+                        "정답률이 높고 성급한 오답 지표가 없어 이번 회차에서 강점으로 볼 수 있는 영역입니다.",
+                        gameSummaryEvidence(metric)
+                ))
+                .toList();
+    }
+
+    private List<AiReportItemResponse> sanitizeStrengths(
+            List<AiReportItemResponse> generatedStrengths,
+            List<GameMetricRecord> gameMetrics
+    ) {
+        List<AiReportItemResponse> sanitized = generatedStrengths == null
+                ? List.of()
+                : generatedStrengths.stream()
+                        .filter(item -> !containsLowPercentEvidence(item))
+                        .toList();
+        if (!sanitized.isEmpty()) {
+            return sanitized;
+        }
+        return strengthItems(gameMetrics);
+    }
+
+    private boolean containsLowPercentEvidence(AiReportItemResponse item) {
+        if (item == null) {
+            return true;
+        }
+        String text = String.join(" ",
+                item.title() == null ? "" : item.title(),
+                item.detail() == null ? "" : item.detail(),
+                item.evidence() == null ? "" : item.evidence()
+        );
+        Matcher matcher = PERCENT_PATTERN.matcher(text);
+        while (matcher.find()) {
+            double percent = Double.parseDouble(matcher.group(1));
+            if (percent < 80.0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private AiReportItemResponse emptyItem(String title, String detail) {
-        return new AiReportItemResponse(title, detail, "not_enough_data");
+        return new AiReportItemResponse(title, detail, "데이터 부족");
+    }
+
+    private List<AiReportItemResponse> gameSummaryItems(List<GameMetricRecord> gameMetrics) {
+        return gameMetrics.stream()
+                .map(metric -> new AiReportItemResponse(
+                        "게임 요약: " + label(metric.domainName(), metric.gameName()),
+                        gameSummaryDetail(metric),
+                        gameSummaryEvidence(metric)
+                ))
+                .toList();
+    }
+
+    private String gameSummaryDetail(GameMetricRecord metric) {
+        double accuracy = metric.accuracy() == null || !Double.isFinite(metric.accuracy()) ? 0.0 : metric.accuracy();
+        String level = accuracy >= 80.0
+                ? "정답률은 안정적인 편입니다."
+                : accuracy >= 60.0
+                        ? "정답률은 중간 수준으로, 같은 유형을 조금 더 확인하는 것이 좋습니다."
+                        : "정답률이 낮아 다음 회차에서 같은 유형을 다시 점검하는 것이 좋습니다.";
+
+        StringBuilder detail = new StringBuilder(level);
+        if (metric.avgDurationMs() != null) {
+            detail.append(" 평균 반응 시간은 ")
+                    .append(rounded(metric.avgDurationMs()))
+                    .append("ms입니다.");
+        }
+        if (safeInt(metric.tooFastWrongCount()) > 0) {
+            detail.append(" 빠른 반응 후 오답이 ")
+                    .append(safeInt(metric.tooFastWrongCount()))
+                    .append("건 있어, 누르기 전 확인 루틴을 함께 볼 필요가 있습니다.");
+        } else if (safeInt(metric.answerChangeCount()) > 0) {
+            detail.append(" 답변 변경이 ")
+                    .append(safeInt(metric.answerChangeCount()))
+                    .append("건 있어 선택 과정의 확신도를 함께 관찰하면 좋습니다.");
+        } else {
+            detail.append(" 뚜렷한 충동 반응 패턴은 크게 보이지 않습니다.");
+        }
+        return detail.toString();
+    }
+
+    private String gameSummaryEvidence(GameMetricRecord metric) {
+        return "정답률 " + percent(metric.accuracy())
+                + ", 문항 " + safeInt(metric.problemCount()) + "개"
+                + ", 평균 " + rounded(metric.avgDurationMs()) + "ms"
+                + ", 빠른 오답 " + safeInt(metric.tooFastWrongCount()) + "건";
     }
 
     private String label(String domainName, String gameName) {
@@ -196,6 +443,14 @@ public class AiSessionReportService {
 
     private String rounded(Double value) {
         return value == null || !Double.isFinite(value) ? "N/A" : String.format("%.1f", value);
+    }
+
+    private String seconds(Double milliseconds) {
+        return milliseconds == null || !Double.isFinite(milliseconds) ? "N/A" : rounded(milliseconds / 1000.0) + "초";
+    }
+
+    private double safeDouble(Double value) {
+        return value == null || !Double.isFinite(value) ? 0.0 : value;
     }
 
     private boolean hasText(String value) {
